@@ -24,3 +24,8 @@ jobs:
         with:
           node-version: 26
       - run: make audit
+      # The end-of-life check on the image's Node and Python: Dependabot is told to ignore Node
+      # majors, so this is what says when to move. A step of its own that always runs, so a
+      # vulnerability and an ageing runtime are reported separately and neither hides the other.
+      - run: make runtime-eol
+        if: ${{ !cancelled() }}
