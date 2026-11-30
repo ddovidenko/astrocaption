@@ -5,6 +5,8 @@ SHELL := /bin/bash
 VENV      := backend/.venv
 PY        := $(VENV)/bin/python
 NPM       := npm --prefix frontend
+# The frontend install's target: the hash of what was installed, written after `npm ci` (#295).
+NODE_MODULES := frontend/node_modules/.install-stamp
 # True when the `make dev-service` systemd unit is serving (false where systemd is absent).
 # /run/systemd/system exists only under a booted systemd; devcontainer images ship a `systemctl`
 # shim that answers success for any unit, which would refuse `make install` in every Codespace.
@@ -13,12 +15,12 @@ NPM       := npm --prefix frontend
 DEV_UNIT_ACTIVE := [ -d /run/systemd/system ] && systemctl is-active --quiet astrocaption-dev \
   && [ "$$INVOCATION_ID" != "$$(systemctl show astrocaption-dev -p InvocationID --value)" ]
 
-.PHONY: help install lock audit runtime-eol dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe names-catalog objects-catalog fonts record-fixtures favicons e2e-fixture e2e clean
+.PHONY: help install force-reinstall lock audit runtime-eol dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe names-catalog objects-catalog fonts record-fixtures favicons e2e-fixture e2e clean
 
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-install: $(VENV)/.installed frontend/node_modules ## Create the backend venv and install frontend packages
+install: $(VENV)/.installed $(NODE_MODULES) ## Create the backend venv and install frontend packages
 
 # The venv installs the pinned, hashed requirements-dev.txt (what CI and the image's runtime
 # half install too), then the app itself without re-resolving. `make lock` writes the pins.
@@ -47,26 +49,31 @@ runtime-eol: $(VENV)/.installed ## Fail when the image's Node or Python is withi
 	cd backend && .venv/bin/python scripts/check_runtime_eol.py
 
 # What `npm ci` would install, as a hash: the lockfile without the project's own version (a
-# release bump changes nothing in node_modules) plus package.json's dependency ranges (so an
-# edit there that the lockfile does not carry still reaches `npm ci`, which refuses it).
-NODE_MODULES_STAMP := node -e 'const fs = require("fs"), read = (f) => JSON.parse(fs.readFileSync(f)); \
+# release bump changes nothing in node_modules) plus package.json's dependency ranges and
+# overrides (so an edit there that the lockfile does not carry still reaches `npm ci`, which
+# refuses it, as it would in CI).
+NODE_MODULES_HASH := node -e 'const fs = require("fs"), read = (f) => JSON.parse(fs.readFileSync(f)); \
   const lock = read("frontend/package-lock.json"), pkg = read("frontend/package.json"); \
   delete lock.version; delete lock.packages[""].version; \
-  const deps = [pkg.dependencies, pkg.devDependencies, pkg.optionalDependencies, pkg.peerDependencies]; \
-  process.stdout.write(require("crypto").createHash("sha256").update(JSON.stringify([lock, deps])).digest("hex"))'
+  const asked = [pkg.dependencies, pkg.devDependencies, pkg.optionalDependencies, pkg.peerDependencies, pkg.overrides]; \
+  process.stdout.write(require("crypto").createHash("sha256").update(JSON.stringify([lock, asked])).digest("hex"))'
 
 # make sees package.json or the lockfile as newer after any branch switch or pull that rewrites
-# them, whatever changed. The recipe therefore compares the hash above with the one recorded by
-# the last install (node_modules/.install-stamp, which `npm ci` removes with the directory) and
-# does nothing when they agree (#295).
+# them, whatever changed. The recipe therefore compares the hash above with the one this rule
+# recorded after its last `npm ci` (the target itself; `npm ci` removes it with the directory,
+# so an interrupted install leaves none) and does nothing when they agree (#295). Two things
+# overrule an agreeing hash: npm's own node_modules/.package-lock.json being newer than the
+# stamp, which means npm changed the tree since (`npm install <pkg>` by hand, then the files put
+# back), and FORCE=1, which always reinstalls.
 #
-# When they differ: `npm ci` wipes node_modules, including Vite's pre-bundle cache
-# (node_modules/.vite/deps). A Vite that is already serving keeps handing out the old bundle
-# hashes and every React import answers 504 "Outdated Optimize Dep" (issue #61). Refuse while
-# the dev unit runs, unless FORCE=1, in which case the unit is restarted afterwards.
-frontend/node_modules: frontend/package.json frontend/package-lock.json
-	@set -e; want=$$($(NODE_MODULES_STAMP)); \
-	if [ "$$want" = "$$(cat $@/.install-stamp 2>/dev/null)" ]; then touch $@; exit 0; fi; \
+# `npm ci` wipes node_modules, including Vite's pre-bundle cache (node_modules/.vite/deps).
+# A Vite that is already serving keeps handing out the old bundle hashes and every React
+# import answers 504 "Outdated Optimize Dep" (issue #61). Refuse while the dev unit runs,
+# unless FORCE=1, in which case the unit is restarted afterwards.
+$(NODE_MODULES): frontend/package.json frontend/package-lock.json $(if $(filter 1,$(FORCE)),force-reinstall)
+	@set -e; want=$$($(NODE_MODULES_HASH)); \
+	if [ "$(FORCE)" != "1" ] && [ "$$want" = "$$(cat $@ 2>/dev/null)" ] \
+	  && [ ! frontend/node_modules/.package-lock.json -nt $@ ]; then touch $@; exit 0; fi; \
 	if $(DEV_UNIT_ACTIVE) && [ "$(FORCE)" != "1" ]; then \
 	  echo "error: astrocaption-dev is running; npm ci would break its Vite instance." >&2; \
 	  echo "       Stop it first (sudo systemctl stop astrocaption-dev) or run: make install FORCE=1  (restarts the unit afterwards)" >&2; \
@@ -74,9 +81,10 @@ frontend/node_modules: frontend/package.json frontend/package-lock.json
 	fi; \
 	echo "$(NPM) ci --no-audit --no-fund"; \
 	$(NPM) ci --no-audit --no-fund; \
-	printf '%s' "$$want" > $@/.install-stamp; \
-	touch $@; \
+	printf '%s' "$$want" > $@; \
 	if $(DEV_UNIT_ACTIVE); then echo "restarting astrocaption-dev (node_modules were replaced)"; sudo systemctl restart astrocaption-dev; fi
+
+force-reinstall:
 
 dev: install ## Backend on :8000 (uvicorn --reload) + Vite on :5173 with proxy
 	$(MAKE) -j2 dev-backend dev-frontend
@@ -125,7 +133,7 @@ test: test-backend test-frontend ## pytest + vitest
 test-backend: $(VENV)/.installed
 	cd backend && .venv/bin/pytest -q
 
-test-frontend: frontend/node_modules
+test-frontend: $(NODE_MODULES)
 	$(NPM) test --silent
 
 lint: lint-backend lint-frontend ## ruff + mypy + eslint + tsc --noEmit
@@ -133,7 +141,7 @@ lint: lint-backend lint-frontend ## ruff + mypy + eslint + tsc --noEmit
 lint-backend: $(VENV)/.installed
 	cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/mypy
 
-lint-frontend: frontend/node_modules
+lint-frontend: $(NODE_MODULES)
 	$(NPM) run lint --silent
 
 format: $(VENV)/.installed ## Apply ruff formatting
