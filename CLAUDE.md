@@ -121,7 +121,8 @@ If a Makefile target doesn't exist yet, create it rather than documenting a raw 
 - Under `make dev` the working tree is served by Vite on **:5173**. Port 8000 is the API alone plus whatever
   `backend/static` holds, which is the last `npm run build` (or docker build) output, not the branch you are on.
   Smoke-test frontend changes on :5173; a result on :8000 that matches the old behaviour is the stale bundle.
-- `make install` refuses to run `npm ci` while the `astrocaption-dev` unit is active (Vite would keep serving
+- `make install` runs `npm ci` only when the lockfile's content differs from what was last installed (a hash in
+  `frontend/node_modules/.install-stamp`, #295), and refuses to run it while the `astrocaption-dev` unit is active (Vite would keep serving
   stale bundle hashes: 504 "Outdated Optimize Dep", blank page, no error). Stop the unit first, or
   `make install FORCE=1` to have it restarted afterwards. Same fix if you ever see those 504s:
   `sudo systemctl restart astrocaption-dev`. The unit's own start is exempt: after a pull that changed

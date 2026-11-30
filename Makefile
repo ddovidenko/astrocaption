@@ -46,19 +46,37 @@ audit: $(VENV)/.installed ## Known vulnerabilities in the pinned backend require
 runtime-eol: $(VENV)/.installed ## Fail when the image's Node or Python is within 180 days of its end of life (network; audit.yml runs it weekly)
 	cd backend && .venv/bin/python scripts/check_runtime_eol.py
 
-# `npm ci` wipes node_modules, including Vite's pre-bundle cache (node_modules/.vite/deps).
-# A Vite that is already serving keeps handing out the old bundle hashes and every React
-# import answers 504 "Outdated Optimize Dep" (issue #61). Refuse while the dev unit runs,
-# unless FORCE=1, in which case the unit is restarted afterwards.
+# What `npm ci` would install, as a hash: the lockfile without the project's own version (a
+# release bump changes nothing in node_modules) plus package.json's dependency ranges (so an
+# edit there that the lockfile does not carry still reaches `npm ci`, which refuses it).
+NODE_MODULES_STAMP := node -e 'const fs = require("fs"), read = (f) => JSON.parse(fs.readFileSync(f)); \
+  const lock = read("frontend/package-lock.json"), pkg = read("frontend/package.json"); \
+  delete lock.version; delete lock.packages[""].version; \
+  const deps = [pkg.dependencies, pkg.devDependencies, pkg.optionalDependencies, pkg.peerDependencies]; \
+  process.stdout.write(require("crypto").createHash("sha256").update(JSON.stringify([lock, deps])).digest("hex"))'
+
+# make sees package.json or the lockfile as newer after any branch switch or pull that rewrites
+# them, whatever changed. The recipe therefore compares the hash above with the one recorded by
+# the last install (node_modules/.install-stamp, which `npm ci` removes with the directory) and
+# does nothing when they agree (#295).
+#
+# When they differ: `npm ci` wipes node_modules, including Vite's pre-bundle cache
+# (node_modules/.vite/deps). A Vite that is already serving keeps handing out the old bundle
+# hashes and every React import answers 504 "Outdated Optimize Dep" (issue #61). Refuse while
+# the dev unit runs, unless FORCE=1, in which case the unit is restarted afterwards.
 frontend/node_modules: frontend/package.json frontend/package-lock.json
-	@if $(DEV_UNIT_ACTIVE) && [ "$(FORCE)" != "1" ]; then \
+	@set -e; want=$$($(NODE_MODULES_STAMP)); \
+	if [ "$$want" = "$$(cat $@/.install-stamp 2>/dev/null)" ]; then touch $@; exit 0; fi; \
+	if $(DEV_UNIT_ACTIVE) && [ "$(FORCE)" != "1" ]; then \
 	  echo "error: astrocaption-dev is running; npm ci would break its Vite instance." >&2; \
 	  echo "       Stop it first (sudo systemctl stop astrocaption-dev) or run: make install FORCE=1  (restarts the unit afterwards)" >&2; \
 	  exit 1; \
-	fi
-	$(NPM) ci --no-audit --no-fund
-	touch $@
-	@if $(DEV_UNIT_ACTIVE); then echo "restarting astrocaption-dev (node_modules were replaced)"; sudo systemctl restart astrocaption-dev; fi
+	fi; \
+	echo "$(NPM) ci --no-audit --no-fund"; \
+	$(NPM) ci --no-audit --no-fund; \
+	printf '%s' "$$want" > $@/.install-stamp; \
+	touch $@; \
+	if $(DEV_UNIT_ACTIVE); then echo "restarting astrocaption-dev (node_modules were replaced)"; sudo systemctl restart astrocaption-dev; fi
 
 dev: install ## Backend on :8000 (uvicorn --reload) + Vite on :5173 with proxy
 	$(MAKE) -j2 dev-backend dev-frontend
