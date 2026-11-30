@@ -9,6 +9,9 @@ on:
     - cron: "30 6 * * 1"   # Mondays 06:30 UTC, after Dependabot's weekly pass
   workflow_dispatch:
 
+permissions:
+  contents: read   # checkout only; both checks just read the tree and the network (#298)
+
 jobs:
   audit:
     runs-on: ubuntu-latest
