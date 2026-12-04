@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from scripts.build_names_catalog import KIND_BY_TYPE, build
+import pytest
+
+from app.catalog import enrich_names
+from scripts.build_names_catalog import KIND_BY_TYPE, build, check_overrides
 
 
 def row(name: str, type_: str, **extra: str) -> dict[str, str]:
@@ -89,3 +92,31 @@ def test_build_capitalises_omega_nebula_and_leaves_bayer_letters_alone() -> None
     assert ["NGC 6618", "M 17", "Swan Nebula", "Omega Nebula"] in groups
     assert ["NGC 3372", "eta Car Nebula"] in groups
     assert ["NGC 4755", "kappa Crucis Cluster", "Jewel Box"] in groups
+
+
+def test_m102_is_ngc_5866_and_not_a_second_name_of_m101() -> None:
+    # OpenNGC lists M102 as a duplicate of M 101; the app reads it as NGC 5866 (#302).
+    rows = [
+        row("NGC5457", "G", M="101"),
+        row("NGC5866", "G"),
+        row("M102", "Dup", M="101"),
+    ]
+    groups, _ = build(rows)
+    assert ["NGC 5866", "M 102"] in groups
+    assert ["NGC 5457", "M 101"] in groups
+    assert not any("M 102" in g and "M 101" in g for g in groups)
+
+
+def test_the_shipped_table_enriches_ngc_5866_with_m102() -> None:
+    assert "M 102" in enrich_names(["NGC 5866"])
+    assert "M 101" not in enrich_names(["M 102"])
+    assert "M 102" not in enrich_names(["NGC 5457"])
+
+
+def test_an_override_whose_openngc_row_is_gone_fails_the_build() -> None:
+    """Without this a renamed upstream row would quietly drop M 102 or bring the duplicate back."""
+    check_overrides([{"Name": "M102"}, {"Name": "NGC5866"}])
+    with pytest.raises(ValueError, match="NGC5866"):
+        check_overrides([{"Name": "M102"}])
+    with pytest.raises(ValueError, match="M102"):
+        check_overrides([{"Name": "NGC5866"}])

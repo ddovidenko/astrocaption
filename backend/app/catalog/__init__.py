@@ -100,17 +100,34 @@ def enrich_names(names: list[str]) -> list[str]:
 
 # --- the positional catalogue (objects.json), SPEC § 5.2 "Local catalogue" ---------------
 
-Source = Literal["sharpless", "lbn", "barnard", "ldn", "pgc"]
+Source = Literal[
+    "sharpless",
+    "lbn",
+    "barnard",
+    "ldn",
+    "pgc",
+    "supplement-star",
+    "supplement-cluster",
+    "supplement-dark",
+]
 
 # The kind an object of each source reports (ObjectOut.kind). Dark nebulae are nebulae: the
-# Objects tab has no fourth bucket.
+# Objects tab has no fourth bucket. The supplement is the handful of Messier and Caldwell
+# objects no solve reports (#302); its rows differ in kind, and a stored kind is recomputed from
+# the type at every start, so the kind is part of the source's name.
 KIND_BY_SOURCE: dict[str, Kind] = {
     "sharpless": "nebula",
     "lbn": "nebula",
     "barnard": "nebula",
     "ldn": "nebula",
     "pgc": "galaxy",
+    "supplement-cluster": "cluster",
+    "supplement-dark": "nebula",
 }
+
+#: Sources whose objects are stars (M 40, a double star): no entry above, because a star is not
+#: one of the three catalogue kinds; `app.objects.classify` asks for stars first.
+STAR_SOURCES: frozenset[str] = frozenset({"supplement-star"})
 
 OBJECTS_FILE = Path(__file__).with_name("objects.json")
 
@@ -171,7 +188,7 @@ def load_objects_catalog(path: Path) -> ObjectsCatalog:
             _bad(path, f"row {i} ({names[0]}) has ra/dec out of range")
         if not (radius > 0.0) or not math.isfinite(radius):
             _bad(path, f"row {i} ({names[0]}) has no positive radius")
-        if type_ not in KIND_BY_SOURCE:
+        if type_ not in KIND_BY_SOURCE and type_ not in STAR_SOURCES:
             _bad(path, f"row {i} ({names[0]}) has unknown type {type_!r}")
         objects.append(CatalogObject(names, ra, dec, radius, type_, unit_vector(ra, dec)))
     return ObjectsCatalog(version=data["version"], objects=tuple(objects))

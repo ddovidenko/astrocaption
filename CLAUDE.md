@@ -37,6 +37,7 @@ make names-vectors       # regenerate tests/fixtures/names/vectors.json from mod
 make safari-probe [OUT=path]   # self-contained HTML that measures the contract's strings in any browser (#72); default frontend/dist/safari-probe.html
 make names-catalog       # rebuild backend/app/catalog/names.json from OpenNGC (network)
 make objects-catalog     # rebuild backend/app/catalog/objects.json (Sharpless/Barnard/LDN/LBN/PGC) from VizieR (network)
+make collections-catalog  # rebuild backend/app/catalog/collections.json (the Catalogues section's four entry lists, #302) from OpenNGC, two CDS tables and objects.json (network); run it after make names-catalog or make objects-catalog
 make check-version TAG=v0.1.0   # the release workflow's tag guard: TAG must equal the version in pyproject, app/__init__.py, package.json and its lockfile
 make fonts               # refresh fonts/*.ttf + LICENSES from Google Fonts (network); family list in backend/scripts/fetch_fonts.py
 make favicons            # regenerate frontend/public/ icons from frontend/icon/icon-source.png

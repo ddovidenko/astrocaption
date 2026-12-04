@@ -13,6 +13,7 @@ from app.catalog import (
     enrich_names,
     kind_for,
     normalise,
+    objects_catalog,
     unit_vector,
 )
 from app.models import (
@@ -24,9 +25,16 @@ from app.models import (
     name_category,
     primary_name,
 )
-from app.objects import kind_of, merge_objects, objects_from_catalog, objects_from_nova, split_names
+from app.objects import (
+    classify,
+    kind_of,
+    merge_objects,
+    objects_from_catalog,
+    objects_from_nova,
+    split_names,
+)
 from app.wcs import Wcs
-from tests.conftest import NOVA_FIXTURES, NOVA_NARROW_FIXTURES, load_fixture
+from tests.conftest import NOVA_FIXTURES, NOVA_NARROW_FIXTURES, load_fixture, tan_wcs_text
 
 
 def test_primary_name_prefers_messier() -> None:
@@ -396,3 +404,48 @@ def test_a_dark_nebula_is_never_folded_into_a_bright_one_by_position() -> None:
     merged = merge_objects([cocoon], [b168, ldn], next_id=2)
     assert [o.catalog_names[0] for o in merged] == ["IC 5146", "B 168", "LDN 1055"]
     assert merged[0].catalog_names == ["IC 5146"]
+
+
+# --- the supplement (#302) -------------------------------------------------------------------
+
+
+def test_supplement_sources_classify_by_their_type() -> None:
+    assert classify("supplement-star", ["M 40"]) == "star"
+    assert classify("supplement-cluster", ["M 45", "Mel 22", "Pleiades"]) == "cluster"
+    assert classify("supplement-dark", ["C 99", "Coalsack Nebula"]) == "nebula"
+
+
+def test_the_coalsack_never_joins_a_bright_nebula_at_the_same_place() -> None:
+    bright = SolveObject(id=1, catalog_names=["LBN 1"], type="lbn", x=500, y=500, radius=200)
+    coalsack = SolveObject(
+        id=0, catalog_names=["C 99"], type="supplement-dark", x=500, y=500, radius=200
+    )
+    merged = merge_objects([bright], [coalsack], next_id=2)
+    assert [o.catalog_names for o in merged] == [["LBN 1"], ["C 99"]]
+
+
+def test_a_frame_on_the_double_cluster_gets_c14_between_its_two_clusters() -> None:
+    # A 2° field centred on the supplement's C 14 position, 3.6″ per pixel, north up.
+    wcs = Wcs.from_text(tan_wcs_text(35.175, 57.1375, 2000, 2000, 3.6))
+    hits = objects_from_catalog(wcs, 1.0, objects_catalog())
+    c14 = next(o for o in hits if "C 14" in o.catalog_names)
+    assert c14.type == "supplement-cluster"
+    assert {"Double Cluster", "h & chi Persei"} <= set(c14.catalog_names)
+    assert abs(c14.x - 1000) < 2 and abs(c14.y - 1000) < 2
+    assert c14.radius == pytest.approx(25 * 60 / 3.6)
+
+
+def test_a_frame_on_each_supplement_object_reports_it_with_its_aliases() -> None:
+    expected = {
+        "M 40": (185.5671, 58.0844, set()),
+        "M 45": (56.8692, 24.1053, {"Mel 22", "Pleiades"}),
+        "C 41": (66.725, 15.8667, {"Mel 25", "Hyades"}),
+        # The cloud's centre, east of Acrux; OpenNGC's own position is its western edge.
+        "C 99": (192.5, -62.5, {"Coalsack Nebula"}),
+    }
+    for name, (ra, dec, aliases) in expected.items():
+        wcs = Wcs.from_text(tan_wcs_text(ra, dec, 2000, 2000, 3.6))
+        hits = objects_from_catalog(wcs, 1.0, objects_catalog())
+        hit = next((o for o in hits if o.catalog_names[0] == name), None)
+        assert hit is not None, name
+        assert aliases <= set(hit.catalog_names), name

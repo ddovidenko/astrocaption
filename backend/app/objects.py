@@ -6,16 +6,23 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 
-from .catalog import KIND_BY_SOURCE, ObjectsCatalog, enrich_names, kind_for, normalise
+from .catalog import (
+    KIND_BY_SOURCE,
+    STAR_SOURCES,
+    ObjectsCatalog,
+    enrich_names,
+    kind_for,
+    normalise,
+)
 from .models import MAX_LABELS, ObjectKind, SolveObject, primary_name
 from .wcs import Wcs
 
-STAR_TYPES = frozenset({"bright", "hd"})
+STAR_TYPES = frozenset({"bright", "hd"}) | STAR_SOURCES  # nova's star rows, and the catalogue's
 
 #: Catalogue sources that list dark nebulae. nova's nebulae are bright ones, and a dark cloud
 #: sitting inside a bright nebula (B 168 in the Cocoon) is a separate object with its own label,
 #: so these never join an existing object by position.
-DARK_SOURCES = frozenset({"barnard", "ldn"})
+DARK_SOURCES = frozenset({"barnard", "ldn", "supplement-dark"})
 
 #: Designations that name a group of objects (Arp 270 is the pair NGC 3395/3396). They are
 #: carried as names but never used to decide that two objects are the same one.

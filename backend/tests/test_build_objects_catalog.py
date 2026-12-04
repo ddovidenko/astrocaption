@@ -6,10 +6,17 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
-from app.catalog import KIND_BY_SOURCE, CatalogObject, load_objects_catalog
+from app.catalog import (
+    KIND_BY_SOURCE,
+    STAR_SOURCES,
+    CatalogObject,
+    Source,
+    load_objects_catalog,
+)
 
 
 def write_catalog(
@@ -85,6 +92,8 @@ def test_kind_by_source_covers_every_source() -> None:
         "barnard": "nebula",
         "ldn": "nebula",
         "pgc": "galaxy",
+        "supplement-cluster": "cluster",
+        "supplement-dark": "nebula",
     }
 
 
@@ -147,6 +156,15 @@ deg\tdeg\t \t[0.1arcmin]\t
 333.500000\t+46.500000\t  68029\t 1.02\t
 000.000000\t+00.000000\t  99999\t 1.00\t(ARP112)              IC1613
 """
+
+
+TABLES = {
+    "sharpless": SHARPLESS_TSV,
+    "barnard": BARNARD_TSV,
+    "ldn": LDN_TSV,
+    "lbn": LBN_TSV,
+    "pgc": PGC_TSV,
+}
 
 
 def first_name(row: dict[str, object]) -> str:
@@ -225,7 +243,16 @@ def test_build_folds_an_lbn_row_into_its_sharpless_row_and_dedupes_same_names() 
     # Two Barnard rows called B 33: one row, the larger radius.
     assert [first_name(r) for r in rows].count("B 33") == 1
     assert by_first["B 33"]["radius_arcmin"] == 3.0
-    assert {r["type"] for r in rows} == {"sharpless", "barnard", "ldn", "lbn", "pgc"}
+    assert {r["type"] for r in rows} == {
+        "sharpless",
+        "barnard",
+        "ldn",
+        "lbn",
+        "pgc",
+        "supplement-star",
+        "supplement-cluster",
+        "supplement-dark",
+    }
 
 
 # --- the shipped file -----------------------------------------------------------------------
@@ -269,3 +296,59 @@ def test_build_keeps_galaxies_that_share_a_group_name_apart() -> None:
     pgc = [r for r in rows if r["type"] == "pgc"]
     assert [first_name(r) for r in pgc] == ["PGC 32424", "PGC 32434"]
     assert all("Arp 270" in _names(r) for r in pgc)
+
+
+# --- the supplement (#302): the objects no solve reports ---------------------------------------
+
+
+def test_build_appends_the_supplement_rows() -> None:
+    by_first = {first_name(r): r for r in build(TABLES)}
+    assert by_first["M 40"]["type"] == "supplement-star"
+    assert by_first["M 45"]["radius_arcmin"] == 75.0
+    assert by_first["C 14"] == {
+        "names": ["C 14"],
+        "ra": 35.175,
+        "dec": 57.1375,
+        "radius_arcmin": 25.0,
+        "type": "supplement-cluster",
+    }
+    assert by_first["C 41"]["type"] == "supplement-cluster"
+    assert by_first["C 99"]["type"] == "supplement-dark"
+
+
+def test_build_never_hands_out_the_supplement_rows_themselves() -> None:
+    """Folding mutates rows in place; a second build must start from the same supplement."""
+    build(TABLES)[-1]["names"].append("x")  # type: ignore[attr-defined]
+    assert all("x" not in _names(r) for r in build(TABLES))
+
+
+def test_load_objects_catalog_accepts_a_star_source(tmp_path: Path) -> None:
+    path = write_catalog(
+        tmp_path / "objects.json",
+        [
+            {
+                "names": ["M 40"],
+                "ra": 185.5671,
+                "dec": 58.0844,
+                "radius_arcmin": 1.0,
+                "type": "supplement-star",
+            }
+        ],
+    )
+    assert load_objects_catalog(path).objects[0].type == "supplement-star"
+
+
+def test_every_source_has_a_kind_or_is_a_star_source_and_never_both() -> None:
+    sources = set(get_args(Source))
+    assert sources == set(KIND_BY_SOURCE) | STAR_SOURCES
+    assert not set(KIND_BY_SOURCE) & STAR_SOURCES
+
+
+def test_the_shipped_catalogue_carries_the_supplement_and_one_row_for_ngc_5866() -> None:
+    cat = objects_catalog()
+    names = {n for o in cat.objects for n in o.names}
+    assert {"M 40", "M 45", "C 14", "C 41", "C 99"} <= names
+    # M 102 is not a row: the names table gives it to NGC 5866 when the lookup enriches a hit,
+    # and a second row carrying NGC 5866 would become a second object where nova missed it.
+    assert sum(1 for o in cat.objects if "NGC 5866" in o.names) == 1
+    assert "M 102" not in names
