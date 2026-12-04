@@ -1086,3 +1086,34 @@ def test_rename_refuses_an_empty_or_overlong_title_and_an_unknown_image(
         anon_client.put(f"/api/images/{image['id']}/title", json={"title": "Orion"}).status_code
         == 401
     )
+
+
+def test_list_images_filters_by_catalogue_entry(client: TestClient, sample_jpeg: Path) -> None:
+    """`entry=collection:designation` (#302), matched like a name and combined with the rest."""
+    image_id = upload(client, sample_jpeg)["id"]
+    assert wait_for_status(client, image_id, {"solved", "failed"})["solve_status"] == "solved"
+
+    def ids(**params: str) -> list[str]:
+        return list_ids(client, "/api/images", **params)
+
+    assert ids(entry="messier:M 42") == [image_id]
+    assert ids(entry="messier:m42") == [image_id]
+    assert ids(entry="messier:Messier 42") == [image_id]
+    assert ids(entry="messier:M 1") == []  # a real entry this field does not hold
+    assert ids(entry="messier:M 42", kind="nebula", q="orion") == [image_id]
+    assert ids(entry="messier:M 42", kind="cluster") == []
+    assert ids(entry="Messier : M 42") == [image_id]  # the key is matched as loosely
+    with client.app.state.db.connect() as conn:  # type: ignore[attr-defined]
+        conn.execute("UPDATE images SET solve_status = 'failed' WHERE id = ?", (image_id,))
+    assert ids(entry="messier:M 42") == []  # a failed re-solve keeps its rows but is not listed
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["messier", "ngc:NGC 1976", "messier:M 111", "caldwell:M 42", ":", "", "messier:", "m" * 300],
+)
+def test_a_bad_entry_value_is_a_422_with_a_plain_message(client: TestClient, value: str) -> None:
+    for path in ("/api/images", "/api/gallery"):
+        resp = client.get(path, params={"entry": value})
+        assert resp.status_code == 422, (path, value)
+        assert resp.json() == {"detail": "Unknown catalogue entry."}

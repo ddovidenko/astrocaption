@@ -36,6 +36,7 @@ frontend/src/App.tsx ──fetch──▶ /api/images ...           (backend/app
 | `app/objects.py` | nova annotations → objects in original pixels; splits star names; stable ids. |
 | `app/catalog/` | OpenNGC-derived `names.json` (CC BY-SA 4.0) adding Messier/Caldwell/common names to NGC/IC designations, and OpenNGC's object types, folded into the kind (galaxy / nebula / cluster) that `ObjectOut.kind` reports. `objects.json` (CDS tables, `CDS-ATTRIBUTION.md`): Sharpless, Barnard, LDN, LBN, PGC ≥ 1′ with positions and sizes, plus a five-row supplement of Messier and Caldwell objects nothing else reports (#302), looked up through the WCS. `collections.json` (OpenNGC, CC BY-SA 4.0, and the same CDS tables; loaded by `collections.py`): the entry lists of Messier, Caldwell, Sharpless and Barnard for the Catalogues section. |
 | `app/wcs.py` | The stored WCS header parsed; TAN+SIP projection both ways, stdlib only. |
+| `app/collection_index.py` | Which catalogue entries (Messier, Caldwell, Sharpless, Barnard) an image's enabled labels cover, same-spot rule included; `db.py` stores the result in `collection_entries` on every label write and re-derives it at start (#302). |
 | `app/catalog_backfill.py` | Startup: looks the local catalogue up for images stamped with an older catalogue version; additive. |
 | `app/placement.py` | Deterministic auto-placer. Shared vectors in `tests/fixtures/placement/`. |
 | `app/layout.py` | Default style per image size, enabled rule, placement glue, re-solve rematch. |

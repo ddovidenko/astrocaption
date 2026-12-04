@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from ..collection_index import Entry, entry_of
 from ..config import Settings, SettingsSource
 from ..db import (
     PAGE_LIMIT,
@@ -354,6 +355,24 @@ PublishedParam = Annotated[bool | None, Query()]
 #: Public filters (SPEC § 8): an object kind stored at insert, and upload days in UTC.
 KindParam = Annotated[ObjectKind | None, Query()]
 DateParam = Annotated[date | None, Query()]
+UNKNOWN_ENTRY = "Unknown catalogue entry."
+
+
+def parse_entry(entry: Annotated[str | None, Query()] = None) -> Entry | None:
+    """The list filter's ``entry=collection:designation`` (#302) as an index key. The
+    designation is matched the way a catalogue name is (``messier:m42``); anything that is not
+    an entry of the named collection is a 422."""
+    if entry is None:
+        return None
+    collection, _, designation = entry.partition(":")
+    found = entry_of(designation)
+    if found is None or found[0] != collection.strip().casefold():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, UNKNOWN_ENTRY)
+    return found
+
+
+#: Public filter: one catalogue entry, ``messier:M 42``, already resolved for the handler.
+EntryParam = Annotated[Entry | None, Depends(parse_entry)]
 
 
 @router.get("")
@@ -368,13 +387,20 @@ async def list_images(
     kind: KindParam = None,
     since: DateParam = None,
     until: DateParam = None,
+    entry: EntryParam = None,
 ) -> Page[ImageOut]:
     try:
         page = db.list_images(
             limit,
             before,
             ListFilter(
-                q=q, status=status_filter, published=published, kind=kind, since=since, until=until
+                q=q,
+                status=status_filter,
+                published=published,
+                kind=kind,
+                since=since,
+                until=until,
+                entry=entry,
             ),
         )
     except UnknownCursor:
