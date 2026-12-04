@@ -65,6 +65,8 @@ a new one inside the running container and logs every browser out; on a source c
 | Upload limit | `ASTROCAPTION_MAX_UPLOAD_MB` env, or `"max_upload_mb"`, or the config page | 60 (and 300 megapixels) |
 | Site title | `ASTROCAPTION_SITE_TITLE` env, or `"site_title"`, or the config page | AstroCaption |
 | Public gallery | `ASTROCAPTION_PUBLIC_GALLERY` env (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, case-insensitive), or `"public_gallery_enabled"`, or the config page | on |
+| Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable. The Config page gains the switch with the Catalogues page | off |
+| Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable. Off hides each catalogue's total and percentage, not the count of photographed entries | on |
 | Data directory | `ASTROCAPTION_DATA_DIR` env | `/data` in the container |
 | Default label style | `"default_style"` object in `data/config.json`, or the config page | built-in defaults (size-relative for the four size fields) |
 | Default-enabled size | `ASTROCAPTION_MIN_LABEL_RADIUS_PERCENT` env, or `"min_label_radius_percent"`, or the config page: an object whose radius is at least this % of the image width starts drawn; 0 draws every object with a known size; applies to new solves and re-solves only | 0.4 (bounds 0–10) |

@@ -112,6 +112,9 @@ class Settings:
     max_upload_mb: int
     site_title: str
     public_gallery_enabled: bool = True  # SPEC § 5.5: the logged-out gallery can be switched off
+    # What a visitor's Catalogues pages show (#302); config.json only, no environment override.
+    catalogues_show_missing: bool = False  # entries nobody has photographed yet
+    catalogues_show_completion: bool = True  # each catalogue's total and percentage
     nova_base_url: str = DEFAULT_NOVA_BASE_URL
     # The two solve knobs are process-level: read once at start from the environment, never
     # lockable and never on the config page (changing them means restarting the app).
@@ -271,18 +274,19 @@ def _flag_from_env(raw: str, var: str) -> bool:
     return True
 
 
-def _flag_from_config(raw: object) -> bool:
-    """``public_gallery_enabled`` from config.json: unset means on, a JSON boolean is taken as
-    is, anything else is logged and treated as on."""
+def _bool_from_config(
+    cfg: Mapping[str, object], key: str, *, default: bool, otherwise: str = "the default applies"
+) -> bool:
+    """An on/off setting from config.json: unset means ``default``, a JSON boolean is taken as
+    is, anything else is logged by key (never by value) and ``default`` applies. ``otherwise``
+    ends the log line with what that means for the owner."""
+    raw = cfg.get(key)
     if raw is None:
-        return True
+        return default
     if isinstance(raw, bool):
         return raw
-    log.warning(
-        "ignoring public_gallery_enabled in config.json: not true/false; the public gallery"
-        " stays on"
-    )
-    return True
+    log.warning("ignoring %s in config.json: not true/false; %s", key, otherwise)
+    return default
 
 
 def _positive_seconds(raw: object, *, default: float, name: str, lo: float, hi: float) -> float:
@@ -355,7 +359,9 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     gallery_on = (
         _flag_from_env(gallery_env, gallery_var or "ASTROCAPTION_PUBLIC_GALLERY")
         if gallery_env is not None
-        else _flag_from_config(cfg.get("public_gallery_enabled"))
+        else _bool_from_config(
+            cfg, "public_gallery_enabled", default=True, otherwise="the public gallery stays on"
+        )
     )
     default_style = _normalise_style(cfg.get("default_style"))
     radius_env = from_env["min_label_radius_percent"][0]
@@ -403,6 +409,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         max_upload_mb=max_mb,
         site_title=str(title),
         public_gallery_enabled=gallery_on,
+        catalogues_show_missing=_bool_from_config(cfg, "catalogues_show_missing", default=False),
+        catalogues_show_completion=_bool_from_config(
+            cfg, "catalogues_show_completion", default=True
+        ),
         nova_base_url=e.get("NOVA_BASE_URL", DEFAULT_NOVA_BASE_URL).rstrip("/"),
         solve_poll_seconds=poll_seconds,
         solve_timeout_seconds=solve_timeout,

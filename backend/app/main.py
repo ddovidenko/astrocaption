@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from . import __version__, catalog_backfill, spa
-from .api import auth, config, docs, fonts, gallery, health, images, uploads
+from .api import auth, catalogues, config, docs, fonts, gallery, health, images, uploads
 from .auth import (
     LoginLimiter,
     PasswordRefused,
@@ -43,6 +43,9 @@ API_ROUTERS = (
     config.router,
     docs.router,
     fonts.router,
+    catalogues.router,
+    # Before gallery.router: its /api/gallery/{image_id} would answer /api/gallery/catalogues.
+    catalogues.public_router,
     gallery.router,
     gallery.public_router,  # /sitemap.xml and /robots.txt
     images.router,

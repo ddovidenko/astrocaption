@@ -304,6 +304,10 @@ Public (no session; 404 for everything while the gallery is off, same message as
   missing entries are hidden, entries with no photo are not in the response at all. The response
   also carries `show_missing` and `show_completion` so the page knows which controls to draw.
 
+  Changed 2026-12-04 (owner): an image whose export files are gone is neither counted nor
+  linked, so a card's "3 photos" always matches the filtered gallery it opens, which skips
+  such an image. `total` is sent as null, not left out, while completion is hidden.
+
 An unknown `key` is a 404. Each endpoint is one query over `collection_entries` joined with
 `images`, plus the bundled file; no paging (the largest collection is 349 small rows, and the
 thumbnails load lazily).
@@ -407,7 +411,8 @@ Supernova remnant · Tau Globular cluster · Aqr
 1. **Data:** `collections.json` and its script and target; the five objects; M 102 in both name sources.
 2. **Index:** schema 9, `entries_for`, the three write paths, the start-up pass, the `entry`
    filter on both list APIs and both list pages.
-3. **API and settings:** the two routers, the two config keys, the Config panel.
+3. **API and settings:** the two routers, the two config keys. (The Config panel moved to
+   PR 4, owner 2026-12-04: its switches change nothing visible until the page exists.)
 4. **Page:** routes, navigation, picker, grid, head tags, sitemap, e2e, screenshots, SPEC and
    INSTALL.
 

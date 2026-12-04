@@ -19,6 +19,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ValidationError
 
+from .catalog.collections import CollectionKey
 from .collection_index import Entry, entries_for
 from .models import (
     Annotations,
@@ -52,6 +53,14 @@ class ImagePage(NamedTuple):
     next: str | None
 
 
+class EntryPhoto(NamedTuple):
+    """One row of the catalogue index with the image it belongs to (#302)."""
+
+    collection: str
+    designation: str
+    image: ImageRecord
+
+
 class PageDecoration(NamedTuple):
     """What the list endpoint adds to one of its rows (#226)."""
 
@@ -65,6 +74,11 @@ class PageDecoration(NamedTuple):
 _GALLERY_CONDS = ("published = 1", "solve_status = ?")
 _GALLERY_VALUES = (SolveStatus.SOLVED.value,)
 _GALLERY_WHERE = " AND ".join(_GALLERY_CONDS)
+
+#: What makes an image a photo of the catalogue entries indexed for it (#302): a failed or
+#: running re-solve keeps the rows of its last labels, and is not a photo of them until it is
+#: solved again. The `entry` list filter and the Catalogues figures share it.
+_SOLVED_COND = f"solve_status = '{SolveStatus.SOLVED.value}'"
 
 
 def _marks(values: list[str]) -> str:
@@ -167,9 +181,7 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
             "EXISTS (SELECT 1 FROM collection_entries ce WHERE ce.image_id = images.id"
             " AND ce.collection = ? AND ce.designation = ?)"
         )
-        # A failed or running re-solve keeps the rows of its last labels; it is not a photo
-        # of the entry until it is solved again.
-        conds.append("solve_status = 'solved'")
+        conds.append(_SOLVED_COND)
         values.extend(filter.entry)
     # Last: SQLite tests the terms in this order, and the search's two Python functions cost
     # more per row than everything above.
@@ -953,6 +965,45 @@ class Database:
         a names correction or a restored database cannot leave the index stale."""
         with self.connect() as conn, _transaction(conn, immediate=True):
             return _reindex_all(conn)
+
+    def entry_photos(
+        self, *, public: bool, collection: CollectionKey | None = None
+    ) -> list[EntryPhoto]:
+        """The catalogue index joined with its images, newest image first: every solved image
+        for the owner; for a visitor (``public``) only published ones with an export stamp.
+        Whether the export files still exist is the caller's check. Without the WCS header.
+        An index cell that is not UTF-8 (never written by this code) is left out with a
+        warning, as the index's own reader does, so one odd row cannot fail the section."""
+        conds = [f"images.{_SOLVED_COND}"]
+        values: list[object] = []
+        if public:
+            conds += ["images.published = 1", "images.exported_at IS NOT NULL"]
+        if collection is not None:
+            conds.append("ce.collection = ?")
+            values.append(collection)
+        # No column name is shared by the two tables, so the image columns need no prefix.
+        sql = (
+            "SELECT CAST(ce.collection AS BLOB) AS ce_collection,"
+            f" CAST(ce.designation AS BLOB) AS ce_designation, {_LIGHT_COLUMNS}"
+            " FROM collection_entries ce JOIN images ON images.id = ce.image_id"
+            f" WHERE {' AND '.join(conds)}"
+            " ORDER BY images.rowid DESC, ce.collection, ce.designation"
+        )
+        with self.connect() as conn:
+            rows = conn.execute(sql, values).fetchall()
+        out: list[EntryPhoto] = []
+        images: dict[str, ImageRecord] = {}
+        for row in rows:  # an image with several entries is parsed once
+            image = images.get(row["id"])
+            if image is None:
+                image = images[row["id"]] = _row_to_image(row)
+            try:
+                entry = _text(row["ce_collection"]), _text(row["ce_designation"])
+            except (ValueError, TypeError):
+                log.warning("catalogue index: skipping an unreadable row of image %s", image.id)
+                continue
+            out.append(EntryPhoto(*entry, image))
+        return out
 
     def collection_entries(self, image_id: str) -> set[tuple[str, str]]:
         """The ``(collection, designation)`` pairs stored for one image."""

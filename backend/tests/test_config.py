@@ -548,3 +548,29 @@ def test_min_label_radius_percent_reads_the_file_and_the_env_and_clamps(
     with caplog.at_level(logging.WARNING, logger="app.config"):
         assert load_settings(env_for(tmp_path)).min_label_radius_percent == 0.4
     assert "min_label_radius_percent" in caplog.text
+
+
+def test_catalogue_settings_default_and_read_from_config(tmp_path: Path) -> None:
+    s = load_settings(env_for(tmp_path))
+    assert (s.catalogues_show_missing, s.catalogues_show_completion) == (False, True)
+    (tmp_path / "config.json").write_text(
+        json.dumps({"catalogues_show_missing": True, "catalogues_show_completion": False})
+    )
+    s = load_settings(env_for(tmp_path))
+    assert (s.catalogues_show_missing, s.catalogues_show_completion) == (True, False)
+    assert s.locked_by == {}
+
+
+@pytest.mark.parametrize("bad", ["no", 0, 1, [], "SECRET"])
+def test_a_catalogue_setting_that_is_not_a_boolean_keeps_its_default(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, bad: object
+) -> None:
+    (tmp_path / "config.json").write_text(
+        json.dumps({"catalogues_show_missing": bad, "catalogues_show_completion": bad})
+    )
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert (s.catalogues_show_missing, s.catalogues_show_completion) == (False, True)
+    assert "catalogues_show_missing" in caplog.text
+    assert "catalogues_show_completion" in caplog.text
+    assert "SECRET" not in caplog.text

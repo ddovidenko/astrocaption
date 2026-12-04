@@ -16,6 +16,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StringConstraints,
     ValidationError,
     ValidationInfo,
@@ -592,6 +593,52 @@ class Page[T](BaseModel):
     next: str | None
 
 
+class CatalogueImage(BaseModel):
+    """The picture on a catalogue card (#302): the newest image that has the entry."""
+
+    id: str
+    title: str
+    thumb_url: str
+
+
+class CatalogueSummary(BaseModel):
+    """One catalogue's tile: how much of it has been photographed."""
+
+    key: str
+    title: str
+    photographed: int
+    #: The catalogue's size; null only for a visitor while completion is hidden.
+    total: int | None
+
+
+class CatalogueEntryOut(BaseModel):
+    """One card: the bundled entry (``collections.json``) and its photos. Numbers as stored;
+    formatting is the page's."""
+
+    designation: str
+    name: str | None
+    type: str
+    constellation: str | None
+    ra: float
+    dec: float
+    size_arcmin: float | None
+    magnitude: float | None
+    photos: int
+    image: CatalogueImage | None
+
+
+class CatalogueDetail(CatalogueSummary):
+    entries: list[CatalogueEntryOut]
+
+
+class PublicCatalogueDetail(CatalogueDetail):
+    """A visitor's catalogue, with the two settings that shaped it so the page knows which
+    controls to draw."""
+
+    show_missing: bool
+    show_completion: bool
+
+
 class GalleryItem(BaseModel):
     """One published image as a visitor sees it (SPEC § 8, public). Only URLs under
     ``/api/gallery``; never a path, never anything about the solve."""
@@ -690,6 +737,10 @@ class ConfigOut(BaseModel):
     solve_timeout_seconds: float
     #: Files larger than this go up in chunks of this size (#166); the browser picks the path.
     upload_chunk_mb: int
+    #: What a visitor's Catalogues pages show (#302): entries with no photo, and each
+    #: catalogue's total and percentage.
+    catalogues_show_missing: bool
+    catalogues_show_completion: bool
 
 
 class UploadSessionRequest(BaseModel):
@@ -755,12 +806,17 @@ class ConfigUpdate(BaseModel):
     #: every object with a known size. Applies to new solves and re-solves, never to stored
     #: documents.
     min_label_radius_percent: float | None = Field(default=None, ge=0, le=10)
+    #: The visitor's Catalogues pages (#302). Strict: only a JSON true or false.
+    catalogues_show_missing: StrictBool | None = None
+    catalogues_show_completion: StrictBool | None = None
 
     @field_validator(
         "site_title",
         "max_upload_mb",
         "public_gallery_enabled",
         "min_label_radius_percent",
+        "catalogues_show_missing",
+        "catalogues_show_completion",
         mode="before",
     )
     @classmethod

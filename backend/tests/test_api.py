@@ -77,6 +77,8 @@ def test_health_and_fonts(client: TestClient) -> None:
         "solve_timeout_seconds": 10,
         "upload_chunk_mb": 16,
         "min_label_radius_percent": 0.4,
+        "catalogues_show_missing": False,
+        "catalogues_show_completion": True,
     }
     fonts = client.get("/api/fonts").json()
     assert len(fonts) == 24
