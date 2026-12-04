@@ -60,7 +60,8 @@ Codespace, which does the same. `make test`, `make lint` and `make e2e` are the 
 ## Licence
 
 MIT. Bundled fonts carry their own open-font licences in `fonts/LICENSES/` (OFL, and the Ubuntu
-Font Licence for Ubuntu); the object-name table in `backend/app/catalog/names.json` is derived
+Font Licence for Ubuntu); the object-name table in `backend/app/catalog/names.json` and the Messier and
+Caldwell lists in `collections.json` beside it (and four supplement rows of `objects.json`) are derived
 from [OpenNGC](https://github.com/mattiaverga/OpenNGC) under CC BY-SA 4.0 (see
 `backend/app/catalog/OPENNGC-LICENSE.md`). Plate solving is a service of
 [astrometry.net](https://astrometry.net); every solve uploads a reduced copy of your image to

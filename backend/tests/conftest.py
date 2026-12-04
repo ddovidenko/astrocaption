@@ -43,6 +43,31 @@ def nova_result(fixtures_dir: Path = NOVA_FIXTURES) -> SolveResult:
     )
 
 
+def tan_wcs_text(ra: float, dec: float, width: int, height: int, arcsec_per_px: float) -> str:
+    """A minimal north-up, east-left TAN header centred on (ra, dec), as 80-column cards: a frame
+    aimed anywhere in the sky, for objects the two recorded fields do not hold."""
+    scale = arcsec_per_px / 3600
+
+    def card(key: str, value: object) -> str:
+        return f"{key:<8}= {value!s:>20}".ljust(80)
+
+    cards = [
+        card("CTYPE1", "'RA---TAN'"),
+        card("CTYPE2", "'DEC--TAN'"),
+        card("CRVAL1", repr(float(ra))),
+        card("CRVAL2", repr(float(dec))),
+        card("CRPIX1", repr(width / 2)),
+        card("CRPIX2", repr(height / 2)),
+        card("CD1_1", repr(-scale)),
+        card("CD1_2", "0.0"),
+        card("CD2_1", "0.0"),
+        card("CD2_2", repr(-scale)),
+        card("IMAGEW", width),
+        card("IMAGEH", height),
+    ]
+    return "".join(cards)
+
+
 def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
     values: dict[str, Any] = {
         "data_dir": tmp_path / "data",

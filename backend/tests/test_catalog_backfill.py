@@ -14,7 +14,7 @@ from app.catalog_backfill import run
 from app.config import Settings
 from app.db import Database
 from app.models import SolveObject
-from tests.conftest import FakeSolver, make_worker, seed_image
+from tests.conftest import FakeSolver, make_worker, seed_image, tan_wcs_text
 
 
 def solved_without_catalogue(settings: Settings, db: Database, image_id: str = "img-1") -> None:
@@ -187,3 +187,34 @@ def test_backfill_leaves_an_image_with_an_unreadable_header_unstamped(
     got = db.get_image("img-1")
     assert got is not None and got.objects_catalog is None
     assert "catalogue lookup skipped" in caplog.text and "img-1" in caplog.text
+
+
+def test_backfill_gives_a_stored_ngc_5866_object_the_name_m102(settings: Settings) -> None:
+    """#302: M 102 is NGC 5866. An image solved before that gains the name at the next start,
+    from the catalogue row for the galaxy, and no second object for it."""
+    db = Database(settings.db_path)
+    rec = seed_image(settings, db)
+    asyncio.run(make_worker(settings, db, FakeSolver()).process(rec.id))
+    ann = db.get_annotations(rec.id)
+    assert ann is not None
+    galaxy = SolveObject(id=1, catalog_names=["NGC 5866"], type="ngc", x=1500, y=1000, radius=95)
+    label = ann.labels[0].model_copy(update={"object_id": 1, "x": 1500.0, "y": 1000.0})
+    db.replace_objects(rec.id, [galaxy])
+    db.save_annotations(ann.model_copy(update={"labels": [label], "version": ann.version + 1}))
+    db.update_image(
+        rec.id,
+        {
+            "wcs_text": tan_wcs_text(226.6225, 55.763056, rec.width, rec.height, 3.6),
+            "solve_scale": 1.0,
+            "objects_catalog": None,
+        },
+    )
+
+    run(db, settings)
+
+    objects = db.get_objects(rec.id)
+    first = objects[0]
+    assert first.id == 1 and first.catalog_names[0] == "NGC 5866"
+    assert "M 102" in first.catalog_names
+    assert sum(1 for o in objects if "NGC 5866" in o.catalog_names) == 1
+    assert sum(1 for o in objects if "M 102" in o.catalog_names) == 1

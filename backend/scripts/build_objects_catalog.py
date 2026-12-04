@@ -37,6 +37,55 @@ QUERIES: dict[str, str] = {
 # listed (and, at 5′, below the default-enabled threshold on most fields).
 DEFAULT_RADIUS_ARCMIN = 5.0
 
+# The supplement (#302): Messier and Caldwell objects that neither nova nor the five tables
+# report, so that both lists can be completed. Positions (J2000) and the M 45, C 14 and C 41
+# sizes are OpenNGC's (addendum.csv rows M040, Mel022, C014, C041; radius is half MajAx), with
+# two exceptions. M 40 is the double star Winnecke 4, 52″ apart: 1′ marks the pair. The Coalsack
+# (C 99): OpenNGC's position (12h31m, -63°45′) is the cloud's western edge beside Acrux and it
+# gives no size, so the row is hand-kept at the cloud's centre, 12h50m, -62°30′, with a 210′
+# radius, half the long axis of 7° × 5° (both from Wikipedia's "Coalsack Nebula" infobox, read
+# 2026-12-01); a frame aimed at the Coalsack must contain the row's centre to report it.
+# C 14 is the Double Cluster: one position between NGC 869 and NGC 884, wide enough for both.
+# The type carries each row's kind (see app.catalog.KIND_BY_SOURCE and STAR_SOURCES). One name
+# each: the names table adds Mel 22, Pleiades, Hyades and the rest when a hit is enriched.
+SUPPLEMENT: tuple[dict[str, object], ...] = (
+    {
+        "names": ["M 40"],
+        "ra": 185.5671,
+        "dec": 58.0844,
+        "radius_arcmin": 1.0,
+        "type": "supplement-star",
+    },
+    {
+        "names": ["M 45"],
+        "ra": 56.8692,
+        "dec": 24.1053,
+        "radius_arcmin": 75.0,
+        "type": "supplement-cluster",
+    },
+    {
+        "names": ["C 14"],
+        "ra": 35.175,
+        "dec": 57.1375,
+        "radius_arcmin": 25.0,
+        "type": "supplement-cluster",
+    },
+    {
+        "names": ["C 41"],
+        "ra": 66.725,
+        "dec": 15.8667,
+        "radius_arcmin": 164.5,
+        "type": "supplement-cluster",
+    },
+    {
+        "names": ["C 99"],
+        "ra": 192.5,
+        "dec": -62.5,
+        "radius_arcmin": 210.0,
+        "type": "supplement-dark",
+    },
+)
+
 # PGC cross-names worth carrying (they are what the merge with nova's objects matches on).
 KEEP_CROSS = {"NGC", "IC", "UGC", "ARP"}
 _CROSS = re.compile(r"^\(?([A-Za-z]+)0*(\d+[A-Za-z]?)\)?$")
@@ -207,6 +256,8 @@ def build(tables: dict[str, str]) -> list[Row]:
             float(existing["radius_arcmin"]),  # type: ignore[arg-type]
             float(r["radius_arcmin"]),  # type: ignore[arg-type]
         )
+    # Copies: a fold above edits rows in place, and the constant must survive a second build.
+    unique.extend({**row, "names": list(_names(row))} for row in SUPPLEMENT)
     return unique
 
 
@@ -233,7 +284,8 @@ def main(argv: list[str]) -> int:
     OUT.write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
     )
-    counts = {source: sum(1 for r in rows if r["type"] == source) for source in PARSERS}
+    sources = [*PARSERS, *dict.fromkeys(str(r["type"]) for r in SUPPLEMENT)]
+    counts = {source: sum(1 for r in rows if r["type"] == source) for source in sources}
     print(
         f"wrote {OUT.name} (version {version}): {len(rows)} objects,"
         f" {OUT.stat().st_size // 1024} KB; {counts}"

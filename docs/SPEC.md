@@ -105,18 +105,21 @@ No multi-user, no roles, no invites in v1.
    (assigned by descending radius, then name). *M1 note:* nova returns one designation per deep-sky
    object (`NGC 1976`) and `"ι Ori / 44 Ori"` plus a proper name for bright stars. The app splits the
    star names and appends aliases from a bundled OpenNGC-derived table (`backend/app/catalog/names.json`:
-   Messier, Caldwell, common names and a few more catalogues). Entries are never merged: nova places
+   Messier, Caldwell, common names and a few more catalogues; M 102 is read as NGC 5866, not as
+   OpenNGC's duplicate of M 101, #302). Entries are never merged: nova places
    NGC 1980 and ι Ori at the same pixel and they are different objects. The label's primary line is
    chosen by the style's *name preference* (§ 6.3).
    Then the **local catalogue** is looked up (#17): `backend/app/catalog/objects.json` (Sharpless, Barnard,
    LDN, LBN, and PGC galaxies with D25 ≥ 1′, built from CDS VizieR tables by `make objects-catalog`, see
-   `CDS-ATTRIBUTION.md`) is projected through the stored WCS (`app/wcs.py`, TAN + SIP in plain Python; the
+   `CDS-ATTRIBUTION.md`; plus a five-row supplement of Messier and Caldwell objects that neither nova nor
+   those tables report, so both lists can be completed (#302): M 40, M 45, C 14 as one position between
+   the Double Cluster's two halves, C 41 and C 99) is projected through the stored WCS (`app/wcs.py`, TAN + SIP in plain Python; the
    recorded fixtures pin it to nova's own pixels within 0.5 px). Every row whose centre lands in the solve copy
    is a hit. A hit sharing a name with a nova object joins it (names appended; nova's position and radius
    stay), as does a hit of the same kind within half the smaller radius of a nova object's centre; the rest
    are appended after nova's ids, by descending radius then name, capped at 5 000 labels. Two exceptions
    keep distinct objects apart: a group designation (Arp 270 is the pair NGC 3395/3396) is carried as a name
-   but never joins objects, and dark nebulae (Barnard, LDN) never join by position (B 168 sits inside the
+   but never joins objects, and dark nebulae (Barnard, LDN, the supplement's Coalsack) never join by position (B 168 sits inside the
    Cocoon and keeps its own label). The catalogue is an add-on: a header the projection cannot read, or any
    failure of the lookup, is logged and the image keeps nova's objects alone, unstamped. The row records the catalogue
    version it was looked up against (`objects_catalog`); at startup, before requests are served, images whose
@@ -504,7 +507,8 @@ objects (per image, from nova and the local catalogue; rewritten only by a re-so
   image_id
   catalog_names json  ["NGC 1976","M 42","Orion Nebula"]
   type          text  (nova's `type`: ngc|ic|messier|bright|hd|…, or the local catalogue's source:
-                       sharpless|lbn|barnard|ldn|pgc)
+                       sharpless|lbn|barnard|ldn|pgc, or the supplement's
+                       supplement-star|supplement-cluster|supplement-dark, whose name carries the kind)
   x, y          float  (original pixels)
   radius        float
   kind          text  (galaxy|nebula|cluster|star|other: the Objects-tab bucket, stored at insert,

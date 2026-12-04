@@ -942,6 +942,23 @@ def test_reclassify_objects_updates_only_the_rows_whose_kind_changed(tmp_path: P
     assert db.reclassify_objects() == 0
 
 
+def test_reclassify_keeps_a_supplement_star_a_star(tmp_path: Path) -> None:
+    """M 40 is a double star from the catalogue supplement (#302). Its kind is recomputed from
+    (type, names) at every start, so the type has to carry it."""
+    db = Database(tmp_path / "t.sqlite")
+    db.init()
+    db.insert_image(_plain_image("a", "2026-09-01T00:00:00Z"))
+    db.replace_objects(
+        "a",
+        [SolveObject(id=1, catalog_names=["M 40"], type="supplement-star", x=1.0, y=1.0, radius=1)],
+    )
+    assert [o.kind for o in db.get_objects("a")] == ["star"]
+    reopened = Database(tmp_path / "t.sqlite")
+    reopened.init()
+    assert reopened.reclassify_objects() == 0
+    assert [o.kind for o in reopened.get_objects("a")] == ["star"]
+
+
 def test_published_images_are_the_gallery_rows_newest_first(tmp_path: Path) -> None:
     # The sitemap's rows (#187): published and currently solved, newest first by insertion,
     # no page. The second row is published but solving, the third unpublished.

@@ -99,6 +99,13 @@ KIND_BY_TYPE: dict[str, str] = {
 }
 
 
+# M 102: OpenNGC follows the reading that it is a second observation of M 101 and lists it as a
+# duplicate row. The app follows the usual modern reading, NGC 5866, so that the Messier list has
+# 110 objects to photograph (#302): the duplicate row is dropped and NGC 5866 gets the number.
+SKIPPED_ROWS = frozenset({"M102"})
+EXTRA_MESSIER: dict[str, int] = {"NGC5866": 102}
+
+
 def pretty(designation: str) -> str:
     """``NGC1976`` → ``NGC 1976``, ``C 031`` → ``C 31``, ``Mel022`` → ``Mel 22``."""
     d = " ".join(designation.split())
@@ -126,6 +133,8 @@ def build(rows: list[dict[str, str]]) -> tuple[list[list[str]], dict[str, str]]:
     groups: list[list[str]] = []
     kinds: dict[str, str] = {}
     for row in rows:
+        if row["Name"] in SKIPPED_ROWS:
+            continue
         canonical = row
         extra: list[str] = []
         if row["Type"] == "Dup":
@@ -141,6 +150,8 @@ def build(rows: list[dict[str, str]]) -> tuple[list[list[str]], dict[str, str]]:
         names: list[str] = [pretty(row["Name"])] + extra
         if canonical.get("M"):
             names.append(f"M {int(canonical['M'])}")
+        if canonical["Name"] in EXTRA_MESSIER:
+            names.append(f"M {EXTRA_MESSIER[canonical['Name']]}")
         for ident in canonical.get("Identifiers", "").split(","):
             ident = ident.strip()
             m = re.match(r"^([A-Za-z]+)", ident)
@@ -162,9 +173,20 @@ def build(rows: list[dict[str, str]]) -> tuple[list[list[str]], dict[str, str]]:
     return groups, kinds
 
 
+def check_overrides(rows: list[dict[str, str]]) -> None:
+    """Fail when a row the hand-kept tables name is gone from OpenNGC: ``build`` matches them by
+    name alone, so a renamed row would otherwise change the Messier names without a word."""
+    present = {row["Name"] for row in rows}
+    gone = sorted((SKIPPED_ROWS | EXTRA_MESSIER.keys()) - present)
+    if gone:
+        raise ValueError(f"OpenNGC no longer has the row(s) {', '.join(gone)}: check the overrides")
+
+
 def main(argv: list[str]) -> int:
     source = Path(argv[argv.index("--from") + 1]) if "--from" in argv else None
-    groups, kinds = build(load_rows(source))
+    rows = load_rows(source)
+    check_overrides(rows)
+    groups, kinds = build(rows)
     payload = {"aliases": groups, "kinds": kinds}
     OUT.write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"

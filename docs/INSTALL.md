@@ -130,7 +130,12 @@ star-catalogue ids when a better name exists, and shows at most `max_aliases` na
 alias lines follow the new rule, so exports made after the upgrade can differ from earlier
 ones. The names themselves are attached when an image is solved: a catalogue update (for
 example "Running Man Nebula", which used to read "the Running Man Nebula") reaches an image
-already solved only after you re-solve it.
+already solved only after you re-solve it. The exception is a new version of the bundled position
+catalogue: the first start after such an upgrade revisits every solved image and adds what the
+catalogue newly reports. The version that prepares the Catalogues section adds the Pleiades
+(M 45), the Hyades (C 41), the Double Cluster (C 14), the Coalsack (C 99) and M 40 to frames
+that contain them, and the name M 102 to NGC 5866. Those images read as changed since their last
+export, and with the default name preference an NGC 5866 label now leads with "M 102".
 
 The config page edits the same object: blank fields keep the built-in defaults, and saving
 stores exactly the fields shown filled in, so clearing one there removes it from the file.

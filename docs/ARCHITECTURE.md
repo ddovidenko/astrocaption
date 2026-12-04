@@ -34,7 +34,7 @@ frontend/src/App.tsx ──fetch──▶ /api/images ...           (backend/app
 | `app/solver/` | `Solver` protocol (`submit` / `poll_submission` / `poll_job` / `fetch_result`) and the nova client. |
 | `app/worker.py` | Serialised solve queue; persists nova ids so a solve resumes after restart. |
 | `app/objects.py` | nova annotations → objects in original pixels; splits star names; stable ids. |
-| `app/catalog/` | OpenNGC-derived `names.json` (CC BY-SA 4.0) adding Messier/Caldwell/common names to NGC/IC designations, and OpenNGC's object types, folded into the kind (galaxy / nebula / cluster) that `ObjectOut.kind` reports. `objects.json` (CDS tables, `CDS-ATTRIBUTION.md`): Sharpless, Barnard, LDN, LBN, PGC ≥ 1′ with positions and sizes, looked up through the WCS. |
+| `app/catalog/` | OpenNGC-derived `names.json` (CC BY-SA 4.0) adding Messier/Caldwell/common names to NGC/IC designations, and OpenNGC's object types, folded into the kind (galaxy / nebula / cluster) that `ObjectOut.kind` reports. `objects.json` (CDS tables, `CDS-ATTRIBUTION.md`): Sharpless, Barnard, LDN, LBN, PGC ≥ 1′ with positions and sizes, plus a five-row supplement of Messier and Caldwell objects nothing else reports (#302), looked up through the WCS. `collections.json` (OpenNGC, CC BY-SA 4.0, and the same CDS tables; loaded by `collections.py`): the entry lists of Messier, Caldwell, Sharpless and Barnard for the Catalogues section. |
 | `app/wcs.py` | The stored WCS header parsed; TAN+SIP projection both ways, stdlib only. |
 | `app/catalog_backfill.py` | Startup: looks the local catalogue up for images stamped with an older catalogue version; additive. |
 | `app/placement.py` | Deterministic auto-placer. Shared vectors in `tests/fixtures/placement/`. |

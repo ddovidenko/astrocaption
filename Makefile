@@ -15,7 +15,7 @@ NODE_MODULES := frontend/node_modules/.install-stamp
 DEV_UNIT_ACTIVE := [ -d /run/systemd/system ] && systemctl is-active --quiet astrocaption-dev \
   && [ "$$INVOCATION_ID" != "$$(systemctl show astrocaption-dev -p InvocationID --value)" ]
 
-.PHONY: help install force-reinstall lock audit runtime-eol dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe names-catalog objects-catalog fonts record-fixtures favicons e2e-fixture e2e clean
+.PHONY: help install force-reinstall lock audit runtime-eol dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
 
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -177,6 +177,9 @@ names-catalog: $(VENV)/.installed ## Rebuild backend/app/catalog/names.json from
 
 objects-catalog: $(VENV)/.installed ## Rebuild backend/app/catalog/objects.json from five CDS VizieR tables (network)
 	cd backend && .venv/bin/python scripts/build_objects_catalog.py
+
+collections-catalog: $(VENV)/.installed ## Rebuild backend/app/catalog/collections.json (the Catalogues section's entry lists) from OpenNGC, two CDS tables and objects.json (network)
+	cd backend && .venv/bin/python -m scripts.build_collections_catalog
 
 check-version: $(VENV)/.installed ## Check that TAG matches the version files (incl. the lockfile): make check-version TAG=v0.1.0
 	@test -n "$(TAG)" || { echo "usage: make check-version TAG=v0.1.0"; exit 2; }
