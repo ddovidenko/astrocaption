@@ -106,6 +106,11 @@ def create_app(
                 "catalogue backfill changed %d image(s); their exports now read as out of date",
                 report.changed,
             )
+        # The catalogue index follows the objects and labels as they are now (#302): the
+        # backfill above, a new collections.json or a restored database may have moved it.
+        reindexed = await asyncio.to_thread(db.reindex_collections)
+        if reindexed:
+            log.info("catalogue index: %d image(s) re-derived", reindexed)
         http_client = httpx.AsyncClient(
             timeout=httpx.Timeout(30.0, read=300.0, write=300.0), follow_redirects=True
         )

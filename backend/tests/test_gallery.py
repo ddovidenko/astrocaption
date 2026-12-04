@@ -287,3 +287,12 @@ def test_gallery_filters_by_kind_and_upload_day(
     assert ids(until="2000-01-01") == []
     assert anon_client.get("/api/gallery", params={"kind": "planet"}).status_code == 422
     assert anon_client.get("/api/gallery", params={"since": "soon"}).status_code == 422
+
+
+def test_gallery_filters_by_catalogue_entry_and_lists_published_images_only(
+    client: TestClient, anon_client: TestClient, sample_jpeg: Path
+) -> None:
+    published = published_image(client, sample_jpeg)
+    exported_image(client, sample_jpeg)  # holds M 42 too, but is not published
+    assert list_ids(anon_client, "/api/gallery", entry="messier:M 42") == [published["id"]]
+    assert list_ids(anon_client, "/api/gallery", entry="messier:M 1") == []

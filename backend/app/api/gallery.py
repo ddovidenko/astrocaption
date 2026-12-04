@@ -22,7 +22,15 @@ from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
 from ..models import GalleryItem, ImageRecord, Page
 from ..storage import export_exists, render_dir, slug_of
 from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url
-from .images import PAGE_GONE, BeforeParam, DateParam, KindParam, LimitParam, QParam
+from .images import (
+    PAGE_GONE,
+    BeforeParam,
+    DateParam,
+    EntryParam,
+    KindParam,
+    LimitParam,
+    QParam,
+)
 
 log = logging.getLogger(__name__)
 
@@ -95,10 +103,11 @@ async def list_gallery(
     kind: KindParam = None,
     since: DateParam = None,
     until: DateParam = None,
+    entry: EntryParam = None,
 ) -> Page[GalleryItem]:
     try:
         page = db.list_published_images(
-            limit, before, ListFilter(q=q, kind=kind, since=since, until=until)
+            limit, before, ListFilter(q=q, kind=kind, since=since, until=until, entry=entry)
         )
     except UnknownCursor:
         raise HTTPException(status.HTTP_410_GONE, PAGE_GONE) from None

@@ -1001,3 +1001,21 @@ def test_page_decorations_follow_the_given_ids(tmp_path: Path) -> None:
     }
     assert db.page_decorations(["c"]) == {}
     assert db.page_decorations([]) == {}
+
+
+def test_the_entry_filter_selects_images_that_hold_the_entry_and_pages_them(
+    settings: Settings,
+) -> None:
+    db = Database(settings.db_path)
+    for image_id, names in (("a", ["M 42"]), ("b", ["M 43"]), ("c", ["M 42"]), ("d", ["M 42"])):
+        seed_image(settings, db, image_id)
+        _solved_with_names(db, image_id, names)
+    m42 = ListFilter(entry=("messier", "M 42"))
+    first = db.list_images(2, None, m42)
+    assert [r.id for r in first.items] == ["d", "c"] and first.next is not None
+    assert [r.id for r in db.list_images(2, first.next, m42).items] == ["a"]
+    assert [r.id for r in db.list_images(9, None, ListFilter(entry=("messier", "M 43"))).items] == [
+        "b"
+    ]
+    assert db.list_images(9, None, ListFilter(entry=("messier", "M 1"))).items == []
+    assert db.list_images(9, None, ListFilter(entry=("messier", "M 42"), q="nothing")).items == []

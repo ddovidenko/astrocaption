@@ -19,6 +19,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ValidationError
 
+from .collection_index import Entry, entries_for
 from .models import (
     Annotations,
     Calibration,
@@ -89,6 +90,8 @@ class ListFilter:
     kind: ObjectKind | None = None
     since: date | None = None
     until: date | None = None
+    #: One catalogue entry (#302): only images whose index holds it.
+    entry: Entry | None = None
 
 
 #: The whole list, unfiltered (the frozen dataclass makes one shared instance safe).
@@ -159,6 +162,15 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     if filter.until is not None:
         conds.append("substr(created_at, 1, 10) <= ?")
         values.append(filter.until.isoformat())
+    if filter.entry is not None:
+        conds.append(
+            "EXISTS (SELECT 1 FROM collection_entries ce WHERE ce.image_id = images.id"
+            " AND ce.collection = ? AND ce.designation = ?)"
+        )
+        # A failed or running re-solve keeps the rows of its last labels; it is not a photo
+        # of the entry until it is solved again.
+        conds.append("solve_status = 'solved'")
+        values.extend(filter.entry)
     # Last: SQLite tests the terms in this order, and the search's two Python functions cost
     # more per row than everything above.
     needle = fold(filter.q)
@@ -168,7 +180,7 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     return conds, values
 
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 # Statements that bring an existing database from version N-1 to N.
@@ -228,6 +240,111 @@ def _kind_of_row(row: sqlite3.Row) -> ObjectKind:
     return classify(row["type"], names)
 
 
+# A row means: this image has an enabled label on an object that carries this designation, or
+# on one at the same spot (`collection_index.entries_for`). Nothing about publication or solve
+# status is stored; the queries join ``images`` for that.
+_COLLECTION_ENTRIES_TABLE = """
+CREATE TABLE IF NOT EXISTS collection_entries (
+    image_id    TEXT NOT NULL REFERENCES images (id) ON DELETE CASCADE,
+    collection  TEXT NOT NULL,
+    designation TEXT NOT NULL,
+    PRIMARY KEY (image_id, collection, designation)
+)"""
+_COLLECTION_ENTRIES_INDEX = (
+    "CREATE INDEX IF NOT EXISTS collection_entries_by_entry"
+    " ON collection_entries (collection, designation)"
+)
+
+
+def _stored_entries(conn: sqlite3.Connection, image_id: str) -> set[tuple[str, str]]:
+    rows = conn.execute(
+        "SELECT collection, designation FROM collection_entries WHERE image_id = ?", (image_id,)
+    )
+    return {(r["collection"], r["designation"]) for r in rows}
+
+
+def _text(cell: object) -> str:
+    """A stored TEXT cell selected ``CAST(... AS BLOB)``, decoded here: sqlite3 raises on a cell
+    that is not UTF-8 while fetching it, with the cell's contents in the message."""
+    if not isinstance(cell, bytes):
+        raise TypeError("not a text cell")
+    return cell.decode("utf-8")
+
+
+def _objects_and_labels(
+    conn: sqlite3.Connection, image_id: str
+) -> tuple[list[SolveObject], list[Label]]:
+    """An image's stored objects and labels, read tolerantly: what this code never writes (a
+    names cell that is not a list of names, a cell that is not UTF-8) is left out with a
+    warning, by image id and never by content."""
+    objects: list[SolveObject] = []
+    unreadable = 0
+    rows = conn.execute(
+        # Every column is cast: a cell of the wrong type must not fail the fetch.
+        "SELECT CAST(id AS INTEGER) AS id, CAST(catalog_names AS BLOB) AS names,"
+        " CAST(type AS BLOB) AS type, CAST(x AS REAL) AS x, CAST(y AS REAL) AS y,"
+        " CAST(radius AS REAL) AS radius FROM objects WHERE image_id = ?",
+        (image_id,),
+    ).fetchall()
+    for row in rows:
+        try:
+            objects.append(
+                SolveObject(
+                    id=row["id"],
+                    catalog_names=json.loads(_text(row["names"])),
+                    type=_text(row["type"]),
+                    x=row["x"],
+                    y=row["y"],
+                    radius=row["radius"],
+                )
+            )
+        except (ValueError, TypeError, RecursionError):
+            unreadable += 1
+    if unreadable:
+        log.warning(
+            "catalogue index: %d object(s) of image %s could not be read and are left out",
+            unreadable,
+            image_id,
+        )
+    row = conn.execute(
+        "SELECT CAST(labels_json AS BLOB) AS labels FROM annotations WHERE image_id = ?",
+        (image_id,),
+    ).fetchone()
+    if row is None:
+        return objects, []
+    try:
+        return objects, _load_labels(_text(row["labels"]), image_id)
+    except (ValueError, TypeError):
+        log.warning("catalogue index: the stored labels of image %s are not text", image_id)
+        return objects, []
+
+
+def _reindex_image(conn: sqlite3.Connection, image_id: str) -> bool:
+    """Bring one image's ``collection_entries`` rows in line with its stored objects and labels;
+    True when they changed. The caller owns the transaction. One odd stored row must not roll
+    a write back or keep the server from starting, so what cannot be read counts as absent."""
+    objects, labels = _objects_and_labels(conn, image_id)
+    wanted: set[tuple[str, str]] = set(entries_for(objects, labels))
+    if wanted == _stored_entries(conn, image_id):
+        return False
+    conn.execute("DELETE FROM collection_entries WHERE image_id = ?", (image_id,))
+    conn.executemany(
+        "INSERT INTO collection_entries (image_id, collection, designation) VALUES (?, ?, ?)",
+        [(image_id, collection, designation) for collection, designation in sorted(wanted)],
+    )
+    return True
+
+
+def _reindex_all(conn: sqlite3.Connection) -> int:
+    """`_reindex_image` for every image; how many changed. The caller owns the transaction."""
+    ids = [r["id"] for r in conn.execute("SELECT id FROM images").fetchall()]
+    return sum(_reindex_image(conn, image_id) for image_id in ids)
+
+
+def _migrate_9_fill_entries(conn: sqlite3.Connection) -> None:
+    _reindex_all(conn)
+
+
 MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = {
     2: ("ALTER TABLE images ADD COLUMN solve_hints_json TEXT",),
     3: ("ALTER TABLE images ADD COLUMN solve_failure TEXT",),
@@ -246,6 +363,9 @@ MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = 
     7: (_migrate_7_rehash_current_exports,),
     # 8: each object's kind is stored (#189), so the list filter and the editor's chips agree.
     8: (_migrate_8_classify_objects,),
+    # 9: which catalogue entries each image has photographed (#302), derived from its objects
+    # and labels and kept in step by every label write.
+    9: (_COLLECTION_ENTRIES_TABLE, _COLLECTION_ENTRIES_INDEX, _migrate_9_fill_entries),
 }
 
 SCHEMA = """
@@ -296,6 +416,7 @@ CREATE TABLE IF NOT EXISTS annotations (
     updated_at  TEXT NOT NULL
 );
 """
+SCHEMA += f"\n{_COLLECTION_ENTRIES_TABLE};\n{_COLLECTION_ENTRIES_INDEX};\n"
 
 # ImageRecord fields stored as JSON text under a different column name. Every other field
 # maps to a column of the same name; enums bind as their string and bools as 0/1.
@@ -487,6 +608,23 @@ def _object_rows(image_id: str, objects: Iterable[SolveObject]) -> list[tuple[ob
     ]
 
 
+@contextmanager
+def _transaction(conn: sqlite3.Connection, immediate: bool = False) -> Iterator[None]:
+    """One explicit transaction on an autocommit connection: committed on a clean exit (a
+    ``return`` inside the block included), rolled back when anything is raised. ``immediate``
+    takes the write lock at once, for a block that reads before it writes."""
+    conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+    try:
+        yield
+    except BaseException:
+        # SQLite has already rolled back after a full disk or an I/O error; a second ROLLBACK
+        # would raise and hide the real cause.
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
+
+
 class Database:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -671,28 +809,22 @@ class Database:
         """
         sql, values = _image_update(image_id, fields)
         style_json, labels_json = _annotation_row(ann)
-        with self.connect() as conn:
-            conn.execute("BEGIN")
-            try:
-                cur = conn.execute(sql, values)
-                if cur.rowcount == 0:
-                    conn.execute("ROLLBACK")
-                    log.debug("store_solve_result: no row with id %s; nothing stored", image_id)
-                    return False
-                conn.execute("DELETE FROM objects WHERE image_id = ?", (image_id,))
-                conn.executemany(_INSERT_OBJECT, _object_rows(image_id, objects))
-                conn.execute(
-                    "INSERT INTO annotations (image_id, style_json, labels_json, version,"
-                    " updated_at) VALUES (?, ?, ?, ?, ?)"
-                    " ON CONFLICT (image_id) DO UPDATE SET style_json = excluded.style_json,"
-                    " labels_json = excluded.labels_json, version = excluded.version,"
-                    " updated_at = excluded.updated_at",
-                    (image_id, style_json, labels_json, ann.version, ann.updated_at),
-                )
-                conn.execute("COMMIT")
-            except BaseException:
-                conn.execute("ROLLBACK")
-                raise
+        with self.connect() as conn, _transaction(conn):
+            cur = conn.execute(sql, values)
+            if cur.rowcount == 0:
+                log.debug("store_solve_result: no row with id %s; nothing stored", image_id)
+                return False
+            conn.execute("DELETE FROM objects WHERE image_id = ?", (image_id,))
+            conn.executemany(_INSERT_OBJECT, _object_rows(image_id, objects))
+            conn.execute(
+                "INSERT INTO annotations (image_id, style_json, labels_json, version,"
+                " updated_at) VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT (image_id) DO UPDATE SET style_json = excluded.style_json,"
+                " labels_json = excluded.labels_json, version = excluded.version,"
+                " updated_at = excluded.updated_at",
+                (image_id, style_json, labels_json, ann.version, ann.updated_at),
+            )
+            _reindex_image(conn, image_id)
         return True
 
     def delete_image(self, image_id: str) -> bool:
@@ -703,22 +835,18 @@ class Database:
     # -- objects ----------------------------------------------------------------
 
     def replace_objects(self, image_id: str, objects: list[SolveObject]) -> None:
-        with self.connect() as conn:
-            conn.execute("BEGIN")
+        with self.connect() as conn, _transaction(conn):
             conn.execute("DELETE FROM objects WHERE image_id = ?", (image_id,))
             conn.executemany(_INSERT_OBJECT, _object_rows(image_id, objects))
-            conn.execute("COMMIT")
+            _reindex_image(conn, image_id)
 
     def reclassify_objects(self) -> int:
         """Bring every stored ``kind`` in line with what `classify` says today and return how
         many rows moved. Run at every start: a release that ships a new names table changes the
         answer for some objects, and the editor's chips and the list filter read the column, so
         nothing else would notice until a re-solve."""
-        with self.connect() as conn:
-            conn.execute("BEGIN")
-            moved = _reclassify(conn)
-            conn.execute("COMMIT")
-        return moved
+        with self.connect() as conn, _transaction(conn):
+            return _reclassify(conn)
 
     def get_objects(self, image_id: str) -> list[SolveObject]:
         with self.connect() as conn:
@@ -782,7 +910,7 @@ class Database:
 
     def save_annotations(self, ann: Annotations) -> None:
         style_json, labels_json = _annotation_row(ann)
-        with self.connect() as conn:
+        with self.connect() as conn, _transaction(conn):
             conn.execute(
                 "INSERT INTO annotations (image_id, style_json, labels_json, version, updated_at)"
                 " VALUES (?, ?, ?, ?, ?)"
@@ -791,13 +919,15 @@ class Database:
                 " updated_at = excluded.updated_at",
                 (ann.image_id, style_json, labels_json, ann.version, ann.updated_at),
             )
+            _reindex_image(conn, ann.image_id)
 
     def update_annotations_if_version(self, ann: Annotations, expected_version: int) -> bool:
         """Store ``ann`` only if the row still holds ``expected_version`` (optimistic
         concurrency for the editor's autosave). False when another writer got there first,
-        or when the image has no annotations row."""
+        or when the image has no annotations row. The catalogue index follows in the same
+        transaction."""
         style_json, labels_json = _annotation_row(ann)
-        with self.connect() as conn:
+        with self.connect() as conn, _transaction(conn):
             cur = conn.execute(
                 "UPDATE annotations SET style_json = ?, labels_json = ?, version = ?,"
                 " updated_at = ? WHERE image_id = ? AND version = ?",
@@ -810,7 +940,24 @@ class Database:
                     expected_version,
                 ),
             )
-            return cur.rowcount == 1
+            if cur.rowcount != 1:
+                return False
+            _reindex_image(conn, ann.image_id)
+            return True
+
+    # -- catalogue index (#302) -------------------------------------------------
+
+    def reindex_collections(self) -> int:
+        """Re-derive every image's ``collection_entries`` rows and return how many images
+        changed. Run at every start, after the catalogue backfill: a new ``collections.json``,
+        a names correction or a restored database cannot leave the index stale."""
+        with self.connect() as conn, _transaction(conn, immediate=True):
+            return _reindex_all(conn)
+
+    def collection_entries(self, image_id: str) -> set[tuple[str, str]]:
+        """The ``(collection, designation)`` pairs stored for one image."""
+        with self.connect() as conn:
+            return _stored_entries(conn, image_id)
 
     def get_annotations(self, image_id: str) -> Annotations | None:
         with self.connect() as conn:

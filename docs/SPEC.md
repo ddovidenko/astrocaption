@@ -520,7 +520,21 @@ annotations (per image; the editable layout)
   style         json  (global StyleConfig; includes max_aliases since M4)
   labels        json  [{object_id, enabled, x, y, font_size?, text_override?, color?, show_aliases?, leader: auto|on|off, collided, pinned}]
   version       int   (bumped on every save; the editor's conflict check)
+
+collection_entries (per image; which catalogue entries it has photographed, #302, schema 9)
+  image_id
+  collection    text  (messier|caldwell|sharpless|barnard)
+  designation   text  (as in collections.json: M 42, C 14, Sh2-155, B 33)
 ```
+
+A `collection_entries` row means the image has an enabled label on an object that carries the
+designation (short or long form: `M 42`, `Messier 42`), or on an object at the same spot. Two
+objects are at the same spot when neither is a star, a galaxy or a dark nebula, both have a
+size, the smaller's centre lies inside the larger's circle and the larger radius is at most 5
+times the smaller; the rule is not chained, and Barnard entries always need their own label.
+The rows are derived (`app/collection_index.py`), rewritten in the same transaction as every
+label write (a solve, the backfill, a save, an autosave) and re-derived for every image at
+start. Publication and solve status are not stored there; queries join `images`.
 
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
 `site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`.
@@ -543,6 +557,12 @@ unpublished or not currently solved, its export files are missing, or the galler
   continues that search. `kind` (galaxy|nebula|cluster|star|other) keeps images with at least
   one stored object of that kind; `since` and `until` (`YYYY-MM-DD`) bound the upload day in
   UTC, both inclusive, and an inverted range is simply empty. Any of these malformed is 422.
+  `entry` (`collection:designation`, for example `messier:M 42`, #302) keeps solved images
+  whose catalogue index (§ 7) holds that entry: an image whose re-solve failed or is still
+  running keeps its index rows but is not listed. The designation is matched like a catalogue
+  name (`messier:m42`, `messier:Messier 42`, `sharpless:Sharpless 155`), the collection key
+  without regard to case, and a value that is not an entry of the named collection is 422
+  `Unknown catalogue entry.`
   A `before` that names no row of the list being paged (deleted, outside its filters, or, for a
   visitor, unpublished) is 410 `That page is no longer available; reload the list.` (not 422, so a
   page can tell a gone cursor from a malformed parameter). An unpublished id gets the same answer as
