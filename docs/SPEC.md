@@ -537,7 +537,10 @@ label write (a solve, the backfill, a save, an autosave) and re-derived for ever
 start. Publication and solve status are not stored there; queries join `images`.
 
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
-`site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`.
+`site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`,
+`catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
+a visitor's Catalogues pages show (#302). The last two have no environment override; a value
+that is not a JSON boolean is ignored with a warning and the default applies.
 
 ## 8. API (all JSON, `/api/...`)
 
@@ -572,6 +575,17 @@ unpublished or not currently solved, its export files are missing, or the galler
 - `GET /gallery/{id}/files/{thumb|preview|annotated-preview|export}` → the file, `Cache-Control:
   public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is
   the same 404
+- `GET /gallery/catalogues` → the four catalogues (#302), each `{key, title, photographed,
+  total}`; `total` is null while `catalogues_show_completion` is off.
+- `GET /gallery/catalogues/{key}` → that summary plus `show_missing`, `show_completion` and
+  `entries`: each `{designation, name, type, constellation, ra, dec, size_arcmin, magnitude,
+  photos, image}`, in catalogue order, with numbers as stored (`name`, `constellation`,
+  `size_arcmin` and `magnitude` may be null). `photos` counts the images that have the entry and
+  `image` is the newest of them, `{id, title, thumb_url}` under `/api/gallery/...`, or null. Only
+  images the gallery would show are counted or linked: published, solved, exported, with the
+  export files on disk. Entries nobody has photographed are left out while
+  `catalogues_show_missing` is off. An unknown key is a 404 `Catalogue not found.`; with the
+  gallery off both routes answer the gallery's own 404.
 
 Owner (cookie session):
 - `POST /setup` {password, nova_api_key?, site_title?} → 404 once set up; `POST /login` {password} → sets the
@@ -583,9 +597,14 @@ Owner (cookie session):
   wrong or no longer holds a usable password (500 when the server could not read it at all); 500 when the
   new password was written but the file could not be read back afterwards (the password did change; the
   browser is not re-signed-in).
+- `GET /catalogues` and `GET /catalogues/{key}` (#302) → the same shapes as the public
+  `/gallery/catalogues` routes without the two `show_` fields, counting every solved image,
+  published or not; every entry is listed, `total` is always sent, and `thumb_url` is under
+  `/api/images/...`. An unknown key is a 404 `Catalogue not found.`.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
-  locked_by, public_gallery_enabled, solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
-  (env-only knobs). `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
+  locked_by, public_gallery_enabled, catalogues_show_missing, catalogues_show_completion,
+  solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
+  (env-only knobs). The two `catalogues_` fields take a JSON true or false only. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
   `default_style` replaces the owner's whole override set — a save from the page therefore stores exactly the
   fields it shows filled in, and every field left blank goes back to the built-in default (derived from the
   image size for `font_size`, `halo_width`, `marker_width` and `marker_min_radius`). It is validated against

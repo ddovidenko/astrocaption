@@ -41,6 +41,8 @@ PUBLIC_API_ROUTES = {
     "/api/gallery",
     "/api/gallery/{image_id}",
     "/api/gallery/{image_id}/files/{kind}",
+    "/api/gallery/catalogues",
+    "/api/gallery/catalogues/{key}",
 }
 
 

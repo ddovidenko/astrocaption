@@ -50,6 +50,8 @@ frontend/src/App.tsx ──fetch──▶ /api/images ...           (backend/app
 | `app/api/auth.py` | `/api/setup`, `/api/login`, `/api/logout`. |
 | `app/api/config.py` | Owner settings: `GET`, and `PUT` with locked-field and style validation, serialised through the atomic writer. |
 | `app/api/docs.py` | Owner-only Swagger UI and OpenAPI document (`/api/docs`, `/api/openapi.json`). |
+| `app/catalogue_views.py` | The Catalogues figures (#302): folds the index's rows (`Database.entry_photos`) and the bundled entry lists into tiles and cards; pure, shared by both routers. |
+| `app/api/catalogues.py` | Catalogues API: the owner's router (every solved image) and the public one (only what the gallery would show, behind the gallery switch, registered before `gallery.py`'s `/{image_id}`). |
 | `app/api/gallery.py` | Public gallery: published + solved + exported images and their files; every handler gates itself, every miss is one 404. Off when `public_gallery_enabled` is false. |
 | `app/cli.py` | `python -m app.cli reset-password`: rewrites the password hash (or completes setup) through the same writer as the API. |
 

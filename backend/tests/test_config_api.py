@@ -454,3 +454,24 @@ def test_min_label_radius_percent_pinned_by_the_environment(
         resp = client.put("/api/config", json={"min_label_radius_percent": 2})
         assert resp.status_code == 422
         assert "ASTROCAPTION_MIN_LABEL_RADIUS_PERCENT" in resp.json()["detail"]
+
+
+def test_catalogue_settings_are_reported_saved_and_reject_null(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        body = client.get("/api/config").json()
+        assert body["catalogues_show_missing"] is False
+        assert body["catalogues_show_completion"] is True
+        saved = client.put(
+            "/api/config",
+            json={"catalogues_show_missing": True, "catalogues_show_completion": False},
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["catalogues_show_missing"] is True
+        assert client.get("/api/config").json()["catalogues_show_completion"] is False
+        assert read_config(tmp_path)["catalogues_show_missing"] is True
+        assert read_config(tmp_path)["catalogues_show_completion"] is False
+        for bad in (None, "yes", 1):
+            for key in ("catalogues_show_missing", "catalogues_show_completion"):
+                assert client.put("/api/config", json={key: bad}).status_code == 422, (key, bad)
