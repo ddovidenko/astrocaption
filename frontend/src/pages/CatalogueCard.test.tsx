@@ -39,7 +39,7 @@ describe('CatalogueCard', () => {
     expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
     expect(container.querySelector('.catalogue-entry.gap .ghost')?.textContent).toBe('M 2')
-    expect(container.querySelector('figcaption')?.textContent).toBe('M 2Globular cluster · Aqr21h 33m −0° 49′ · 16′ · mag 6.5')
+    expect(container.querySelector('figcaption')?.textContent).toBe('M 2Globular cluster · Aqr21h 33m −0° 49′ · 16′ · mag\u00a06.5')
   })
 
   it('a gap that is in an image with its label off shows that image and opens its editor', () => {

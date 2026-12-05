@@ -80,6 +80,7 @@ def entries(
                 dec=entry.dec,
                 size_arcmin=entry.size_arcmin,
                 magnitude=entry.magnitude,
+                magnitude_band=entry.magnitude_band,
                 photos=len(images),
                 image=picture(images),
                 unlabelled=picture(off),

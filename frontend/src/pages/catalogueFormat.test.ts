@@ -11,6 +11,7 @@ const crab: CatalogueEntry = {
   dec: 22.01,
   size_arcmin: 8,
   magnitude: 8.4,
+  magnitude_band: null,
   photos: 0,
   image: null,
   unlabelled: null,
@@ -55,9 +56,10 @@ describe('catalogue card formatting', () => {
   })
 
   it('builds the two detail lines and leaves out what an entry lacks', () => {
-    expect(detailLines(crab)).toEqual(['Supernova remnant · Tau', '5h 35m +22° 01′ · 8′ · mag 8.4'])
-    expect(detailLines({ ...crab, constellation: null })).toEqual(['Supernova remnant', '5h 35m +22° 01′ · 8′ · mag 8.4'])
+    expect(detailLines(crab)).toEqual(['Supernova remnant · Tau', '5h 35m +22° 01′ · 8′ · mag\u00a08.4'])
+    expect(detailLines({ ...crab, constellation: null })).toEqual(['Supernova remnant', '5h 35m +22° 01′ · 8′ · mag\u00a08.4'])
     expect(detailLines({ ...crab, type: '', constellation: null, size_arcmin: null, magnitude: null })).toEqual(['5h 35m +22° 01′'])
-    expect(detailLines({ ...crab, size_arcmin: null, magnitude: 6 })[1]).toBe('5h 35m +22° 01′ · mag 6.0')
+    expect(detailLines({ ...crab, size_arcmin: null, magnitude: 6 })[1]).toBe('5h 35m +22° 01′ · mag\u00a06.0')
+    expect(detailLines({ ...crab, magnitude: 7, magnitude_band: 'B' })[1]).toBe('5h 35m +22° 01′ · 8′ · mag\u00a07.0\u00a0(B)')
   })
 })

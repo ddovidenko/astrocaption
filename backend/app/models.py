@@ -623,6 +623,8 @@ class CatalogueEntryOut(BaseModel):
     dec: float
     size_arcmin: float | None
     magnitude: float | None
+    #: "B" when `magnitude` is a blue magnitude, not a visual one (#311).
+    magnitude_band: Literal["B"] | None = None
     photos: int
     image: CatalogueImage | None
     #: The newest image that has the entry in frame with its label off (#307): the owner's

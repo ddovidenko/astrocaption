@@ -36,14 +36,16 @@ export function countLabel(photographed: number, total: number | null): string {
 const join = (parts: (string | null)[]) => parts.filter(Boolean).join(' · ')
 
 /** A card's second and third lines: what and where, then position, size and brightness. A part
- *  the entry lacks is left out, and so is a line with nothing in it. */
+ *  the entry lacks is left out, and so is a line with nothing in it. A blue magnitude, shown
+ *  where the catalogue data has no visual one, is marked "(B)" (#311),
+ *  and the whole magnitude is held together by no-break spaces, so it wraps as one piece. */
 export function detailLines(entry: CatalogueEntry): string[] {
   return [
     join([entry.type, entry.constellation]),
     join([
       `${raLabel(entry.ra)} ${decLabel(entry.dec)}`,
       entry.size_arcmin === null ? null : sizeLabel(entry.size_arcmin),
-      entry.magnitude === null ? null : `mag ${entry.magnitude.toFixed(1)}`,
+      entry.magnitude === null ? null : `mag\u00a0${entry.magnitude.toFixed(1)}${entry.magnitude_band === 'B' ? '\u00a0(B)' : ''}`,
     ]),
   ].filter(Boolean)
 }

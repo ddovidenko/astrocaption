@@ -3,7 +3,8 @@
 Four catalogues an owner can complete (Messier, Caldwell, Sharpless, Barnard), each entry with
 what a card shows: designation, common name, type, constellation, J2000 position, size and
 magnitude. Built by ``scripts/build_collections_catalog.py`` from OpenNGC (CC BY-SA 4.0, see
-``OPENNGC-LICENSE.md``), CDS tables (``CDS-ATTRIBUTION.md``) and ``objects.json``.
+``OPENNGC-LICENSE.md``), CDS tables (``CDS-ATTRIBUTION.md``) and ``objects.json``, with a few
+dozen magnitudes and sizes corrected by hand in the script (#311).
 """
 
 from __future__ import annotations
@@ -36,6 +37,9 @@ class CollectionEntry:
     constellation: str | None = None
     size_arcmin: float | None = None
     magnitude: float | None = None
+    #: "B" when `magnitude` is a blue one, shown because the source has no visual magnitude
+    #: (#311); None for a visual magnitude, and when there is no magnitude at all.
+    magnitude_band: Literal["B"] | None = None
 
 
 _FIELDS = frozenset(f.name for f in fields(CollectionEntry))
@@ -90,6 +94,11 @@ def _entry(path: Path, where: str, raw: object) -> CollectionEntry:
     size = _number(path, where, "size_arcmin", raw["size_arcmin"]) if "size_arcmin" in raw else None
     if size is not None and size <= 0.0:
         _bad(path, f"{where} has no positive size_arcmin")
+    band: Literal["B"] | None = None
+    if "magnitude_band" in raw:
+        if raw["magnitude_band"] != "B" or "magnitude" not in raw:
+            _bad(path, f"{where} has a magnitude_band that is not B, or no magnitude with it")
+        band = "B"
     return CollectionEntry(
         designation=designation,
         type=_text(path, where, "type", raw.get("type")),
@@ -105,6 +114,7 @@ def _entry(path: Path, where: str, raw: object) -> CollectionEntry:
         magnitude=_number(path, where, "magnitude", raw["magnitude"])
         if "magnitude" in raw
         else None,
+        magnitude_band=band,
     )
 
 

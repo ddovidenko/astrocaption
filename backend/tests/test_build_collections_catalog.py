@@ -11,7 +11,9 @@ import pytest
 from app.catalog import aliases_for, objects_catalog
 from app.catalog.collections import CollectionEntry, collections, load_collections
 from scripts.build_collections_catalog import (
+    MAGNITUDE_OVERRIDES,
     NAME_OVERRIDES,
+    SIZE_OVERRIDES,
     TYPE_LABELS,
     caldwell_entries,
     diameters_from,
@@ -78,6 +80,14 @@ def test_load_collections_reads_entries_and_optional_fields(tmp_path: Path) -> N
     )
     assert second.name is None and second.constellation is None
     assert second.size_arcmin is None and second.magnitude is None
+    assert first.magnitude_band is None and second.magnitude_band is None
+
+
+def test_load_collections_reads_a_blue_magnitude(tmp_path: Path) -> None:
+    blue = entry(magnitude=7.0, magnitude_band="B")
+    path = write(tmp_path / "collections.json", [MESSIER | {"entries": [blue]}])
+    only = load_collections(path).collections[0].entries[0]
+    assert (only.magnitude, only.magnitude_band) == (7.0, "B")
 
 
 MESSIER = {"key": "messier", "title": "Messier"}
@@ -96,6 +106,9 @@ MESSIER = {"key": "messier", "title": "Messier"}
         [MESSIER | {"entries": [entry(size_arcmin=0)]}],  # non-positive size
         [MESSIER | {"entries": [entry(name=None)]}],  # unknown is absent, never null
         [MESSIER | {"entries": [entry(magnitude="bright")]}],
+        [MESSIER | {"entries": [entry(magnitude=8.4, magnitude_band="V")]}],  # only B is marked
+        [MESSIER | {"entries": [entry(magnitude_band="B")]}],  # a band with no magnitude
+        [MESSIER | {"entries": [entry(magnitude=8.4, magnitude_band=None)]}],  # absent, never null
         [MESSIER | {"entries": [entry(colour="red")]}],  # a field this build does not know
         [MESSIER | {"entries": [entry()], "colour": "red"}],  # the same on a collection
         [MESSIER | {"entries": [entry(designation=" M 1 ")]}],  # text with stray spaces
@@ -260,6 +273,46 @@ def test_magnitude_falls_back_to_b_when_v_is_missing() -> None:
     )
     got = by_designation(messier_entries(rows))
     assert got["M 3"]["magnitude"] == 9.3 and got["M 4"]["magnitude"] == 8.4
+    # ... and says so, so the card can mark it (#311); a visual magnitude carries no band.
+    assert got["M 3"]["magnitude_band"] == "B" and "magnitude_band" not in got["M 4"]
+
+
+def test_an_override_replaces_openngc_magnitude_and_size_and_is_visual() -> None:
+    """#311: M 20's V of 8.5 is two magnitudes fainter than its own B; M 22 has neither."""
+    rows = messier_rows(
+        row("NGC0001", M="020", B_Mag="6.3", V_Mag="8.5"),
+        row("NGC0002", M="022", MajAx="12.6"),
+        row("NGC0003", M="035", B_Mag="5.6"),
+        row("NGC0004", M="016", MajAx="120.00", V_Mag="6.0"),
+        row("NGC0005", M="073"),
+    )
+    got = by_designation(messier_entries(rows))
+    assert got["M 20"]["magnitude"] == MAGNITUDE_OVERRIDES["M 20"] == 6.3
+    assert got["M 22"]["magnitude"] == 5.1 and got["M 22"]["size_arcmin"] == 12.6
+    assert got["M 35"]["magnitude"] == 5.3 and "magnitude_band" not in got["M 35"]
+    assert got["M 16"]["size_arcmin"] == SIZE_OVERRIDES["M 16"] == 70.0
+    assert got["M 16"]["magnitude"] == 6.0
+    assert got["M 73"]["size_arcmin"] == 2.8
+
+
+def test_every_value_override_is_a_shipped_messier_or_caldwell_value() -> None:
+    """A mistyped key would otherwise do nothing, silently; and the shipped file is a build."""
+    shipped = {e.designation: e for c in collections().collections[:2] for e in c.entries}
+    assert {k: shipped[k].magnitude for k in MAGNITUDE_OVERRIDES} == MAGNITUDE_OVERRIDES
+    assert all(shipped[k].magnitude_band is None for k in MAGNITUDE_OVERRIDES)
+    assert {k: shipped[k].size_arcmin for k in SIZE_OVERRIDES} == SIZE_OVERRIDES
+
+
+def test_shipped_magnitudes_are_plausible_and_blue_ones_are_marked() -> None:
+    """Every Messier and Caldwell entry but the two with no brightness to give (a variable
+    nebula, a dark one) has a magnitude a small telescope could mean, and the blue ones are
+    exactly the nebulae and galaxies OpenNGC has no visual figure for."""
+    messier, caldwell = collections().collections[:2]
+    entries = [*messier.entries, *caldwell.entries]
+    assert [e.designation for e in entries if e.magnitude is None] == ["C 68", "C 99"]
+    assert all(0.0 <= e.magnitude <= 13.0 for e in entries if e.magnitude is not None)
+    blue = [e.designation for e in entries if e.magnitude_band == "B"]
+    assert blue == [f"C {n}" for n in (4, 5, 11, 20, 27, 31, 33, 34, 49, 61, 92, 100)]
 
 
 def test_common_names_get_the_names_builds_two_fixes() -> None:
