@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { api, describeError, setUnauthorizedHandler, type HealthOut } from './api'
 import EditorPage from './editor/EditorPage'
+import CataloguesPage from './pages/CataloguesPage'
 import ConfigPage from './pages/ConfigPage'
 import GalleryImagePage from './pages/GalleryImagePage'
 import GalleryPage from './pages/GalleryPage'
@@ -100,13 +101,23 @@ export default function App() {
                   Images
                 </NavLink>
                 <NavLink to="/gallery">Gallery</NavLink>
+                <NavLink to="/catalogues">Catalogues</NavLink>
                 <NavLink to="/config">Config</NavLink>
                 <button className="secondary" onClick={() => void logout()}>
                   Log out
                 </button>
               </>
             ) : (
-              <NavLink to="/login">Log in</NavLink>
+              <>
+                {/* A visitor's two sections exist only while the gallery is on (§ 5.6). */}
+                {health.public_gallery_enabled && (
+                  <>
+                    <NavLink to="/gallery">Gallery</NavLink>
+                    <NavLink to="/catalogues">Catalogues</NavLink>
+                  </>
+                )}
+                <NavLink to="/login">Log in</NavLink>
+              </>
             )}
           </nav>
         )}
@@ -151,6 +162,14 @@ export default function App() {
               element={
                 <Guard health={health} requireAuth={false}>
                   <GalleryImagePage siteTitle={health.site_title} />
+                </Guard>
+              }
+            />
+            <Route
+              path="/catalogues/:key?"
+              element={
+                <Guard health={health} requireAuth={false}>
+                  <CataloguesPage health={health} />
                 </Guard>
               }
             />

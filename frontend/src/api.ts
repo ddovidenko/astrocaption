@@ -162,6 +162,9 @@ export interface ConfigOut {
   upload_chunk_mb: number
   /** Objects whose radius is at least this % of the image width start enabled (#211). */
   min_label_radius_percent: number
+  /** What a visitor's Catalogues pages show (#302). */
+  catalogues_show_missing: boolean
+  catalogues_show_completion: boolean
 }
 
 export interface UploadSessionOut {
@@ -178,6 +181,8 @@ export interface ConfigUpdate {
   nova_api_key?: string | null
   default_style?: StyleOverrides
   min_label_radius_percent?: number
+  catalogues_show_missing?: boolean
+  catalogues_show_completion?: boolean
 }
 
 export interface FontOut {
@@ -244,9 +249,11 @@ export interface PageQuery {
   /** Upload days in UTC, `YYYY-MM-DD`, both inclusive. */
   since?: string
   until?: string
+  /** Images that have this catalogue entry switched on, `messier:M 42` (SPEC § 8, #302). */
+  entry?: string
 }
 
-function paged(path: string, { limit, before, q, status, published, kind, since, until }: PageQuery): string {
+function paged(path: string, { limit, before, q, status, published, kind, since, until, entry }: PageQuery): string {
   const params = new URLSearchParams()
   if (limit !== undefined) params.set('limit', String(limit))
   if (q) params.set('q', q)
@@ -255,9 +262,51 @@ function paged(path: string, { limit, before, q, status, published, kind, since,
   if (kind) params.set('kind', kind)
   if (since) params.set('since', since)
   if (until) params.set('until', until)
+  if (entry) params.set('entry', entry)
   if (before) params.set('before', before)
   const query = params.toString()
   return query ? `${path}?${query}` : path
+}
+
+/** The four catalogues of the Catalogues section (#302), in display order. */
+export const CATALOGUE_KEYS = ['messier', 'caldwell', 'sharpless', 'barnard'] as const
+export type CatalogueKey = (typeof CATALOGUE_KEYS)[number]
+
+/** The picture on a catalogue card: the newest image that has the entry. */
+export interface CatalogueImage {
+  id: string
+  title: string
+  thumb_url: string
+}
+
+/** One catalogue's tile. `total` is null only for a visitor while completion is hidden. */
+export interface CatalogueSummary {
+  key: CatalogueKey
+  title: string
+  photographed: number
+  total: number | null
+}
+
+/** One card. Numbers as the server stores them (degrees, arcminutes); the page formats. */
+export interface CatalogueEntry {
+  designation: string
+  name: string | null
+  type: string
+  constellation: string | null
+  ra: number
+  dec: number
+  size_arcmin: number | null
+  magnitude: number | null
+  photos: number
+  image: CatalogueImage | null
+}
+
+/** A catalogue with its entries. The two `show_` fields come with the public route only: the
+ *  settings that shaped a visitor's response. */
+export interface CatalogueDetail extends CatalogueSummary {
+  entries: CatalogueEntry[]
+  show_missing?: boolean
+  show_completion?: boolean
 }
 
 /** One published image as the public gallery serves it. Mirrors GalleryItem. All URLs are
@@ -588,6 +637,16 @@ export const api = {
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),
   galleryImage: (id: string) => request<GalleryItem>(`/api/gallery/${id}`, undefined, { sessionAware: false }),
+  // The Catalogues section (#302): the owner's routes count every solved image, the public
+  // ones published images only, and need no session.
+  catalogues: (owner: boolean) =>
+    owner
+      ? request<CatalogueSummary[]>('/api/catalogues')
+      : request<CatalogueSummary[]>('/api/gallery/catalogues', undefined, { sessionAware: false }),
+  catalogue: (key: string, owner: boolean) =>
+    owner
+      ? request<CatalogueDetail>(`/api/catalogues/${encodeURIComponent(key)}`)
+      : request<CatalogueDetail>(`/api/gallery/catalogues/${encodeURIComponent(key)}`, undefined, { sessionAware: false }),
 }
 
 export function statusLabel(status: SolveStatus): string {

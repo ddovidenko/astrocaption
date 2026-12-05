@@ -38,6 +38,15 @@ test('capture the README screenshots', async ({ page, browser }) => {
   await page.waitForTimeout(500) // let the canvas settle after Fit
   await page.screenshot({ path: resolve(OUT, 'editor.png') })
 
+  // The Catalogues page (#302): the Messier grid, with the fixture's entries filled in. The
+  // thumbnails load lazily, so the first photographed card is brought into view; the shot is
+  // the grid around it, photos among gaps.
+  await page.goto('/catalogues')
+  const photo = page.locator('.catalogue-entry img').first()
+  await photo.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await expect.poll(() => photo.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0)
+  await page.screenshot({ path: resolve(OUT, 'catalogues.png') })
+
   // The published image as a signed-out visitor sees it.
   const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
   const pub = await visitor.newPage()

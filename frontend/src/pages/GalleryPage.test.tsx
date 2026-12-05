@@ -46,6 +46,17 @@ describe('GalleryPage', () => {
     expect(screen.queryByRole('link', { name: 'Show more' })).toBeNull()
   })
 
+  it('asks the API for the catalogue entry the URL names (#302)', async () => {
+    vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
+    render(
+      <MemoryRouter initialEntries={['/gallery?entry=messier:M 42']}>
+        <GalleryPage health={health()} />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('button', { name: 'M 42 ×' })).toBeTruthy()
+    expect(api.gallery).toHaveBeenCalledWith({ entry: 'messier:M 42', before: null })
+  })
+
   it('appends the next page on Show more and stops on the last one', async () => {
     const second = { ...item, id: 'img-2', title: 'Pleiades' }
     vi.mocked(api.gallery)

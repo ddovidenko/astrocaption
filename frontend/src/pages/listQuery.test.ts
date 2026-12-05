@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_QUERY, isFiltered, pageHref, readListQuery, toPageQuery, writeListQuery } from './listQuery'
+import { EMPTY_QUERY, entryOf, isFiltered, pageHref, readListQuery, toPageQuery, writeListQuery } from './listQuery'
 
 describe('readListQuery', () => {
   it('reads every filter from the URL and trims the text', () => {
     const q = readListQuery(new URLSearchParams('q=%20veil%20&status=failed&published=true&kind=nebula&since=2026-10-01&until=2026-10-31'))
-    expect(q).toEqual({ q: 'veil', status: 'failed', published: true, kind: 'nebula', since: '2026-10-01', until: '2026-10-31' })
+    expect(q).toEqual({ q: 'veil', status: 'failed', published: true, kind: 'nebula', since: '2026-10-01', until: '2026-10-31', entry: null })
   })
 
   it('reads an empty URL as the empty query and ignores unknown values', () => {
@@ -39,7 +39,7 @@ describe('toPageQuery', () => {
   it('omits everything unset, including a blank q', () => {
     expect(toPageQuery(EMPTY_QUERY)).toEqual({})
     expect(toPageQuery({ ...EMPTY_QUERY, q: '  ' })).toEqual({})
-    expect(toPageQuery({ q: 'veil', status: 'solving', published: true, kind: 'star', since: '2026-10-01', until: null })).toEqual({
+    expect(toPageQuery({ q: 'veil', status: 'solving', published: true, kind: 'star', since: '2026-10-01', until: null, entry: null })).toEqual({
       q: 'veil',
       status: 'solving',
       published: true,
@@ -62,5 +62,33 @@ describe('pageHref', () => {
   it('carries the filters before the cursor, spelled as the address bar spells them', () => {
     expect(pageHref(EMPTY_QUERY, 'img 9')).toBe('?before=img+9')
     expect(pageHref({ ...EMPTY_QUERY, q: 'm 27', status: 'failed', kind: 'nebula' }, 'img-9')).toBe('?q=m+27&status=failed&kind=nebula&before=img-9')
+  })
+})
+
+describe('the entry filter (#302)', () => {
+  it('reads a catalogue entry from the URL', () => {
+    expect(readListQuery(new URLSearchParams('entry=messier:M 42')).entry).toBe('messier:M 42')
+    expect(readListQuery(new URLSearchParams('entry=sharpless%3ASh2-155')).entry).toBe('sharpless:Sh2-155')
+  })
+
+  it('reads anything that is not one of the four catalogues with a designation as no filter', () => {
+    for (const value of ['nope:M 42', 'messier:', 'messier:  ', 'messier', 'messiers', 'barnard1', ':M 42', '']) expect(entryOf(value)).toBeNull()
+    expect(entryOf(null)).toBeNull()
+    expect(readListQuery(new URLSearchParams('entry=nope:M 42'))).toEqual(EMPTY_QUERY)
+  })
+
+  it('round-trips through the URL, last among the filters and before the cursor', () => {
+    const query = { ...EMPTY_QUERY, kind: 'nebula' as const, entry: 'sharpless:Sh2-155' }
+    const params = writeListQuery(new URLSearchParams('entry=messier:M 1&before=x'), query)
+    expect(params.toString()).toBe('kind=nebula&entry=sharpless%3ASh2-155')
+    expect(readListQuery(params)).toEqual(query)
+    expect(pageHref(query, 'img-9')).toBe('?kind=nebula&entry=sharpless%3ASh2-155&before=img-9')
+    expect(writeListQuery(params, EMPTY_QUERY).toString()).toBe('')
+  })
+
+  it('counts as a filter and reaches the API', () => {
+    const query = { ...EMPTY_QUERY, entry: 'messier:M 42' }
+    expect(isFiltered(query)).toBe(true)
+    expect(toPageQuery(query)).toEqual({ entry: 'messier:M 42' })
   })
 })

@@ -159,6 +159,11 @@ test.describe('phone width', () => {
       await expect(page.getByLabel('Site title')).toBeVisible()
       await expectNoHorizontalOverflow(page, 'config page')
 
+      await page.goto('/catalogues')
+      await expect(page.locator('.catalogue-entry').first()).toBeVisible()
+      await expectNoHorizontalOverflow(page, 'catalogues page')
+      await expect(page.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 })
+
       await page.goto(`/images/${image!.id}`)
       await expect(page.getByRole('button', { name: 'Fit' })).toBeVisible()
       await expectNoHorizontalOverflow(page, 'editor')
@@ -239,6 +244,9 @@ test.describe('phone width', () => {
         await expect(pub.getByRole('heading', { level: 2 })).toHaveText('Orion')
         await expectNoHorizontalOverflow(pub, 'public image view')
         await expect(pub.getByRole('link', { name: 'Back to the gallery' })).toBeInViewport({ ratio: 1 })
+        await pub.goto('/catalogues')
+        await expect(pub.locator('.catalogue-entry').first()).toBeVisible()
+        await expectNoHorizontalOverflow(pub, 'public catalogues page')
         await pub.goto('/login')
         await expect(pub.getByLabel('Password')).toBeVisible()
         await expectNoHorizontalOverflow(pub, 'login page')

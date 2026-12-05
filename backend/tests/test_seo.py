@@ -12,10 +12,19 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.catalog.collections import collections
 from app.config import REPO_ROOT, Settings
 from app.db import Database
 from app.models import Annotations, ImageRecord, Label, SolveObject, SolveStatus, StyleConfig
-from app.seo import MAX_NAMES, Head, gallery_head, image_description, image_head, label_names
+from app.seo import (
+    MAX_NAMES,
+    Head,
+    catalogue_head,
+    gallery_head,
+    image_description,
+    image_head,
+    label_names,
+)
 from app.spa import HEAD_MARKER, TITLE_PLACEHOLDER, ShellTemplate
 from tests.conftest import login, make_client, make_settings
 from tests.test_gallery import exported_image, published_image, set_published
@@ -214,6 +223,35 @@ def test_gallery_head_counts_and_shows_the_newest() -> None:
     assert '<meta name="description" content="12 annotated astrophotos" />' in many.tags
 
 
+def test_catalogue_head_is_pinned() -> None:
+    messier = collections().collections[0]
+    head = catalogue_head(BASE, "Sky", messier, 41, 110, None)
+    assert head.title == "Messier catalogue · Sky"
+    assert head.tags == (
+        '<meta name="description" content="41 of 110 Messier objects photographed." />\n'
+        '<link rel="canonical" href="https://sky.example.test/catalogues/messier" />\n'
+        '<meta property="og:type" content="website" />\n'
+        '<meta property="og:title" content="Messier catalogue" />\n'
+        '<meta property="og:description" content="41 of 110 Messier objects photographed." />\n'
+        '<meta property="og:url" content="https://sky.example.test/catalogues/messier" />\n'
+        '<meta property="og:site_name" content="Sky" />\n'
+    )
+    hidden = catalogue_head(BASE, "Sky", messier, 41, None, _rec())
+    assert '<meta name="description" content="41 Messier objects photographed." />' in hidden.tags
+    assert "og:image" in hidden.tags  # the image tags' shape is pinned by test_image_head_is_pinned
+    one = catalogue_head(BASE, "Sky", messier, 1, None, None)
+    assert '<meta name="description" content="1 Messier object photographed." />' in one.tags
+    for total in (110, None):
+        none = catalogue_head(BASE, "Sky", messier, 0, total, None)
+        assert (
+            '<meta name="description" content="The Messier catalogue in photographs." />'
+            in none.tags
+        )
+    escaped = catalogue_head(BASE, 'A "Sky" & <more>', messier, 1, 110, None)
+    assert escaped.title == 'Messier catalogue · A "Sky" & <more>'  # the template escapes it
+    assert 'content="A &quot;Sky&quot; &amp; &lt;more&gt;"' in escaped.tags
+
+
 # --- the routes -----------------------------------------------------------------------------
 
 
@@ -263,6 +301,65 @@ def test_image_page_carries_its_tags_and_the_gallery_lists_it(
             assert '<meta name="description" content="1 annotated astrophoto" />' in head
             assert '<link rel="canonical" href="http://testserver/gallery" />' in head
             assert f"/api/gallery/{image['id']}/files/annotated-preview?v=" in head
+
+
+def test_catalogue_pages_carry_a_visitors_figures_and_newest_photo(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, _):
+        image = published_image(client, sample_jpeg)
+        exported_image(client, sample_jpeg)  # unpublished: not counted, never the card image
+        n = client.get("/api/gallery/catalogues/messier").json()["photographed"]
+        assert n >= 1
+        for path in ("/catalogues", "/catalogues/messier", "/catalogues/messier?show=missing"):
+            resp = client.get(path)
+            assert resp.status_code == 200, path
+            head = head_of(resp.text)
+            assert "<title>Messier catalogue · Test Site</title>" in head, path
+            assert (
+                f'<meta name="description" content="{n} of 110 Messier objects photographed." />'
+                in head
+            ), path
+            assert '<link rel="canonical" href="http://testserver/catalogues/messier" />' in head
+            assert f"/api/gallery/{image['id']}/files/annotated-preview?v=" in head, path
+            assert HEAD_MARKER not in head
+        empty = head_of(client.get("/catalogues/caldwell").text)
+        assert "<title>Caldwell catalogue · Test Site</title>" in empty
+        assert "The Caldwell catalogue in photographs." in empty and "og:image" not in empty
+        set_published(client, image["id"], False)
+        unpublished = head_of(client.get("/catalogues/messier").text)
+        assert "The Messier catalogue in photographs." in unpublished
+        assert "og:image" not in unpublished
+
+
+def test_a_catalogue_page_hides_the_total_with_completion_and_skips_missing_exports(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver, catalogues_show_completion=False) as (
+        client,
+        settings,
+    ):
+        image = published_image(client, sample_jpeg)
+        n = client.get("/api/gallery/catalogues/messier").json()["photographed"]
+        head = head_of(client.get("/catalogues/messier").text)
+        assert f'content="{n} Messier objects photographed." />' in head and " of 110" not in head
+        (settings.renders_dir / image["id"] / "annotated_preview.jpg").unlink()
+        gone = head_of(client.get("/catalogues/messier").text)
+        assert "The Messier catalogue in photographs." in gone and "og:image" not in gone
+
+
+def test_catalogue_pages_are_404_shells_for_an_unknown_key_or_with_the_gallery_off(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, _):
+        assert_plain_shell(client.get("/catalogues/nope"), 404)
+        # Not catalogue pages: the shell, 200, no tags.
+        for path in ("/catalogues/", "/catalogues/messier/x"):
+            assert_plain_shell(client.get(path), 200)
+    with shell_client(tmp_path, fake_solver, public_gallery_enabled=False) as (client, _):
+        published_image(client, sample_jpeg)
+        for path in ("/catalogues", "/catalogues/messier"):
+            assert_plain_shell(client.get(path), 404)
 
 
 def test_filtered_and_paged_gallery_urls_point_at_the_plain_gallery(
@@ -394,6 +491,9 @@ def test_head_answers_like_get_without_a_body(
             "/gallery",
             f"/gallery/{image['id']}",
             "/gallery/nope",
+            "/catalogues",
+            "/catalogues/messier",
+            "/catalogues/nope",
             "/login",
             "/sitemap.xml",
             "/robots.txt",
@@ -452,6 +552,10 @@ def test_sitemap_lists_the_gallery_and_every_published_image_newest_first(
             '<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             "  <url><loc>http://testserver/gallery</loc></url>\n"
+            "  <url><loc>http://testserver/catalogues/messier</loc></url>\n"
+            "  <url><loc>http://testserver/catalogues/caldwell</loc></url>\n"
+            "  <url><loc>http://testserver/catalogues/sharpless</loc></url>\n"
+            "  <url><loc>http://testserver/catalogues/barnard</loc></url>\n"
             f"  <url><loc>http://testserver/gallery/{second['id']}</loc>"
             f"<lastmod>{second['exported_at']}</lastmod></url>\n"
             f"  <url><loc>http://testserver/gallery/{first['id']}</loc>"

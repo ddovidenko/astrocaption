@@ -1,10 +1,11 @@
-import type { ListStatus, ObjectKind, PageQuery } from '../api'
+import { CATALOGUE_KEYS, type ListStatus, type ObjectKind, type PageQuery } from '../api'
 import { KIND_LABELS } from '../editor/objectsFilter'
 
 /** The search and filters of a list page (SPEC § 5.5, § 8). The URL is its only home: both
  *  pages read it with `readListQuery` and write it back with `writeListQuery`, so a result is
  *  linkable and a reload lands on the same list. `since` and `until` are upload days in UTC,
- *  `YYYY-MM-DD`, as the API and a native date input both spell them. */
+ *  `YYYY-MM-DD`, as the API and a native date input both spell them. `entry` is one catalogue
+ *  entry as the API takes it, `messier:M 42`: a Catalogues card's link sets it (§ 5.6). */
 export interface ListQuery {
   q: string
   status: ListStatus | null
@@ -12,9 +13,10 @@ export interface ListQuery {
   kind: ObjectKind | null
   since: string | null
   until: string | null
+  entry: string | null
 }
 
-export const EMPTY_QUERY: ListQuery = { q: '', status: null, published: null, kind: null, since: null, until: null }
+export const EMPTY_QUERY: ListQuery = { q: '', status: null, published: null, kind: null, since: null, until: null, entry: null }
 
 /** The owner's status chips, in display order; `solving` is every row the page polls. */
 export const STATUS_LABELS: Record<ListStatus, string> = { solving: 'Solving', failed: 'Failed', solved: 'Solved' }
@@ -39,6 +41,20 @@ export function dayOf(value: string | null): string | null {
   return value !== null && DAY.test(value) ? value : null
 }
 
+/** `<catalogue>:<designation>` for one of the four catalogues; anything else reads as no
+ *  filter. Whether the catalogue lists the designation is the server's to say (a 422). */
+export function entryOf(value: string | null): string | null {
+  const colon = value?.indexOf(':') ?? -1
+  if (value === null || colon < 0) return null
+  const known = (CATALOGUE_KEYS as readonly string[]).includes(value.slice(0, colon))
+  return known && value.slice(colon + 1).trim() ? value : null
+}
+
+/** The designation of an `entry` value, as its chip prints it. */
+export function entryDesignation(entry: string): string {
+  return entry.slice(entry.indexOf(':') + 1)
+}
+
 /** The query a URL names; unknown values read as unset rather than erroring. */
 export function readListQuery(params: URLSearchParams): ListQuery {
   return {
@@ -48,6 +64,7 @@ export function readListQuery(params: URLSearchParams): ListQuery {
     kind: kindOf(params.get('kind')),
     since: dayOf(params.get('since')),
     until: dayOf(params.get('until')),
+    entry: entryOf(params.get('entry')),
   }
 }
 
@@ -79,6 +96,7 @@ export function toPageQuery(query: ListQuery): PageQuery {
   if (query.kind) page.kind = query.kind
   if (query.since) page.since = query.since
   if (query.until) page.until = query.until
+  if (query.entry) page.entry = query.entry
   return page
 }
 
@@ -100,5 +118,6 @@ function entries(query: ListQuery): [string, string | null][] {
     ['kind', query.kind],
     ['since', query.since],
     ['until', query.until],
+    ['entry', query.entry],
   ]
 }

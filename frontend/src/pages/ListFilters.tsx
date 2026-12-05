@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { SEARCH_MAX_LENGTH } from '../api'
 import Chip from '../Chip'
 import { KIND_LABELS, KINDS } from '../editor/objectsFilter'
-import { dayOf, EMPTY_QUERY, isFiltered, STATUS_LABELS, type ListQuery } from './listQuery'
+import { dayOf, EMPTY_QUERY, entryDesignation, isFiltered, STATUS_LABELS, type ListQuery } from './listQuery'
 
 /** How long typing pauses before the search runs and lands in the URL. */
 export const SEARCH_DEBOUNCE_MS = 250
@@ -16,6 +16,8 @@ const PUBLISHED_LABELS: readonly [boolean, string][] = [
  *  lives in the URL); this only reports patches: the box's text and the dates after a short
  *  pause (typing a date emits a value per digit of the year), a chip at once, Clear as the
  *  empty query. Within a group one chip is pressed at most, and pressing it again clears it.
+ *  A catalogue entry (set by a Catalogues card's link, #302) shows as one pressed chip that a
+ *  press removes; there is no way to pick one here.
  *  Everyone gets the kind chips and the upload-day range; the owner's page adds the status and
  *  visibility groups. The groups sit under the search box in one panel; on a phone (≤ 640 px, by
  *  CSS) they are collapsed behind a Filters button that counts what is set, so the first card
@@ -44,7 +46,7 @@ export default function ListFilters({
   const [open, setOpen] = useState(false)
   const groupsId = useId()
   // What the collapsed groups hold: the chips and the dates, not the text in the box above.
-  const hidden = [query.kind, query.status, query.published, query.since, query.until].filter((v) => v !== null).length
+  const hidden = [query.entry, query.kind, query.status, query.published, query.since, query.until].filter((v) => v !== null).length
   useEffect(() => {
     if (box.current && box.current.value.trim() !== query.q) box.current.value = query.q
   }, [query.q])
@@ -104,6 +106,13 @@ export default function ListFilters({
         </button>
       </div>
       <div className="filter-groups" id={groupsId}>
+        {query.entry && (
+          <Group label="Catalogue">
+            <Chip pressed title="Remove this filter" onClick={() => onChange({ entry: null })}>
+              {`${entryDesignation(query.entry)} ×`}
+            </Chip>
+          </Group>
+        )}
         {owner && (
           <>
             <Group label="Status">

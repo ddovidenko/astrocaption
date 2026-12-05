@@ -17,6 +17,7 @@ from xml.sax.saxutils import escape as xml_escape
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 
+from ..catalog.collections import collections
 from ..config import Settings
 from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
 from ..models import GalleryItem, ImageRecord, Page
@@ -177,6 +178,11 @@ async def sitemap(request: Request, settings: SettingsDep, db: DbDep) -> Respons
     urls: list[str] = []
     if settings.public_gallery_enabled:
         urls.append(f"  <url><loc>{base}/gallery</loc></url>")
+        # The Catalogues pages (#302). `/catalogues` shows the first of them and names that
+        # page as its canonical URL, so it is not listed a second time.
+        urls.extend(
+            f"  <url><loc>{base}/catalogues/{c.key}</loc></url>" for c in collections().collections
+        )
         for rec in db.published_images():
             if not export_exists(settings, rec):
                 log.warning(
