@@ -352,3 +352,62 @@ def test_the_shipped_catalogue_carries_the_supplement_and_one_row_for_ngc_5866()
     # and a second row carrying NGC 5866 would become a second object where nova missed it.
     assert sum(1 for o in cat.objects if "NGC 5866" in o.names) == 1
     assert "M 102" not in names
+
+
+# -- downloading (#308) ------------------------------------------------------------------------
+
+TABLE = "#comment\n\nSh2\tDiam\n\tarcmin\n---\t---\n1\t150\n"
+
+
+def test_fetch_takes_the_first_mirror_that_returns_a_table() -> None:
+    from scripts.build_objects_catalog import MIRRORS, QUERIES, fetch
+
+    asked: list[str] = []
+
+    def download(url: str) -> str:
+        asked.append(url)
+        return TABLE
+
+    assert fetch("sharpless", download) == TABLE
+    assert asked == [MIRRORS[0] + QUERIES["sharpless"]]
+    assert all(q.startswith("/viz-bin/asu-tsv?") for q in QUERIES.values())
+
+
+def test_fetch_passes_over_a_host_that_fails_or_answers_without_a_table() -> None:
+    """Strasbourg answered HTTP 404 with a "Page unavailable" document; the mirror had the rows."""
+    import urllib.error
+
+    from scripts.build_objects_catalog import MIRRORS, fetch
+
+    def not_found(url: str) -> str:
+        if url.startswith(MIRRORS[0]):
+            raise urllib.error.HTTPError(url, 404, "Not Found", None, None)  # type: ignore[arg-type]
+        return TABLE
+
+    def error_page(url: str) -> str:
+        return "<html>Page unavailable</html>" if url.startswith(MIRRORS[0]) else TABLE
+
+    assert fetch("sharpless", not_found) == TABLE
+    assert fetch("sharpless", error_page) == TABLE
+
+
+def test_a_download_no_mirror_answers_is_one_plain_line(capsys: pytest.CaptureFixture[str]) -> None:
+    from scripts.build_objects_catalog import MIRRORS, FetchError, fetch, run
+
+    def down(url: str) -> str:
+        raise TimeoutError("timed out")
+
+    with pytest.raises(FetchError) as caught:
+        fetch("barnard", down)
+    message = str(caught.value)
+    assert "the barnard table" in message and "--from DIR" in message
+    assert all(f"{mirror}: timed out" in message for mirror in MIRRORS)
+
+    def main(argv: list[str]) -> int:
+        fetch("barnard", down)
+        return 0
+
+    assert run(main, []) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: could not download the barnard table") and "Traceback" not in err
+    assert err.count("\n") == 1
