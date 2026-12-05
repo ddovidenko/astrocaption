@@ -20,10 +20,14 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "app" / "catalog" / "objects.json"
-VIZIER = "https://vizier.cds.unistra.fr/viz-bin/asu-tsv"
+#: VizieR hosts, tried in this order: Strasbourg, then the CfA mirror, which serves the same
+#: tables (the rows came out byte-identical while Strasbourg answered 404 in December 2026, #308).
+MIRRORS: tuple[str, ...] = ("https://vizier.cds.unistra.fr", "https://vizier.cfa.harvard.edu")
+VIZIER = "/viz-bin/asu-tsv"
 
-# J2000 degrees come from VizieR's computed columns (_RAJ2000/_DEJ2000), so the 1900 and 1950
-# epochs of the older lists never reach this code.
+# Each source's path and query on a VizieR host. J2000 degrees come from VizieR's computed
+# columns (_RAJ2000/_DEJ2000), so the 1900 and 1950 epochs of the older lists never reach this
+# code.
 QUERIES: dict[str, str] = {
     "sharpless": f"{VIZIER}?-source=VII/20&-out.max=unlimited&-out=Sh2,Diam&-out.add=_RAJ2000,_DEJ2000",
     "barnard": f"{VIZIER}?-source=VII/220A&-out.max=unlimited&-out=Barn,Diam&-out.add=_RAJ2000,_DEJ2000",
@@ -261,9 +265,43 @@ def build(tables: dict[str, str]) -> list[Row]:
     return unique
 
 
-def fetch(source: str) -> str:
-    with urllib.request.urlopen(QUERIES[source], timeout=300) as resp:
+class FetchError(Exception):
+    """No VizieR host returned the table. The message is for the person running the build."""
+
+
+def _download(url: str) -> str:
+    with urllib.request.urlopen(url, timeout=300) as resp:
         return str(resp.read().decode("utf-8"))
+
+
+def fetch(source: str, download: Callable[[str], str] = _download) -> str:
+    """One source's TSV from the first mirror that returns a table. A host that is down, slow
+    or answers with an error page (HTTP 404 from Strasbourg, #308; a page with no rows) is
+    passed over; when none answers the build stops with every host's reason."""
+    failures: list[str] = []
+    for mirror in MIRRORS:
+        try:
+            text = download(mirror + QUERIES[source])
+        except (OSError, ValueError) as exc:  # URLError, HTTPError and timeouts are OSErrors
+            failures.append(f"{mirror}: {exc}")
+            continue
+        if parse_tsv(text):
+            return text
+        failures.append(f"{mirror}: the answer holds no table rows")
+    raise FetchError(
+        f"could not download the {source} table from VizieR ("
+        + "; ".join(failures)
+        + "). Try again later, or download the tables by hand and pass --from DIR."
+    )
+
+
+def run(main_: Callable[[list[str]], int], argv: list[str]) -> int:
+    """`main_(argv)`, with a failed download as one plain line on stderr and exit status 1."""
+    try:
+        return main_(argv)
+    except FetchError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 def main(argv: list[str]) -> int:
@@ -294,4 +332,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run(main, sys.argv[1:]))
