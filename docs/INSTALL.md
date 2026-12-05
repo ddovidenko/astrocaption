@@ -132,7 +132,11 @@ star-catalogue ids when a better name exists, and shows at most `max_aliases` na
 alias lines follow the new rule, so exports made after the upgrade can differ from earlier
 ones. The names themselves are attached when an image is solved: a catalogue update (for
 example "Running Man Nebula", which used to read "the Running Man Nebula") reaches an image
-already solved only after you re-solve it. The exception is a new version of the bundled position
+already solved only after you re-solve it. The same holds for a name the table moves from one
+object to another: "Flame Nebula" went from IC 434 to NGC 2024, and an image solved before that
+keeps it among IC 434's names until its Re-solve, which refreshes the names and keeps the
+labels where they are. Nothing takes a name off a stored object otherwise, because the stored
+names do not say which came from nova and which from the table (#309). The exception is a new version of the bundled position
 catalogue: the first start after such an upgrade revisits every solved image and adds what the
 catalogue newly reports. The version that prepares the Catalogues section adds the Pleiades
 (M 45), the Hyades (C 41), the Double Cluster (C 14), the Coalsack (C 99) and M 40 to frames

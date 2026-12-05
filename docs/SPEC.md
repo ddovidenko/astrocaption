@@ -106,7 +106,10 @@ No multi-user, no roles, no invites in v1.
    object (`NGC 1976`) and `"ι Ori / 44 Ori"` plus a proper name for bright stars. The app splits the
    star names and appends aliases from a bundled OpenNGC-derived table (`backend/app/catalog/names.json`:
    Messier, Caldwell, common names and a few more catalogues; M 102 is read as NGC 5866, not as
-   OpenNGC's duplicate of M 101, #302). Entries are never merged: nova places
+   OpenNGC's duplicate of M 101, #302). The aliases are attached at solve time and stay as
+   stored: a later table that renames an alias or moves it to another object reaches a solved
+   image only through Re-solve, since a stored name does not record whether nova or the table
+   supplied it (#309, accepted). Entries are never merged: nova places
    NGC 1980 and ι Ori at the same pixel and they are different objects. The label's primary line is
    chosen by the style's *name preference* (§ 6.3).
    Then the **local catalogue** is looked up (#17): `backend/app/catalog/objects.json` (Sharpless, Barnard,
