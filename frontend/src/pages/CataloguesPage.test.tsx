@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type HealthOut } from '../api'
 import CataloguesPage from './CataloguesPage'
 import { crab, m2 } from './catalogueTestData'
+import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
@@ -18,17 +19,7 @@ afterEach(() => {
   document.title = ''
 })
 
-const health = (over: Partial<HealthOut> = {}): HealthOut => ({
-  status: 'ok',
-  version: '0.5.0',
-  site_title: 'Sky',
-  setup_required: false,
-  authenticated: true,
-  config_error: null,
-  locked: [],
-  public_gallery_enabled: true,
-  ...over,
-})
+const health = healthFixture
 
 const tiles: CatalogueSummary[] = [
   { key: 'messier', title: 'Messier', photographed: 1, total: 2 },

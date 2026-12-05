@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, ApiError, describeError, type GalleryItem } from '../api'
+import { usePageTitle } from '../usePageTitle'
 import { dayLabel } from '../day'
 import GalleryCard from './GalleryCard'
 
@@ -14,13 +15,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const [item, setItem] = useState<GalleryItem | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!item) return
-    document.title = `${item.title} · ${siteTitle}`
-    return () => {
-      document.title = siteTitle
-    }
-  }, [item, siteTitle])
+  usePageTitle(item?.title, siteTitle)
 
   useEffect(() => {
     // No reset of item/error at the top: react-hooks/set-state-in-effect forbids calling

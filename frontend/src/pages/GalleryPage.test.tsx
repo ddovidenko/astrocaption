@@ -8,6 +8,7 @@ import GalleryImagePage from './GalleryImagePage'
 import GalleryPage from './GalleryPage'
 import { SEARCH_DEBOUNCE_MS } from './ListFilters'
 import Url from './testUrl'
+import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
@@ -20,17 +21,7 @@ afterEach(() => {
   vi.mocked(api.galleryImage).mockReset()
 })
 
-const health = (over: Partial<HealthOut> = {}): HealthOut => ({
-  status: 'ok',
-  version: '0.5.0',
-  site_title: 'Sky',
-  setup_required: false,
-  authenticated: false,
-  config_error: null,
-  locked: [],
-  public_gallery_enabled: true,
-  ...over,
-})
+const health = (over: Partial<HealthOut> = {}) => healthFixture({ authenticated: false, ...over })
 
 describe('GalleryPage', () => {
   it('lists published images as links to the full view', async () => {

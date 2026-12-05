@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import {
   MAX_LABEL_RADIUS_PERCENT,
   MAX_UPLOAD_MB,
@@ -33,6 +33,19 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [saved, setSaved] = useState<string | null>(null)
   const novaNoteId = useId()
 
+  /** Apply a config from the server, loaded or just saved, to every piece of form state. */
+  const adopt = useCallback((fresh: ConfigOut) => {
+    setConfig(fresh)
+    setSiteTitle(fresh.site_title)
+    setUploadMb(String(fresh.max_upload_mb))
+    setLabelRadiusPercent(String(fresh.min_label_radius_percent))
+    setPublicGallery(fresh.public_gallery_enabled)
+    setCataloguesShowMissing(fresh.catalogues_show_missing)
+    setCataloguesShowCompletion(fresh.catalogues_show_completion)
+    setStyle(styleFormFromOverrides(fresh.default_style))
+    setNovaKey('')
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     // The font list is a nicety; the page is still usable (and savable) without it.
@@ -42,20 +55,13 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         setError(pageError(cfg.reason))
         return
       }
-      setConfig(cfg.value)
+      adopt(cfg.value)
       setFonts(list.status === 'fulfilled' ? list.value : null)
-      setSiteTitle(cfg.value.site_title)
-      setUploadMb(String(cfg.value.max_upload_mb))
-      setLabelRadiusPercent(String(cfg.value.min_label_radius_percent))
-      setPublicGallery(cfg.value.public_gallery_enabled)
-      setCataloguesShowMissing(cfg.value.catalogues_show_missing)
-      setCataloguesShowCompletion(cfg.value.catalogues_show_completion)
-      setStyle(styleFormFromOverrides(cfg.value.default_style))
     })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [adopt])
 
   if (!config) return error ? <p className="error">{error}</p> : <p className="meta">Loading…</p>
 
@@ -67,19 +73,6 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   }
   const setField = <K extends keyof StyleFormValues>(key: K, value: StyleFormValues[K]) =>
     edit((v: StyleFormValues[K]) => setStyle((s) => ({ ...s, [key]: v })), value)
-
-  /** Apply a saved config to every piece of form state. */
-  function adopt(fresh: ConfigOut) {
-    setConfig(fresh)
-    setSiteTitle(fresh.site_title)
-    setUploadMb(String(fresh.max_upload_mb))
-    setLabelRadiusPercent(String(fresh.min_label_radius_percent))
-    setPublicGallery(fresh.public_gallery_enabled)
-    setCataloguesShowMissing(fresh.catalogues_show_missing)
-    setCataloguesShowCompletion(fresh.catalogues_show_completion)
-    setStyle(styleFormFromOverrides(fresh.default_style))
-    setNovaKey('')
-  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()

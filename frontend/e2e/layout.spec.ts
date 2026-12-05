@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import type { Route } from '@playwright/test'
+import type { Locator, Route } from '@playwright/test'
 import {
   deleteImageIfPresent,
   ensureExported,
@@ -138,6 +138,18 @@ test.describe('phone width', () => {
       await expect(page.locator('article.card', { hasText: 'Orion' })).toBeVisible()
       await expectNoHorizontalOverflow(page, 'images page')
       await expect(page.getByRole('button', { name: 'Log out' })).toBeInViewport({ ratio: 1 })
+      // The header is two tidy rows (#317): the title with Log out at its right, then the four
+      // links side by side. Log out used to wrap onto a third row of its own.
+      const box = async (locator: Locator) => (await locator.boundingBox())!
+      const title = await box(page.locator('header h1'))
+      const logOut = await box(page.getByRole('button', { name: 'Log out' }))
+      const links = await Promise.all((await page.locator('header nav a').all()).map(box))
+      expect(links).toHaveLength(4)
+      expect(logOut.y, 'Log out shares the title row').toBeLessThan(title.y + title.height)
+      expect(logOut.x + logOut.width).toBeGreaterThan(390 - 24)
+      expect(new Set(links.map((l) => Math.round(l.y))).size, 'the links share one row').toBe(1)
+      expect(links[0]!.y).toBeGreaterThan(title.y + title.height - 4)
+      if (process.env.HEADER_SHOT) await page.screenshot({ path: process.env.HEADER_SHOT, clip: { x: 0, y: 0, width: 390, height: 130 } })
       // The filter groups collapse behind a Filters button on a phone (#229); the search box stays.
       await expect(page.getByRole('searchbox', { name: 'Search images' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Nebulae' })).toBeHidden()

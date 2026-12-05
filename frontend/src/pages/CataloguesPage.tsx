@@ -4,6 +4,7 @@ import { api, CATALOGUE_KEYS, pageError, type CatalogueDetail, type CatalogueKey
 import Chip from '../Chip'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
+import { usePageTitle } from '../usePageTitle'
 
 /** The grid's three views, in chip order. */
 const SHOW_LABELS = { all: 'All', photographed: 'Photographed', missing: 'Missing' }
@@ -76,14 +77,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
 
   const detail = loaded?.key === key ? loaded.detail : null
   const siteTitle = health.site_title
-  const title = detail?.title
-  useEffect(() => {
-    if (!title) return
-    document.title = `${title} catalogue · ${siteTitle}`
-    return () => {
-      document.title = siteTitle
-    }
-  }, [title, siteTitle])
+  usePageTitle(detail ? `${detail.title} catalogue` : null, siteTitle)
 
   if (!enabled) {
     return (
