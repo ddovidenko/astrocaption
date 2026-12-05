@@ -10,6 +10,7 @@ import pytest
 
 from app.catalog import aliases_for, objects_catalog
 from app.catalog.collections import CollectionEntry, collections, load_collections
+from scripts import build_collections_catalog as builder
 from scripts.build_collections_catalog import (
     MAGNITUDE_OVERRIDES,
     NAME_OVERRIDES,
@@ -604,3 +605,76 @@ def test_every_collection_entry_can_be_reported_by_a_solve() -> None:
             assert any(n in positional or n.startswith(("NGC ", "IC ")) for n in names), (
                 e.designation
             )
+
+
+# --- build() and main(), end to end (#310) ---------------------------------------------------
+
+
+def shipped_objects() -> list[dict[str, object]]:
+    raw: list[dict[str, object]] = json.loads(builder.OBJECTS.read_text(encoding="utf-8"))[
+        "objects"
+    ]
+    return raw
+
+
+def test_build_returns_the_four_collections_and_refuses_a_short_one() -> None:
+    rows = [*messier_rows(), *caldwell_rows()]
+    objects = shipped_objects()
+    built = builder.build(rows, objects, {"sharpless": {}, "barnard": {}})
+    assert [(c["key"], c["title"], len(c["entries"])) for c in built] == [  # type: ignore[arg-type]
+        ("messier", "Messier", 110),
+        ("caldwell", "Caldwell", 109),
+        ("sharpless", "Sharpless", 313),
+        ("barnard", "Barnard", 349),
+    ]
+    # A position catalogue that lost a row: the list would be one short, silently.
+    without = [o for o in objects if o["names"] != ["Sh2-2"] and "Sh2-2" not in o["names"]]  # type: ignore[operator]
+    with pytest.raises(ValueError, match=r"^sharpless: 312 entries, expected 313$"):
+        builder.build(rows, without, {"sharpless": {}, "barnard": {}})
+
+
+def tsv(column: str, rows: list[tuple[str, str]]) -> str:
+    lines = ["#c", "", f"{column}\tDiam", " \tarcmin", "---\t---", *(f"{n}\t{d}" for n, d in rows)]
+    return "\n".join(lines) + "\n"
+
+
+def test_main_builds_a_loadable_file_from_a_source_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--from DIR` end to end: the four source files in, a file the app's loader accepts out,
+    without the network and without touching the shipped file."""
+    source = tmp_path / "source"
+    source.mkdir()
+    rows = [*messier_rows(), *caldwell_rows()]
+    header = ";".join(COLUMNS)
+    body = "\n".join(";".join(r.get(c, "") for c in COLUMNS) for r in rows)
+    (source / "NGC.csv").write_text(f"{header}\n{body}\n", encoding="utf-8")
+    (source / "addendum.csv").write_text(f"{header}\n", encoding="utf-8")
+    (source / "sharpless.tsv").write_text(tsv("Sh2", [("1", "150"), ("2", "60")]), encoding="utf-8")
+    (source / "barnard.tsv").write_text(tsv("Barn", [("1", "30"), ("2", "")]), encoding="utf-8")
+    out = tmp_path / "collections.json"
+    monkeypatch.setattr(builder, "OUT", out)
+    shipped = builder.OBJECTS.read_bytes()
+
+    assert builder.main(["--from", str(source), "--version", "2026-01-02"]) == 0
+
+    loaded = load_collections(out)
+    assert loaded.version == "2026-01-02"
+    assert [len(c.entries) for c in loaded.collections] == [110, 109, 313, 349]
+    sizes = {e.designation: e.size_arcmin for c in loaded.collections[2:] for e in c.entries}
+    assert (sizes["Sh2-1"], sizes["Sh2-2"], sizes["Sh2-3"]) == (150.0, 60.0, None)
+    assert (sizes["B 1"], sizes["B 2"]) == (30.0, None)
+    assert "wrote collections.json (version 2026-01-02): messier 110" in capsys.readouterr().out
+    assert builder.OBJECTS.read_bytes() == shipped
+
+
+def test_main_fails_on_a_diameter_table_that_is_an_error_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("sharpless", "barnard"):
+        (tmp_path / f"{name}.tsv").write_text("<html>Page unavailable</html>", encoding="utf-8")
+    out = tmp_path / "collections.json"
+    monkeypatch.setattr(builder, "OUT", out)
+    with pytest.raises(ValueError, match="Sh2 table"):
+        builder.main(["--from", str(tmp_path), "--version", "2026-01-02"])
+    assert not out.exists()

@@ -435,6 +435,29 @@ def test_a_frame_on_the_double_cluster_gets_c14_between_its_two_clusters() -> No
     assert c14.radius == pytest.approx(25 * 60 / 3.6)
 
 
+def test_c14_stays_its_own_object_beside_novas_two_clusters() -> None:
+    """#310: the Double Cluster's Caldwell number belongs to neither NGC 869 nor NGC 884. Nova
+    reports those two; the supplement's C 14 must be added as a third object, not folded into
+    one of them by a shared name or by position."""
+    wcs = Wcs.from_text(tan_wcs_text(35.175, 57.1375, 2000, 2000, 3.6))
+    nova = []
+    for i, (name, ra, dec) in enumerate(
+        (("NGC 869", 34.741, 57.134), ("NGC 884", 35.584, 57.149)), start=1
+    ):
+        pixel = wcs.sky_to_pixel(ra, dec)
+        assert pixel is not None
+        x, y = pixel
+        names = enrich_names([name])
+        assert "C 14" not in names
+        nova.append(SolveObject(id=i, catalog_names=names, type="ngc", x=x, y=y, radius=300))
+    assert [kind_of(o) for o in nova] == ["cluster", "cluster"]
+    merged = merge_objects(nova, objects_from_catalog(wcs, 1.0, objects_catalog()), next_id=3)
+    carrying = [o for o in merged if "C 14" in o.catalog_names]
+    assert len(carrying) == 1 and carrying[0].id >= 3
+    assert carrying[0].catalog_names[0] == "C 14"
+    assert [o.catalog_names for o in merged[:2]] == [o.catalog_names for o in nova]
+
+
 def test_a_frame_on_each_supplement_object_reports_it_with_its_aliases() -> None:
     expected = {
         "M 40": (185.5671, 58.0844, set()),
