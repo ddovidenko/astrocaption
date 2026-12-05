@@ -18,8 +18,8 @@ from .models import (
     ImageRecord,
 )
 
-#: An entry's designation to the images that have it, newest first. Only photographed entries
-#: of one collection are keys.
+#: An entry's designation to the images that have it, newest first. Only entries of one
+#: collection that some row names are keys.
 Photos = dict[str, list[ImageRecord]]
 
 
@@ -50,19 +50,26 @@ def entries(
     thumb_url: Callable[[ImageRecord], str],
     *,
     with_missing: bool = True,
+    unlabelled: Photos | None = None,
 ) -> list[CatalogueEntryOut]:
     """The collection's cards in catalogue order, each with its photo count and its newest
-    image; without the entries nobody has photographed when `with_missing` is off."""
+    image; without the entries nobody has photographed when `with_missing` is off. A missing
+    entry that `unlabelled` has (the owner's rows only, #307) names the newest image holding
+    it with its label off."""
+
+    def picture(images: list[ImageRecord]) -> CatalogueImage | None:
+        if not images:
+            return None
+        return CatalogueImage(
+            id=images[0].id, title=images[0].title, thumb_url=thumb_url(images[0])
+        )
+
     cards: list[CatalogueEntryOut] = []
     for entry in collection.entries:
         images = photos.get(entry.designation, [])
         if not images and not with_missing:
             continue
-        image = (
-            CatalogueImage(id=images[0].id, title=images[0].title, thumb_url=thumb_url(images[0]))
-            if images
-            else None
-        )
+        off = [] if images or unlabelled is None else unlabelled.get(entry.designation, [])
         cards.append(
             CatalogueEntryOut(
                 designation=entry.designation,
@@ -74,7 +81,8 @@ def entries(
                 size_arcmin=entry.size_arcmin,
                 magnitude=entry.magnitude,
                 photos=len(images),
-                image=image,
+                image=picture(images),
+                unlabelled=picture(off),
             )
         )
     return cards

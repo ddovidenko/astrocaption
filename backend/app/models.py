@@ -625,6 +625,9 @@ class CatalogueEntryOut(BaseModel):
     magnitude: float | None
     photos: int
     image: CatalogueImage | None
+    #: The newest image that has the entry in frame with its label off (#307): the owner's
+    #: explanation of a missing tick. Null when the entry is photographed, and for a visitor.
+    unlabelled: CatalogueImage | None = None
 
 
 class CatalogueDetail(CatalogueSummary):

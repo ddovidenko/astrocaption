@@ -12,6 +12,7 @@ export const crab: CatalogueEntry = {
   magnitude: 8.4,
   photos: 2,
   image: { id: 'img-1', title: 'Crab in Ha', thumb_url: '/api/images/img-1/files/thumb' },
+  unlabelled: null,
 }
 
 export const m2: CatalogueEntry = {
@@ -25,4 +26,5 @@ export const m2: CatalogueEntry = {
   magnitude: 6.5,
   photos: 0,
   image: null,
+  unlabelled: null,
 }

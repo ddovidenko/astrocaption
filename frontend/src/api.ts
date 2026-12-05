@@ -299,6 +299,9 @@ export interface CatalogueEntry {
   magnitude: number | null
   photos: number
   image: CatalogueImage | null
+  /** The newest image that has the entry in frame with its label off (#307). Owner only, and
+   *  only on an entry with no photo; null otherwise. */
+  unlabelled: CatalogueImage | null
 }
 
 /** A catalogue with its entries. The two `show_` fields come with the public route only: the

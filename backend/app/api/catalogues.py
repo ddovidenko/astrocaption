@@ -90,9 +90,13 @@ async def list_catalogues(db: DbDep) -> list[CatalogueSummary]:
 async def get_catalogue(key: str, db: DbDep) -> CatalogueDetail:
     collection = _collection(key)
     photos = photos_of(collection, db.entry_photos(public=False, collection=collection.key))
+    # In frame with the label off (#307): the owner's alone, so only this route asks for it.
+    off = photos_of(
+        collection, db.entry_photos(public=False, collection=collection.key, labelled=False)
+    )
     return CatalogueDetail(
         **summary(collection, photos).model_dump(),
-        entries=entries(collection, photos, _owner_thumb),
+        entries=entries(collection, photos, _owner_thumb, unlabelled=off),
     )
 
 

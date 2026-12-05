@@ -79,9 +79,9 @@ def test_rows_of_other_collections_and_unknown_designations_are_ignored(
 ) -> None:
     db = solved(settings)
     with db.connect() as conn:
-        conn.execute("INSERT INTO collection_entries VALUES ('img-1', 'messier', 'M 999')")
-        conn.execute("INSERT INTO collection_entries VALUES ('img-1', 'barnard', 'B 33')")
-        conn.execute("INSERT INTO collection_entries VALUES ('img-1', 'ngc', 'NGC 1')")
+        conn.execute("INSERT INTO collection_entries VALUES ('img-1', 'messier', 'M 999', 1)")
+        conn.execute("INSERT INTO collection_entries VALUES ('img-1', 'barnard', 'B 33', 1)")
+        conn.execute("INSERT INTO collection_entries VALUES ('img-1', 'ngc', 'NGC 1', 1)")
     messier = collections().collections[0]
     photos = photos_of(messier, db.entry_photos(public=False))
     assert set(photos) == {"M 42"}
@@ -102,3 +102,39 @@ def test_entry_photos_skip_an_index_row_that_is_not_utf8(
         rows = db.entry_photos(public=False)
     assert [(r.designation, r.image.id) for r in rows] == [("M 42", "img-odd")]
     assert "img-odd" in caplog.text and "\\xff" not in caplog.text
+
+
+def test_unlabelled_rows_are_the_owners_other_half(settings: Settings) -> None:
+    """#307: an entry in frame with its label off is not a photo, and never public."""
+    db = solved(settings, "old")
+    solved(settings, "new")
+    with db.connect() as conn:
+        conn.execute(EXPORTED)
+    off = db.entry_photos(public=False, labelled=False)
+    assert [(r.designation, r.image.id) for r in off] == [("M 43", "new"), ("M 43", "old")]
+    assert {r.designation for r in db.entry_photos(public=False)} == {"M 42"}
+    assert {r.designation for r in db.entry_photos(public=True)} == {"M 42"}
+    with pytest.raises(ValueError, match="never public"):
+        db.entry_photos(public=True, labelled=False)
+
+
+def test_a_missing_card_names_the_image_that_has_it_with_its_label_off(settings: Settings) -> None:
+    db = solved(settings, "old")
+    solved(settings, "new")
+    messier = collections().collections[0]
+    photos = photos_of(messier, db.entry_photos(public=False))
+    off = photos_of(messier, db.entry_photos(public=False, labelled=False))
+    cards = {
+        c.designation: c
+        for c in entries(messier, photos, lambda rec: f"/t/{rec.id}", unlabelled=off)
+    }
+    assert cards["M 43"].image is None and cards["M 43"].photos == 0
+    assert cards["M 43"].unlabelled == CatalogueImage(
+        id="new", title=off["M 43"][0].title, thumb_url="/t/new"
+    )
+    assert cards["M 42"].unlabelled is None and cards["M 1"].unlabelled is None
+    # A photographed entry is not also "label off", whatever another image says.
+    both = entries(messier, off, lambda rec: f"/t/{rec.id}", unlabelled=off)
+    assert next(c for c in both if c.designation == "M 43").unlabelled is None
+    # Without the rows (a visitor) no card carries it.
+    assert all(c.unlabelled is None for c in entries(messier, photos, lambda rec: rec.id))

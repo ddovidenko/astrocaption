@@ -282,6 +282,12 @@ photographed and which are still missing.
   (its thumbnail, loaded lazily), a "3 photos" badge when there are several, and is a link to
   the list filtered to that entry: `/?entry=messier:M 42` for the owner, `/gallery?entry=…`
   for a visitor (§ 5.5). A gap is a dashed empty box with the designation in it and no link.
+- **In frame, label off** (owner only, #307): a gap whose object is in one of the owner's solved
+  images, with neither its label nor one at the same spot switched on, shows the newest such
+  image dimmed inside the dashed box with the line "In frame, label off", and is a link to
+  that image's editor (`/images/{id}`), where the label can be switched on. It is still a gap:
+  not counted, and listed under Missing. This is what a small object in a wide field looks
+  like, since its label starts off (§ 5.2 step 5). A visitor's gap never shows it.
 - **Card text**, the same on photos and gaps: the designation and common name; the object type
   and constellation; the position (RA to the minute, Dec to the arcminute), the size
   (arcminutes, degrees from 90′) and `mag` where the catalogue has one. A part an entry lacks
@@ -576,15 +582,19 @@ collection_entries (per image; which catalogue entries it has photographed, #302
   image_id
   collection    text  (messier|caldwell|sharpless|barnard)
   designation   text  (as in collections.json: M 42, C 14, Sh2-155, B 33)
+  labelled      int   (1 photographed; 0 in frame with the label off, #307, schema 10)
 ```
 
-A `collection_entries` row means the image has an enabled label on an object that carries the
+A `collection_entries` row with `labelled = 1` means the image has an enabled label on an object that carries the
 designation (short or long form: `M 42`, `Messier 42`), or on an object at the same spot. Two
 objects are at the same spot when neither is a star, a galaxy or a dark nebula, both have a
 size, the smaller's centre lies inside the larger's circle, the larger radius is at most 5
 times the smaller, and no catalogue numbers them as two entries (M 42 and M 43, or Sh2-281 and
 Sh2-279, are two objects wherever their circles lie, #316); the rule is not chained, and Barnard
-entries always need their own label.
+entries always need their own label. Every other entry an object of the image carries is
+stored with `labelled = 0`: in frame, not photographed. Only `labelled = 1` rows are counted,
+answer the lists' `entry` filter or reach a visitor; the others feed the owner's "In frame,
+label off" cards (§ 5.6).
 The rows are derived (`app/collection_index.py`), rewritten in the same transaction as every
 label write (a solve, the backfill, a save, an autosave) and re-derived for every image at
 start. Publication and solve status are not stored there; queries join `images`.
@@ -653,7 +663,10 @@ Owner (cookie session):
 - `GET /catalogues` and `GET /catalogues/{key}` (#302) → the same shapes as the public
   `/gallery/catalogues` routes without the two `show_` fields, counting every solved image,
   published or not; every entry is listed, `total` is always sent, and `thumb_url` is under
-  `/api/images/...`. An unknown key is a 404 `Catalogue not found.`.
+  `/api/images/...`. An unknown key is a 404 `Catalogue not found.`. On `/catalogues/{key}` an
+  entry with no photo carries `unlabelled`: the newest solved image (`{id, title, thumb_url}`)
+  that has it in frame with its label off (#307), else null. The public routes always send
+  null there.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
   locked_by, public_gallery_enabled, catalogues_show_missing, catalogues_show_completion,
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only

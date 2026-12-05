@@ -43,7 +43,7 @@ def test_a_new_database_has_the_table_and_its_index(settings: Settings) -> None:
     db.init()
     with db.connect() as conn:
         names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
     assert {"collection_entries", "collection_entries_by_entry"} <= names
 
 
@@ -54,9 +54,34 @@ def test_a_database_at_schema_8_is_migrated_and_filled(settings: Settings) -> No
         conn.execute("PRAGMA user_version = 8")
     db.init()
     with db.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 9
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert db.collection_entries("img-1") == {M42}
+    assert db.collection_entries("img-1", labelled=False) == {M43}
     db.init()  # idempotent
+
+
+def test_a_database_at_schema_9_gains_the_in_frame_rows(settings: Settings) -> None:
+    db = solved(settings)
+    with db.connect() as conn:  # rewind to the version-9 shape: labelled rows only, no column
+        conn.execute("DELETE FROM collection_entries WHERE labelled = 0")
+        conn.execute("ALTER TABLE collection_entries DROP COLUMN labelled")
+        conn.execute("PRAGMA user_version = 9")
+    db.init()
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    assert db.collection_entries("img-1") == {M42}
+    assert db.collection_entries("img-1", labelled=False) == {M43}
+    db.init()  # idempotent
+
+
+def test_an_object_with_its_label_off_is_stored_as_in_frame(settings: Settings) -> None:
+    """#307: M 43 is in the image with its label off, so it is known and not counted."""
+    db = solved(settings)
+    assert db.collection_entries("img-1") == {M42}
+    assert db.collection_entries("img-1", labelled=False) == {M43}
+    db.save_annotations(ann("img-1", (True, True), version=2))
+    assert db.collection_entries("img-1") == {M42, M43}
+    assert db.collection_entries("img-1", labelled=False) == set()
 
 
 def test_store_solve_result_writes_the_images_entries(settings: Settings) -> None:
@@ -104,7 +129,7 @@ def test_reindex_collections_reports_only_images_that_changed(settings: Settings
     solved(settings, "c")
     with db.connect() as conn:
         conn.execute("DELETE FROM collection_entries WHERE image_id = 'a'")
-        conn.execute("INSERT INTO collection_entries VALUES ('b', 'barnard', 'B 33')")
+        conn.execute("INSERT INTO collection_entries VALUES ('b', 'barnard', 'B 33', 1)")
     assert db.reindex_collections() == 2
     assert [db.collection_entries(i) for i in "abc"] == [{M42}] * 3
     assert db.reindex_collections() == 0
