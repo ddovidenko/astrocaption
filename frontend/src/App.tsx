@@ -103,9 +103,6 @@ export default function App() {
                 <NavLink to="/gallery">Gallery</NavLink>
                 <NavLink to="/catalogues">Catalogues</NavLink>
                 <NavLink to="/config">Config</NavLink>
-                <button className="secondary" onClick={() => void logout()}>
-                  Log out
-                </button>
               </>
             ) : (
               <>
@@ -120,6 +117,13 @@ export default function App() {
               </>
             )}
           </nav>
+        )}
+        {/* Outside the nav so a phone can keep it on the title's row, with the four links on a
+            row of their own (#317). */}
+        {health && !health.setup_required && health.authenticated && (
+          <button className="secondary logout" onClick={() => void logout()}>
+            Log out
+          </button>
         )}
       </header>
       <main className={pathname.startsWith('/images/') ? 'editor-main' : undefined}>

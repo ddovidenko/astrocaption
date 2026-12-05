@@ -2,10 +2,11 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type ConfigOut, type HealthOut, type ImageOut } from '../api'
+import { api, ApiError, type ConfigOut, type ImageOut } from '../api'
 import ImagesPage from './ImagesPage'
 import { SEARCH_DEBOUNCE_MS } from './ListFilters'
 import Url from './testUrl'
+import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
@@ -27,16 +28,7 @@ afterEach(() => {
   vi.mocked(api.upload).mockReset()
 })
 
-const health: HealthOut = {
-  status: 'ok',
-  version: '0.5.0',
-  site_title: 'Sky',
-  setup_required: false,
-  authenticated: true,
-  config_error: null,
-  locked: [],
-  public_gallery_enabled: true,
-}
+const health = healthFixture()
 
 const config: ConfigOut = {
   site_title: 'Sky',
