@@ -20,7 +20,7 @@ from typing import Literal, NamedTuple
 from pydantic import BaseModel, ValidationError
 
 from .catalog.collections import CollectionKey
-from .collection_index import Entry, entries_for
+from .collection_index import Entry, entries_for, entries_in_frame
 from .models import (
     Annotations,
     Calibration,
@@ -179,7 +179,7 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     if filter.entry is not None:
         conds.append(
             "EXISTS (SELECT 1 FROM collection_entries ce WHERE ce.image_id = images.id"
-            " AND ce.collection = ? AND ce.designation = ?)"
+            " AND ce.collection = ? AND ce.designation = ? AND ce.labelled = 1)"
         )
         conds.append(_SOLVED_COND)
         values.extend(filter.entry)
@@ -192,7 +192,7 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     return conds, values
 
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 
 # Statements that bring an existing database from version N-1 to N.
@@ -252,14 +252,17 @@ def _kind_of_row(row: sqlite3.Row) -> ObjectKind:
     return classify(row["type"], names)
 
 
-# A row means: this image has an enabled label on an object that carries this designation, or
-# on one at the same spot (`collection_index.entries_for`). Nothing about publication or solve
-# status is stored; the queries join ``images`` for that.
+# A row with ``labelled = 1`` means: this image has an enabled label on an object that carries
+# this designation, or on one at the same spot (`collection_index.entries_for`); that is what
+# "photographed" counts. With ``labelled = 0`` the object is in the image but no such label is
+# on (#307): told to the owner, never counted, never shown to a visitor. Nothing about
+# publication or solve status is stored; the queries join ``images`` for that.
 _COLLECTION_ENTRIES_TABLE = """
 CREATE TABLE IF NOT EXISTS collection_entries (
     image_id    TEXT NOT NULL REFERENCES images (id) ON DELETE CASCADE,
     collection  TEXT NOT NULL,
     designation TEXT NOT NULL,
+    labelled    INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (image_id, collection, designation)
 )"""
 _COLLECTION_ENTRIES_INDEX = (
@@ -268,11 +271,13 @@ _COLLECTION_ENTRIES_INDEX = (
 )
 
 
-def _stored_entries(conn: sqlite3.Connection, image_id: str) -> set[tuple[str, str]]:
+def _stored_entries(conn: sqlite3.Connection, image_id: str) -> dict[tuple[str, str], bool]:
+    """One image's index rows: ``(collection, designation)`` to whether it is labelled."""
     rows = conn.execute(
-        "SELECT collection, designation FROM collection_entries WHERE image_id = ?", (image_id,)
+        "SELECT collection, designation, labelled FROM collection_entries WHERE image_id = ?",
+        (image_id,),
     )
-    return {(r["collection"], r["designation"]) for r in rows}
+    return {(r["collection"], r["designation"]): bool(r["labelled"]) for r in rows}
 
 
 def _text(cell: object) -> str:
@@ -336,13 +341,15 @@ def _reindex_image(conn: sqlite3.Connection, image_id: str) -> bool:
     True when they changed. The caller owns the transaction. One odd stored row must not roll
     a write back or keep the server from starting, so what cannot be read counts as absent."""
     objects, labels = _objects_and_labels(conn, image_id)
-    wanted: set[tuple[str, str]] = set(entries_for(objects, labels))
+    labelled = entries_for(objects, labels)
+    wanted: dict[tuple[str, str], bool] = {e: e in labelled for e in entries_in_frame(objects)}
     if wanted == _stored_entries(conn, image_id):
         return False
     conn.execute("DELETE FROM collection_entries WHERE image_id = ?", (image_id,))
     conn.executemany(
-        "INSERT INTO collection_entries (image_id, collection, designation) VALUES (?, ?, ?)",
-        [(image_id, collection, designation) for collection, designation in sorted(wanted)],
+        "INSERT INTO collection_entries (image_id, collection, designation, labelled)"
+        " VALUES (?, ?, ?, ?)",
+        [(image_id, c, d, int(on)) for (c, d), on in sorted(wanted.items())],
     )
     return True
 
@@ -354,6 +361,17 @@ def _reindex_all(conn: sqlite3.Connection) -> int:
 
 
 def _migrate_9_fill_entries(conn: sqlite3.Connection) -> None:
+    _reindex_all(conn)
+
+
+def _migrate_10_in_frame(conn: sqlite3.Connection) -> None:
+    """Add ``labelled`` and the in-frame rows (#307). A database that came through step 9 in
+    this same run already has the column: step 9 creates the table as it is now."""
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(collection_entries)")}
+    if "labelled" not in columns:
+        conn.execute(
+            "ALTER TABLE collection_entries ADD COLUMN labelled INTEGER NOT NULL DEFAULT 1"
+        )
     _reindex_all(conn)
 
 
@@ -378,6 +396,8 @@ MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = 
     # 9: which catalogue entries each image has photographed (#302), derived from its objects
     # and labels and kept in step by every label write.
     9: (_COLLECTION_ENTRIES_TABLE, _COLLECTION_ENTRIES_INDEX, _migrate_9_fill_entries),
+    # 10: entries that are in an image with their label off are stored too, unlabelled (#307).
+    10: (_migrate_10_in_frame,),
 }
 
 SCHEMA = """
@@ -967,15 +987,19 @@ class Database:
             return _reindex_all(conn)
 
     def entry_photos(
-        self, *, public: bool, collection: CollectionKey | None = None
+        self, *, public: bool, collection: CollectionKey | None = None, labelled: bool = True
     ) -> list[EntryPhoto]:
         """The catalogue index joined with its images, newest image first: every solved image
         for the owner; for a visitor (``public``) only published ones with an export stamp.
+        ``labelled=False`` gives the other half instead, the entries in an image with their
+        label off (#307); that half is the owner's alone.
         Whether the export files still exist is the caller's check. Without the WCS header.
         An index cell that is not UTF-8 (never written by this code) is left out with a
         warning, as the index's own reader does, so one odd row cannot fail the section."""
-        conds = [f"images.{_SOLVED_COND}"]
-        values: list[object] = []
+        if public and not labelled:
+            raise ValueError("unlabelled entries are never public")
+        conds = [f"images.{_SOLVED_COND}", "ce.labelled = ?"]
+        values: list[object] = [int(labelled)]
         if public:
             conds += ["images.published = 1", "images.exported_at IS NOT NULL"]
         if collection is not None:
@@ -1005,10 +1029,12 @@ class Database:
             out.append(EntryPhoto(*entry, image))
         return out
 
-    def collection_entries(self, image_id: str) -> set[tuple[str, str]]:
-        """The ``(collection, designation)`` pairs stored for one image."""
+    def collection_entries(self, image_id: str, *, labelled: bool = True) -> set[tuple[str, str]]:
+        """The ``(collection, designation)`` pairs stored for one image: the photographed ones,
+        or with ``labelled=False`` those in frame with their label off."""
         with self.connect() as conn:
-            return _stored_entries(conn, image_id)
+            stored = _stored_entries(conn, image_id)
+        return {entry for entry, on in stored.items() if on == labelled}
 
     def get_annotations(self, image_id: str) -> Annotations | None:
         with self.connect() as conn:

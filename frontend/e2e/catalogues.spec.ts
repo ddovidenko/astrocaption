@@ -64,6 +64,11 @@ test('the Messier tile follows the labels, and a card opens the filtered list', 
     await page.reload()
     expect(await messierCount(page)).toBe(before - 1)
     await expect(entry(page, 'M 42')).toHaveClass(/gap/)
+    // The gap says why (#307): the nebula is in this image with its label off, a click away.
+    await expect(entry(page, 'M 42')).toHaveClass(/label-off/)
+    await expect(entry(page, 'M 42')).toContainText('In frame, label off')
+    await expect(entry(page, 'M 42')).toHaveAttribute('href', `/images/${image!.id}`)
+    await expect(entry(page, 'M 1')).not.toHaveClass(/label-off/)
     // With every label off nothing is photographed.
     const labels = doc.labels.map((l) => ({ ...l, enabled: false }))
     await putAnnotations(page, image!.id, { style: doc.style, labels, version: saved.version })

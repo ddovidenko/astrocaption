@@ -443,6 +443,12 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .catalogue-entry.gap .ghost { color: #33415a; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.02em; }
 .catalogue-entry.gap figcaption { color: var(--muted); }
 .catalogue-entry.gap figcaption .designation { color: var(--text); }
+/* A gap that is in one of the owner's images with its label off (#307): that picture, dimmed
+   behind the dashed border, and a line saying why it does not count. */
+.catalogue-entry.gap.label-off .catalogue-frame { display: block; }
+.catalogue-entry.gap.label-off img { opacity: 0.35; }
+.catalogue-entry.gap.label-off:is(:hover, :focus-visible) img { opacity: 0.6; }
+.catalogue-frame .note { position: absolute; left: 0.4rem; bottom: 0.4rem; background: rgba(0, 0, 0, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--text); }
 @media (max-width: 640px) {
   .catalogues { grid-template-columns: 1fr 1fr; }
   .catalogue-grid { grid-template-columns: 1fr 1fr; gap: 0.75rem; }

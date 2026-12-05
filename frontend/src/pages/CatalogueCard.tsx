@@ -5,7 +5,9 @@ import { detailLines } from './catalogueFormat'
 /** One entry of a catalogue (SPEC § 5.6). Photographed: the newest picture that has it, a
  *  count when there are several, the whole card a link to `to` (the list filtered to this
  *  entry). A gap: the same box, empty, with the designation where the picture would be and no
- *  link. Both carry the same three lines of text. */
+ *  link. A gap whose object is in one of the owner's images with its label off (#307) shows that
+ *  picture dimmed, says so, and links to the image's editor, where the label is switched on.
+ *  All carry the same three lines of text. */
 export default function CatalogueCard({ entry, to }: { entry: CatalogueEntry; to: string }) {
   const caption = (
     <figcaption>
@@ -18,6 +20,19 @@ export default function CatalogueCard({ entry, to }: { entry: CatalogueEntry; to
       ))}
     </figcaption>
   )
+  if (!entry.image && entry.unlabelled) {
+    return (
+      <Link className="catalogue-entry gap label-off" to={`/images/${entry.unlabelled.id}`}>
+        <figure>
+          <div className="catalogue-frame">
+            <img src={entry.unlabelled.thumb_url} alt={entry.unlabelled.title} loading="lazy" />
+            <span className="note">In frame, label off</span>
+          </div>
+          {caption}
+        </figure>
+      </Link>
+    )
+  }
   if (!entry.image) {
     return (
       <figure className="catalogue-entry gap">

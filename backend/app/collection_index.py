@@ -1,8 +1,10 @@
 """Which catalogue entries an image has photographed (#302).
 
 An entry of a collection (``collections.json``) counts for an image when an object carrying its
-designation has an enabled label, or sits at the same spot as an object that has one. This
-module is the pure derivation; ``db.py`` stores its result per image in ``collection_entries``.
+designation has an enabled label, or sits at the same spot as an object that has one. An entry
+whose object is in the image without such a label is in frame only (#307): stored, never
+counted. This module is the pure derivation; ``db.py`` stores its result per image in
+``collection_entries``.
 """
 
 from __future__ import annotations
@@ -74,6 +76,12 @@ def _different_entries(a: Sequence[Entry], b: Sequence[Entry]) -> bool:
     Sh2-279 and Sh2-281. A catalogue lists an object once, so those are two objects, however
     their circles lie (#316)."""
     return any(ka == kb and da != db for ka, da in a for kb, db in b)
+
+
+def entries_in_frame(objects: Sequence[SolveObject]) -> set[Entry]:
+    """Every entry an object of the image carries, whatever its label says: `entries_for` is
+    always a subset. The rest are in frame with their label off (#307)."""
+    return {e for o in objects for e in _entries(o)}
 
 
 def same_spot(a: SolveObject, b: SolveObject) -> bool:

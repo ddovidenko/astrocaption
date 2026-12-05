@@ -13,6 +13,7 @@ const crab: CatalogueEntry = {
   magnitude: 8.4,
   photos: 0,
   image: null,
+  unlabelled: null,
 }
 
 describe('catalogue card formatting', () => {

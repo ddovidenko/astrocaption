@@ -178,3 +178,39 @@ def test_public_catalogue_routes_are_404_with_the_gallery_off(
                 assert resp.json() == {"detail": "Image not found."}, url
                 assert c.head(url).status_code == 404, url
         assert client.get("/api/catalogues/messier").json()["photographed"] >= 1
+
+
+def test_an_entry_in_frame_with_its_label_off_is_told_to_the_owner_alone(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    """#307: the owner's missing card names the image; nothing counts it and no visitor sees it."""
+    settings = make_settings(tmp_path, catalogues_show_missing=True)
+    with (
+        make_client(settings, lambda: fake_solver) as client,
+        make_client(settings, lambda: fake_solver) as anon,
+    ):
+        login(client)
+        image = published_image(client, sample_jpeg)
+        assert card(client.get("/api/catalogues/messier").json(), "M 42")["unlabelled"] is None
+        ann = client.get(f"/api/images/{image['id']}/annotations").json()
+        for label in ann["labels"]:
+            label["enabled"] = False
+        assert client.put(f"/api/images/{image['id']}/annotations", json=ann).status_code == 200
+
+        body = client.get("/api/catalogues/messier").json()
+        m42 = card(body, "M 42")
+        assert body["photographed"] == 0 and m42["photos"] == 0 and m42["image"] is None
+        assert m42["unlabelled"] == {
+            "id": image["id"],
+            "title": image["title"],
+            "thumb_url": f"/api/images/{image['id']}/files/thumb",
+        }
+        assert card(body, "M 1")["unlabelled"] is None
+        assert all(t["photographed"] == 0 for t in client.get("/api/catalogues").json())
+        listed = client.get("/api/images", params={"entry": "messier:M 42"}).json()
+        assert listed["items"] == []
+
+        public = anon.get("/api/gallery/catalogues/messier").json()
+        assert public["photographed"] == 0
+        assert card(public, "M 42")["image"] is None and card(public, "M 42")["unlabelled"] is None
+        assert all(e["unlabelled"] is None for e in public["entries"])

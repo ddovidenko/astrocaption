@@ -41,4 +41,19 @@ describe('CatalogueCard', () => {
     expect(container.querySelector('.catalogue-entry.gap .ghost')?.textContent).toBe('M 2')
     expect(container.querySelector('figcaption')?.textContent).toBe('M 2Globular cluster · Aqr21h 33m −0° 49′ · 16′ · mag 6.5')
   })
+
+  it('a gap that is in an image with its label off shows that image and opens its editor', () => {
+    const { container } = show({ ...m2, unlabelled: { id: 'img-7', title: 'Aquarius wide', thumb_url: '/api/images/img-7/files/thumb' } })
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/images/img-7')
+    expect(screen.getByRole('img', { name: 'Aquarius wide' }).getAttribute('src')).toBe('/api/images/img-7/files/thumb')
+    expect(screen.getByText('In frame, label off')).toBeTruthy()
+    expect(container.querySelector('.catalogue-entry.gap.label-off')).toBeTruthy()
+    expect(container.querySelector('.ghost')).toBeNull()
+  })
+
+  it('a photographed entry ignores an image that has it with its label off', () => {
+    show({ ...crab, unlabelled: { id: 'img-7', title: 'Taurus wide', thumb_url: '/t' } })
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/?entry=messier%3AM+1')
+    expect(screen.queryByText('In frame, label off')).toBeNull()
+  })
 })
