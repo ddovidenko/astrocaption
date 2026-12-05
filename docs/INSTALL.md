@@ -203,6 +203,11 @@ object once (the objects table gains a `kind` column; a moment per thousand obje
 Images page and the gallery can filter by it; every later start re-checks those kinds against
 the bundled names table, so a release that updates the table needs no re-solve.
 
+The first start after upgrading to 0.2.0 builds the index behind the Catalogues section: for
+every solved image, which Messier, Caldwell, Sharpless and Barnard entries it holds and whether
+their labels are on (a moment per hundred images, before the server answers). Nothing is
+re-solved and no label moves. Every later start re-checks the index against the stored labels.
+
 The package is public: pulling needs no GitHub account or `docker login`. If you run a fork,
 its first release pushes a *private* package (GHCR starts every new package that way); make it
 public, or `docker login ghcr.io` on the server, before `docker compose pull` will work.
