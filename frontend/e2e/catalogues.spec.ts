@@ -57,13 +57,18 @@ test('the Messier tile follows the labels, and a card opens the filtered list', 
 
   await withAnnotationsRestored(page, image!.id, async (doc) => {
     expect(doc.labels.find((l) => l.object_id === m42!.id)?.enabled).toBe(true)
-    // Every label goes off, not M 42's alone: the same-spot rule (SPEC § 7) lets an enabled
-    // label of a neighbour inside the nebula (M 43, Sh2-279) keep M 42 ticked.
+    // M 42's label alone unticks M 42: the labels of M 43 and Sh2-279, inside the nebula's
+    // circle, do not stand in for it (#316).
+    const withoutM42 = doc.labels.map((l) => (l.object_id === m42!.id ? { ...l, enabled: false } : l))
+    const saved = await putAnnotations(page, image!.id, { style: doc.style, labels: withoutM42, version: doc.version })
+    await page.reload()
+    expect(await messierCount(page)).toBe(before - 1)
+    await expect(entry(page, 'M 42')).toHaveClass(/gap/)
+    // With every label off nothing is photographed.
     const labels = doc.labels.map((l) => ({ ...l, enabled: false }))
-    await putAnnotations(page, image!.id, { style: doc.style, labels, version: doc.version })
+    await putAnnotations(page, image!.id, { style: doc.style, labels, version: saved.version })
     await page.reload()
     expect(await messierCount(page)).toBe(0)
-    await expect(entry(page, 'M 42')).toHaveClass(/gap/)
     await page.getByRole('button', { name: 'Photographed' }).click()
     await expect(page).toHaveURL(/\/catalogues\?show=photographed$/)
     await expect(page.getByText('Nothing photographed yet.')).toBeVisible()

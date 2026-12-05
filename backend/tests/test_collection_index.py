@@ -96,9 +96,33 @@ def test_the_centre_test_uses_the_larger_circle() -> None:
 def test_same_spot_is_not_chained() -> None:
     a = obj(1, ["NGC 1976", "M 42"], radius=100)
     b = obj(2, ["Sh2-281"], type="sharpless", x=90, radius=100)
-    c = obj(3, ["Sh2-279"], type="sharpless", x=180, radius=100)
+    c = obj(3, ["NGC 7000", "C 20"], x=180, radius=100)
     assert same_spot(a, b) and same_spot(b, c) and not same_spot(a, c)
     assert entries_for([a, b, c], on(1)) == {("messier", "M 42"), ("sharpless", "Sh2-281")}
+
+
+def test_two_entries_of_one_catalogue_are_never_the_same_spot() -> None:
+    """#316: M 43 and the Running Man lie inside the Orion Nebula's circle and within the size
+    limit, but each has its own number in a catalogue the nebula is in too, so they are
+    different objects and their labels do not tick it."""
+    orion = obj(1, ["NGC 1976", "M 42", "Sh2-281"], radius=578)
+    m43 = obj(2, ["NGC 1982", "M 43"], x=-100, y=-34, radius=128)
+    running_man = obj(3, ["Sh2-279"], type="sharpless", x=-326, y=-315, radius=128)
+    ngc1977 = obj(4, ["NGC 1977"], x=-293, y=-301, radius=65.5)
+    objects = [orion, m43, running_man, ngc1977]
+    for other in (m43, running_man):
+        assert not same_spot(orion, other) and not same_spot(other, orion)
+    assert entries_for(objects, on(2, 3)) == {("messier", "M 43"), ("sharpless", "Sh2-279")}
+    assert entries_for(objects, on(1)) == {("messier", "M 42"), ("sharpless", "Sh2-281")}
+    # An object with no number in a shared catalogue still matches: NGC 1977 is the Running Man.
+    assert entries_for(objects, on(4)) == {("sharpless", "Sh2-279")}
+
+
+def test_one_entry_written_two_ways_is_still_the_same_spot() -> None:
+    short = obj(1, ["M 42"], radius=100)
+    long = obj(2, ["Messier 42", "Sh2-281"], radius=100)
+    assert same_spot(short, long) and same_spot(long, short)
+    assert entries_for([short, long], on(1)) == {("messier", "M 42"), ("sharpless", "Sh2-281")}
 
 
 def test_barnards_loop_is_not_ticked_by_a_small_nebula_inside_it() -> None:
