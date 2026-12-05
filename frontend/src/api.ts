@@ -297,6 +297,8 @@ export interface CatalogueEntry {
   dec: number
   size_arcmin: number | null
   magnitude: number | null
+  /** 'B' when `magnitude` is a blue magnitude, shown because the source has no visual one. */
+  magnitude_band: 'B' | null
   photos: number
   image: CatalogueImage | null
   /** The newest image that has the entry in frame with its label off (#307). Owner only, and

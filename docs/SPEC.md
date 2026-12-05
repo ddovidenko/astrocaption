@@ -294,7 +294,11 @@ photographed and which are still missing.
 - **Card text**, the same on photos and gaps: the designation and common name; the object type
   and constellation; the position (RA to the minute, Dec to the arcminute), the size
   (arcminutes, degrees from 90′) and `mag` where the catalogue has one. A part an entry lacks
-  is left out.
+  is left out. The magnitude is visual; where the data has only a blue one (twelve Caldwell
+  nebulae and galaxies) the card prints it as `mag 7.0 (B)`. Messier and Caldwell values are
+  OpenNGC's except where it has none or a plainly wrong one: those few dozen magnitudes and
+  three sizes are corrected by hand in the builder (`MAGNITUDE_OVERRIDES`, `SIZE_OVERRIDES`,
+  #311).
 - **Chips:** All, Photographed, Missing, kept in the URL (`?show=photographed`, `?show=missing`;
   anything else is All). They are drawn whenever gaps are in the response: always for the
   owner, for a visitor only while missing entries are shown. A choice that leaves nothing says
@@ -645,7 +649,7 @@ unpublished or not currently solved, its export files are missing, or the galler
   total}`; `total` is null while `catalogues_show_completion` is off.
 - `GET /gallery/catalogues/{key}` → that summary plus `show_missing`, `show_completion` and
   `entries`: each `{designation, name, type, constellation, ra, dec, size_arcmin, magnitude,
-  photos, image}`, in catalogue order, with numbers as stored (`name`, `constellation`,
+  magnitude_band, photos, image}`, in catalogue order, with numbers as stored (`name`, `constellation`,
   `size_arcmin` and `magnitude` may be null). `photos` counts the images that have the entry and
   `image` is the newest of them, `{id, title, thumb_url}` under `/api/gallery/...`, or null. Only
   images the gallery would show are counted or linked: published, solved, exported, with the

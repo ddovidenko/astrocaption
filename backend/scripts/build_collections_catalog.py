@@ -89,6 +89,53 @@ NAME_OVERRIDES: dict[str, str] = {
     "C 103": "Tarantula Nebula",
     "C 106": "47 Tucanae",
 }
+#: Visual magnitudes where OpenNGC has none or one that is plainly wrong (#311): a V fainter than
+#: its own B by magnitudes (Sculptor Galaxy 11.1, Trifid 8.5), or far from every published
+#: figure (Omega Centauri 5.3, NGC 6882 14.1). Messier values are the SEDS Messier catalogue's,
+#: Caldwell values the Caldwell list's, both as tabulated on Wikipedia's "Messier object" and
+#: "Caldwell catalogue" pages (read 2026-12-05). Entries where the lists and OpenNGC merely
+#: differ by taste (planetary nebulae, the nebulae with a B magnitude only) are left alone.
+MAGNITUDE_OVERRIDES: dict[str, float] = {
+    # OpenNGC has no magnitude
+    "M 22": 5.1,
+    "M 35": 5.3,
+    "M 62": 6.5,
+    "M 69": 7.6,
+    "M 70": 7.9,
+    "M 71": 8.2,
+    "M 107": 7.9,
+    "C 9": 7.7,
+    "C 14": 4.0,
+    "C 41": 0.5,
+    "C 47": 8.9,
+    "C 64": 4.1,
+    "C 66": 10.2,
+    "C 73": 7.3,
+    "C 78": 6.6,
+    "C 79": 6.8,
+    "C 81": 8.2,
+    "C 82": 5.2,
+    "C 84": 7.6,
+    "C 94": 4.2,
+    "C 102": 1.9,
+    "C 105": 7.4,
+    "C 107": 9.3,
+    # OpenNGC's value is wrong
+    "M 10": 6.6,  # 5.0
+    "M 14": 7.6,  # 5.7
+    "M 17": 6.0,  # 7.0, a magnitude fainter than its own B
+    "M 19": 6.8,  # 5.6
+    "M 20": 6.3,  # 8.5, against a B of 6.3
+    "C 37": 6.0,  # 14.1
+    "C 38": 9.6,  # 10.9, fainter than its own B
+    "C 65": 7.1,  # 11.1, against a B of 7.9
+    "C 80": 3.7,  # 5.3
+    "C 83": 9.0,  # 11.9, against a B of 9.3
+    "C 108": 7.8,  # 9.8
+}
+#: Sizes in arcminutes where OpenNGC has none or the wrong one (#311), from the same Messier
+#: table: OpenNGC gives the Eagle Nebula 120′ and M 108 half its length, and no size for M 73.
+SIZE_OVERRIDES: dict[str, float] = {"M 16": 70.0, "M 73": 2.8, "M 108": 8.7}
 #: The type of every entry taken from objects.json, by its source.
 POSITIONAL_TYPES: dict[str, str] = {"sharpless": "Emission nebula", "barnard": "Dark nebula"}
 
@@ -161,12 +208,19 @@ def _openngc_entry(designation: str, row: dict[str, str]) -> Entry:
     const = row["Const"].strip()
     entry["constellation"] = _SERPENS.get(const, const) if const else constellation_of(ra, dec)
     entry["ra"], entry["dec"] = ra, dec
-    size = float(row["MajAx"]) if row["MajAx"] else _supplement_size(supplement)
+    size = SIZE_OVERRIDES.get(designation) or (
+        float(row["MajAx"]) if row["MajAx"] else _supplement_size(supplement)
+    )
     if size is not None and size > 0:
         entry["size_arcmin"] = size
-    magnitude = row["V-Mag"] or row["B-Mag"]
-    if magnitude:
-        entry["magnitude"] = round(float(magnitude), 1)
+    if designation in MAGNITUDE_OVERRIDES:
+        entry["magnitude"] = MAGNITUDE_OVERRIDES[designation]
+    elif row["V-Mag"]:
+        entry["magnitude"] = round(float(row["V-Mag"]), 1)
+    elif row["B-Mag"]:
+        # A blue magnitude where OpenNGC has no visual one: the card says so (#311).
+        entry["magnitude"] = round(float(row["B-Mag"]), 1)
+        entry["magnitude_band"] = "B"
     return entry
 
 
