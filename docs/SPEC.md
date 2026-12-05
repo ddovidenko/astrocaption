@@ -581,8 +581,10 @@ collection_entries (per image; which catalogue entries it has photographed, #302
 A `collection_entries` row means the image has an enabled label on an object that carries the
 designation (short or long form: `M 42`, `Messier 42`), or on an object at the same spot. Two
 objects are at the same spot when neither is a star, a galaxy or a dark nebula, both have a
-size, the smaller's centre lies inside the larger's circle and the larger radius is at most 5
-times the smaller; the rule is not chained, and Barnard entries always need their own label.
+size, the smaller's centre lies inside the larger's circle, the larger radius is at most 5
+times the smaller, and no catalogue numbers them as two entries (M 42 and M 43, or Sh2-281 and
+Sh2-279, are two objects wherever their circles lie, #316); the rule is not chained, and Barnard
+entries always need their own label.
 The rows are derived (`app/collection_index.py`), rewritten in the same transaction as every
 label write (a solve, the backfill, a save, an autosave) and re-derived for every image at
 start. Publication and solve status are not stored there; queries join `images`.

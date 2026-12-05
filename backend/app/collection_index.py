@@ -64,12 +64,30 @@ def _overlap(a: SolveObject, b: SolveObject) -> bool:
     return large <= small * SAME_SPOT_MAX_RATIO and math.hypot(a.x - b.x, a.y - b.y) <= large
 
 
+def _entries(o: SolveObject) -> list[Entry]:
+    """The collection entries an object's names designate."""
+    return [e for name in o.catalog_names if (e := entry_of(name)) is not None]
+
+
+def _different_entries(a: Sequence[Entry], b: Sequence[Entry]) -> bool:
+    """Whether two objects each have their own number in one catalogue: M 42 and M 43, or
+    Sh2-279 and Sh2-281. A catalogue lists an object once, so those are two objects, however
+    their circles lie (#316)."""
+    return any(ka == kb and da != db for ka, da in a for kb, db in b)
+
+
 def same_spot(a: SolveObject, b: SolveObject) -> bool:
     """Whether two objects of one image are one thing under two catalogues' names: neither a
     star, a galaxy or a dark nebula, both sized, the smaller's centre inside the larger's
-    circle, and the sizes within `SAME_SPOT_MAX_RATIO` of each other. A nebula and a cluster
-    may match: the sources class M 16 or IC 1805 either way."""
-    return _can_match(a) and _can_match(b) and _overlap(a, b)
+    circle, the sizes within `SAME_SPOT_MAX_RATIO` of each other, and no catalogue that
+    numbers them as two entries. A nebula and a cluster may match: the sources class M 16 or
+    IC 1805 either way."""
+    return (
+        _can_match(a)
+        and _can_match(b)
+        and _overlap(a, b)
+        and not _different_entries(_entries(a), _entries(b))
+    )
 
 
 def entries_for(objects: Sequence[SolveObject], labels: Sequence[Label]) -> set[Entry]:
@@ -81,11 +99,16 @@ def entries_for(objects: Sequence[SolveObject], labels: Sequence[Label]) -> set[
     the rule can apply to."""
     enabled = {label.object_id for label in labels if label.enabled}
     found: set[Entry] = set()
-    anchors = [a for a in objects if a.id in enabled and _can_match(a)]
+    anchors = [(a, _entries(a)) for a in objects if a.id in enabled and _can_match(a)]
     for o in objects:
-        entries = [e for name in o.catalog_names if (e := entry_of(name)) is not None]
+        entries = _entries(o)
         if not entries:
             continue
-        if o.id in enabled or (_can_match(o) and any(_overlap(o, a) for a in anchors)):
+        if o.id in enabled or (
+            _can_match(o)
+            and any(
+                _overlap(o, a) and not _different_entries(entries, theirs) for a, theirs in anchors
+            )
+        ):
             found.update(entries)
     return found

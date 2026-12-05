@@ -250,6 +250,13 @@ by 26 different objects. The five that the limit misses are regions whose NGC or
 names a small core: Sh2-8 (NGC 6334), Sh2-11 (NGC 6357), Sh2-131 (IC 1396), Sh2-171 (NGC 7822),
 Sh2-273 (NGC 2264). Those need their own label, like any entry with no twin in frame.
 
+Added 2026-12-05 (#316): two objects that each carry their own designation in one collection
+(M 42 and M 43; Sh2-281, which the Orion Nebula's object carries, and Sh2-279) are never at the
+same spot. On the Orion fixture that was the whole of the over-count: M 43 and the Running Man
+no longer tick M 42. A tighter geometry was measured again and rejected: by centre distance
+over the smaller radius, real twins (Crab and Sh2-244 at 1.49, Soul 1.25, Trifid 1.23, Lagoon
+1.06, Flame 2.56) and neighbours (M 43 and Sh2-281 at 1.50) are not separable.
+
 An image whose solve failed or is running keeps the rows of its last stored labels; the queries
 below filter on `solve_status = 'solved'`.
 
