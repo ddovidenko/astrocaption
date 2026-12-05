@@ -364,6 +364,17 @@ Supernova remnant · Tau Globular cluster · Aqr
   plain shell with 404, as `/gallery` does. `robots.txt` needs no change (`/api/gallery/` is
   already allowed).
 
+Changed 2026-12-04 (PR 4):
+
+- `/catalogues` shows Messier, so its head names `/catalogues/messier` as the canonical URL and
+  the sitemap lists the four `/catalogues/{key}` pages only; listing `/catalogues` too would
+  offer a crawler the same page twice.
+- The percentage is rounded down (100% only when complete), and switching catalogue keeps the
+  All / Photographed / Missing choice.
+- The e2e test switches every label of the Orion fixture off through the save route, not
+  M 42's alone in the editor: with M 42 off, the same-spot rule keeps it ticked through the
+  enabled labels of M 43 and Sh2-279, which sit inside it.
+
 ## Errors
 
 - A failed load shows the page's usual plain-language error with a retry; no server path or

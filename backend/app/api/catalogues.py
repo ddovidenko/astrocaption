@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from ..catalog.collections import Collection, collections
 from ..catalogue_views import entries, photos_of, summary
 from ..config import Settings
-from ..db import EntryPhoto
+from ..db import Database, EntryPhoto
 from ..models import CatalogueDetail, CatalogueSummary, ImageRecord, PublicCatalogueDetail
 from ..storage import export_exists
 from .deps import DbDep, SettingsDep, require_owner
@@ -38,11 +38,15 @@ public_router = APIRouter(
 )
 
 
+def find_collection(key: str) -> Collection | None:
+    return next((c for c in collections().collections if c.key == key), None)
+
+
 def _collection(key: str) -> Collection:
-    for collection in collections().collections:
-        if collection.key == key:
-            return collection
-    raise HTTPException(status.HTTP_404_NOT_FOUND, CATALOGUE_NOT_FOUND)
+    collection = find_collection(key)
+    if collection is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, CATALOGUE_NOT_FOUND)
+    return collection
 
 
 def _visible_rows(settings: Settings, rows: list[EntryPhoto]) -> list[EntryPhoto]:
@@ -59,6 +63,13 @@ def _visible_rows(settings: Settings, rows: list[EntryPhoto]) -> list[EntryPhoto
                     row.image.id,
                 )
     return [row for row in rows if visible[row.image.id]]
+
+
+def public_rows(settings: Settings, db: Database, collection: Collection) -> list[EntryPhoto]:
+    """What a visitor may know of one catalogue: its index rows for published, solved,
+    exported images whose files are on disk, newest image first. The public route and the
+    page's head tags (``seo``) both count from this, so they cannot disagree."""
+    return _visible_rows(settings, db.entry_photos(public=True, collection=collection.key))
 
 
 def _owner_thumb(rec: ImageRecord) -> str:
@@ -101,10 +112,7 @@ async def list_public_catalogues(settings: SettingsDep, db: DbDep) -> list[Catal
 @public_router.head("/{key}", include_in_schema=False)
 async def get_public_catalogue(key: str, settings: SettingsDep, db: DbDep) -> PublicCatalogueDetail:
     collection = _collection(key)
-    photos = photos_of(
-        collection,
-        _visible_rows(settings, db.entry_photos(public=True, collection=collection.key)),
-    )
+    photos = photos_of(collection, public_rows(settings, db, collection))
     return PublicCatalogueDetail(
         **summary(collection, photos, with_total=settings.catalogues_show_completion).model_dump(),
         entries=entries(

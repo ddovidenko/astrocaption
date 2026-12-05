@@ -19,6 +19,9 @@ export interface ConfigForm {
   novaKey: string
   style: StyleForm
   publicGallery: boolean
+  /** What a visitor's Catalogues pages show (#302); neither has an environment override. */
+  cataloguesShowMissing: boolean
+  cataloguesShowCompletion: boolean
 }
 
 /** The partial update for a save: only what changed, never a locked field, and
@@ -43,6 +46,10 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   }
   if (!locked('public_gallery_enabled') && form.publicGallery !== config.public_gallery_enabled) {
     body.public_gallery_enabled = form.publicGallery
+  }
+  if (form.cataloguesShowMissing !== config.catalogues_show_missing) body.catalogues_show_missing = form.cataloguesShowMissing
+  if (form.cataloguesShowCompletion !== config.catalogues_show_completion) {
+    body.catalogues_show_completion = form.cataloguesShowCompletion
   }
   if (!locked('nova_api_key') && form.novaKey.trim()) body.nova_api_key = form.novaKey.trim()
   return body

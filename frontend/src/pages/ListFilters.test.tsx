@@ -205,4 +205,22 @@ describe('ListFilters', () => {
       expect(screen.getByRole('group', { name })).toBeTruthy()
     }
   })
+
+  it('shows a catalogue entry as a removable chip, counted on a phone and dropped by Clear (#302)', () => {
+    const onChange = vi.fn()
+    const query: ListQuery = { ...EMPTY_QUERY, entry: 'messier:M 42' }
+    const { rerender } = render(<ListFilters query={query} onChange={onChange} label="Search the gallery" />)
+    const group = screen.getByRole('group', { name: 'Catalogue' })
+    const chip = screen.getByRole('button', { name: 'M 42 ×' })
+    expect(group.contains(chip)).toBe(true)
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Filters, 1 active' })).toBeTruthy()
+    fireEvent.click(chip)
+    expect(onChange).toHaveBeenLastCalledWith({ entry: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(onChange).toHaveBeenLastCalledWith(EMPTY_QUERY)
+    expect(EMPTY_QUERY.entry).toBeNull()
+    rerender(<ListFilters query={EMPTY_QUERY} onChange={onChange} label="Search the gallery" />)
+    expect(screen.queryByRole('group', { name: 'Catalogue' })).toBeNull()
+  })
 })

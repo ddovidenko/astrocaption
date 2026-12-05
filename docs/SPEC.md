@@ -222,7 +222,11 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   inside the result set; changing a filter starts again from the top. Both pages start from the
   page a followed link names (the owner's too, and its refreshes keep that start); when that
   page is gone (its image deleted or unpublished), the cursor leaves the URL and the list starts
-  from the top. An upload drops the cursor as it drops the filters. An active search with no
+  from the top. An upload drops the cursor as it drops the filters. Both lists also take
+  `?entry=<catalogue>:<designation>` (`/gallery?entry=messier:M 42`), the exact filter a
+  Catalogues card links to (§ 5.6): it shows as a pressed chip "M 42 ×" in a group labelled
+  Catalogue, removed by pressing it or by Clear; there is no way to pick an entry on the list
+  itself, and a value naming none of the four catalogues reads as no filter. An active search with no
   result says "Nothing matches." (owner: "No images match.") next to a Clear button. An upload
   clears the owner's search and chips, so the new (pending, unpublished) card is in view. The
   bar is one panel: the search box, then the labelled groups (Kind, and the owner's Status and
@@ -238,7 +242,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   proportions.
 - `public_gallery_enabled` (config, default true; env `ASTROCAPTION_PUBLIC_GALLERY`) switches
   the whole public surface off: every `/api/gallery` route answers 404 and the logged-out `/`
-  shows only the site title and a sign-in link.
+  shows only the site title and a sign-in link. While it is on, a visitor's navigation is
+  Gallery, Catalogues, Log in; while it is off, Log in alone.
 - Routes: signed out, `/` is the gallery; `/gallery` and `/gallery/:id` work signed in and out,
   so the owner sees exactly what visitors see; `/login` is unchanged.
 - Crawlers and link previews (#187): the server fills the shell's head for `/`, `/gallery` and
@@ -255,6 +260,52 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   `/api/health`, which the preview-card image and a rendering crawler need. Behind nginx the
   proxy must forward `Host` (INSTALL), or every absolute link names the upstream address. The
   app sets the same title on the full-size view when a visitor navigates to it in-app.
+
+### 5.6 Catalogues
+
+A third section beside Images and Gallery (#302): which entries of a catalogue have been
+photographed and which are still missing.
+
+- **Catalogues:** Messier (110), Caldwell (109), Sharpless (313), Barnard (349). An entry is
+  photographed when an image has it in the catalogue index (§ 7, `collection_entries`: an
+  enabled label on the object or on one at the same spot).
+- **Routes:** `/catalogues` shows Messier, `/catalogues/:key` the chosen catalogue; an unknown
+  key goes back to `/catalogues`. Both work signed in and out. Signed in the page reads the
+  owner's API and counts every solved image; signed out it reads the public API and counts
+  only what the gallery would show (published, solved, exported, files on disk). The two
+  figures differ while unpublished photos exist; that is intended.
+- **Picker:** one tile per catalogue with its title, percentage, a bar and "41 of 110". The
+  percentage is rounded down, so 100% means complete. The selected tile is marked; choosing
+  another keeps the All / Photographed / Missing choice.
+- **Grid:** every entry in catalogue order, in the gallery's 3:2 box, at least 200 px wide, two
+  columns on a phone (≤ 640 px). A photographed card shows the newest image that has the entry
+  (its thumbnail, loaded lazily), a "3 photos" badge when there are several, and is a link to
+  the list filtered to that entry: `/?entry=messier:M 42` for the owner, `/gallery?entry=…`
+  for a visitor (§ 5.5). A gap is a dashed empty box with the designation in it and no link.
+- **Card text**, the same on photos and gaps: the designation and common name; the object type
+  and constellation; the position (RA to the minute, Dec to the arcminute), the size
+  (arcminutes, degrees from 90′) and `mag` where the catalogue has one. A part an entry lacks
+  is left out.
+- **Chips:** All, Photographed, Missing, kept in the URL (`?show=photographed`, `?show=missing`;
+  anything else is All). They are drawn whenever gaps are in the response: always for the
+  owner, for a visitor only while missing entries are shown. A choice that leaves nothing says
+  "Nothing photographed yet." or, for Missing, "Every entry is photographed."
+- **Visitors:** two switches in the Config page's Catalogues panel. *Show missing entries to
+  visitors* (default off): off, a visitor's grid is the photographed entries alone, with no
+  chips. *Show completion to visitors* (default on): off hides each total, percentage and bar,
+  so a tile reads "41 photographed"; the count itself always shows. With the public gallery
+  off, a visitor's page shows the gallery's "Nothing to see here yet." and asks the server
+  nothing; the owner's page works regardless.
+- **Errors:** a failed load shows the server's plain message with Try again.
+- **Crawlers and link previews:** the server fills the head of `/catalogues` and
+  `/catalogues/{key}` as it does for the gallery (§ 5.5): the title `Messier catalogue · {site
+  title}` (the app sets the same one while the page is open), a description from a visitor's
+  figures ("41 of 110 Messier objects photographed.", "41 Messier objects photographed." while
+  completion is hidden, "The Messier catalogue in photographs." with none), a canonical link,
+  and the newest visible photo as the card image. `/catalogues` shows Messier, so its
+  canonical URL is `/catalogues/messier`, and `/sitemap.xml` lists the four
+  `/catalogues/{key}` pages after `/gallery`. An unknown key, and both routes while the
+  gallery is off, serve the plain shell with status 404.
 
 ## 6. Editor — interactions
 

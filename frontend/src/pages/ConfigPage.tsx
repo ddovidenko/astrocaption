@@ -25,6 +25,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [labelRadiusPercent, setLabelRadiusPercent] = useState('')
   const [novaKey, setNovaKey] = useState('')
   const [publicGallery, setPublicGallery] = useState(true)
+  const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
+  const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,6 +48,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
       setUploadMb(String(cfg.value.max_upload_mb))
       setLabelRadiusPercent(String(cfg.value.min_label_radius_percent))
       setPublicGallery(cfg.value.public_gallery_enabled)
+      setCataloguesShowMissing(cfg.value.catalogues_show_missing)
+      setCataloguesShowCompletion(cfg.value.catalogues_show_completion)
       setStyle(styleFormFromOverrides(cfg.value.default_style))
     })
     return () => {
@@ -71,6 +75,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setUploadMb(String(fresh.max_upload_mb))
     setLabelRadiusPercent(String(fresh.min_label_radius_percent))
     setPublicGallery(fresh.public_gallery_enabled)
+    setCataloguesShowMissing(fresh.catalogues_show_missing)
+    setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setStyle(styleFormFromOverrides(fresh.default_style))
     setNovaKey('')
   }
@@ -81,7 +87,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setBusy(true)
     setError(null)
     setSaved(null)
-    const body = buildUpdate({ siteTitle, uploadMb, labelRadiusPercent, novaKey, style, publicGallery }, config)
+    const body = buildUpdate(
+      { siteTitle, uploadMb, labelRadiusPercent, novaKey, style, publicGallery, cataloguesShowMissing, cataloguesShowCompletion },
+      config,
+    )
     try {
       adopt(await api.updateConfig(body))
       const health = await refreshHealth() // the header title follows site_title
@@ -157,6 +166,35 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             Show published images to visitors who are not signed in.
             {locked('public_gallery_enabled') && <> · {lockedNote('public_gallery_enabled')}</>}
           </span>
+        </label>
+      </section>
+
+      <section className="panel">
+        <h2>Catalogues</h2>
+        <label className="field checkbox">
+          <span>
+            <input
+              type="checkbox"
+              checked={cataloguesShowCompletion}
+              onChange={(e) => edit(setCataloguesShowCompletion, e.target.checked)}
+            />{' '}
+            Show completion to visitors
+          </span>
+          <span className="field-note">
+            Visitors see how much of each catalogue is photographed, counting published images only. Off hides the total
+            and the percentage, not the count.
+          </span>
+        </label>
+        <label className="field checkbox">
+          <span>
+            <input
+              type="checkbox"
+              checked={cataloguesShowMissing}
+              onChange={(e) => edit(setCataloguesShowMissing, e.target.checked)}
+            />{' '}
+            Show missing entries to visitors
+          </span>
+          <span className="field-note">Off: visitors see only the entries that have a published photo.</span>
         </label>
       </section>
 

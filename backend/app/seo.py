@@ -1,5 +1,5 @@
-"""Head tags for the public routes (#187): what a crawler or a link-preview bot reads before
-the SPA runs. Pure builders, plus the two lookups ``spa.py``'s routes call.
+"""Head tags for the public routes (#187, #302): what a crawler or a link-preview bot reads
+before the SPA runs. Pure builders, plus the three lookups ``spa.py``'s routes call.
 
 This is the one public module that reads annotations and objects, and only for a published
 image: the description names the enabled labels as the export prints them, which the public
@@ -15,7 +15,10 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
+from .api.catalogues import find_collection, public_rows
 from .api.gallery import gallery_item, visible_image
+from .catalog.collections import Collection, collections
+from .catalogue_views import photos_of, summary
 from .config import Settings
 from .db import Database
 from .models import Annotations, ImageRecord, SolveObject
@@ -115,6 +118,31 @@ def gallery_head(base: str, site_title: str, count: int, newest: ImageRecord | N
     return Head(title=site_title, tags=tags)
 
 
+def catalogue_head(
+    base: str,
+    site_title: str,
+    collection: Collection,
+    photographed: int,
+    total: int | None,
+    newest: ImageRecord | None,
+) -> Head:
+    """A catalogue page's head (#302). ``total`` is None while the owner hides completion from
+    visitors; ``newest`` is the card image, the newest photo a visitor may see."""
+    name = f"{collection.title} catalogue"
+    if photographed == 0:
+        description = f"The {collection.title} catalogue in photographs."
+    elif total is None:
+        noun = "object" if photographed == 1 else "objects"
+        description = f"{photographed} {collection.title} {noun} photographed."
+    else:
+        description = f"{photographed} of {total} {collection.title} objects photographed."
+    url = f"{base}/catalogues/{collection.key}"
+    tags = _common(url, "website", name, description, site_title)
+    if newest is not None:
+        tags += _image_tags(base, newest)
+    return Head(title=f"{name} · {site_title}", tags=tags)
+
+
 def gallery_head_for(settings: Settings, db: Database, base: str) -> Head | None:
     """The gallery page's head, or None while the gallery is off."""
     if not settings.public_gallery_enabled:
@@ -146,3 +174,23 @@ def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -
         )
         names = []
     return image_head(base, settings.site_title, rec, names)
+
+
+def catalogue_head_for(
+    settings: Settings, db: Database, base: str, key: str | None = None
+) -> Head | None:
+    """A catalogue page's head with a visitor's figures, or None while the gallery is off or
+    for a key that is no catalogue. Without a key it is the first catalogue's, which is what
+    ``/catalogues`` shows; its canonical URL is that catalogue's own page."""
+    if not settings.public_gallery_enabled:
+        return None
+    collection = collections().collections[0] if key is None else find_collection(key)
+    if collection is None:
+        return None
+    rows = public_rows(settings, db, collection)  # newest image first
+    photos = photos_of(collection, rows)
+    figures = summary(collection, photos, with_total=settings.catalogues_show_completion)
+    newest = next((row.image for row in rows if row.designation in photos), None)
+    return catalogue_head(
+        base, settings.site_title, collection, figures.photographed, figures.total, newest
+    )

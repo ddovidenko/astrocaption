@@ -355,3 +355,54 @@ describe('uploadChunked (#166)', () => {
     await vi.waitFor(() => expect(FakeXHR.all.filter((x) => x.url === '/api/images')).toHaveLength(2))
   })
 })
+
+describe('catalogue calls (#302)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    setUnauthorizedHandler(null)
+  })
+
+  function stub(status = 200, body: unknown = []) {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url)
+        return new Response(JSON.stringify(body), { status })
+      }),
+    )
+    return urls
+  }
+
+  it('the owner reads /api/catalogues and a visitor /api/gallery/catalogues', async () => {
+    const urls = stub()
+    await api.catalogues(true)
+    await api.catalogues(false)
+    await api.catalogue('messier', true)
+    await api.catalogue('messier', false)
+    expect(urls).toEqual([
+      '/api/catalogues',
+      '/api/gallery/catalogues',
+      '/api/catalogues/messier',
+      '/api/gallery/catalogues/messier',
+    ])
+  })
+
+  it('a list request carries the entry filter', async () => {
+    const urls = stub(200, { items: [], next: null })
+    await api.listImages({ entry: 'messier:M 42' })
+    await api.gallery({ entry: 'messier:M 42', before: 'img-1' })
+    expect(urls).toEqual(['/api/images?entry=messier%3AM+42', '/api/gallery?entry=messier%3AM+42&before=img-1'])
+  })
+
+  it('a 401 on the public catalogue routes does not end the session', async () => {
+    stub(401, { detail: 'Not signed in.' })
+    const lost = vi.fn()
+    setUnauthorizedHandler(lost)
+    await expect(api.catalogue('messier', false)).rejects.toBeInstanceOf(ApiError)
+    await expect(api.catalogues(false)).rejects.toBeInstanceOf(ApiError)
+    expect(lost).not.toHaveBeenCalled()
+    await expect(api.catalogues(true)).rejects.toBeInstanceOf(ApiError)
+    expect(lost).toHaveBeenCalledTimes(1)
+  })
+})

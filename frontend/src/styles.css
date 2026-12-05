@@ -94,6 +94,7 @@ form.config { display: grid; gap: 1.5rem; max-width: 680px; margin: 0 auto; widt
 .field input, .field select { width: 100%; }
 .field input[type='number']:invalid { border-color: var(--danger); } /* number fields are never empty-and-required on first paint */
 .field.checkbox { margin-top: 1.1rem; }
+.panel h2 + .field.checkbox { margin-top: 0; } /* a panel that opens with a checkbox: the heading already gives the gap */
 .field.checkbox input[type='checkbox'] { width: auto; accent-color: var(--accent); margin-right: 0.4rem; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.25rem; }
 .row2-action { grid-template-columns: 1fr auto; align-items: end; }
@@ -274,7 +275,8 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .list-filters .filter-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem 1.5rem; min-width: 0; }
 .filter-group { display: inline-flex; align-items: center; gap: 0.55rem; min-width: 0; }
 .group-label { color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
-.list-filters .chip { font-size: 0.8125rem; letter-spacing: 0.01em; padding: 0.25rem 0.7rem; transition: border-color 0.15s, box-shadow 0.15s, color 0.15s; }
+:is(.list-filters, .section-head) .chip { font-size: 0.8125rem; letter-spacing: 0.01em; padding: 0.25rem 0.7rem; }
+.list-filters .chip { transition: border-color 0.15s, box-shadow 0.15s, color 0.15s; }
 .list-filters .chip[aria-pressed='true'] { box-shadow: 0 0 0 3px rgba(255, 213, 74, 0.1), 0 0 12px rgba(255, 213, 74, 0.18); }
 .list-filters .date-range { display: inline-flex; align-items: stretch; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s; }
 .list-filters .date-range label { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 0.25rem 0 0.75rem; color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
@@ -395,13 +397,13 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 /* Gallery (SPEC § 5.5) */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
 .gallery .gallery-frame { aspect-ratio: 3 / 2; }
-.gallery-card { display: block; color: inherit; text-decoration: none; min-width: 0; }
+.gallery-card, .catalogue-entry { display: block; color: inherit; text-decoration: none; min-width: 0; }
 .gallery-picture { margin: 0; }
-.gallery-frame { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
-.gallery-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.gallery-frame, .catalogue-frame { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
+:is(.gallery-frame, .catalogue-frame) img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .gallery-frame .overlay { position: absolute; inset: 0; opacity: 0; transition: opacity 120ms ease; }
 .gallery-frame .overlay.revealed { opacity: 1; }
-.gallery-picture figcaption { padding: 0.5rem 0.25rem; font-weight: 600; overflow-wrap: anywhere; }
+:is(.gallery-picture, .catalogue-entry) figcaption { padding: 0.5rem 0.25rem; font-weight: 600; overflow-wrap: anywhere; }
 .gallery-picture figcaption .day { display: block; color: var(--muted); font-weight: 400; font-size: 0.85rem; margin-top: 0.15rem; }
 .gallery-empty { color: var(--muted); }
 .show-more { display: flex; justify-content: center; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin: 0.25rem 0 0; }
@@ -411,3 +413,38 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .gallery-view .gallery-frame img { max-height: calc(100vh - 8rem); }
 .gallery-view .actions { gap: 1rem; align-items: baseline; }
 @media (max-width: 640px) { .gallery { grid-template-columns: 1fr; } }
+
+/* The Catalogues section (§ 5.6). The picker: one tile per catalogue, each with its own progress. */
+.catalogues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+.catalogue { display: grid; gap: 0.5rem; align-content: start; background: var(--panel); color: var(--text); text-decoration: none; border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 0.9rem; min-width: 0; }
+.catalogue:hover { border-color: #3a4a66; }
+.catalogue[aria-current='page'] { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 213, 74, 0.1), 0 0 18px rgba(255, 213, 74, 0.1); }
+.catalogue-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.catalogue-name { font-weight: 600; overflow-wrap: anywhere; }
+.catalogue-pct { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
+.catalogue-count { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.catalogue .bar { display: block; height: 0.35rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+.catalogue .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; }
+.section-head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.section-head h2 .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.section-head .chips { margin-left: auto; }
+/* The grid: every entry in catalogue order, in the gallery card's box and caption (rules shared above). */
+.catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
+.catalogue-entry { margin: 0; }
+.catalogue-entry figure { margin: 0; }
+.catalogue-frame { aspect-ratio: 3 / 2; }
+.catalogue-frame .photos { position: absolute; right: 0.4rem; bottom: 0.4rem; background: rgba(0, 0, 0, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 600; }
+.catalogue-entry figcaption .common { font-weight: 400; }
+.catalogue-entry figcaption .detail { display: block; color: var(--muted); font-weight: 400; font-size: 0.85rem; margin-top: 0.15rem; }
+.catalogue-entry figcaption .detail + .detail { font-variant-numeric: tabular-nums; }
+/* A gap: the same box, empty, with the designation where the picture would be. */
+.catalogue-entry.gap .catalogue-frame { background: transparent; border: 1px dashed var(--border); display: grid; place-items: center; }
+.catalogue-entry.gap .ghost { color: #33415a; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.02em; }
+.catalogue-entry.gap figcaption { color: var(--muted); }
+.catalogue-entry.gap figcaption .designation { color: var(--text); }
+@media (max-width: 640px) {
+  .catalogues { grid-template-columns: 1fr 1fr; }
+  .catalogue-grid { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .section-head .chips { margin-left: 0; }
+}

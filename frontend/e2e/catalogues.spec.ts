@@ -1,0 +1,170 @@
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+import {
+  ensureExported,
+  ensureSetUpAndSignedIn,
+  ensureSolvedImage,
+  fetchObjects,
+  imagesTitled,
+  putAnnotations,
+  withAnnotationsRestored,
+} from './helpers'
+
+// The Catalogues section (SPEC § 5.6, #302) on the Orion fixture, whose M 42 label is on: the
+// owner's Messier tile follows the labels, a card opens the list filtered to its entry, and a
+// visitor sees published entries only, with the gaps appearing when the owner shows them.
+// Built bundle (`make e2e`).
+
+/** The N of the Messier tile's "N of 110". */
+async function messierCount(page: Page): Promise<number> {
+  const tile = page.getByRole('navigation', { name: 'Catalogues' }).getByRole('link', { name: /^Messier/ })
+  await expect(tile).toContainText(/\d+ of 110/)
+  return Number(/(\d+) of 110/.exec((await tile.textContent()) ?? '')![1])
+}
+
+/** A clean-up write inside `finally`. It never throws there (that would replace the test's own
+ *  failure and skip the steps after it), so a write that did not land is said out loud: the
+ *  specs share one data dir, and the next one would fail for a reason that is not its own. */
+async function putBack(page: Page, url: string, data: object): Promise<void> {
+  try {
+    const res = await page.request.put(url, { data })
+    if (res.status() !== 200) console.error(`[restore] PUT ${url} answered ${res.status()}`)
+  } catch (e) {
+    console.error(`[restore] PUT ${url} failed: ${e instanceof Error ? e.message : String(e)}`)
+  }
+}
+
+const entry = (page: Page, designation: string) =>
+  page.locator('.catalogue-entry').filter({ has: page.locator('.designation', { hasText: new RegExp(`^${designation}$`) }) })
+
+test('the Messier tile follows the labels, and a card opens the filtered list', async ({ page }) => {
+  await ensureSetUpAndSignedIn(page)
+  await ensureSolvedImage(page, 'Orion')
+  const [image] = await imagesTitled(page.request, 'Orion')
+  expect(image).toBeTruthy()
+  const m42 = (await fetchObjects(page, image!.id)).find((o) => o.catalog_names.includes('M 42'))
+  expect(m42, 'the Orion fixture has M 42').toBeTruthy()
+
+  await page.getByRole('link', { name: 'Catalogues', exact: true }).click()
+  await expect(page).toHaveURL(/\/catalogues$/)
+  await expect(page.getByRole('heading', { level: 2 })).toContainText('Messier')
+  await expect(page).toHaveTitle(/^Messier catalogue · /)
+  await expect(page.locator('.catalogue-entry')).toHaveCount(110)
+  const before = await messierCount(page)
+  expect(before).toBeGreaterThan(0)
+  await expect(entry(page, 'M 42').locator('img')).toBeVisible()
+  await expect(entry(page, 'M 1')).toHaveClass(/gap/)
+
+  await withAnnotationsRestored(page, image!.id, async (doc) => {
+    expect(doc.labels.find((l) => l.object_id === m42!.id)?.enabled).toBe(true)
+    // Every label goes off, not M 42's alone: the same-spot rule (SPEC § 7) lets an enabled
+    // label of a neighbour inside the nebula (M 43, Sh2-279) keep M 42 ticked.
+    const labels = doc.labels.map((l) => ({ ...l, enabled: false }))
+    await putAnnotations(page, image!.id, { style: doc.style, labels, version: doc.version })
+    await page.reload()
+    expect(await messierCount(page)).toBe(0)
+    await expect(entry(page, 'M 42')).toHaveClass(/gap/)
+    await page.getByRole('button', { name: 'Photographed' }).click()
+    await expect(page).toHaveURL(/\/catalogues\?show=photographed$/)
+    await expect(page.getByText('Nothing photographed yet.')).toBeVisible()
+  })
+
+  await page.goto('/catalogues')
+  expect(await messierCount(page)).toBe(before)
+  // The card is a link to the images list, filtered to exactly this entry.
+  await entry(page, 'M 42').click()
+  await expect(page).toHaveURL(/\/\?entry=messier%3AM\+42$/)
+  await expect(page.locator('article.card', { hasText: 'Orion' })).toBeVisible()
+  const chip = page.getByRole('button', { name: 'M 42 ×' })
+  await expect(chip).toBeVisible()
+  await chip.click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.locator('article.card', { hasText: 'Orion' })).toBeVisible()
+
+  // Another catalogue is its own URL; an unknown one falls back to the first.
+  await page.goto('/catalogues/barnard')
+  await expect(page.getByRole('heading', { level: 2 })).toContainText('Barnard')
+  await expect(page.locator('.catalogue-entry')).toHaveCount(349)
+  await page.goto('/catalogues/nope')
+  await expect(page).toHaveURL(/\/catalogues$/)
+})
+
+test('a visitor sees published entries only, and the gaps when the owner shows them', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  const card = await ensureSolvedImage(page, 'Orion')
+  await ensureExported(card, 'Orion')
+  const [image] = await imagesTitled(page.request, 'Orion')
+  expect(image).toBeTruthy()
+  const visitor = await browser.newContext()
+  const pub = await visitor.newPage()
+  try {
+    // Nothing published: the tiles count nothing and the grid says so.
+    await pub.goto('/catalogues')
+    await expect(pub.getByText('Nothing photographed yet.')).toBeVisible()
+    expect(await messierCount(pub)).toBe(0)
+
+    const published = await page.request.put(`/api/images/${image!.id}/published`, { data: { published: true } })
+    expect(published.status()).toBe(200)
+    await pub.goto('/')
+    const nav = pub.locator('header nav')
+    await expect(nav.getByRole('link')).toHaveText(['Gallery', 'Catalogues', 'Log in'])
+    await nav.getByRole('link', { name: 'Catalogues' }).click()
+    await expect(pub).toHaveURL(/\/catalogues$/)
+    const count = await messierCount(pub)
+    expect(count).toBeGreaterThan(0)
+    await expect(pub.locator('.catalogue-entry')).toHaveCount(count)
+    await expect(pub.locator('.catalogue-entry.gap')).toHaveCount(0)
+    await expect(pub.getByRole('group', { name: 'Show' })).toHaveCount(0)
+    const m42 = entry(pub, 'M 42')
+    await expect(m42.locator('img')).toHaveAttribute('src', new RegExp(`^/api/gallery/${image!.id}/files/thumb`))
+    await expect.poll(() => m42.locator('img').evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0)
+
+    // The shell a crawler reads carries the page's own head.
+    const res = await pub.request.get('/catalogues/messier')
+    const origin = new URL(res.url()).origin
+    const html = await res.text()
+    expect(html).toContain('<title>Messier catalogue · ')
+    expect(html).toContain(`<link rel="canonical" href="${origin}/catalogues/messier" />`)
+    expect(html).toContain(`content="${count} of 110 Messier objects photographed."`)
+    expect(await (await pub.request.get('/sitemap.xml')).text()).toContain(`${origin}/catalogues/messier</loc>`)
+
+    await m42.click()
+    await expect(pub).toHaveURL(/\/gallery\?entry=messier%3AM\+42$/)
+    await expect(pub.locator('.gallery-card', { hasText: 'Orion' })).toBeVisible()
+    await expect(pub.getByRole('button', { name: 'M 42 ×' })).toBeVisible()
+
+    // The owner's two switches (Config): gaps appear with the chips, and the total goes.
+    const put = (data: object) => page.request.put('/api/config', { data })
+    expect((await put({ catalogues_show_missing: true, catalogues_show_completion: false })).status()).toBe(200)
+    await pub.goto('/catalogues')
+    await expect(pub.locator('.catalogue-entry')).toHaveCount(110)
+    await expect(pub.getByRole('group', { name: 'Show' })).toBeVisible()
+    await expect(pub.getByRole('heading', { level: 2 })).toHaveText(`Messier · ${count} photographed`)
+    await expect(pub.locator('.catalogue-pct')).toHaveCount(0)
+    await pub.getByRole('button', { name: 'Missing' }).click()
+    await expect(pub.locator('.catalogue-entry')).toHaveCount(110 - count)
+  } finally {
+    // Back to what the other specs expect, whatever failed above (#116): the two switches at
+    // their defaults and Orion unpublished.
+    await visitor.close()
+    await putBack(page, '/api/config', { catalogues_show_missing: false, catalogues_show_completion: true })
+    await putBack(page, `/api/images/${image!.id}/published`, { published: false })
+  }
+})
+
+test('the Config page saves the two Catalogues switches', async ({ page }) => {
+  await ensureSetUpAndSignedIn(page)
+  try {
+    await page.goto('/config')
+    const missing = page.getByLabel('Show missing entries to visitors')
+    await expect(missing).not.toBeChecked()
+    await expect(page.getByLabel('Show completion to visitors')).toBeChecked()
+    await missing.check()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Saved.')).toBeVisible()
+    await page.reload()
+    await expect(page.getByLabel('Show missing entries to visitors')).toBeChecked()
+  } finally {
+    await putBack(page, '/api/config', { catalogues_show_missing: false })
+  }
+})

@@ -3,8 +3,8 @@ head filled in by the server (#187).
 
 ``frontend/index.html`` carries two literals Vite copies into the build: the title
 placeholder and a ``<!--app-head-->`` marker before ``</head>``. Every page gets
-``<title>{site title}</title>``; the three public routes (``/``, ``/gallery``,
-``/gallery/{id}``) also get the tags ``seo`` builds at the marker. The shell is read once at
+``<title>{site title}</title>``; the public routes (``/``, ``/gallery``, ``/gallery/{id}``,
+``/catalogues``, ``/catalogues/{key}``) also get the tags ``seo`` builds at the marker. The shell is read once at
 mount; a shell without the two literals (the pytest stub, a hand-edited file) is served as it
 is, with a warning.
 
@@ -116,6 +116,17 @@ def mount(app: FastAPI, static_dir: Path) -> None:
     ) -> HTMLResponse:
         def head() -> seo.Head | None:
             return seo.image_head_for(settings, db, base_url(request), image_id)
+
+        return shell(request, settings.site_title, head, miss=404)
+
+    @app.api_route("/catalogues", methods=PUBLIC_METHODS, include_in_schema=False)
+    @app.api_route("/catalogues/{key}", methods=PUBLIC_METHODS, include_in_schema=False)
+    async def catalogue_page(
+        request: Request, settings: SettingsDep, db: DbDep, key: str | None = None
+    ) -> HTMLResponse:
+        # Without a key it is the first catalogue's head: that is what /catalogues shows.
+        def head() -> seo.Head | None:
+            return seo.catalogue_head_for(settings, db, base_url(request), key)
 
         return shell(request, settings.site_title, head, miss=404)
 

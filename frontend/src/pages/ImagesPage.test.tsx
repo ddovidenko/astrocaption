@@ -50,6 +50,8 @@ const config: ConfigOut = {
   solve_timeout_seconds: 900,
   upload_chunk_mb: 8,
   min_label_radius_percent: 0.4,
+  catalogues_show_missing: false,
+  catalogues_show_completion: true,
 }
 
 function image(id: string, over: Partial<ImageOut> = {}): ImageOut {

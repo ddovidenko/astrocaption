@@ -39,6 +39,8 @@ describe('config form helpers', () => {
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
       min_label_radius_percent: 0.4,
+      catalogues_show_missing: false,
+      catalogues_show_completion: true,
       default_style: { font_file: 'Roboto-Bold.ttf' },
       style_defaults: {
         font_file: 'Inter-Regular.ttf',
@@ -61,6 +63,8 @@ describe('config form helpers', () => {
       novaKey: '',
       style: { ...empty, font_file: 'Roboto-Bold.ttf' },
       publicGallery: true,
+      cataloguesShowMissing: false,
+      cataloguesShowCompletion: true,
     }
 
     it('sends nothing when nothing changed', () => {
@@ -124,6 +128,8 @@ describe('config form helpers', () => {
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
       min_label_radius_percent: 0.4,
+      catalogues_show_missing: false,
+      catalogues_show_completion: true,
       default_style: { font_file: 'Roboto-Bold.ttf' },
       style_defaults: {
         font_file: 'Inter-Regular.ttf',
@@ -146,11 +152,19 @@ describe('config form helpers', () => {
       novaKey: '',
       style: { ...empty, font_file: 'Roboto-Bold.ttf' },
       publicGallery: true,
+      cataloguesShowMissing: false,
+      cataloguesShowCompletion: true,
     }
 
     it('sends the flag only when it changed', () => {
       expect(buildUpdate(form, config)).not.toHaveProperty('public_gallery_enabled')
       expect(buildUpdate({ ...form, publicGallery: false }, config).public_gallery_enabled).toBe(false)
+    })
+
+    it('sends a Catalogues switch only when it changed (#302)', () => {
+      expect(buildUpdate(form, config)).toEqual({})
+      expect(buildUpdate({ ...form, cataloguesShowMissing: true }, config)).toEqual({ catalogues_show_missing: true })
+      expect(buildUpdate({ ...form, cataloguesShowCompletion: false }, config)).toEqual({ catalogues_show_completion: false })
     })
 
     it('never sends a locked flag', () => {

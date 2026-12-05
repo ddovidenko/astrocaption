@@ -24,11 +24,15 @@ optional public gallery. The roadmap is in `docs/SPEC.md` § 13.
   within a small tolerance that the test suite enforces.
 - **Share.** Publish an export to the gallery, a read-only page for visitors; the editor, the
   configuration and unpublished images stay behind the owner login.
+- **Collect.** The Catalogues page lists every Messier, Caldwell, Sharpless and Barnard entry:
+  your photo where a labelled image has it, a gap where none does, and how far along you are.
 
 The editor needs a current browser: Chrome, Edge, Firefox or Safari. When it opens it checks that the
 browser measures text the way the export does and says so if not (docs/INSTALL.md).
 
 ![A published image in the gallery, with the annotated preview shown on hover](docs/screenshots/gallery-image.png)
+
+![The Catalogues page: Messier entries in order, photographed ones among the gaps](docs/screenshots/catalogues.png)
 
 ## Run it
 

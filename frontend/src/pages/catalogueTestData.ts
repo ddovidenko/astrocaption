@@ -1,0 +1,28 @@
+import type { CatalogueEntry } from '../api'
+
+/** A photographed entry and a gap for the Catalogues tests. */
+export const crab: CatalogueEntry = {
+  designation: 'M 1',
+  name: 'Crab Nebula',
+  type: 'Supernova remnant',
+  constellation: 'Tau',
+  ra: 83.63,
+  dec: 22.01,
+  size_arcmin: 8,
+  magnitude: 8.4,
+  photos: 2,
+  image: { id: 'img-1', title: 'Crab in Ha', thumb_url: '/api/images/img-1/files/thumb' },
+}
+
+export const m2: CatalogueEntry = {
+  designation: 'M 2',
+  name: null,
+  type: 'Globular cluster',
+  constellation: 'Aqr',
+  ra: 323.36,
+  dec: -0.82,
+  size_arcmin: 16,
+  magnitude: 6.5,
+  photos: 0,
+  image: null,
+}

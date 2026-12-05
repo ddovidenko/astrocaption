@@ -34,6 +34,8 @@ const config: ConfigOut = {
   solve_timeout_seconds: 900,
   upload_chunk_mb: 16,
   min_label_radius_percent: 0.4,
+  catalogues_show_missing: false,
+  catalogues_show_completion: true,
 }
 
 beforeEach(() => {
@@ -106,5 +108,23 @@ describe('ConfigPage', () => {
     await screen.findByText('Saved.')
     expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ min_label_radius_percent: 1 })
     expect(threshold.value).toBe('1')
+  })
+
+  it('the Catalogues panel holds the two visitor switches and saves only the one that changed (#302)', async () => {
+    await mount()
+    const panel = screen.getByRole('heading', { name: 'Catalogues' }).closest('section')!
+    const completion = screen.getByLabelText(/^Show completion to visitors/) as HTMLInputElement
+    const missing = screen.getByLabelText(/^Show missing entries to visitors/) as HTMLInputElement
+    expect(panel.contains(completion) && panel.contains(missing)).toBe(true)
+    expect(completion.checked).toBe(true)
+    expect(missing.checked).toBe(false)
+    vi.mocked(api.updateConfig).mockResolvedValue({ ...config, catalogues_show_missing: true, catalogues_show_completion: false })
+    fireEvent.click(missing)
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('Saved.')
+    expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ catalogues_show_missing: true })
+    // The boxes follow what the server answered, not what was clicked.
+    expect(missing.checked).toBe(true)
+    expect(completion.checked).toBe(false)
   })
 })
