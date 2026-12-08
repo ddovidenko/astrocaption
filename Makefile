@@ -173,7 +173,7 @@ names-vectors: $(VENV)/.installed ## Regenerate tests/fixtures/names/vectors.jso
 	cd backend && .venv/bin/python scripts/make_names_vectors.py
 
 names-catalog: $(VENV)/.installed ## Rebuild backend/app/catalog/names.json from OpenNGC (network)
-	cd backend && .venv/bin/python scripts/build_names_catalog.py
+	cd backend && .venv/bin/python -m scripts.build_names_catalog
 
 objects-catalog: $(VENV)/.installed ## Rebuild backend/app/catalog/objects.json from five CDS VizieR tables (network)
 	cd backend && .venv/bin/python scripts/build_objects_catalog.py

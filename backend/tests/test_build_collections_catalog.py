@@ -678,3 +678,25 @@ def test_main_fails_on_a_diameter_table_that_is_an_error_page(
     with pytest.raises(ValueError, match="Sh2 table"):
         builder.main(["--from", str(tmp_path), "--version", "2026-01-02"])
     assert not out.exists()
+
+
+def test_a_failed_openngc_download_ends_the_build_in_one_plain_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from scripts import build_names_catalog as names_build
+    from scripts import build_objects_catalog as objects_build
+
+    def down(url: str) -> str:
+        raise TimeoutError("timed out")
+
+    written: list[str] = []
+    monkeypatch.setattr(objects_build, "fetch", lambda name: "")  # VizieR answered
+    monkeypatch.setattr(builder, "diameters_from", lambda text, prefix: {})
+    monkeypatch.setattr(names_build, "_download", down)
+    monkeypatch.setattr(Path, "write_text", lambda self, *a, **k: written.append(self.name))
+
+    assert objects_build.run(builder.main, []) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: could not download NGC.csv from OpenNGC")
+    assert "Traceback" not in err and err.count("\n") == 1
+    assert written == []  # the shipped file is untouched

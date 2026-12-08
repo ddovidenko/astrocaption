@@ -266,7 +266,7 @@ def build(tables: dict[str, str]) -> list[Row]:
 
 
 class FetchError(Exception):
-    """No VizieR host returned the table. The message is for the person running the build."""
+    """A source table could not be downloaded. The message is for the person running the build."""
 
 
 def _download(url: str) -> str:

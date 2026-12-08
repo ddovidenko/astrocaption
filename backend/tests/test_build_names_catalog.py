@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from app.catalog import enrich_names
@@ -120,3 +122,37 @@ def test_an_override_whose_openngc_row_is_gone_fails_the_build() -> None:
         check_overrides([{"Name": "M102"}])
     with pytest.raises(ValueError, match="M102"):
         check_overrides([{"Name": "NGC5866"}])
+
+
+def test_a_failed_openngc_download_is_one_plain_line(capsys: pytest.CaptureFixture[str]) -> None:
+    from scripts.build_names_catalog import load_rows
+    from scripts.build_objects_catalog import FetchError, run
+
+    def down(url: str) -> str:
+        raise TimeoutError("timed out")
+
+    with pytest.raises(FetchError) as caught:
+        load_rows(None, down)
+    message = str(caught.value)
+    assert "NGC.csv from OpenNGC" in message and "timed out" in message
+    assert "--from DIR" in message
+
+    def main(argv: list[str]) -> int:
+        load_rows(None, down)
+        return 0
+
+    assert run(main, []) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: could not download NGC.csv") and "Traceback" not in err
+    assert err.count("\n") == 1
+
+
+def test_downloaded_rows_are_parsed_like_local_ones(tmp_path: Path) -> None:
+    from scripts.build_names_catalog import FILES, RAW, load_rows
+
+    text = {"NGC.csv": "Name;Type\nNGC0001;G\n", "addendum.csv": "Name;Type\nMel022;OCl\n"}
+    for name in FILES:
+        (tmp_path / name).write_text(text[name], encoding="utf-8")
+
+    assert load_rows(None, lambda url: text[url.removeprefix(RAW)]) == load_rows(tmp_path)
+    assert [r["Name"] for r in load_rows(tmp_path)] == ["NGC0001", "Mel022"]
