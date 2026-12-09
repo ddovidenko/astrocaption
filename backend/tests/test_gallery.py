@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import dataclasses
+import io
 import logging
 import shutil
 import threading
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import tile_worker
 from app.config import Settings
@@ -118,6 +122,7 @@ def test_gallery_lists_published_images_newest_first_and_nothing_else(
     assert unpublished["id"] not in {i["id"] for i in items}
     item = items[0]
     assert set(item) == {
+        "zoom",
         "id",
         "title",
         "width",
@@ -421,3 +426,157 @@ def test_an_export_waits_for_a_running_cut_and_then_succeeds(
         export.join(15)
     assert result[0].status_code == 200, result[0].text
     wait_for_tiles(client, settings, image["id"])
+
+
+def published_with_tiles(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> tuple[dict[str, Any], TileSetMeta]:
+    image = published_image(client, sample_jpeg)
+    return image, wait_for_tiles(client, settings, image["id"])
+
+
+def test_the_item_names_the_annotated_tiles_once_they_are_cut(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image, meta = published_with_tiles(client, settings, sample_jpeg)
+    item = anon_client.get(f"/api/gallery/{image['id']}").json()
+    assert item["zoom"] == {
+        "annotated": {
+            "width": image["width"],
+            "height": image["height"],
+            "tile_size": 512,
+            "levels": meta.levels,
+            "url": f"/api/gallery/{image['id']}/tiles/annotated/{{level}}/{{col}}_{{row}}"
+            f"?v={quote(image['exported_at'])}",
+        },
+        "plain": None,
+    }
+    listed = anon_client.get("/api/gallery").json()["items"]
+    assert [entry["zoom"] for entry in listed] == [item["zoom"]]  # the list agrees
+
+
+def test_the_item_has_no_zoom_before_the_cut_and_after_a_newer_export(
+    client: TestClient, settings: Settings, sample_jpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = threading.Event()
+
+    def held_cut(*args: Any, **kwargs: Any) -> TileSetMeta:
+        assert release.wait(10)
+        return cut_tiles(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", held_cut)
+    image = published_image(client, sample_jpeg)
+    try:
+        before = client.get(f"/api/gallery/{image['id']}").json()
+        assert before["zoom"] == {"annotated": None, "plain": None}
+    finally:
+        release.set()
+    wait_for_tiles(client, settings, image["id"])
+    assert client.get(f"/api/gallery/{image['id']}").json()["zoom"]["annotated"] is not None
+
+    release.clear()  # the cut of the next export is held back: the set on disk is the old one
+    try:
+        assert client.post(f"/api/images/{image['id']}/export", json={}).status_code == 200
+        stale = client.get(f"/api/gallery/{image['id']}").json()
+        assert stale["zoom"]["annotated"] is None
+        tile = client.get(f"/api/gallery/{image['id']}/tiles/annotated/0/0_0")
+        assert tile.status_code == 404  # tiles of the previous export are not handed out
+    finally:
+        release.set()
+    wait_for_tiles(client, settings, image["id"])
+
+
+def test_a_tile_is_served_to_a_visitor_with_the_gallery_cache_header(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image, meta = published_with_tiles(client, settings, sample_jpeg)
+    url = f"/api/gallery/{image['id']}/tiles/annotated/0/0_0?v=anything"
+    resp = anon_client.get(url)
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "image/jpeg"
+    assert resp.headers["cache-control"] == "public, no-cache"
+    with Image.open(io.BytesIO(resp.content)) as tile:
+        assert tile.size == (512, 512)
+    top = anon_client.get(f"/api/gallery/{image['id']}/tiles/annotated/{meta.levels - 1}/0_0")
+    assert top.status_code == 200
+    head = anon_client.head(url)
+    assert head.status_code == 200 and head.content == b""
+    again = anon_client.get(url, headers={"If-None-Match": resp.headers["etag"]})
+    assert again.status_code == 304  # a kept tile is revalidated, not downloaded again
+
+
+def test_tiles_of_an_unpublished_image_are_404(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    url = f"/api/gallery/{image['id']}/tiles/annotated/0/0_0"
+    assert anon_client.get(url).status_code == 200
+    set_published(client, image["id"], False)
+    for who in (anon_client, client):  # the owner's session opens nothing on a public route
+        resp = who.get(url)
+        assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}
+    assert tiles_meta(settings, image["id"]) is not None  # still on disk for a republish
+
+
+def test_tiles_are_404_with_the_gallery_switched_off(
+    client: TestClient, settings: Settings, sample_jpeg: Path, fake_solver: FakeSolver
+) -> None:
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    off = dataclasses.replace(settings, public_gallery_enabled=False)
+    with make_client(off, lambda: fake_solver) as closed:
+        resp = closed.get(f"/api/gallery/{image['id']}/tiles/annotated/0/0_0")
+        assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "plain/0/0_0",
+        "nope/0/0_0",
+        "annotated/99/0_0",
+        "annotated/-1/0_0",
+        "annotated/0/999_0",
+        "annotated/0/0_999",
+        "annotated/0/a_b",
+        "annotated/0/0_0.jpg",
+        "annotated/0/meta.json",
+        "annotated/0/..%2F..%2Fmeta.json",
+        "annotated/0/1234567_0",
+        "annotated/x/0_0",
+        "annotated/0/0_0_0",
+        "annotated/0/%200_0",
+        "annotated/0000/0_0",
+        "..%2Fannotated/0/0_0",
+    ],
+)
+def test_a_tile_that_does_not_exist_is_the_plain_404(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path, path: str
+) -> None:
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    resp = anon_client.get(f"/api/gallery/{image['id']}/tiles/{path}")
+    assert resp.status_code == 404, resp.text
+    # An encoded slash matches no route at all and gets the framework's own 404.
+    assert resp.json() == {"detail": "Not Found" if "%2F" in path else NOT_FOUND}
+    assert str(settings.data_dir) not in resp.text
+
+
+@pytest.mark.parametrize("kind", ["thumb", "preview", "annotated-preview", "export"])
+def test_a_gallery_file_the_browser_still_has_is_not_sent_again(
+    client: TestClient, anon_client: TestClient, sample_jpeg: Path, kind: str
+) -> None:
+    # "public, no-cache" makes the browser ask every time; the answer must be a 304, not the
+    # file again. (The route's comment promised this; nothing made it so before #303.)
+    image = published_image(client, sample_jpeg)
+    url = f"/api/gallery/{image['id']}/files/{kind}"
+    first = anon_client.get(url)
+    etag = first.headers["etag"]
+    for sent in (etag, f"W/{etag}", f'"something-else", {etag}', "*"):
+        again = anon_client.get(url, headers={"If-None-Match": sent})
+        assert again.status_code == 304 and again.content == b"", sent
+        assert again.headers["etag"] == etag
+        assert again.headers["cache-control"] == "public, no-cache"
+    changed = anon_client.get(url, headers={"If-None-Match": '"an-older-file"'})
+    assert changed.status_code == 200 and changed.content == first.content
+    set_published(client, image["id"], False)
+    gone = anon_client.get(url, headers={"If-None-Match": etag})
+    assert gone.status_code == 404  # a kept copy is refused once the image is unpublished

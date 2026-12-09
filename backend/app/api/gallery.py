@@ -11,6 +11,8 @@ original, the objects or the annotations.
 from __future__ import annotations
 
 import logging
+import re
+from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape as xml_escape
 
@@ -20,8 +22,9 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from ..catalog.collections import collections
 from ..config import Settings
 from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
-from ..models import GalleryItem, ImageRecord, Page
+from ..models import GalleryItem, GalleryZoom, ImageRecord, Page, TileSet
 from ..storage import export_exists, render_dir, slug_of
+from ..tiles import MEDIA_TYPES, annotated_is_current, read_meta, tile_path, tiles_dir
 from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url
 from .images import (
     PAGE_GONE,
@@ -36,13 +39,31 @@ from .images import (
 log = logging.getLogger(__name__)
 
 NOT_FOUND = "Image not found."
-CACHE = "public, no-cache"  # revalidate every use: an unpublished image must not live on in a cache (FileResponse's ETag makes that a 304)
+CACHE = "public, no-cache"  # revalidate every use: an unpublished image must not live on in a cache (_file answers 304 when the browser's copy is still the file)
 
 PUBLIC_FILE_KINDS = ("thumb", "preview", "annotated-preview", "export")
 
 
 def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
+
+
+def _file(request: Request, path: Path, media_type: str, filename: str | None = None) -> Response:
+    """The file, or 304 when the visitor's browser already holds this very file. ``CACHE``
+    makes a browser ask before every reuse; without the 304 each ask would be a download."""
+    response = FileResponse(
+        path,
+        media_type=media_type,
+        filename=filename,
+        stat_result=path.stat(),  # so the ETag exists now rather than when the body is sent
+        headers={"Cache-Control": CACHE},
+    )
+    etag = response.headers["etag"]
+    sent = request.headers.get("if-none-match", "")
+    held = {tag.strip().removeprefix("W/") for tag in sent.split(",")}
+    if etag in held or "*" in held:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": CACHE})
+    return response
 
 
 def require_gallery_open(settings: SettingsDep) -> None:
@@ -56,7 +77,32 @@ router = APIRouter(
 )
 
 
-def gallery_item(rec: ImageRecord) -> GalleryItem:
+def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
+    """The tile sets of ``rec`` that are whole and cut from its current export (#303). Until
+    the background cut has caught up with a publish or an export this names none, and the
+    viewer shows the preview."""
+    if not annotated_is_current(settings, rec):
+        return GalleryZoom()
+    meta = read_meta(tiles_dir(settings, rec.id, "annotated"))
+    if meta is None:  # removed between the two reads
+        return GalleryZoom()
+    assert rec.exported_at  # annotated_is_current checked it
+    url = (
+        f"/api/gallery/{rec.id}/tiles/annotated/{{level}}/{{col}}_{{row}}"
+        f"?v={quote(rec.exported_at)}"
+    )
+    return GalleryZoom(
+        annotated=TileSet(
+            width=meta.width,
+            height=meta.height,
+            tile_size=meta.tile_size,
+            levels=meta.levels,
+            url=url,
+        )
+    )
+
+
+def gallery_item(rec: ImageRecord, zoom: GalleryZoom | None = None) -> GalleryItem:
     assert rec.exported_at  # export_exists() checked it
     base = f"/api/gallery/{rec.id}/files"
     v = quote(rec.exported_at)
@@ -71,6 +117,7 @@ def gallery_item(rec: ImageRecord) -> GalleryItem:
         preview_url=f"{base}/preview",
         annotated_preview_url=f"{base}/annotated-preview?v={v}",
         export_url=f"{base}/export?v={v}",
+        zoom=zoom or GalleryZoom(),
     )
 
 
@@ -122,21 +169,24 @@ async def list_gallery(
                 "gallery: skipping published image %s: its export files are missing", rec.id
             )
             continue
-        items.append(gallery_item(rec))
+        items.append(gallery_item(rec, zoom_of(settings, rec)))
     return Page(items=items, next=page.next)
 
 
 @router.get("/{image_id}")
 @router.head("/{image_id}", include_in_schema=False)
 async def get_gallery_item(image_id: str, settings: SettingsDep, db: DbDep) -> GalleryItem:
-    return gallery_item(_visible(settings, db, image_id))
+    rec = _visible(settings, db, image_id)
+    return gallery_item(rec, zoom_of(settings, rec))
 
 
 # A link checker or a crawler probing a gallery URL gets 200 rather than 405 (#137); FileResponse
 # serves a HEAD as headers only.
 @router.get("/{image_id}/files/{kind}")
 @router.head("/{image_id}/files/{kind}", include_in_schema=False)
-async def gallery_file(image_id: str, kind: str, settings: SettingsDep, db: DbDep) -> FileResponse:
+async def gallery_file(
+    request: Request, image_id: str, kind: str, settings: SettingsDep, db: DbDep
+) -> Response:
     rec = _visible(settings, db, image_id)
     if kind not in PUBLIC_FILE_KINDS:
         raise _not_found()
@@ -152,9 +202,41 @@ async def gallery_file(image_id: str, kind: str, settings: SettingsDep, db: DbDe
     if not path.is_file():
         raise _not_found()
     filename = f"{slug_of(rec.title)}-annotated.jpg" if kind == "export" else None
-    return FileResponse(
-        path, media_type="image/jpeg", filename=filename, headers={"Cache-Control": CACHE}
-    )
+    return _file(request, path, "image/jpeg", filename)
+
+
+_TILE_LEVEL = re.compile(r"\d{1,3}")
+_TILE_NAME = re.compile(r"(\d{1,6})_(\d{1,6})")
+
+
+# One tile of the viewer's pyramid (#303). The same gate as every gallery file, and the same
+# cache rule: a browser keeps a tile but asks before using it again, so an unpublished image
+# is gone at once. The path is built from three integers, never from the request's text, and
+# only a set cut from the current export is served: tiles of an older one would not match the
+# picture the page describes.
+@router.get("/{image_id}/tiles/{tile_set}/{level}/{name}")
+@router.head("/{image_id}/tiles/{tile_set}/{level}/{name}", include_in_schema=False)
+async def gallery_tile(
+    request: Request,
+    image_id: str,
+    tile_set: str,
+    level: str,
+    name: str,
+    settings: SettingsDep,
+    db: DbDep,
+) -> Response:
+    rec = _visible(settings, db, image_id)
+    named = _TILE_NAME.fullmatch(name)
+    if tile_set != "annotated" or not _TILE_LEVEL.fullmatch(level) or named is None:
+        raise _not_found()
+    if not annotated_is_current(settings, rec):
+        raise _not_found()
+    set_dir = tiles_dir(settings, image_id, tile_set)
+    meta = read_meta(set_dir)
+    path = tile_path(set_dir, meta, int(level), int(named[1]), int(named[2])) if meta else None
+    if meta is None or path is None or not path.is_file():
+        raise _not_found()
+    return _file(request, path, MEDIA_TYPES[meta.format])
 
 
 # Two public files outside /api and outside the gallery-off gate: with the gallery off the
