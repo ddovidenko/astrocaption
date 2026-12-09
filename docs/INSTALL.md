@@ -178,6 +178,11 @@ image (seconds, even at 200 megapixels on a desktop CPU) and then runs. The tile
 deleted at any time; they are cut again at the next start. Restoring `data/` with a tool that
 does not keep file times (a plain `cp -r`) also makes the next start cut them all once more.
 
+The gallery's viewer (a published image's own page) draws those tiles with OpenSeadragon, an
+open-source library under the BSD 3-Clause licence that ships inside the image; there is
+nothing to install or configure. Its licence text is served by your site at
+`/licenses/openseadragon.txt`, as that licence asks.
+
 The container runs as uid 1000. If `./data` is owned by another user you will see
 `cannot write to /data` on start; fix it with `chown -R 1000:1000 data`.
 

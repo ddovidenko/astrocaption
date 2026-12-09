@@ -117,6 +117,13 @@ alongside `SidePanel.tsx` (the Objects/Layout/Image tabs, SPEC § 6.3). The canv
 render at a fixed scale for the pixel diff and read how many labels were drawn (the width test
 measures on its own canvas), and `frontend/e2e/smoke.spec.ts` can locate a label on screen to drag it.
 
+`frontend/src/gallery/` holds the public viewer (#303, SPEC § 5.5): `tileSource.ts` turns the API's
+tile sets into OpenSeadragon sources (our level 0 is full size, its deepest level is) and stacks
+the layers, unlabelled under annotated; `ZoomViewer.tsx` is the only file that imports
+OpenSeadragon and is reached through `React.lazy` from `pages/GalleryImagePage.tsx`, which owns
+every control, the keys and the idle fade (`useIdle.ts`). `App.tsx` tags `<main>` as
+`viewer-main` on that route and `styles.css` puts the site header away around it.
+
 ## Browser tests
 
 `frontend/e2e/` runs under Playwright against the built frontend served by uvicorn (`make e2e`) or

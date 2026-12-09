@@ -30,7 +30,7 @@ optional public gallery. The roadmap is in `docs/SPEC.md` § 13.
 The editor needs a current browser: Chrome, Edge, Firefox or Safari. When it opens it checks that the
 browser measures text the way the export does and says so if not (docs/INSTALL.md).
 
-![A published image in the gallery, with the annotated preview shown on hover](docs/screenshots/gallery-image.png)
+![A published image in the gallery's zoomable viewer, labels on](docs/screenshots/gallery-image.png)
 
 ![The Catalogues page: Messier entries in order, photographed ones among the gaps](docs/screenshots/catalogues.png)
 
@@ -67,6 +67,8 @@ MIT. Bundled fonts carry their own open-font licences in `fonts/LICENSES/` (OFL,
 Font Licence for Ubuntu); the object-name table in `backend/app/catalog/names.json` and the Messier and
 Caldwell lists in `collections.json` beside it (and four supplement rows of `objects.json`) are derived
 from [OpenNGC](https://github.com/mattiaverga/OpenNGC) under CC BY-SA 4.0 (see
-`backend/app/catalog/OPENNGC-LICENSE.md`). Plate solving is a service of
+`backend/app/catalog/OPENNGC-LICENSE.md`). The gallery viewer is
+[OpenSeadragon](https://openseadragon.github.io) under the BSD 3-Clause licence
+(`frontend/public/licenses/openseadragon.txt`, served by the app). Plate solving is a service of
 [astrometry.net](https://astrometry.net); every solve uploads a reduced copy of your image to
 your nova account.
