@@ -55,11 +55,14 @@ class TileWorker:
         try:
             cleared = await asyncio.to_thread(clear_partial_sets, self.settings)
             if cleared:
-                log.info("tiles: removed %d unfinished set(s)", cleared)
+                log.info("tiles: removed %d leftover set(s) of an interrupted cut", cleared)
             stale = await asyncio.to_thread(self._stale)
         except Exception:
             # Tiles are an extra: the editor and the gallery must come up without them.
-            log.exception("tiles: the start-up pass failed; missing tiles wait for an export")
+            log.exception(
+                "tiles: the start-up pass failed; missing tiles wait for the next start, "
+                "publish or export"
+            )
             stale = []
         for image_id in stale:
             self.enqueue(image_id)

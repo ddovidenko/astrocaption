@@ -175,7 +175,8 @@ Cutting holds the whole picture in memory, about 5 to 10 bytes per pixel, so a 1
 image needs about 1 GB for a few seconds, the same order as exporting it. Only one picture is
 cut or exported at a time: an export you start while a cut is running waits for that one
 image (seconds, even at 200 megapixels on a desktop CPU) and then runs. The tiles can be
-deleted at any time; they are cut again at the next start.
+deleted at any time; they are cut again at the next start. Restoring `data/` with a tool that
+does not keep file times (a plain `cp -r`) also makes the next start cut them all once more.
 
 The container runs as uid 1000. If `./data` is owned by another user you will see
 `cannot write to /data` on start; fix it with `chown -R 1000:1000 data`.

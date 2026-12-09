@@ -332,12 +332,22 @@ def test_a_set_cut_with_another_encoding_is_cut_again(
     # themselves do not say how they were encoded.
     from app import tiles
 
+    def quantisation(image_id: str) -> Any:
+        with Image.open(tiles_dir(settings, image_id, "annotated") / "0" / "0_0.jpg") as tile:
+            return tile.quantization  # type: ignore[attr-defined]
+
     rec = publish_exported(settings, db)
     worker = make_tile_worker(settings, db)
     asyncio.run(worker.process(rec.id))
     assert annotated_is_current(settings, rec)
     assert meta_of(settings).source.endswith(" jpeg-90-444")
+    before = quantisation(rec.id)
 
-    monkeypatch.setattr(tiles, "TILE_QUALITY", 80)
+    monkeypatch.setattr(tiles, "TILE_QUALITY", 60)
     assert not annotated_is_current(settings, rec)
     assert worker.enqueue_stale() == 1
+    asyncio.run(worker.process(rec.id))
+    # The label and the bytes agree: the tiles really were written at the new quality.
+    assert meta_of(settings).source.endswith(" jpeg-60-444")
+    assert quantisation(rec.id) != before
+    assert annotated_is_current(settings, rec) and worker.enqueue_stale() == 0

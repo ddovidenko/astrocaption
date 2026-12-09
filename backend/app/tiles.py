@@ -64,9 +64,15 @@ def tiles_dir(settings: Settings, image_id: str, tile_set: str) -> Path:
 
 
 def _log_rm_error(_func: object, path: str, exc: BaseException) -> None:
-    if not isinstance(exc, FileNotFoundError):
-        # The set's own directory names only (…/<id>/tiles/<name>), never the data dir.
-        log.warning("tiles: could not remove %s: %s", "/".join(Path(path).parts[-3:]), exc)
+    if isinstance(exc, FileNotFoundError):
+        return
+    # The path from the image's id down and the reason in words: an OSError's own text
+    # repeats the full path, and the data directory stays out of the log line.
+    parts = Path(path).parts
+    at = len(parts) - 1 - parts[::-1].index("tiles") - 1 if "tiles" in parts else -1
+    where = "/".join(parts[at:]) if at >= 0 else parts[-1]
+    reason = (exc.strerror if isinstance(exc, OSError) else None) or type(exc).__name__
+    log.warning("tiles: could not remove %s: %s", where, reason)
 
 
 def _owner(set_dir: Path) -> str:
@@ -131,14 +137,18 @@ def cut_tiles(
     source: str,
     *,
     icc: bytes | None = None,
-    fmt: str = TILE_FORMAT,
-    quality: int = TILE_QUALITY,
-    subsampling: str = TILE_SUBSAMPLING,
+    fmt: str | None = None,
+    quality: int | None = None,
+    subsampling: str | None = None,
 ) -> TileSetMeta:
     """Cut the RGB image ``img`` into a pyramid at ``set_dir``, replacing any set there. On a
     failure the temporary directory is removed and the set that was there is put back; if
     even that fails it is left beside it under its temporary name for ``clear_partial_sets``.
     ``subsampling`` applies to JPEG only."""
+    # The current settings, read now: `tile_encoding()` labels a set by the same three values.
+    fmt = fmt or TILE_FORMAT
+    quality = TILE_QUALITY if quality is None else quality
+    subsampling = subsampling or TILE_SUBSAMPLING
     sizes = level_sizes(img.width, img.height)
     meta = TileSetMeta(img.width, img.height, TILE_SIZE, len(sizes), fmt, source)
     save_args: dict[str, object] = {"quality": quality}

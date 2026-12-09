@@ -586,15 +586,33 @@ def test_a_gallery_file_the_browser_still_has_is_not_sent_again(
     assert gone.status_code == 404  # a kept copy is refused once the image is unpublished
 
 
-def test_a_tile_or_file_that_vanished_from_disk_is_the_plain_404(
+def test_a_tile_that_vanished_from_disk_is_the_plain_404(
     client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:
     image, meta = published_with_tiles(client, settings, sample_jpeg)
     set_dir = tiles_dir(settings, image["id"], "annotated")
     (set_dir / "0" / "0_0.jpg").unlink()
-    shutil.rmtree(set_dir / str(meta.levels - 1) / "0_0.jpg", ignore_errors=True)
-    (set_dir / str(meta.levels - 1) / "0_0.jpg").unlink()
-    (set_dir / str(meta.levels - 1) / "0_0.jpg").mkdir()  # not a file any more
+    top = set_dir / str(meta.levels - 1) / "0_0.jpg"
+    top.unlink()
+    top.mkdir()  # not a file any more
     for tile in ("0/0_0", f"{meta.levels - 1}/0_0"):
         resp = anon_client.get(f"/api/gallery/{image['id']}/tiles/annotated/{tile}")
         assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, tile
+
+
+def test_a_file_gone_between_the_check_and_the_read_is_the_plain_404(tmp_path: Path) -> None:
+    # The routes look before they call _file; an image deleted in that instant must still be
+    # the gallery's 404, not a 500 with a traceback in the log.
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    from app.api.gallery import _file
+
+    request = Request({"type": "http", "method": "GET", "headers": []})
+    (tmp_path / "a-directory.jpg").mkdir()
+    for path in (tmp_path / "gone.jpg", tmp_path / "a-directory.jpg"):
+        with pytest.raises(HTTPException) as caught:
+            _file(request, path, "image/jpeg")
+        assert (caught.value.status_code, caught.value.detail) == (404, NOT_FOUND)
+    (tmp_path / "there.jpg").write_bytes(b"x")
+    assert _file(request, tmp_path / "there.jpg", "image/jpeg").status_code == 200

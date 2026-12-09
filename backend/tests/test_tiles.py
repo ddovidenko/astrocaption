@@ -200,7 +200,7 @@ def test_a_damaged_meta_names_its_image_and_never_raises(
         caplog.clear()
         assert read_meta(set_dir) is None, width
         assert "img-7" in caplog.text, width
-    assert str(settings.data_dir) not in caplog.text
+        assert str(settings.data_dir) not in caplog.text, width
 
 
 def test_clearing_counts_only_what_went_and_says_what_stayed(
@@ -210,11 +210,19 @@ def test_clearing_counts_only_what_went_and_says_what_stayed(
     leftover.mkdir(parents=True)
 
     def cannot_remove(path: Path, **kwargs: Any) -> None:
-        kwargs["onexc"](None, str(path), PermissionError(13, "Permission denied"))
+        inner = str(path / "0" / "0_0.jpg")  # as rmtree reports it: full paths, in the error too
+        kwargs["onexc"](None, inner, PermissionError(13, "Permission denied", inner))
+        kwargs["onexc"](None, str(path), OSError(39, "Directory not empty", str(path)))
 
     monkeypatch.setattr(shutil, "rmtree", cannot_remove)
     assert clear_partial_sets(settings) == 0
     assert leftover.exists() and "could not remove" in caplog.text
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines == [
+        "tiles: could not remove img-1/tiles/.annotated-stuck/0/0_0.jpg: Permission denied",
+        "tiles: could not remove img-1/tiles/.annotated-stuck: Directory not empty",
+    ]
+    assert str(settings.data_dir) not in caplog.text  # the image and the reason, no server path
 
 
 def test_when_the_new_set_cannot_be_moved_in_the_old_one_is_put_back(
