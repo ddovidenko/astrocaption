@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "konva": "^10.13.0",
+    "openseadragon": "^6.1.1",
     "react": "^19.3.1",
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",
