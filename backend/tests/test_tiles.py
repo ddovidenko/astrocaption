@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from PIL import Image, features
+
+from app.config import Settings
+from app.tiles import (
+    TileSetMeta,
+    clear_partial_sets,
+    cut_tiles,
+    level_sizes,
+    read_meta,
+    tile_path,
+    tiles_dir,
+)
+
+
+def red(img: Image.Image, xy: tuple[int, int]) -> int:
+    px = img.getpixel(xy)
+    assert isinstance(px, tuple)
+    return int(px[0])
+
+
+def test_level_sizes_halve_up_to_one_tile() -> None:
+    assert level_sizes(2049, 1025) == [(2049, 1025), (1025, 513), (513, 257), (257, 129)]
+    assert level_sizes(300, 200) == [(300, 200)]
+    assert level_sizes(512, 512) == [(512, 512)]
+    assert level_sizes(20000, 300)[-1] == (313, 5)
+    assert level_sizes(1, 1) == [(1, 1)]
+
+
+def test_cut_writes_every_tile_and_meta(tmp_path: Path) -> None:
+    dest = tmp_path / "annotated"
+    meta = cut_tiles(Image.new("RGB", (1100, 600), "navy"), dest, "2026-12-08T00:00:00Z")
+    assert meta == TileSetMeta(1100, 600, 512, 3, "jpeg", "2026-12-08T00:00:00Z")
+    assert read_meta(dest) == meta
+    names = sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*.jpg"))
+    assert names == [
+        "0/0_0.jpg",
+        "0/0_1.jpg",
+        "0/1_0.jpg",
+        "0/1_1.jpg",
+        "0/2_0.jpg",
+        "0/2_1.jpg",
+        "1/0_0.jpg",
+        "1/1_0.jpg",
+        "2/0_0.jpg",
+    ]
+    with Image.open(dest / "0/2_1.jpg") as edge:
+        assert edge.size == (1100 - 1024, 600 - 512)  # edge tiles are smaller, never empty
+    with Image.open(dest / "0/0_0.jpg") as full:
+        assert full.size == (512, 512)
+    with Image.open(dest / "2/0_0.jpg") as top:
+        assert top.size == (275, 150)
+
+
+def test_tiles_show_the_part_of_the_picture_they_cover(tmp_path: Path) -> None:
+    img = Image.new("RGB", (1024, 512), "black")
+    img.paste((255, 255, 255), (512, 0, 1024, 512))
+    cut_tiles(img, tmp_path / "s", "x")
+    with (
+        Image.open(tmp_path / "s/0/0_0.jpg") as left,
+        Image.open(tmp_path / "s/0/1_0.jpg") as right,
+    ):
+        assert red(left, (256, 256)) < 10 and red(right, (256, 256)) > 245
+    with Image.open(tmp_path / "s/1/0_0.jpg") as half:  # the halved level keeps the layout
+        assert red(half, (100, 100)) < 10 and red(half, (400, 100)) > 245
+
+
+def test_a_long_strip_and_a_one_pixel_remainder_make_whole_pyramids(tmp_path: Path) -> None:
+    strip = cut_tiles(Image.new("RGB", (5000, 3)), tmp_path / "strip", "x")
+    assert strip.levels == 5
+    with Image.open(tmp_path / "strip/4/0_0.jpg") as top:
+        assert top.size == (313, 1)
+    cut_tiles(Image.new("RGB", (513, 513)), tmp_path / "rem", "x")
+    with Image.open(tmp_path / "rem/0/1_1.jpg") as corner:
+        assert corner.size == (1, 1)
+
+
+def test_tile_path_refuses_anything_outside_the_pyramid(tmp_path: Path) -> None:
+    meta = cut_tiles(Image.new("RGB", (1100, 600)), tmp_path / "s", "x")
+    assert tile_path(tmp_path / "s", meta, 0, 2, 1) == tmp_path / "s/0/2_1.jpg"
+    assert tile_path(tmp_path / "s", meta, 2, 0, 0) == tmp_path / "s/2/0_0.jpg"
+    for level, col, row in [
+        (3, 0, 0),
+        (-1, 0, 0),
+        (0, 3, 0),
+        (0, 0, 2),
+        (0, -1, 0),
+        (0, 0, -1),
+        (1, 2, 0),
+        (10**9, 0, 0),
+    ]:
+        assert tile_path(tmp_path / "s", meta, level, col, row) is None
+
+
+def test_a_new_cut_replaces_the_old_set_whole(tmp_path: Path) -> None:
+    cut_tiles(Image.new("RGB", (1100, 600)), tmp_path / "s", "old")
+    new = cut_tiles(Image.new("RGB", (600, 400)), tmp_path / "s", "new")
+    assert read_meta(tmp_path / "s") == new
+    assert not (tmp_path / "s/0/2_1.jpg").exists()  # nothing of the larger old set survives
+    assert [p.name for p in tmp_path.iterdir()] == ["s"]
+
+
+def test_a_failed_cut_leaves_the_old_set_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = cut_tiles(Image.new("RGB", (600, 600)), tmp_path / "s", "old")
+    real_save = Image.Image.save
+    saved = 0
+
+    def full_disk(self: Image.Image, *args: object, **kwargs: object) -> None:
+        nonlocal saved
+        saved += 1
+        if saved == 3:
+            raise OSError(28, "No space left on device")
+        real_save(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Image.Image, "save", full_disk)
+    with pytest.raises(OSError):
+        cut_tiles(Image.new("RGB", (1100, 600)), tmp_path / "s", "new")
+    assert read_meta(tmp_path / "s") == old
+    assert [p.name for p in tmp_path.iterdir()] == ["s"]  # no temporary directory left
+
+
+def test_a_set_without_meta_reads_as_absent_and_partials_are_cleared(settings: Settings) -> None:
+    set_dir = tiles_dir(settings, "img-1", "annotated")
+    assert set_dir == settings.data_dir / "renders" / "img-1" / "tiles" / "annotated"
+    (set_dir / "0").mkdir(parents=True)
+    (set_dir / "0" / "0_0.jpg").write_bytes(b"x")
+    assert read_meta(set_dir) is None
+    (set_dir / "meta.json").write_text("{not json", encoding="utf-8")
+    assert read_meta(set_dir) is None
+    (set_dir / "meta.json").write_text('{"width": 10}', encoding="utf-8")
+    assert read_meta(set_dir) is None
+
+    leftover = set_dir.parent / ".annotated-abc123"
+    (leftover / "0").mkdir(parents=True)
+    assert clear_partial_sets(settings) == 1
+    assert not leftover.exists() and set_dir.exists()
+    assert clear_partial_sets(settings) == 0
+
+
+def test_webp_tiles_when_the_build_has_webp(tmp_path: Path) -> None:
+    if not features.check("webp"):
+        pytest.skip("Pillow built without WebP")
+    meta = cut_tiles(Image.new("RGB", (600, 400)), tmp_path / "s", "x", fmt="webp", quality=85)
+    assert meta.format == "webp" and (tmp_path / "s/0/1_0.webp").is_file()
+    assert tile_path(tmp_path / "s", meta, 0, 1, 0) == tmp_path / "s/0/1_0.webp"
