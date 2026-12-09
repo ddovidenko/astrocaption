@@ -95,6 +95,21 @@ def tile_path(set_dir: Path, meta: TileSetMeta, level: int, col: int, row: int) 
     return set_dir / str(level) / f"{col}_{row}.{EXTENSIONS[meta.format]}"
 
 
+def open_for_tiles(path: Path) -> tuple[Image.Image, bytes | None]:
+    """The export at ``path`` decoded as RGB, with its colour profile. An RGB file is decoded
+    once and not copied: at 200 megapixels a second copy is 600 MB."""
+    opened = Image.open(path)
+    try:
+        icc = opened.info.get("icc_profile")
+        opened.load()  # decodes, and lets go of the file for a single-frame format
+        if opened.mode == "RGB":
+            return opened, icc
+        return opened.convert("RGB"), icc
+    except BaseException:
+        opened.close()
+        raise
+
+
 def cut_tiles(
     img: Image.Image,
     set_dir: Path,

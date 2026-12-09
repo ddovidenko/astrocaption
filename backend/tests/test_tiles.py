@@ -149,3 +149,20 @@ def test_webp_tiles_when_the_build_has_webp(tmp_path: Path) -> None:
     meta = cut_tiles(Image.new("RGB", (600, 400)), tmp_path / "s", "x", fmt="webp", quality=85)
     assert meta.format == "webp" and (tmp_path / "s/0/1_0.webp").is_file()
     assert tile_path(tmp_path / "s", meta, 0, 1, 0) == tmp_path / "s/0/1_0.webp"
+
+
+def test_open_for_tiles_gives_rgb_and_the_colour_profile(tmp_path: Path) -> None:
+    from PIL import ImageCms
+
+    from app.tiles import open_for_tiles
+
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    Image.new("RGB", (40, 30), "navy").save(tmp_path / "rgb.jpg", icc_profile=profile)
+    Image.new("L", (40, 30), 128).save(tmp_path / "grey.jpg")
+
+    img, icc = open_for_tiles(tmp_path / "rgb.jpg")
+    assert (img.mode, img.size, icc) == ("RGB", (40, 30), profile)
+    img.crop((0, 0, 10, 10)).load()  # still readable after the file was closed
+
+    grey, none = open_for_tiles(tmp_path / "grey.jpg")
+    assert (grey.mode, grey.size, none) == ("RGB", (40, 30), None)

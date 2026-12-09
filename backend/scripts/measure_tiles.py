@@ -23,8 +23,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat, features
 
-from app.storage import _open_rgb
-from app.tiles import TILE_SIZE, cut_tiles, read_meta, tile_path
+from app.tiles import TILE_SIZE, cut_tiles, open_for_tiles, read_meta, tile_path
 
 CONFIGS: tuple[tuple[str, int], ...] = (
     ("jpeg", 85),
@@ -62,9 +61,9 @@ def _pair(source: Image.Image, tile: Image.Image, dest: Path) -> None:
 
 def measure(image: Path, out: Path, fmt: str, quality: int) -> Measurement:
     out.mkdir(parents=True, exist_ok=True)
-    img, icc = _open_rgb(image)
     set_dir = out / f"{image.stem}-{fmt}-{quality}"
-    started = time.perf_counter()
+    started = time.perf_counter()  # decoding counts: the worker holds its lock across both
+    img, icc = open_for_tiles(image)
     meta = cut_tiles(img, set_dir, "measurement", icc=icc, fmt=fmt, quality=quality)
     seconds = time.perf_counter() - started
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # Linux reports KiB
@@ -102,7 +101,7 @@ def measure(image: Path, out: Path, fmt: str, quality: int) -> Measurement:
 
 def table(rows: list[tuple[str, Measurement]]) -> str:
     lines = [
-        "| image | MP | format | quality | tiles MB | of source | cut s | peak MB | worst tile PSNR dB |",
+        "| image | MP | format | quality | tiles MB | of source | decode + cut s | peak MB | worst tile PSNR dB |",
         "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for name, m in rows:
