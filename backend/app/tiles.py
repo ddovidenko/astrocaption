@@ -29,7 +29,6 @@ log = logging.getLogger(__name__)
 TILE_SIZE = 512
 TILE_FORMAT = "jpeg"
 TILE_QUALITY = 90
-TILE_SETS = ("annotated", "plain")
 MEDIA_TYPES = {"jpeg": "image/jpeg", "webp": "image/webp"}
 EXTENSIONS = {"jpeg": "jpg", "webp": "webp"}
 _PILLOW_FORMATS = {"jpeg": "JPEG", "webp": "WEBP"}
@@ -60,6 +59,17 @@ def tiles_dir(settings: Settings, image_id: str, tile_set: str) -> Path:
     return render_dir(settings, image_id) / "tiles" / tile_set
 
 
+def _log_rm_error(_func: object, path: str, exc: BaseException) -> None:
+    if not isinstance(exc, FileNotFoundError):
+        # The set's own directory names only (…/<id>/tiles/<name>), never the data dir.
+        log.warning("tiles: could not remove %s: %s", "/".join(Path(path).parts[-3:]), exc)
+
+
+def _owner(set_dir: Path) -> str:
+    """``<image id>/<set>`` for a log line: enough to find the set, no server path."""
+    return f"{set_dir.parent.parent.name}/{set_dir.name}"
+
+
 def read_meta(set_dir: Path) -> TileSetMeta | None:
     """The set's description, or None when there is no whole set there."""
     try:
@@ -74,11 +84,12 @@ def read_meta(set_dir: Path) -> TileSetMeta | None:
         )
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        log.warning("tiles: unreadable %s in set %s: %s", META, set_dir.name, type(exc).__name__)
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as exc:
+        # ArithmeticError: int(float("inf")) from a damaged file overflows.
+        log.warning("tiles: unreadable %s for %s: %s", META, _owner(set_dir), type(exc).__name__)
         return None
     if meta.format not in EXTENSIONS or min(meta.width, meta.height, meta.tile_size) < 1:
-        log.warning("tiles: %s in set %s describes no usable set", META, set_dir.name)
+        log.warning("tiles: %s for %s describes no usable set", META, _owner(set_dir))
         return None
     return meta
 
@@ -118,14 +129,19 @@ def cut_tiles(
     icc: bytes | None = None,
     fmt: str = TILE_FORMAT,
     quality: int = TILE_QUALITY,
+    subsampling: str | None = None,
 ) -> TileSetMeta:
     """Cut the RGB image ``img`` into a pyramid at ``set_dir``, replacing any set there. On a
-    failure nothing is left behind and the set that was there stays as it was."""
+    failure the temporary directory is removed and the set that was there is put back; if
+    even that fails it is left beside it under its temporary name for ``clear_partial_sets``.
+    ``subsampling`` (JPEG only, e.g. ``"4:4:4"``) overrides the encoder's 4:2:0 default."""
     sizes = level_sizes(img.width, img.height)
     meta = TileSetMeta(img.width, img.height, TILE_SIZE, len(sizes), fmt, source)
     save_args: dict[str, object] = {"quality": quality}
     if icc:
         save_args["icc_profile"] = icc
+    if subsampling and fmt == "jpeg":
+        save_args["subsampling"] = subsampling
     token = uuid.uuid4().hex
     tmp = set_dir.parent / f".{set_dir.name}-{token}"
     old = set_dir.parent / f".{set_dir.name}-{token}-old"
@@ -152,9 +168,10 @@ def cut_tiles(
             if old.exists():  # put the previous set back rather than leave none
                 old.rename(set_dir)
             raise
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-        shutil.rmtree(old, ignore_errors=True)
+    except BaseException:
+        shutil.rmtree(tmp, onexc=_log_rm_error)
+        raise
+    shutil.rmtree(old, onexc=_log_rm_error)  # only once the new set is in place
     return meta
 
 
@@ -166,7 +183,10 @@ def export_source(settings: Settings, rec: ImageRecord) -> str | None:
         return None
     try:
         modified = (render_dir(settings, rec.id) / "annotated.jpg").stat().st_mtime_ns
-    except OSError:
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        log.warning("tiles: cannot read the export of %s: %s", rec.id, type(exc).__name__)
         return None
     return f"{rec.exported_at} {modified}"
 
@@ -183,6 +203,6 @@ def clear_partial_sets(settings: Settings) -> int:
     removed = 0
     for leftover in settings.data_dir.glob("renders/*/tiles/.*"):
         if leftover.is_dir():
-            shutil.rmtree(leftover, ignore_errors=True)
-            removed += 1
+            shutil.rmtree(leftover, onexc=_log_rm_error)
+            removed += not leftover.exists()
     return removed

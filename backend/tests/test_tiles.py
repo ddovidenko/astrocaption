@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image, features
@@ -166,3 +168,85 @@ def test_open_for_tiles_gives_rgb_and_the_colour_profile(tmp_path: Path) -> None
 
     grey, none = open_for_tiles(tmp_path / "grey.jpg")
     assert (grey.mode, grey.size, none) == ("RGB", (40, 30), None)
+
+
+# -- from the final review ---------------------------------------------------------------
+
+
+def test_jpeg_tiles_can_keep_full_colour_resolution(tmp_path: Path) -> None:
+    from PIL import JpegImagePlugin
+
+    img = Image.new("RGB", (600, 400), "navy")
+    cut_tiles(img, tmp_path / "half", "x")
+    cut_tiles(img, tmp_path / "full", "x", subsampling="4:4:4")
+    with (
+        Image.open(tmp_path / "half/0/0_0.jpg") as half,
+        Image.open(tmp_path / "full/0/0_0.jpg") as full,
+    ):
+        assert JpegImagePlugin.get_sampling(half) == 2  # 4:2:0, Pillow's default
+        assert JpegImagePlugin.get_sampling(full) == 0  # 4:4:4
+
+
+def test_a_damaged_meta_names_its_image_and_never_raises(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    set_dir = tiles_dir(settings, "img-7", "annotated")
+    set_dir.mkdir(parents=True)
+    good = '"height": 10, "tile_size": 512, "levels": 1, "format": "jpeg", "source": "x"}'
+    for width in ("Infinity", "1e999", "null", '"wide"', "[]"):
+        (set_dir / "meta.json").write_text('{"width": ' + width + ", " + good, encoding="utf-8")
+        caplog.clear()
+        assert read_meta(set_dir) is None, width
+        assert "img-7" in caplog.text, width
+    assert str(settings.data_dir) not in caplog.text
+
+
+def test_clearing_counts_only_what_went_and_says_what_stayed(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    leftover = tiles_dir(settings, "img-1", "annotated").parent / ".annotated-stuck"
+    leftover.mkdir(parents=True)
+
+    def cannot_remove(path: Path, **kwargs: Any) -> None:
+        kwargs["onexc"](None, str(path), PermissionError(13, "Permission denied"))
+
+    monkeypatch.setattr(shutil, "rmtree", cannot_remove)
+    assert clear_partial_sets(settings) == 0
+    assert leftover.exists() and "could not remove" in caplog.text
+
+
+def test_when_the_new_set_cannot_be_moved_in_the_old_one_is_put_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = cut_tiles(Image.new("RGB", (600, 600)), tmp_path / "s", "old")
+    real = Path.rename
+
+    def no_room(self: Path, target: Path) -> Path:
+        if self.name.startswith(".s-") and not self.name.endswith("-old"):
+            raise OSError(28, "No space left on device")
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", no_room)
+    with pytest.raises(OSError):
+        cut_tiles(Image.new("RGB", (1100, 600)), tmp_path / "s", "new")
+    assert read_meta(tmp_path / "s") == old
+    assert (tmp_path / "s/0/1_1.jpg").is_file()
+    assert [p.name for p in tmp_path.iterdir()] == ["s"]
+
+
+def test_when_the_old_set_cannot_be_put_back_it_is_not_thrown_away(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cut_tiles(Image.new("RGB", (600, 600)), tmp_path / "s", "old")
+    real = Path.rename
+
+    def stuck(self: Path, target: Path) -> Path:
+        if self.name.startswith(".s-") and Path(target).name == "s":
+            raise OSError(5, "Input/output error")  # neither the new set nor the old one moves in
+        return real(self, target)
+
+    monkeypatch.setattr(Path, "rename", stuck)
+    with pytest.raises(OSError):
+        cut_tiles(Image.new("RGB", (1100, 600)), tmp_path / "s", "new")
+    kept = [p for p in tmp_path.iterdir() if p.name.endswith("-old")]
+    assert len(kept) == 1 and (kept[0] / "meta.json").is_file()  # for the next start to clear

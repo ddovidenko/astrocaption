@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+import stat
 from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape as xml_escape
@@ -51,11 +52,17 @@ def _not_found() -> HTTPException:
 def _file(request: Request, path: Path, media_type: str, filename: str | None = None) -> Response:
     """The file, or 304 when the visitor's browser already holds this very file. ``CACHE``
     makes a browser ask before every reuse; without the 304 each ask would be a download."""
+    try:
+        found = path.stat()
+    except OSError:
+        raise _not_found() from None  # gone since the caller looked: the same miss as any other
+    if not stat.S_ISREG(found.st_mode):
+        raise _not_found()
     response = FileResponse(
         path,
         media_type=media_type,
         filename=filename,
-        stat_result=path.stat(),  # so the ETag exists now rather than when the body is sent
+        stat_result=found,  # so the ETag exists now rather than when the body is sent
         headers={"Cache-Control": CACHE},
     )
     etag = response.headers["etag"]
@@ -205,8 +212,9 @@ async def gallery_file(
     return _file(request, path, "image/jpeg", filename)
 
 
-_TILE_LEVEL = re.compile(r"\d{1,3}")
-_TILE_NAME = re.compile(r"(\d{1,6})_(\d{1,6})")
+# ASCII digits in their shortest form: one URL per tile (no "00", no other scripts' digits).
+_TILE_LEVEL = re.compile(r"0|[1-9][0-9]{0,2}")
+_TILE_NAME = re.compile(r"(0|[1-9][0-9]{0,5})_(0|[1-9][0-9]{0,5})")
 
 
 # One tile of the viewer's pyramid (#303). The same gate as every gallery file, and the same

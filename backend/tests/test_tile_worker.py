@@ -11,7 +11,7 @@ from PIL import Image
 from app import tile_worker
 from app.config import Settings
 from app.db import Database
-from app.storage import delete_image_files, render_dir
+from app.storage import delete_image_files, image_dir, render_dir
 from app.tiles import annotated_is_current, cut_tiles, export_source, read_meta, tiles_dir
 from tests.conftest import make_tile_worker, publish_exported, seed_image
 
@@ -238,3 +238,88 @@ def test_a_second_export_within_the_same_second_is_cut_again(
     assert not annotated_is_current(settings, rec)
     asyncio.run(worker.process(rec.id))
     assert meta_of(settings).width == 600 and annotated_is_current(settings, rec)
+
+
+# -- from the final review ---------------------------------------------------------------
+
+
+def test_the_log_names_an_image_before_its_cut_starts(
+    settings: Settings, db: Database, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Were the process killed under a cut (out of memory), this is the line that says which.
+    rec = publish_exported(settings, db)
+    with caplog.at_level(logging.INFO, logger="app.tile_worker"):
+        asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines[0] == f"tiles: cutting {rec.id} (1200 × 800)"
+    assert lines[1].startswith(f"tiles: cut {rec.id} in ")
+
+
+def test_a_cut_that_fails_because_the_image_was_deleted_is_not_an_error(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rec = publish_exported(settings, db)
+
+    def deleted_under_the_cut(img: Image.Image, set_dir: Path, source: str, **kwargs: Any) -> Any:
+        db.delete_image(rec.id)
+        set_dir.parent.mkdir(parents=True, exist_ok=True)  # what a half-done cut leaves
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", deleted_under_the_cut)
+    with caplog.at_level(logging.INFO, logger="app.tile_worker"):
+        asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    assert not render_dir(settings, rec.id).exists()
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_cleaning_up_after_a_deleted_image_touches_only_the_renders(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    upload_dir = image_dir(settings, rec.id)
+
+    def row_gone(*args: Any, **kwargs: Any) -> Any:
+        db.delete_image(rec.id)  # the row only: the files are the delete route's to remove
+        return cut_tiles(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", row_gone)
+    asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    assert not render_dir(settings, rec.id).exists()
+    assert (upload_dir / "original.jpg").is_file()
+
+
+def test_a_failing_start_up_pass_is_logged_and_the_worker_still_runs(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import sqlite3
+
+    rec = publish_exported(settings, db)
+    real = db.published_images
+    calls = 0
+
+    def locked(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(db, "published_images", locked)
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()  # must not raise: tiles are an extra, the app has to come up
+        worker.enqueue(rec.id)
+        await worker.drain()
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(run())
+    assert "start-up" in caplog.text and "database is locked" in caplog.text
+    assert annotated_is_current(settings, rec)

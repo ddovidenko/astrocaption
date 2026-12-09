@@ -546,6 +546,10 @@ def test_tiles_are_404_with_the_gallery_switched_off(
         "annotated/0/0_0_0",
         "annotated/0/%200_0",
         "annotated/0000/0_0",
+        "annotated/00/0_0",
+        "annotated/0/00_0",
+        "annotated/0/0_00",
+        "annotated/\u0660/\u0660_\u0660",
         "..%2Fannotated/0/0_0",
     ],
 )
@@ -580,3 +584,17 @@ def test_a_gallery_file_the_browser_still_has_is_not_sent_again(
     set_published(client, image["id"], False)
     gone = anon_client.get(url, headers={"If-None-Match": etag})
     assert gone.status_code == 404  # a kept copy is refused once the image is unpublished
+
+
+def test_a_tile_or_file_that_vanished_from_disk_is_the_plain_404(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image, meta = published_with_tiles(client, settings, sample_jpeg)
+    set_dir = tiles_dir(settings, image["id"], "annotated")
+    (set_dir / "0" / "0_0.jpg").unlink()
+    shutil.rmtree(set_dir / str(meta.levels - 1) / "0_0.jpg", ignore_errors=True)
+    (set_dir / str(meta.levels - 1) / "0_0.jpg").unlink()
+    (set_dir / str(meta.levels - 1) / "0_0.jpg").mkdir()  # not a file any more
+    for tile in ("0/0_0", f"{meta.levels - 1}/0_0"):
+        resp = anon_client.get(f"/api/gallery/{image['id']}/tiles/annotated/{tile}")
+        assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, tile
