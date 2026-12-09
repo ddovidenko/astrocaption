@@ -43,7 +43,7 @@ class TileSetMeta:
     tile_size: int
     levels: int
     format: str
-    #: What the set was cut from: the export stamp for ``annotated``.
+    #: What the set was cut from: ``export_source`` for ``annotated``.
     source: str
 
 
@@ -133,7 +133,9 @@ def cut_tiles(
         level_img = img
         for level, (width, height) in enumerate(sizes):
             if level:
-                level_img = level_img.resize((width, height), Image.Resampling.BOX)
+                # One pass with a box filter; resize() would hold a half-done copy as well.
+                level_img = level_img.reduce(2)
+                assert level_img.size == (width, height)
             level_dir = tmp / str(level)
             level_dir.mkdir(parents=True)
             for top in range(0, height, TILE_SIZE):
@@ -156,10 +158,23 @@ def cut_tiles(
     return meta
 
 
+def export_source(settings: Settings, rec: ImageRecord) -> str | None:
+    """What identifies the export on disk, or None when there is none: the record's stamp and
+    the file's own modification time. The stamp has one-second resolution, so two exports in
+    quick succession share it; the file is replaced by every export and never shares that."""
+    if not rec.exported_at:
+        return None
+    try:
+        modified = (render_dir(settings, rec.id) / "annotated.jpg").stat().st_mtime_ns
+    except OSError:
+        return None
+    return f"{rec.exported_at} {modified}"
+
+
 def annotated_is_current(settings: Settings, rec: ImageRecord) -> bool:
-    """True when the annotated set is whole and was cut from the export the record names."""
+    """True when the annotated set is whole and was cut from the export now on disk."""
     meta = read_meta(tiles_dir(settings, rec.id, "annotated"))
-    return meta is not None and bool(rec.exported_at) and meta.source == rec.exported_at
+    return meta is not None and meta.source == export_source(settings, rec)
 
 
 def clear_partial_sets(settings: Settings) -> int:

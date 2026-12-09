@@ -12,7 +12,7 @@ from app import tile_worker
 from app.config import Settings
 from app.db import Database
 from app.storage import delete_image_files, render_dir
-from app.tiles import annotated_is_current, cut_tiles, read_meta, tiles_dir
+from app.tiles import annotated_is_current, cut_tiles, export_source, read_meta, tiles_dir
 from tests.conftest import make_tile_worker, publish_exported, seed_image
 
 NEWER = "2026-12-09T09:00:00Z"
@@ -37,7 +37,8 @@ def test_process_cuts_a_published_image_once(settings: Settings, db: Database) -
     asyncio.run(worker.process(rec.id))
 
     meta = meta_of(settings)
-    assert (meta.width, meta.height, meta.source) == (1200, 800, rec.exported_at)
+    assert (meta.width, meta.height) == (1200, 800)
+    assert meta.source == export_source(settings, rec) and rec.exported_at in meta.source
     assert annotated_is_current(settings, rec)
     stamp = (tiles_dir(settings, rec.id, "annotated") / "meta.json").stat().st_mtime_ns
     asyncio.run(worker.process(rec.id))
@@ -72,7 +73,7 @@ def test_start_cuts_what_is_missing_or_stale_and_nothing_else(
         cut_tiles(
             img.convert("RGB"),
             tiles_dir(settings, "current", "annotated"),
-            current.exported_at or "",
+            export_source(settings, current) or "",
         )
         cut_tiles(img.convert("RGB"), tiles_dir(settings, "stale", "annotated"), "an older export")
     kept = (tiles_dir(settings, "current", "annotated") / "meta.json").stat().st_mtime_ns
@@ -87,7 +88,7 @@ def test_start_cuts_what_is_missing_or_stale_and_nothing_else(
 
     asyncio.run(run())
     assert not leftover.exists()
-    assert meta_of(settings, "stale").source == stale.exported_at
+    assert annotated_is_current(settings, stale)
     assert meta_of(settings, "missing") is not None
     assert (tiles_dir(settings, "current", "annotated") / "meta.json").stat().st_mtime_ns == kept
     assert not (render_dir(settings, "hidden") / "tiles").exists()
@@ -208,7 +209,7 @@ def test_a_newer_export_during_the_cut_is_cut_again(
         await worker.stop()
 
     asyncio.run(run())
-    assert calls == 2 and meta_of(settings).source == NEWER
+    assert calls == 2 and NEWER in meta_of(settings).source
 
 
 def test_stop_ends_the_worker_and_can_be_called_twice(settings: Settings, db: Database) -> None:
@@ -219,3 +220,21 @@ def test_stop_ends_the_worker_and_can_be_called_twice(settings: Settings, db: Da
         await worker.stop()
 
     asyncio.run(run())
+
+
+def test_a_second_export_within_the_same_second_is_cut_again(
+    settings: Settings, db: Database
+) -> None:
+    # exported_at has one-second resolution: the stamp alone cannot tell two quick exports apart.
+    rec = publish_exported(settings, db)
+    worker = make_tile_worker(settings, db)
+    asyncio.run(worker.process(rec.id))
+    assert annotated_is_current(settings, rec)
+
+    replacement = render_dir(settings, rec.id) / "next.jpg"
+    Image.new("RGB", (600, 400), "navy").save(replacement)
+    replacement.replace(render_dir(settings, rec.id) / "annotated.jpg")
+
+    assert not annotated_is_current(settings, rec)
+    asyncio.run(worker.process(rec.id))
+    assert meta_of(settings).width == 600 and annotated_is_current(settings, rec)

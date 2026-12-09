@@ -31,6 +31,7 @@ from .fonts import FontNotFoundError, layout_engine_available
 from .models import validation_message
 from .solver import Solver
 from .solver.nova import NovaSolver
+from .tile_worker import TileWorker
 from .worker import SolveWorker
 
 log = logging.getLogger(__name__)
@@ -89,6 +90,9 @@ def create_app(
         timeout=cfg.solve_timeout_seconds if solve_timeout is None else solve_timeout,
     )
 
+    # A tile cut and an export each hold a whole picture in memory: one at a time (#303).
+    tile_worker = TileWorker(db, source, asyncio.Lock())
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         nonlocal http_client
@@ -118,6 +122,7 @@ def create_app(
             timeout=httpx.Timeout(30.0, read=300.0, write=300.0), follow_redirects=True
         )
         await worker.start()
+        await tile_worker.start()
         if not layout_engine_available():
             log.error(
                 "Pillow's raqm layout engine is unavailable (libfribidi missing): "
@@ -127,6 +132,7 @@ def create_app(
         try:
             yield
         finally:
+            await tile_worker.stop()
             await worker.stop()
             await http_client.aclose()
 
@@ -141,6 +147,7 @@ def create_app(
     app.state.settings_source = source
     app.state.db = db
     app.state.worker = worker
+    app.state.tile_worker = tile_worker
     app.state.login_limiter = LoginLimiter()
     # One config.json read-modify-write at a time, whoever writes: first-run setup (SPEC
     # § 5.1) and the config page share the file, so they share the lock.

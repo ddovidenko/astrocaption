@@ -3,16 +3,28 @@
 from __future__ import annotations
 
 import logging
+import shutil
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app import tile_worker
 from app.config import Settings
 from app.db import Database
 from app.models import SolveStatus
-from tests.conftest import list_ids, upload, wait_for_status
+from app.tiles import TileSetMeta, annotated_is_current, cut_tiles, read_meta, tiles_dir
+from tests.conftest import (
+    FakeSolver,
+    list_ids,
+    login,
+    make_client,
+    upload,
+    wait_for_status,
+)
 
 PUBLISH_NEEDS_EXPORT = "Export the image before publishing it."
 NOT_FOUND = "Image not found."
@@ -296,3 +308,116 @@ def test_gallery_filters_by_catalogue_entry_and_lists_published_images_only(
     exported_image(client, sample_jpeg)  # holds M 42 too, but is not published
     assert list_ids(anon_client, "/api/gallery", entry="messier:M 42") == [published["id"]]
     assert list_ids(anon_client, "/api/gallery", entry="messier:M 1") == []
+
+
+# -- tiles for the viewer (#303) ---------------------------------------------------------
+
+
+def tiles_meta(settings: Settings, image_id: str) -> TileSetMeta | None:
+    return read_meta(tiles_dir(settings, image_id, "annotated"))
+
+
+def wait_for_tiles(
+    client: TestClient, settings: Settings, image_id: str, timeout: float = 15.0
+) -> TileSetMeta:
+    """The annotated set once it is cut from the export now on disk; the cut runs in the
+    background."""
+    db: Database = client.app.state.db  # type: ignore[attr-defined]
+    deadline = time.monotonic() + timeout
+    while True:
+        rec = db.get_image(image_id)
+        meta = tiles_meta(settings, image_id)
+        if rec is not None and meta is not None and annotated_is_current(settings, rec):
+            return meta
+        if time.monotonic() > deadline:
+            raise AssertionError(f"timed out waiting for current tiles; last {meta}")
+        time.sleep(0.02)
+
+
+def test_publishing_cuts_the_annotated_tiles(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image = exported_image(client, sample_jpeg)
+    assert tiles_meta(settings, image["id"]) is None  # an unpublished export has none
+    set_published(client, image["id"], True)
+    meta = wait_for_tiles(client, settings, image["id"])
+    assert (meta.width, meta.height) == (image["width"], image["height"])
+    assert image["exported_at"] in meta.source
+
+
+def test_an_export_of_a_published_image_recuts(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image = exported_image(client, sample_jpeg)
+    set_published(client, image["id"], True)
+    first = wait_for_tiles(client, settings, image["id"])
+    # Often within the same second as the first export: the stamp alone would not show it.
+    again = client.post(f"/api/images/{image['id']}/export", json={"scale": 0.5})
+    assert again.status_code == 200, again.text
+    meta = wait_for_tiles(client, settings, image["id"])
+    assert meta.source != first.source
+    assert meta.width == again.json()["width"] == image["width"] // 2
+
+
+def test_an_export_of_an_unpublished_image_cuts_nothing(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image = exported_image(client, sample_jpeg)
+    assert client.post(f"/api/images/{image['id']}/export", json={}).status_code == 200
+    time.sleep(0.3)  # long enough for a cut of this small image, had one been queued
+    assert not tiles_dir(settings, image["id"], "annotated").parent.exists()
+
+
+def test_unpublishing_keeps_the_tiles_and_deleting_removes_them(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image = exported_image(client, sample_jpeg)
+    set_published(client, image["id"], True)
+    wait_for_tiles(client, settings, image["id"])
+    set_published(client, image["id"], False)
+    assert tiles_meta(settings, image["id"]) is not None
+    assert client.delete(f"/api/images/{image['id']}").status_code == 204
+    assert not tiles_dir(settings, image["id"], "annotated").parent.parent.exists()
+
+
+def test_start_up_cuts_a_published_image_that_has_no_tiles(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with make_client(settings, lambda: fake_solver) as first:
+        login(first)
+        image = exported_image(first, sample_jpeg)
+        set_published(first, image["id"], True)
+        wait_for_tiles(first, settings, image["id"])
+    shutil.rmtree(tiles_dir(settings, image["id"], "annotated").parent)
+    with make_client(settings, lambda: fake_solver) as second:
+        wait_for_tiles(second, settings, image["id"])
+
+
+def test_an_export_waits_for_a_running_cut_and_then_succeeds(
+    client: TestClient, settings: Settings, sample_jpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image = exported_image(client, sample_jpeg)
+    cutting, release = threading.Event(), threading.Event()
+
+    def slow_cut(*args: Any, **kwargs: Any) -> TileSetMeta:
+        cutting.set()
+        assert release.wait(10)
+        return cut_tiles(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", slow_cut)
+    set_published(client, image["id"], True)
+    assert cutting.wait(10)
+
+    result: list[Any] = []
+    export = threading.Thread(
+        target=lambda: result.append(client.post(f"/api/images/{image['id']}/export", json={}))
+    )
+    export.start()
+    export.join(0.4)
+    try:
+        assert export.is_alive() and result == []  # held back while the cut has the lock
+    finally:
+        release.set()
+        export.join(15)
+    assert result[0].status_code == 200, result[0].text
+    wait_for_tiles(client, settings, image["id"])

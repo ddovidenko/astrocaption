@@ -20,6 +20,7 @@ from .tiles import (
     annotated_is_current,
     clear_partial_sets,
     cut_tiles,
+    export_source,
     open_for_tiles,
     tiles_dir,
 )
@@ -130,11 +131,12 @@ class TileWorker:
                 await asyncio.to_thread(delete_image_files, self.settings, image_id)
                 return
             log.info("tiles: cut %s in %.1f s", image_id, time.monotonic() - started)
-            if after.exported_at != rec.exported_at:
+            if not annotated_is_current(self.settings, after):
                 self.enqueue(image_id)  # exported again meanwhile: these tiles are already old
 
     def _cut(self, rec: ImageRecord) -> None:
-        assert rec.exported_at  # _visible checked it
         settings = self.settings
+        source = export_source(settings, rec)
+        assert source is not None  # _visible checked the stamp and the file
         img, icc = open_for_tiles(render_dir(settings, rec.id) / "annotated.jpg")
-        cut_tiles(img, tiles_dir(settings, rec.id, "annotated"), rec.exported_at, icc=icc)
+        cut_tiles(img, tiles_dir(settings, rec.id, "annotated"), source, icc=icc)
