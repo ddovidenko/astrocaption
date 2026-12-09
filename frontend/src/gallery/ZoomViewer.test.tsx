@@ -73,14 +73,18 @@ const tiles: TileSet = { width: 3000, height: 2250, tile_size: 512, levels: 4, u
 const plain = { preview: '/p', tiles: null }
 const annotated = { preview: '/a', tiles }
 
-function show(over: Partial<Parameters<typeof ZoomViewer>[0]> = {}) {
+/** Rendered and opened: the wrapper opens its pictures one frame after it mounts. */
+async function show(over: Partial<Parameters<typeof ZoomViewer>[0]> = {}) {
   const props = { plain, annotated, width: 3000, labels: true, onZoom: vi.fn(), onTileError: vi.fn(), ...over }
-  return { props, ...render(<ZoomViewer {...props} />) }
+  const view = render(<ZoomViewer {...props} />)
+  await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(1))
+  return { props, ...view }
 }
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 describe('ZoomViewer', () => {
-  it('opens the plain preview under the annotated preview and tiles', () => {
-    show()
+  it('opens the plain preview under the annotated preview and tiles', async () => {
+    await show()
     const [opened] = made[0]!.opened
     expect(opened?.map((s) => s.tileSource)).toMatchObject([
       { type: 'image', url: '/p' },
@@ -90,7 +94,7 @@ describe('ZoomViewer', () => {
   })
 
   it('hides the annotated layers when labels go off and shows them again', async () => {
-    const { props, rerender } = show()
+    const { props, rerender } = await show()
     rerender(<ZoomViewer {...props} labels={false} />)
     await vi.waitFor(() => expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 0, 0]))
     rerender(<ZoomViewer {...props} labels />)
@@ -98,34 +102,43 @@ describe('ZoomViewer', () => {
     expect(made[0]!.items[0]!.touched).toBe(false)
   })
 
-  it('opens with the labels already off when they are off', () => {
-    show({ labels: false })
+  it('opens with the labels already off when they are off', async () => {
+    await show({ labels: false })
     expect(made[0]!.opened[0]?.map((s) => s.opacity)).toEqual([1, 0, 0])
   })
 
-  it("reports the zoom as a share of the picture's own pixels", () => {
+  it("reports the zoom as a share of the picture's own pixels", async () => {
     // The fake's top layer is 3000 px wide and drawn at half size; the picture is 6000 px wide.
-    const { props } = show({ width: 6000 })
+    const { props } = await show({ width: 6000 })
     expect(props.onZoom).toHaveBeenLastCalledWith({ share: 0.25, atMin: true, atMax: false })
   })
 
-  it('reports a failed tile', () => {
-    const { props } = show()
+  it('reports a failed tile', async () => {
+    const { props } = await show()
     made[0]!.fire('tile-load-failed')
     expect(props.onTileError).toHaveBeenCalledTimes(1)
   })
 
-  it('reopens when the tile address changes, and only then', () => {
-    const { props, rerender } = show()
+  it('reopens when the tile address changes, and only then', async () => {
+    const { props, rerender } = await show()
     rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: { ...tiles } }} />)
+    await frame()
     expect(made[0]!.opened).toHaveLength(1)
     rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' } }} />)
-    expect(made[0]!.opened).toHaveLength(2)
+    await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(2))
     expect(made).toHaveLength(1)
   })
 
-  it('destroys the viewer on unmount', () => {
-    const { unmount } = show()
+  it('opens nothing on a viewer that is gone before its first frame', async () => {
+    const props = { plain, annotated, width: 3000, labels: true, onZoom: vi.fn(), onTileError: vi.fn() }
+    const { unmount } = render(<ZoomViewer {...props} />)
+    unmount()
+    await frame()
+    expect(made[0]!.opened).toHaveLength(0)
+  })
+
+  it('destroys the viewer on unmount', async () => {
+    const { unmount } = await show()
     unmount()
     expect(made[0]!.destroyed).toBe(true)
   })

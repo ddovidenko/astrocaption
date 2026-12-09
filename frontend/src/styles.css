@@ -54,7 +54,7 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; min-width: 0; }
 /* Titles default to the filename stem, which can be one long unbroken word (#175): wrap it
    anywhere rather than let it set the column width. The gallery caption does the same below. */
-.card h3, .gallery-view h2 { overflow-wrap: anywhere; }
+.card h3 { overflow-wrap: anywhere; }
 .card h3 { margin: 0 0 0.25rem; }
 .card h3 .title-button { all: unset; font: inherit; color: inherit; cursor: text; overflow-wrap: anywhere; border-radius: 3px; }
 .card h3 .title-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -412,11 +412,71 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .gallery-empty { color: var(--muted); }
 .show-more { display: flex; justify-content: center; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin: 0.25rem 0 0; }
 .show-more a[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-.gallery-view { display: grid; gap: 1rem; }
-.gallery-view .gallery-frame { max-height: calc(100vh - 8rem); }
-.gallery-view .gallery-frame img { max-height: calc(100vh - 8rem); }
-.gallery-view .actions { gap: 1rem; align-items: baseline; }
 @media (max-width: 640px) { .gallery { grid-template-columns: 1fr; } }
+
+/* Gallery viewer (§ 5.5): one published picture filling the window. The site header is put away
+   on this route and the page itself never scrolls; "← Gallery" in the bar is the way out. */
+.viewer-main { max-width: none; margin: 0; padding: 0; gap: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body:has(> #root > main.viewer-main) { min-height: 0; height: 100vh; height: 100dvh; overflow: hidden; }
+body:has(> #root > main.viewer-main) > #root > header { display: none; }
+html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll-behavior: none; }
+.viewer-main > .error { margin: 0; padding: 0.75rem 1rem; }
+.viewer-message { padding: 1.5rem; display: grid; gap: 1rem; align-content: start; }
+.viewer-message p { margin: 0; }
+
+.viewer { --stage: #05070b; --glass: rgba(20, 27, 39, 0.9); position: relative; flex: 1; min-height: 0; background: var(--stage); overflow: hidden; }
+/* The stage takes every gesture itself (wheel, drag, pinch): none of them may scroll or zoom the page. */
+.viewer-stage { position: absolute; inset: 0; touch-action: none; }
+.zoom-stage { position: absolute; inset: 0; }
+.viewer-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+
+.viewer-bar, .viewer-zoom { transition: opacity 0.25s; }
+.viewer.idle :is(.viewer-bar, .viewer-zoom) { opacity: 0; pointer-events: none; }
+.viewer :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.viewer-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 0.75rem; min-width: 0;
+  padding: max(0.6rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 2.2rem max(1rem, env(safe-area-inset-left));
+  background: linear-gradient(to bottom, rgba(5, 7, 11, 0.88), rgba(5, 7, 11, 0)); }
+.viewer-back { color: var(--muted); text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; }
+.viewer-back:hover { color: var(--text); }
+.viewer-what { min-width: 0; flex: 1; display: flex; align-items: baseline; gap: 0.75rem; }
+.viewer-what h2 { margin: 0; font-size: 1.05rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-what time { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+
+.viewer-switch, .viewer-download { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: rgba(5, 7, 11, 0.35); color: var(--text); font-weight: 400; font-size: 1rem; white-space: nowrap; text-decoration: none; }
+:is(.viewer-switch, .viewer-download):hover { border-color: var(--muted); }
+.viewer-switch { gap: 0.55rem; padding: 0 0.85rem 0 0.7rem; }
+.viewer-switch .track { flex: none; position: relative; width: 34px; height: 20px; border-radius: 999px; background: #2a3550; transition: background 0.15s; }
+.viewer-switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
+.viewer-switch[aria-pressed='true'] .track { background: rgba(255, 213, 74, 0.35); }
+.viewer-switch[aria-pressed='true'] .track::after { transform: translateX(14px); background: var(--accent); }
+.viewer-switch kbd { font: inherit; font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; }
+.viewer-download { gap: 0.45rem; padding: 0 0.9rem; }
+.viewer-download small { color: var(--muted); font-size: 0.78rem; }
+
+.viewer-zoom { position: absolute; z-index: 2; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); display: flex; align-items: center; padding: 2px; background: var(--glass); border: 1px solid var(--border); border-radius: 999px; backdrop-filter: blur(6px); }
+.viewer-zoom button { min-width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--text); border-radius: 999px; font-weight: 400; font-size: 1.15rem; }
+.viewer-zoom button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.viewer-zoom button:disabled { opacity: 0.35; }
+.viewer-zoom button.text { font-size: 0.8rem; padding: 0 0.8rem; }
+.viewer-zoom .readout { min-width: 4.2rem; text-align: center; font-size: 0.85rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.viewer-zoom .rule { width: 1px; height: 22px; background: var(--border); }
+
+.viewer-note { position: absolute; z-index: 2; left: 50%; bottom: max(1.1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 0.35rem 0.9rem; background: var(--glass); border: 1px solid var(--border); border-radius: 999px; font-size: 0.82rem; color: var(--muted); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+.viewer-note.shown { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer-bar, .viewer-zoom, .viewer-note, .viewer-switch .track, .viewer-switch .track::after { transition: none; }
+}
+@media (max-width: 640px) {
+  .viewer-bar { gap: 0.5rem; padding-left: max(0.6rem, env(safe-area-inset-left)); padding-right: max(0.6rem, env(safe-area-inset-right)); }
+  .viewer-what time, .viewer-back span, .viewer-switch kbd, .viewer-download small, .viewer-download .word { display: none; }
+  .viewer-switch, .viewer-download { min-height: 44px; }
+  .viewer-download, .viewer-back { min-width: 44px; justify-content: center; }
+  /* Double-tap already goes to the picture's own pixels; the pill keeps to what a thumb needs. */
+  .viewer-zoom .actual { display: none; }
+  .viewer-note { bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 56px); }
+}
 
 /* The Catalogues section (§ 5.6). The picker: one tile per catalogue, each with its own progress. */
 .catalogues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }

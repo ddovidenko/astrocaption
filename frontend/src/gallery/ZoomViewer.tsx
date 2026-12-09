@@ -123,7 +123,7 @@ export default function ZoomViewer({ plain, annotated, width, labels, onZoom, on
     }
   }, [])
 
-  useEffect(() => {
+  const openPictures = useEffectEvent(() => {
     const v = viewer.current
     if (!v) return
     // The page hands over new objects whenever it reads the item again; only a changed address
@@ -134,8 +134,14 @@ export default function ZoomViewer({ plain, annotated, width, labels, onZoom, on
     cancelAnimationFrame(fade.current)
     stack.current = layers(plain, annotated)
     v.open(stack.current.map((layer) => ({ tileSource: layer.source, opacity: layer.annotated && !labels ? 0 : 1 })))
-    // `labels` is read here but is not a reason to reopen: the effect below follows it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+
+  useEffect(() => {
+    // One frame late, and cancelled if the component goes first: OpenSeadragon cannot call an
+    // open back, and one that finishes on a destroyed viewer logs an assertion per layer
+    // (every mount under React's StrictMode, and a visitor who leaves at once).
+    const frame = requestAnimationFrame(() => openPictures())
+    return () => cancelAnimationFrame(frame)
   }, [plain, annotated])
 
   useEffect(() => {

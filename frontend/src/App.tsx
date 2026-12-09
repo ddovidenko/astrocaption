@@ -11,6 +11,14 @@ import LoginPage from './pages/LoginPage'
 import PasswordPanel from './pages/PasswordPanel'
 import SetupPage from './pages/SetupPage'
 
+/** The two full-window pages lay `<main>` out themselves, and styles.css puts the site header
+ *  away around them (always for the gallery viewer, on a compact screen for the editor). */
+function mainClass(pathname: string): string | undefined {
+  if (pathname.startsWith('/images/')) return 'editor-main'
+  if (/^\/gallery\/[^/]+\/?$/.test(pathname)) return 'viewer-main'
+  return undefined
+}
+
 export default function App() {
   const [health, setHealth] = useState<HealthOut | null>(null)
   // Two banners with two owners (#40): `healthError` belongs to refreshHealth, which clears it
@@ -126,7 +134,7 @@ export default function App() {
           </button>
         )}
       </header>
-      <main className={pathname.startsWith('/images/') ? 'editor-main' : undefined}>
+      <main className={mainClass(pathname)}>
         {(actionError ?? healthError) && (
           <p className="error">
             {actionError ?? healthError}{' '}
