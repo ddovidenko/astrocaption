@@ -35,6 +35,7 @@ make placement-vectors   # regenerate tests/fixtures/placement/*.json from the P
 make render-vectors      # regenerate tests/fixtures/render/vectors.json from render.py (text boxes, ascents, leaders, anchors) and frontend/src/editor/probe-strings.json (the editor's load-time measurement check)
 make names-vectors       # regenerate tests/fixtures/names/vectors.json from models.py (name ranking + alias line)
 make safari-probe [OUT=path]   # self-contained HTML that measures the contract's strings in any browser (#72); default frontend/dist/safari-probe.html
+make tile-measure IMAGES="a.jpg b.jpg" OUT=dir   # compare tile formats and qualities for the gallery viewer on real images (#303); reads the images, writes a table and crops under OUT
 make names-catalog       # rebuild backend/app/catalog/names.json from OpenNGC (network)
 make objects-catalog     # rebuild backend/app/catalog/objects.json (Sharpless/Barnard/LDN/LBN/PGC) from VizieR (network)
 make collections-catalog  # rebuild backend/app/catalog/collections.json (the Catalogues section's four entry lists, #302) from OpenNGC, two CDS tables and objects.json (network); run it after make names-catalog or make objects-catalog

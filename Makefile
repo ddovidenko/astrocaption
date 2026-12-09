@@ -15,7 +15,7 @@ NODE_MODULES := frontend/node_modules/.install-stamp
 DEV_UNIT_ACTIVE := [ -d /run/systemd/system ] && systemctl is-active --quiet astrocaption-dev \
   && [ "$$INVOCATION_ID" != "$$(systemctl show astrocaption-dev -p InvocationID --value)" ]
 
-.PHONY: help install force-reinstall lock audit runtime-eol dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
+.PHONY: help install force-reinstall lock audit runtime-eol dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe tile-measure names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
 
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -171,6 +171,10 @@ safari-probe: $(VENV)/.installed ## Write a self-contained page that measures th
 
 names-vectors: $(VENV)/.installed ## Regenerate tests/fixtures/names/vectors.json from models.py (name ranking + alias line, pins the TypeScript port)
 	cd backend && .venv/bin/python scripts/make_names_vectors.py
+
+tile-measure: $(VENV)/.installed ## Compare tile formats and qualities on real images (#303): IMAGES="a.jpg b.jpg" OUT=dir; reads the images, writes a table and crops under OUT
+	@test -n "$(IMAGES)" -a -n "$(OUT)" || { echo 'usage: make tile-measure IMAGES="a.jpg b.jpg" OUT=dir'; exit 2; }
+	cd backend && .venv/bin/python -m scripts.measure_tiles --out "$(abspath $(OUT))" $(abspath $(IMAGES))
 
 names-catalog: $(VENV)/.installed ## Rebuild backend/app/catalog/names.json from OpenNGC (network)
 	cd backend && .venv/bin/python -m scripts.build_names_catalog

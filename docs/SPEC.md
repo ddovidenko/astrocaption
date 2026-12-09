@@ -606,6 +606,21 @@ The rows are derived (`app/collection_index.py`), rewritten in the same transact
 label write (a solve, the backfill, a save, an autosave) and re-derived for every image at
 start. Publication and solve status are not stored there; queries join `images`.
 
+Tile pyramids (files, not rows; #303): `data/renders/<id>/tiles/annotated/` holds
+`<level>/<col>_<row>.jpg` and a `meta.json` (`width`, `height`, `tile_size`, `levels`, `format`,
+`source`). Tiles are JPEG at quality 90 with full colour resolution (4:4:4), chosen from a
+measurement on real images (`make tile-measure`); they are 512 px squares without overlap; level 0 is the export at full size, each
+further level half the one before (rounded up), and the last is the first that fits one tile.
+`source` identifies what the set was cut from: the export's `exported_at`, the file's
+modification time (the stamp has one-second resolution) and the tile encoding, so a release
+that changes the encoding re-cuts every set at its first start. A background task cuts the set
+when an image is published, when a published image is exported again, and at start-up for
+every published image whose set is missing or not current; it writes into a temporary
+directory and renames it into place, so a set is either whole or absent. It cuts one image at
+a time and shares a lock with the export, so two full-size pictures are never in memory
+together: an export asked for during a cut waits for that image to finish. Unpublishing keeps
+the tiles; deleting the image removes them.
+
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
 `site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`,
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
@@ -618,8 +633,13 @@ Public (no cookie; every miss is 404 `Image not found.`, whether the id is unkno
 unpublished or not currently solved, its export files are missing, or the gallery is switched off):
 - `GET /gallery?limit=24&before=<id>&q=<text>` → one page of published images newest first,
   `{items: GalleryItem[], next: <id> | null}`. `GalleryItem` is {id, title, width, height,
-  created_at, exported_at, thumb_url, preview_url, annotated_preview_url, export_url}; the URLs are all under
+  created_at, exported_at, thumb_url, preview_url, annotated_preview_url, export_url, zoom}; the URLs are all under
   `/api/gallery/{id}/files/…` and carry `?v=<exported_at>` where the file changes with an export.
+  `zoom` is `{annotated: TileSet | null, plain: TileSet | null}` (#303), a `TileSet` being
+  `{width, height, tile_size, levels, url}`: the tile pyramid of the annotated export (§ 7),
+  `url` a template with literal `{level}`, `{col}` and `{row}` for the viewer to fill. A set is
+  named only while it is whole and cut from the export now on disk; `null` means "no tiles
+  (yet): show the preview". `plain` is always `null` for now.
   Newest first is insertion order, not the created-time stamp, so a host clock stepped backwards
   cannot reorder two uploads (#214). Paging is keyset on that order: `before` names the last
   item seen and the page holds what was inserted before it, so uploads and deletions elsewhere
@@ -644,7 +664,12 @@ unpublished or not currently solved, its export files are missing, or the galler
 - `GET /gallery/{id}` → one `GalleryItem`
 - `GET /gallery/{id}/files/{thumb|preview|annotated-preview|export}` → the file, `Cache-Control:
   public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is
-  the same 404
+  the same 404. A request whose `If-None-Match` names the file's `ETag` is answered `304`, so
+  the ask-before-reuse the cache header demands is not a second download.
+- `GET /gallery/{id}/tiles/annotated/{level}/{col}_{row}` → one tile of the annotated pyramid
+  (#303), with the same visibility rule, cache header and `304` as the files. A tile outside
+  the pyramid, any other set name, a malformed level or name, and a set that is not cut from
+  the current export are the same 404.
 - `GET /gallery/catalogues` → the four catalogues (#302), each `{key, title, photographed,
   total}`; `total` is null while `catalogues_show_completion` is off.
 - `GET /gallery/catalogues/{key}` → that summary plus `show_missing`, `show_completion` and

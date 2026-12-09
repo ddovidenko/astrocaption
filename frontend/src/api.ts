@@ -314,6 +314,17 @@ export interface CatalogueDetail extends CatalogueSummary {
   show_completion?: boolean
 }
 
+/** One tile pyramid of a published image, for the viewer (#303). Mirrors TileSet. Level 0 is
+ *  width × height and each further level half the one before; `url` is a template whose
+ *  `{level}`, `{col}` and `{row}` the viewer fills in. */
+export interface TileSet {
+  width: number
+  height: number
+  tile_size: number
+  levels: number
+  url: string
+}
+
 /** One published image as the public gallery serves it. Mirrors GalleryItem. All URLs are
  *  under /api/gallery and need no session. */
 export interface GalleryItem {
@@ -327,6 +338,8 @@ export interface GalleryItem {
   preview_url: string
   annotated_preview_url: string
   export_url: string
+  /** The tile sets a visitor may zoom; null means none (yet): show the preview. */
+  zoom: { annotated: TileSet | null; plain: TileSet | null }
 }
 
 export interface SolveHints {

@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from ..auth import COOKIE_NAME, session_is_valid
 from ..config import Settings, SettingsSource
 from ..db import Database
+from ..tile_worker import TileWorker
 from ..worker import SolveWorker
 
 
@@ -30,6 +31,14 @@ def get_worker(request: Request) -> SolveWorker:
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 DbDep = Annotated[Database, Depends(get_db)]
 WorkerDep = Annotated[SolveWorker, Depends(get_worker)]
+
+
+def get_tile_worker(request: Request) -> TileWorker:
+    tile_worker: TileWorker = request.app.state.tile_worker
+    return tile_worker
+
+
+TileWorkerDep = Annotated[TileWorker, Depends(get_tile_worker)]
 
 
 def is_authenticated(request: Request, settings: Settings) -> bool:

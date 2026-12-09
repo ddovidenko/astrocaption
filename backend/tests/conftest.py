@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import random
 import time
@@ -15,9 +16,10 @@ from app.auth import hash_password
 from app.config import REPO_ROOT, Settings
 from app.db import Database
 from app.main import create_app
-from app.models import Calibration, ImageRecord, utcnow_iso
+from app.models import Calibration, ImageRecord, SolveStatus, utcnow_iso
 from app.solver import JobState, Solver, SolveRequest, SolverError, SolveResult
-from app.storage import image_dir, make_derivatives
+from app.storage import image_dir, make_derivatives, render_dir
+from app.tile_worker import TileWorker
 from app.worker import SolveWorker
 
 FONTS_DIR = REPO_ROOT / "fonts"
@@ -314,3 +316,26 @@ def env_client(
 ) -> Iterator[tuple[TestClient, Path]]:
     with env_app_client(tmp_path, monkeypatch) as client:
         yield client, tmp_path / "data"
+
+
+def publish_exported(
+    settings: Settings, db: Database, image_id: str = "img-1", stamp: str = "2026-12-08T10:00:00Z"
+) -> ImageRecord:
+    """A solved, exported, published image on disk and in the database, as the gallery needs it
+    (the export files are small stand-ins, not a real render)."""
+    seed_image(settings, db, image_id, width=1200)
+    out = render_dir(settings, image_id)
+    out.mkdir(parents=True, exist_ok=True)
+    write_test_image(out / "annotated.jpg", 1200, 800)
+    write_test_image(out / "annotated_preview.jpg", 600, 400)
+    db.update_image(
+        image_id,
+        {"solve_status": SolveStatus.SOLVED.value, "exported_at": stamp, "published": True},
+    )
+    rec = db.get_image(image_id)
+    assert rec is not None
+    return rec
+
+
+def make_tile_worker(settings: Settings, db: Database) -> TileWorker:
+    return TileWorker(db, settings, asyncio.Lock())

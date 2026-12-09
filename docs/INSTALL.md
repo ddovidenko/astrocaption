@@ -163,7 +163,20 @@ data/
   uploads/<id>/solve.jpg     ≤ 3000 px copy that is sent to nova
   uploads/<id>/nova_annotations.json, wcs.fits
   renders/<id>/annotated.jpg, annotated_preview.jpg
+  renders/<id>/tiles/        zoom tiles of a published image's export (see below)
 ```
+
+Published images get a set of zoom tiles for the gallery viewer, cut from the export in the
+background: when you publish, when you export a published image again, and at start-up for any
+published image whose tiles are missing or older than its export. The first start after upgrading to a version with tiles
+therefore cuts them for every published image; the log shows one `tiles: cut <id>` line each.
+Tiles take about half the export's size on disk (0.2 to 0.4 MB per megapixel).
+Cutting holds the whole picture in memory, about 5 to 10 bytes per pixel, so a 100-megapixel
+image needs about 1 GB for a few seconds, the same order as exporting it. Only one picture is
+cut or exported at a time: an export you start while a cut is running waits for that one
+image (seconds, even at 200 megapixels on a desktop CPU) and then runs. The tiles can be
+deleted at any time; they are cut again at the next start. Restoring `data/` with a tool that
+does not keep file times (a plain `cp -r`) also makes the next start cut them all once more.
 
 The container runs as uid 1000. If `./data` is owned by another user you will see
 `cannot write to /data` on start; fix it with `chown -R 1000:1000 data`.

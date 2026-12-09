@@ -68,6 +68,7 @@ from ..worker import SolveWorker
 from .deps import (
     DbDep,
     SettingsDep,
+    TileWorkerDep,
     WorkerDep,
     is_authenticated,
     require_owner,
@@ -432,7 +433,11 @@ PUBLISH_NEEDS_EXPORT = "Export the image before publishing it."
 
 @router.put("/{image_id}/published")
 async def set_published(
-    image_id: str, body: PublishRequest, settings: SettingsDep, db: DbDep
+    image_id: str,
+    body: PublishRequest,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
 ) -> ImageOut:
     rec = _get_or_404(db, image_id)
     if body.published and not export_exists(settings, rec):
@@ -440,6 +445,8 @@ async def set_published(
     if rec.published != body.published:  # a no-op must not bump updated_at
         db.update_image(image_id, {"published": body.published})
         rec = _get_or_404(db, image_id)
+        if rec.published:
+            tile_worker.enqueue(image_id)  # the viewer's tiles (#303); a current set is kept
     return _image_out_for(db, settings, rec)
 
 
@@ -711,19 +718,26 @@ async def export_image(
     image_id: str,
     settings: SettingsDep,
     db: DbDep,
+    tile_worker: TileWorkerDep,
     body: ExportRequest | None = None,
 ) -> ExportOut:
     rec, ann = _editable_layout(db, image_id)
     req = body or ExportRequest()
     objects = db.get_objects(image_id)
-    width, height, size, encoding = await asyncio.to_thread(
-        _render_export, settings, rec, objects, ann, req.quality, req.scale
-    )
-    # The document rendered, not the one stored now (#91; the pages compare the hashes).
-    assert ann.content_hash is not None  # every read fills it
-    exported_at = utcnow_iso()
-    db.update_image(image_id, {"exported_at": exported_at, "exported_hash": ann.content_hash})
-    out = image_out(_get_or_404(db, image_id), settings, len(objects), ann.content_hash)
+    # One whole picture in memory at a time: waits for a tile cut in progress (#303).
+    async with tile_worker.lock:
+        width, height, size, encoding = await asyncio.to_thread(
+            _render_export, settings, rec, objects, ann, req.quality, req.scale
+        )
+        # The document rendered, not the one stored now (#91; the pages compare the hashes).
+        assert ann.content_hash is not None  # every read fills it
+        exported_at = utcnow_iso()
+        # Stamped before the lock is let go, so a cut never reads this file under the old stamp.
+        db.update_image(image_id, {"exported_at": exported_at, "exported_hash": ann.content_hash})
+    after = _get_or_404(db, image_id)
+    if after.published:
+        tile_worker.enqueue(image_id)  # the viewer's tiles follow the export (#303)
+    out = image_out(after, settings, len(objects), ann.content_hash)
     assert out.export_url and out.annotated_preview_url
     return ExportOut(
         export_url=out.export_url,

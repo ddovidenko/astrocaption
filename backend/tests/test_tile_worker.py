@@ -1,0 +1,353 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Any
+
+import pytest
+from PIL import Image
+
+from app import tile_worker
+from app.config import Settings
+from app.db import Database
+from app.storage import delete_image_files, image_dir, render_dir
+from app.tiles import annotated_is_current, cut_tiles, export_source, read_meta, tiles_dir
+from tests.conftest import make_tile_worker, publish_exported, seed_image
+
+NEWER = "2026-12-09T09:00:00Z"
+
+
+@pytest.fixture
+def db(settings: Settings) -> Database:
+    database = Database(settings.db_path)
+    settings.ensure_dirs()
+    database.init()
+    return database
+
+
+def meta_of(settings: Settings, image_id: str = "img-1") -> Any:
+    return read_meta(tiles_dir(settings, image_id, "annotated"))
+
+
+def test_process_cuts_a_published_image_once(settings: Settings, db: Database) -> None:
+    rec = publish_exported(settings, db)
+    worker = make_tile_worker(settings, db)
+
+    asyncio.run(worker.process(rec.id))
+
+    meta = meta_of(settings)
+    assert (meta.width, meta.height) == (1200, 800)
+    assert meta.source == export_source(settings, rec) and rec.exported_at in meta.source
+    assert annotated_is_current(settings, rec)
+    stamp = (tiles_dir(settings, rec.id, "annotated") / "meta.json").stat().st_mtime_ns
+    asyncio.run(worker.process(rec.id))
+    assert (tiles_dir(settings, rec.id, "annotated") / "meta.json").stat().st_mtime_ns == stamp
+
+
+def test_an_unpublished_or_unknown_image_is_skipped(settings: Settings, db: Database) -> None:
+    rec = publish_exported(settings, db)
+    db.update_image(rec.id, {"published": False})
+    seed_image(settings, db, "never-exported", width=600)
+    worker = make_tile_worker(settings, db)
+
+    async def all_three() -> None:
+        for image_id in (rec.id, "never-exported", "no-such-image"):
+            await worker.process(image_id)
+
+    asyncio.run(all_three())
+    assert not (render_dir(settings, rec.id) / "tiles").exists()
+    assert not render_dir(settings, "never-exported").exists()
+    assert not render_dir(settings, "no-such-image").exists()
+
+
+def test_start_cuts_what_is_missing_or_stale_and_nothing_else(
+    settings: Settings, db: Database
+) -> None:
+    current = publish_exported(settings, db, "current")
+    stale = publish_exported(settings, db, "stale")
+    publish_exported(settings, db, "missing")
+    hidden = publish_exported(settings, db, "hidden")
+    db.update_image(hidden.id, {"published": False})
+    with Image.open(render_dir(settings, "current") / "annotated.jpg") as img:
+        cut_tiles(
+            img.convert("RGB"),
+            tiles_dir(settings, "current", "annotated"),
+            export_source(settings, current) or "",
+        )
+        cut_tiles(img.convert("RGB"), tiles_dir(settings, "stale", "annotated"), "an older export")
+    kept = (tiles_dir(settings, "current", "annotated") / "meta.json").stat().st_mtime_ns
+    leftover = tiles_dir(settings, "missing", "annotated").parent / ".annotated-dead"
+    leftover.mkdir(parents=True)
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert not leftover.exists()
+    assert annotated_is_current(settings, stale)
+    assert meta_of(settings, "missing") is not None
+    assert (tiles_dir(settings, "current", "annotated") / "meta.json").stat().st_mtime_ns == kept
+    assert not (render_dir(settings, "hidden") / "tiles").exists()
+
+
+def test_enqueue_stale_counts_and_enqueue_ignores_an_id_already_queued(
+    settings: Settings, db: Database
+) -> None:
+    publish_exported(settings, db, "a")
+    publish_exported(settings, db, "b")
+    cuts: list[str] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        assert worker.enqueue_stale() == 2
+        worker.enqueue("a")
+        worker.enqueue("a")
+        real = worker.process
+
+        async def counting(image_id: str) -> None:
+            cuts.append(image_id)
+            await real(image_id)
+
+        worker.process = counting  # type: ignore[method-assign]
+        await worker.start()  # start() itself enqueues the stale ones again: still no duplicate
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert sorted(cuts) == ["a", "b"]
+
+
+def test_a_failing_cut_is_logged_and_the_next_image_is_cut(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    publish_exported(settings, db, "img-1")
+    publish_exported(settings, db, "img-2")
+    real = cut_tiles
+
+    def full_disk(img: Image.Image, set_dir: Path, source: str, **kwargs: Any) -> Any:
+        if "img-1" in set_dir.parts:
+            raise OSError(28, "No space left on device")
+        return real(img, set_dir, source, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", full_disk)
+    held: list[bool] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await worker.drain()
+        held.append(worker.lock.locked())
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(run())
+    assert "cutting img-1 failed" in caplog.text and "No space left" in caplog.text
+    assert meta_of(settings, "img-1") is None and meta_of(settings, "img-2") is not None
+    assert held == [False]
+
+
+def test_the_lock_is_held_while_cutting(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    worker = make_tile_worker(settings, db)
+    real = cut_tiles
+    seen: list[bool] = []
+
+    def watching(*args: Any, **kwargs: Any) -> Any:
+        seen.append(worker.lock.locked())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", watching)
+    asyncio.run(worker.process(rec.id))
+    assert seen == [True] and not worker.lock.locked()
+
+
+def test_an_image_deleted_during_its_cut_leaves_no_files(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    real = cut_tiles
+
+    def deleted_meanwhile(*args: Any, **kwargs: Any) -> Any:
+        db.delete_image(rec.id)
+        delete_image_files(settings, rec.id)
+        return real(*args, **kwargs)  # the cut still writes: it had the picture in memory
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", deleted_meanwhile)
+    asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    assert not render_dir(settings, rec.id).exists()
+
+
+def test_a_newer_export_during_the_cut_is_cut_again(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    real = cut_tiles
+    calls = 0
+
+    def exported_meanwhile(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            db.update_image(rec.id, {"exported_at": NEWER})
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", exported_meanwhile)
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert calls == 2 and NEWER in meta_of(settings).source
+
+
+def test_stop_ends_the_worker_and_can_be_called_twice(settings: Settings, db: Database) -> None:
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await worker.stop()
+        await worker.stop()
+
+    asyncio.run(run())
+
+
+def test_a_second_export_within_the_same_second_is_cut_again(
+    settings: Settings, db: Database
+) -> None:
+    # exported_at has one-second resolution: the stamp alone cannot tell two quick exports apart.
+    rec = publish_exported(settings, db)
+    worker = make_tile_worker(settings, db)
+    asyncio.run(worker.process(rec.id))
+    assert annotated_is_current(settings, rec)
+
+    replacement = render_dir(settings, rec.id) / "next.jpg"
+    Image.new("RGB", (600, 400), "navy").save(replacement)
+    replacement.replace(render_dir(settings, rec.id) / "annotated.jpg")
+
+    assert not annotated_is_current(settings, rec)
+    asyncio.run(worker.process(rec.id))
+    assert meta_of(settings).width == 600 and annotated_is_current(settings, rec)
+
+
+# -- from the final review ---------------------------------------------------------------
+
+
+def test_the_log_names_an_image_before_its_cut_starts(
+    settings: Settings, db: Database, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Were the process killed under a cut (out of memory), this is the line that says which.
+    rec = publish_exported(settings, db)
+    with caplog.at_level(logging.INFO, logger="app.tile_worker"):
+        asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines[0] == f"tiles: cutting {rec.id} (1200 × 800)"
+    assert lines[1].startswith(f"tiles: cut {rec.id} in ")
+
+
+def test_a_cut_that_fails_because_the_image_was_deleted_is_not_an_error(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rec = publish_exported(settings, db)
+
+    def deleted_under_the_cut(img: Image.Image, set_dir: Path, source: str, **kwargs: Any) -> Any:
+        db.delete_image(rec.id)
+        set_dir.parent.mkdir(parents=True, exist_ok=True)  # what a half-done cut leaves
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", deleted_under_the_cut)
+    with caplog.at_level(logging.INFO, logger="app.tile_worker"):
+        asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    assert not render_dir(settings, rec.id).exists()
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_cleaning_up_after_a_deleted_image_touches_only_the_renders(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    upload_dir = image_dir(settings, rec.id)
+
+    def row_gone(*args: Any, **kwargs: Any) -> Any:
+        db.delete_image(rec.id)  # the row only: the files are the delete route's to remove
+        return cut_tiles(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", row_gone)
+    asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    assert not render_dir(settings, rec.id).exists()
+    assert (upload_dir / "original.jpg").is_file()
+
+
+def test_a_failing_start_up_pass_is_logged_and_the_worker_still_runs(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import sqlite3
+
+    rec = publish_exported(settings, db)
+    real = db.published_images
+    calls = 0
+
+    def locked(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(db, "published_images", locked)
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()  # must not raise: tiles are an extra, the app has to come up
+        worker.enqueue(rec.id)
+        await worker.drain()
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(run())
+    assert "start-up" in caplog.text and "database is locked" in caplog.text
+    assert annotated_is_current(settings, rec)
+
+
+def test_a_set_cut_with_another_encoding_is_cut_again(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A release that changes the tile format or quality re-cuts at the next start; the files
+    # themselves do not say how they were encoded.
+    from app import tiles
+
+    def quantisation(image_id: str) -> Any:
+        with Image.open(tiles_dir(settings, image_id, "annotated") / "0" / "0_0.jpg") as tile:
+            return tile.quantization  # type: ignore[attr-defined]
+
+    rec = publish_exported(settings, db)
+    worker = make_tile_worker(settings, db)
+    asyncio.run(worker.process(rec.id))
+    assert annotated_is_current(settings, rec)
+    assert meta_of(settings).source.endswith(" jpeg-90-444")
+    before = quantisation(rec.id)
+
+    monkeypatch.setattr(tiles, "TILE_QUALITY", 60)
+    assert not annotated_is_current(settings, rec)
+    assert worker.enqueue_stale() == 1
+    asyncio.run(worker.process(rec.id))
+    # The label and the bytes agree: the tiles really were written at the new quality.
+    assert meta_of(settings).source.endswith(" jpeg-60-444")
+    assert quantisation(rec.id) != before
+    assert annotated_is_current(settings, rec) and worker.enqueue_stale() == 0

@@ -644,6 +644,26 @@ class PublicCatalogueDetail(CatalogueDetail):
     show_completion: bool
 
 
+class TileSet(BaseModel):
+    """One tile pyramid of a published image, for the viewer (#303). Level 0 is ``width`` ×
+    ``height`` and each further level half the one before; ``url`` is a template whose
+    ``{level}``, ``{col}`` and ``{row}`` the viewer fills in."""
+
+    width: int
+    height: int
+    tile_size: int
+    levels: int
+    url: str
+
+
+class GalleryZoom(BaseModel):
+    """The tile sets a visitor may zoom. ``None`` means there are no tiles (yet): the viewer
+    shows the preview instead."""
+
+    annotated: TileSet | None = None
+    plain: TileSet | None = None
+
+
 class GalleryItem(BaseModel):
     """One published image as a visitor sees it (SPEC § 8, public). Only URLs under
     ``/api/gallery``; never a path, never anything about the solve."""
@@ -660,6 +680,7 @@ class GalleryItem(BaseModel):
     preview_url: str
     annotated_preview_url: str
     export_url: str
+    zoom: GalleryZoom = Field(default_factory=GalleryZoom)
 
 
 class ExportRequest(BaseModel):

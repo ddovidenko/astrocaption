@@ -8,6 +8,7 @@ data/uploads/<id>/nova_annotations.json  raw solver annotation list
 data/uploads/<id>/wcs.fits             WCS header returned by the solver
 data/renders/<id>/annotated.jpg        latest export
 data/renders/<id>/annotated_preview.jpg  ≤ 2048 px copy of the export
+data/renders/<id>/tiles/<set>/           zoom tiles of a published image (tiles.py, #303)
 """
 
 from __future__ import annotations
