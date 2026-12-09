@@ -246,18 +246,28 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   header is put away on this route, the page does not scroll, and "← Gallery" or `Esc` leads
   back to the list. The picture opens fitted to the window and zooms (wheel, pinch, double-click
   or double-tap, `+` `−`) and pans (drag) down to its own pixels and no further, drawn from the
-  zoom tiles (§ 7) over the 2048 px preview, which shows at once and stands in wherever tiles
-  are missing or not cut yet. `0` or Fit returns to the whole picture, `1` or 100% goes to its
-  own pixels; the zoom is shown as a percentage of them. Annotations are a **Labels** switch
+  zoom tiles (§ 7) over the 2048 px preview, which stands in wherever tiles are missing. A
+  picture whose tiles are not cut yet (just published, or exported again) opens on the previews
+  alone and zooms as far as they go; the page looks for the tiles again every 5 s, up to twelve
+  times, and reopens on them. `0` or Fit returns to the whole picture, `1` or 100% goes as far
+  in as the picture gets, its own pixels once tiled; the zoom is always shown as a percentage of
+  the full-size picture's pixels. The arrow keys pan by a quarter of what is in view. Annotations are a **Labels** switch
   (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,
   and the switch fades it, so the zoom and the position stay. The unannotated picture is served
   at preview size only (the original is never public), so with Labels off a deep zoom is soft.
   The bar (back link, title, upload day, Labels, a link to download the full-resolution
-  annotated export with its pixel size) and the zoom controls float over the picture and fade
-  after 2.6 s without a pointer move, press, wheel turn or key; they stay while one of them has
-  keyboard focus or the pointer rests on one, and a press that brings them back does not also
-  activate the control under it. Ctrl/Cmd key combinations stay the browser's. A viewer left
-  open across a re-export reads the item again when a tile fails and reopens on the new tiles.
+  annotated export with its pixel size; at ≤ 640 px the day and the size are left out and the
+  title is cut with an ellipsis, whole in its tooltip) and the zoom controls float over the
+  picture and fade after 2.6 s without a pointer move, press, wheel turn or key; they stay
+  while one of them has keyboard focus or the pointer rests on one, and a press that brings
+  them back does not also activate the control under it. Ctrl/Cmd key combinations stay the
+  browser's. A zoom control that has run out is `aria-disabled`, so it keeps the focus. A
+  viewer left open across a re-export reads the item again when a tile fails (at most every
+  5 s) and follows it: to the previews while the new tiles are cut, then to the tiles.
+  Failures are said in the page's words: "This image is not published." when it was
+  unpublished meanwhile, "The picture could not be loaded. Check your connection and reload the
+  page." when a preview will not load, and "The zoom viewer could not be loaded." with a Reload
+  button over the still picture when the viewer's own code does not arrive.
   The viewer is OpenSeadragon (BSD-3-Clause), fetched only when a picture is opened; its
   licence text is served at `/licenses/openseadragon.txt`.
 - `public_gallery_enabled` (config, default true; env `ASTROCAPTION_PUBLIC_GALLERY`) switches

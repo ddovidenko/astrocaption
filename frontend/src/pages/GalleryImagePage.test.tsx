@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useImperativeHandle } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type GalleryItem, type TileSet } from '../api'
 import type { ZoomViewerProps } from '../gallery/ZoomViewer'
 import { IDLE_MS } from '../gallery/useIdle'
 import { galleryItem } from './galleryTestItem'
-import GalleryImagePage from './GalleryImagePage'
+import GalleryImagePage, { TILES_RETRIES, TILES_RETRY_MS } from './GalleryImagePage'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
@@ -18,7 +18,7 @@ vi.mock('../api', async (importOriginal) => {
  *  suite); this stand-in shows what the page hands it and lets a test speak for it. */
 const seen = vi.hoisted(() => ({
   props: null as ZoomViewerProps | null,
-  handle: { zoomIn: vi.fn(), zoomOut: vi.fn(), fit: vi.fn(), actual: vi.fn() },
+  handle: { zoomIn: vi.fn(), zoomOut: vi.fn(), fit: vi.fn(), actual: vi.fn(), pan: vi.fn() },
 }))
 vi.mock('../gallery/ZoomViewer', () => ({
   default: function Stand(props: ZoomViewerProps) {
@@ -39,9 +39,16 @@ afterEach(() => {
 const tiles: TileSet = { width: 3000, height: 2000, tile_size: 512, levels: 4, url: '/t/{level}/{col}_{row}?v=1' }
 const item: GalleryItem = { ...galleryItem, zoom: { annotated: tiles, plain: null } }
 
+/** A way to another picture without leaving the page, as Back/Forward (and, later, Next) are. */
+function Other() {
+  const navigate = useNavigate()
+  return <button onClick={() => void navigate('/gallery/img-2')}>Other picture</button>
+}
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
+      <Other />
       <Routes>
         <Route path="/gallery" element={<p>The list</p>} />
         <Route path="/gallery/:id" element={<GalleryImagePage siteTitle="Sky" />} />
@@ -60,6 +67,8 @@ async function open(got: GalleryItem = item) {
 const key = (k: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key: k, ...init })
 const labels = () => screen.getByRole('button', { name: /^Labels/ })
 const faded = () => document.querySelector('.viewer')!.classList.contains('idle')
+const off = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-disabled') === 'true'
+const COULD_NOT_LOAD = 'The picture could not be loaded. Check your connection and reload the page.'
 
 describe('GalleryImagePage', () => {
   it('names the image in the document title while it is open, as the server-filled shell does', async () => {
@@ -143,11 +152,13 @@ describe('GalleryImagePage', () => {
     await open()
     act(() => seen.props!.onZoom({ share: 0.125, atMin: true, atMax: false }))
     expect(screen.getByTestId('zoom-readout').textContent).toBe('13%')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Zoom out' }).disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Zoom in' }).disabled).toBe(false)
+    expect(off('Zoom out')).toBe(true)
+    expect(off('Zoom in')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }))
+    expect(seen.handle.zoomOut).not.toHaveBeenCalled()
     act(() => seen.props!.onZoom({ share: 1, atMin: false, atMax: true }))
     expect(screen.getByTestId('zoom-readout').textContent).toBe('100%')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Zoom in' }).disabled).toBe(true)
+    expect(off('Zoom in')).toBe(true)
   })
 
   it('Escape goes back to the gallery', async () => {
@@ -201,11 +212,11 @@ describe('GalleryImagePage', () => {
     fireEvent.pointerMove(document.body)
     act(() => void vi.advanceTimersByTime(IDLE_MS))
     fireEvent.pointerDown(labels())
-    fireEvent.click(labels())
+    fireEvent.click(labels(), { detail: 1 })
     expect(faded()).toBe(false)
     expect(labels().getAttribute('aria-pressed')).toBe('true')
     fireEvent.pointerDown(labels())
-    fireEvent.click(labels())
+    fireEvent.click(labels(), { detail: 1 })
     expect(labels().getAttribute('aria-pressed')).toBe('false')
   })
 
@@ -238,5 +249,117 @@ describe('GalleryImagePage', () => {
     key('1')
     key('Escape')
     expect(seen.handle.actual).not.toHaveBeenCalled()
+  })
+
+  it('offers no zoom control until the viewer has a picture, nor while it opens the next', async () => {
+    await open()
+    expect(['Zoom out', 'Zoom in', 'Fit', '100%'].map(off)).toEqual([true, true, true, true])
+    expect(document.querySelector('img.viewer-fallback')).toBeTruthy()
+    act(() => seen.props!.onZoom({ share: 0.5, atMin: false, atMax: false }))
+    expect(['Zoom out', 'Zoom in', 'Fit', '100%'].map(off)).toEqual([false, false, false, false])
+    expect(document.querySelector('img.viewer-fallback')).toBeNull()
+    act(() => seen.props!.onZoom(null))
+    expect(screen.getByTestId('zoom-readout').textContent).toBe('–')
+    expect(off('Fit')).toBe(true)
+  })
+
+  it('keeps a step button focusable when it runs out, so the keyboard does not lose its place', async () => {
+    await open()
+    act(() => seen.props!.onZoom({ share: 1, atMin: false, atMax: true }))
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Zoom in' }).disabled).toBe(false)
+  })
+
+  it('the arrow keys pan', async () => {
+    await open()
+    key('ArrowLeft')
+    key('ArrowDown')
+    expect(seen.handle.pan.mock.calls).toEqual([
+      [-1, 0],
+      [0, 1],
+    ])
+  })
+
+  it('shows the whole of a long title on hover', async () => {
+    await open()
+    expect(screen.getByRole('heading', { name: 'Orion' }).getAttribute('title')).toBe('Orion')
+  })
+
+  it('a waking press on the picture does not cost the keyboard its next press', async () => {
+    await open()
+    vi.useFakeTimers()
+    fireEvent.pointerMove(document.body)
+    act(() => void vi.advanceTimersByTime(IDLE_MS))
+    fireEvent.pointerDown(screen.getByTestId('zoom-stage'))
+    fireEvent.click(labels(), { detail: 0 }) // Enter or Space on the focused switch
+    expect(labels().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('only the press that woke the controls is swallowed, once', async () => {
+    await open()
+    vi.useFakeTimers()
+    fireEvent.pointerMove(document.body)
+    act(() => void vi.advanceTimersByTime(IDLE_MS))
+    fireEvent.pointerDown(labels())
+    fireEvent.click(labels(), { detail: 1 })
+    fireEvent.click(labels(), { detail: 1 })
+    expect(labels().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('says in plain words when the picture will not open', async () => {
+    await open()
+    vi.mocked(api.galleryImage).mockResolvedValue(item)
+    await act(async () => {
+      seen.props!.onOpenError()
+      await Promise.resolve()
+    })
+    expect(await screen.findByText(COULD_NOT_LOAD)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Back to the gallery' })).toBeTruthy()
+  })
+
+  it('says the image is not published when that is why it will not open', async () => {
+    await open()
+    vi.mocked(api.galleryImage).mockRejectedValue(new ApiError(404, 'Image not found.'))
+    await act(async () => {
+      seen.props!.onOpenError()
+      await Promise.resolve()
+    })
+    expect(await screen.findByText('This image is not published.')).toBeTruthy()
+  })
+
+  it("does not pin one picture's late answer on the next", async () => {
+    await open()
+    let fail: (err: unknown) => void = () => {}
+    vi.mocked(api.galleryImage).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    act(() => seen.props!.onTileError())
+    vi.mocked(api.galleryImage).mockResolvedValue({ ...item, id: 'img-2', title: 'Pleiades' })
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    expect(await screen.findByRole('heading', { name: 'Pleiades' })).toBeTruthy()
+    await act(async () => {
+      fail(new ApiError(404, 'Image not found.'))
+      await Promise.resolve()
+    })
+    expect(screen.queryByText('This image is not published.')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Pleiades' })).toBeTruthy()
+  })
+
+  it('looks again for the tiles of a picture that has none yet, and stops once they are there', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // before the page arms its timer
+    await open(galleryItem)
+    vi.mocked(api.galleryImage).mockResolvedValue(item)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(TILES_RETRY_MS)))
+    expect(api.galleryImage).toHaveBeenCalledTimes(2)
+    expect(seen.props!.annotated.tiles).toEqual(tiles)
+    for (let i = 0; i < 3; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(TILES_RETRY_MS)))
+    expect(api.galleryImage).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives up looking for tiles after a while', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // before the page arms its timer
+    await open(galleryItem)
+    // One look per step: the next timer is armed by the render that follows each answer.
+    for (let i = 0; i < TILES_RETRIES + 5; i++) {
+      await act(async () => void (await vi.advanceTimersByTimeAsync(TILES_RETRY_MS)))
+    }
+    expect(api.galleryImage).toHaveBeenCalledTimes(1 + TILES_RETRIES)
   })
 })

@@ -15,6 +15,8 @@ export interface ZoomViewerHandle {
   fit(): void
   /** As far in as the sharpest layer goes (the picture's own pixels once it is tiled). */
   actual(): void
+  /** A quarter of what is in view, in the direction given (each of -1, 0, 1). */
+  pan(dx: number, dy: number): void
 }
 
 export interface ZoomViewerProps {
@@ -23,8 +25,12 @@ export interface ZoomViewerProps {
   /** Width of the full-size picture, the yardstick for `ZoomState.share`. */
   width: number
   labels: boolean
-  onZoom(state: ZoomState): void
+  /** Null while a picture is opening: nothing is on the stage to zoom yet. */
+  onZoom(state: ZoomState | null): void
   onTileError(): void
+  /** A preview would not load, so the picture is missing or incomplete. OpenSeadragon cannot
+   *  say which layer, and shows layers in order: one that fails can hold the rest back. */
+  onOpenError(): void
   ref?: Ref<ZoomViewerHandle>
 }
 
@@ -42,10 +48,13 @@ const sameAddress = (a: Picture, b: Picture) =>
  *  so that every control is the page's. The unlabelled picture lies under the annotated one and
  *  the Labels switch only changes the upper one's opacity, which is why switching keeps the
  *  zoom and the position. Loaded lazily by the page: the list pages never carry the library. */
-export default function ZoomViewer({ plain, annotated, width, labels, onZoom, onTileError, ref }: ZoomViewerProps) {
+export default function ZoomViewer(props: ZoomViewerProps) {
+  const { plain, annotated, width, labels, onZoom, onTileError, onOpenError, ref } = props
   const host = useRef<HTMLDivElement>(null)
   const viewer = useRef<OpenSeadragon.Viewer | null>(null)
-  const stack = useRef<Layer[]>([])
+  // The annotated layers as OpenSeadragon made them. Not found by position in its world: a
+  // layer that failed to load is simply absent there, and the ones above it move down.
+  const annotatedItems = useRef<OpenSeadragon.TiledImage[]>([])
   const opened = useRef<{ plain: Picture; annotated: Picture } | null>(null)
   const fade = useRef(0)
 
@@ -62,16 +71,26 @@ export default function ZoomViewer({ plain, annotated, width, labels, onZoom, on
     })
   })
   const tileFailed = useEffectEvent(() => onTileError())
+  const openFailed = useEffectEvent(() => {
+    opened.current = null // the same addresses may be opened again once the page has looked
+    onOpenError()
+  })
+  /** The pictures are on the stage: whatever the switch said when they were asked for, they
+   *  show what it says now (it may have been turned while the previews were downloading). */
+  const settle = useEffectEvent(() => {
+    cancelAnimationFrame(fade.current)
+    annotatedItems.current.forEach((item) => item.setOpacity(labels ? 1 : 0))
+    report()
+  })
 
   /** Each annotated layer to `target`, over a short fade unless the visitor asked for none. */
   const setAnnotated = useEffectEvent((target: number) => {
     const v = viewer.current
     if (!v) return
     cancelAnimationFrame(fade.current)
-    const count = v.world.getItemCount()
-    const items = stack.current.flatMap((layer, i) => (layer.annotated && i < count ? [v.world.getItemAt(i)] : []))
+    const items = annotatedItems.current
     const first = items[0]
-    if (!first) return
+    if (!first) return // still opening: `settle` applies the switch when the pictures arrive
     const from = first.getOpacity()
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     if (still || from === target) {
@@ -106,12 +125,15 @@ export default function ZoomViewer({ plain, annotated, width, labels, onZoom, on
     viewer.current = v
     v.addHandler('open', () => {
       v.viewport.goHome(true)
-      report()
+      settle()
     })
+    v.addHandler('open-failed', () => openFailed())
+    v.addHandler('add-item-failed', () => openFailed())
     v.addHandler('animation', () => report())
     v.addHandler('resize', () => report())
     v.addHandler('tile-load-failed', () => tileFailed())
-    // The page owns the keys: OpenSeadragon's arrows and +/− would otherwise act as well.
+    // The page owns the keys (the arrows pan through `pan`): OpenSeadragon's own would act as
+    // well, and its r and f would rotate and flip the picture.
     v.addHandler('canvas-key', (event) => {
       event.preventDefaultAction = true
     })
@@ -132,14 +154,24 @@ export default function ZoomViewer({ plain, annotated, width, labels, onZoom, on
     if (was && sameAddress(was.plain, plain) && sameAddress(was.annotated, annotated)) return
     opened.current = { plain, annotated }
     cancelAnimationFrame(fade.current)
-    stack.current = layers(plain, annotated)
-    v.open(stack.current.map((layer) => ({ tileSource: layer.source, opacity: layer.annotated && !labels ? 0 : 1 })))
+    annotatedItems.current = []
+    onZoom(null)
+    v.open(
+      layers(plain, annotated).map((layer: Layer) => ({
+        tileSource: layer.source,
+        opacity: layer.annotated && !labels ? 0 : 1,
+        success: (event: object) => {
+          if (layer.annotated) annotatedItems.current.push((event as { item: OpenSeadragon.TiledImage }).item)
+        },
+      })),
+    )
   })
 
   useEffect(() => {
     // One frame late, and cancelled if the component goes first: OpenSeadragon cannot call an
-    // open back, and one that finishes on a destroyed viewer logs an assertion per layer
-    // (every mount under React's StrictMode, and a visitor who leaves at once).
+    // open back, and one that finishes on a destroyed viewer logs an assertion per layer. That
+    // is every mount under React's StrictMode; a visitor who leaves while the previews are
+    // still downloading gets the same console lines, and nothing else.
     const frame = requestAnimationFrame(() => openPictures())
     return () => cancelAnimationFrame(frame)
   }, [plain, annotated])
@@ -160,6 +192,13 @@ export default function ZoomViewer({ plain, annotated, width, labels, onZoom, on
       actual: () => {
         const viewport = viewer.current?.viewport
         viewport?.zoomTo(viewport.getMaxZoom())
+      },
+      pan: (dx, dy) => {
+        const viewport = viewer.current?.viewport
+        if (!viewport) return
+        const view = viewport.getBounds()
+        viewport.panBy(new OpenSeadragon.Point((dx * view.width) / 4, (dy * view.height) / 4))
+        viewport.applyConstraints()
       },
     }
   }, [])

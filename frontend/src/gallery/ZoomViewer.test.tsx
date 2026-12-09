@@ -9,50 +9,71 @@ import ZoomViewer from './ZoomViewer'
 interface FakeItem {
   opacity: number
   touched: boolean
+  getOpacity(): number
+  setOpacity(o: number): void
+  viewportToImageZoom(z: number): number
+  getContentSize(): { x: number; y: number }
+}
+interface Source {
+  tileSource: unknown
+  opacity: number
+  success?: (event: { item: FakeItem }) => void
 }
 interface FakeViewer {
-  opened: { tileSource: unknown; opacity: number }[][]
+  opened: Source[][]
   items: FakeItem[]
   destroyed: boolean
+  panned: { x: number; y: number }[]
   fire(name: string): void
+  /** What OpenSeadragon does once the sources have loaded; `failing` is one that did not. */
+  finish(failing?: number): void
 }
-const made = vi.hoisted(() => [] as FakeViewer[])
+/** `hold`: leave an open unfinished, as while the previews download. */
+const made = vi.hoisted(() => Object.assign([] as FakeViewer[], { hold: false }))
 
-vi.mock('openseadragon', () => ({
-  default: () => {
+vi.mock('openseadragon', () => {
+  const factory = () => {
     const handlers = new Map<string, ((event: object) => void)[]>()
     const viewer = {
-      opened: [] as { tileSource: unknown; opacity: number }[][],
+      opened: [] as Source[][],
       items: [] as FakeItem[],
       destroyed: false,
+      panned: [] as { x: number; y: number }[],
       fire: (name: string) => (handlers.get(name) ?? []).forEach((fn) => fn({})),
       addHandler: (name: string, fn: (event: object) => void) =>
         void handlers.set(name, [...(handlers.get(name) ?? []), fn]),
-      open(sources: { tileSource: unknown; opacity: number }[]) {
+      open(sources: Source[]) {
         viewer.opened.push(sources)
-        viewer.items = sources.map((s) => ({ opacity: s.opacity, touched: false }))
-        viewer.fire('open')
+        viewer.items = []
+        if (!made.hold) viewer.finish()
       },
-      world: {
-        getItemCount: () => viewer.items.length,
-        getItemAt: (i: number) => {
-          const item = viewer.items[i]!
-          return {
+      finish(failing?: number) {
+        viewer.opened.at(-1)!.forEach((source, i) => {
+          if (i === failing) return viewer.fire('add-item-failed')
+          const item: FakeItem = {
+            opacity: source.opacity,
+            touched: false,
             getOpacity: () => item.opacity,
-            setOpacity: (o: number) => {
+            setOpacity: (o) => {
               item.opacity = o
               item.touched = true
             },
-            viewportToImageZoom: (z: number) => z / 2,
+            viewportToImageZoom: (z) => z / 2,
             getContentSize: () => ({ x: 3000, y: 2250 }),
           }
-        },
+          viewer.items.push(item)
+          source.success?.({ item })
+        })
+        viewer.fire('open')
       },
+      world: { getItemCount: () => viewer.items.length, getItemAt: (i: number) => viewer.items[i]! },
       viewport: {
         goHome: vi.fn(),
         zoomBy: vi.fn(),
         zoomTo: vi.fn(),
         applyConstraints: vi.fn(),
+        panBy: (delta: { x: number; y: number }) => void viewer.panned.push(delta),
+        getBounds: () => ({ width: 0.4, height: 0.2 }),
         getZoom: () => 1,
         getMinZoom: () => 1,
         getMaxZoom: () => 2,
@@ -61,21 +82,33 @@ vi.mock('openseadragon', () => ({
     }
     made.push(viewer)
     return viewer
-  },
-}))
+  }
+  return { default: Object.assign(factory, { Point: class { constructor(public x: number, public y: number) {} } }) }
+})
 
 afterEach(() => {
   cleanup()
   made.length = 0
+  made.hold = false
 })
 
 const tiles: TileSet = { width: 3000, height: 2250, tile_size: 512, levels: 4, url: '/t/{level}/{col}_{row}?v=1' }
 const plain = { preview: '/p', tiles: null }
 const annotated = { preview: '/a', tiles }
 
+const base = () => ({
+  plain,
+  annotated,
+  width: 3000,
+  labels: true,
+  onZoom: vi.fn(),
+  onTileError: vi.fn(),
+  onOpenError: vi.fn(),
+})
+
 /** Rendered and opened: the wrapper opens its pictures one frame after it mounts. */
 async function show(over: Partial<Parameters<typeof ZoomViewer>[0]> = {}) {
-  const props = { plain, annotated, width: 3000, labels: true, onZoom: vi.fn(), onTileError: vi.fn(), ...over }
+  const props = { ...base(), ...over }
   const view = render(<ZoomViewer {...props} />)
   await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(1))
   return { props, ...view }
@@ -130,8 +163,7 @@ describe('ZoomViewer', () => {
   })
 
   it('opens nothing on a viewer that is gone before its first frame', async () => {
-    const props = { plain, annotated, width: 3000, labels: true, onZoom: vi.fn(), onTileError: vi.fn() }
-    const { unmount } = render(<ZoomViewer {...props} />)
+    const { unmount } = render(<ZoomViewer {...base()} />)
     unmount()
     await frame()
     expect(made[0]!.opened).toHaveLength(0)
@@ -141,5 +173,54 @@ describe('ZoomViewer', () => {
     const { unmount } = await show()
     unmount()
     expect(made[0]!.destroyed).toBe(true)
+  })
+
+  it('opens with the labels as they stand when the pictures arrive, not when they were asked for', async () => {
+    made.hold = true
+    const props = base()
+    const { rerender } = render(<ZoomViewer {...props} />)
+    await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(1))
+    rerender(<ZoomViewer {...props} labels={false} />)
+    made[0]!.finish()
+    expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 0, 0])
+  })
+
+  it('says the zoom is unknown while a picture is opening', async () => {
+    made.hold = true
+    const props = base()
+    render(<ZoomViewer {...props} />)
+    await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(1))
+    expect(props.onZoom).toHaveBeenLastCalledWith(null)
+    made[0]!.finish()
+    expect(props.onZoom).toHaveBeenLastCalledWith({ share: 0.5, atMin: true, atMax: false })
+  })
+
+  it('reports a picture that would not open, whether one layer failed or all of them', async () => {
+    made.hold = true
+    const props = base()
+    render(<ZoomViewer {...props} />)
+    await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(1))
+    made[0]!.finish(0)
+    expect(props.onOpenError).toHaveBeenCalledTimes(1)
+    made[0]!.fire('open-failed')
+    expect(props.onOpenError).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens the same addresses again after a failure', async () => {
+    const { props, rerender } = await show()
+    made[0]!.fire('open-failed')
+    rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: { ...tiles } }} />)
+    await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(2))
+  })
+
+  it('pans by a quarter of what is in view', async () => {
+    const handle = { current: null as import('./ZoomViewer').ZoomViewerHandle | null }
+    await show({ ref: handle })
+    handle.current!.pan(1, 0)
+    handle.current!.pan(0, -1)
+    expect(made[0]!.panned).toEqual([
+      { x: 0.1, y: 0 },
+      { x: 0, y: -0.05 },
+    ])
   })
 })

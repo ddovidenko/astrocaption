@@ -37,6 +37,8 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
       // The window is the page: nothing to scroll, and the stage reaches every edge.
       expect(await pub.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0)
       expect(await pub.getByTestId('zoom-stage').boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 800 })
+      // No gesture anywhere on the viewer, bar and pill included, may zoom the browser's page.
+      expect(await pub.locator('.viewer').evaluate((e) => getComputedStyle(e).touchAction)).toBe('none')
 
       // Fitted to the window: some coarse level, never the full-size one, and no way further out.
       const readout = pub.getByTestId('zoom-readout')
@@ -55,15 +57,25 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
       await pub.mouse.move(640, 400)
       await pub.getByRole('button', { name: 'Zoom out' }).click()
       await expect(readout).not.toHaveText('100%')
+      // The arrow keys move a zoomed picture, so a keyboard can reach all of it.
+      const stage = pub.getByTestId('zoom-stage')
+      const before = await stage.screenshot()
+      await pub.keyboard.press('ArrowRight')
+      await expect.poll(async () => (await stage.screenshot()).equals(before)).toBe(false)
       await pub.keyboard.press('0')
       await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
 
       // Labels: the switch and its key, with the zoom left where it was.
       const labels = pub.getByRole('button', { name: 'Labels' })
       await expect(labels).toHaveAttribute('aria-pressed', 'true')
+      const labelled = await pub.screenshot({ clip: { x: 340, y: 150, width: 600, height: 500 } })
       await pub.keyboard.press('l')
       await expect(labels).toHaveAttribute('aria-pressed', 'false')
       await expect(pub.getByRole('status')).toHaveText('Labels off')
+      // Not only the switch: the labels really leave the picture.
+      await expect
+        .poll(async () => (await pub.screenshot({ clip: { x: 340, y: 150, width: 600, height: 500 } })).equals(labelled))
+        .toBe(false)
       await pub.mouse.move(600, 380)
       await labels.click()
       await expect(labels).toHaveAttribute('aria-pressed', 'true')
@@ -83,6 +95,16 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
       await expect(pub).toHaveURL(/\/gallery$/)
       await expect(pub.locator('#root > header')).toBeVisible()
       await expect(pub.locator('.gallery-card', { hasText: 'Orion' })).toBeVisible()
+
+      // A preview that will not load: plain words, not OpenSeadragon's own message and address.
+      const broken = await visitor.newPage()
+      await broken.route('**/files/preview*', (route) => route.abort())
+      await broken.goto(`/gallery/${image!.id}`)
+      await expect(
+        broken.getByText('The picture could not be loaded. Check your connection and reload the page.'),
+      ).toBeVisible()
+      await expect(broken.getByRole('link', { name: 'Back to the gallery' })).toBeVisible()
+      await broken.close()
     } finally {
       await visitor.close()
     }
