@@ -1,6 +1,6 @@
 """Build app/catalog/names.json from OpenNGC (CC BY-SA 4.0).
 
-Usage (from backend/):  python scripts/build_names_catalog.py [--from DIR]
+Usage (from backend/):  python -m scripts.build_names_catalog [--from DIR]
 
 Downloads NGC.csv and addendum.csv from the OpenNGC repository (or reads them from DIR)
 and writes ``{"aliases": [...], "kinds": {...}}``: name groups such as
@@ -15,7 +15,10 @@ import json
 import re
 import sys
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+
+from scripts.build_objects_catalog import FetchError, run
 
 RAW = "https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/"
 FILES = ("NGC.csv", "addendum.csv")
@@ -116,14 +119,28 @@ def pretty(designation: str) -> str:
     return f"{prefix} {number}{rest}"
 
 
-def load_rows(source: Path | None) -> list[dict[str, str]]:
+def _download(url: str) -> str:
+    with urllib.request.urlopen(url, timeout=120) as resp:
+        return str(resp.read().decode("utf-8"))
+
+
+def load_rows(
+    source: Path | None, download: Callable[[str], str] | None = None
+) -> list[dict[str, str]]:
+    """The rows of both OpenNGC files, read from ``source`` or downloaded. OpenNGC has no
+    mirror, so a failed download stops the build with a plain message (#328)."""
     rows: list[dict[str, str]] = []
     for name in FILES:
         if source is not None:
             text = (source / name).read_text(encoding="utf-8")
         else:
-            with urllib.request.urlopen(RAW + name, timeout=120) as resp:
-                text = resp.read().decode("utf-8")
+            try:
+                text = (download or _download)(RAW + name)
+            except (OSError, ValueError) as exc:  # URLError, HTTPError and timeouts are OSErrors
+                raise FetchError(
+                    f"could not download {name} from OpenNGC ({RAW + name}: {exc}). Try again "
+                    f"later, or download {' and '.join(FILES)} by hand and pass --from DIR."
+                ) from exc
         rows.extend(csv.DictReader(text.splitlines(), delimiter=";"))
     return rows
 
@@ -198,4 +215,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run(main, sys.argv[1:]))
