@@ -47,9 +47,12 @@ function keyboardFocused(el: Element): boolean {
   }
 }
 
-const sameZoom = (a: ZoomState | null, b: ZoomState | null) =>
-  a === b ||
-  (a !== null && b !== null && a.atMin === b.atMin && a.atMax === b.atMax && zoomLabel(a.share) === zoomLabel(b.share))
+const PAN: Partial<Record<string, [number, number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+}
 
 /** A zoom control that can run out. `aria-disabled`, not `disabled`: a disabled button drops
  *  the keyboard focus it holds (pressing Zoom in until it stops would lose the visitor's place,
@@ -153,8 +156,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     )
   })
   const looked = item && tileLooks.id === item.id ? tileLooks.n : 0
-  const awaitingTiles = item !== null && item.id === id && !error && item.zoom.annotated === null && looked < TILES_RETRIES
-  const awaitedId = awaitingTiles ? item.id : null
+  const awaitedId =
+    item && item.id === id && !error && item.zoom.annotated === null && looked < TILES_RETRIES ? item.id : null
   useEffect(() => {
     // No tile can fail while there are none, so nothing else would ever notice them arrive.
     if (awaitedId === null) return
@@ -175,11 +178,9 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
    *  again. Unpublished meanwhile is the likeliest reason and has its own words. */
   function explainOpenError() {
     if (!item) return
-    readAgain(
-      item.id,
-      () => setError(COULD_NOT_LOAD),
-      () => setError(COULD_NOT_LOAD),
-    )
+    // Still published or unreachable: either way the stage is broken.
+    const couldNotLoad = () => setError(COULD_NOT_LOAD)
+    readAgain(item.id, couldNotLoad, couldNotLoad)
   }
 
   function toggleLabels() {
@@ -193,6 +194,13 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Ctrl/Cmd with +, − or 0 is the browser's own zoom, and a field keeps what is typed in it.
     if (e.ctrlKey || e.metaKey || e.altKey || isField(e.target)) return
+    // Without the arrows a keyboard could zoom in but never leave the middle of the picture.
+    const pan = PAN[e.key]
+    if (pan) {
+      viewer.current?.pan(...pan)
+      e.preventDefault()
+      return
+    }
     switch (e.key) {
       case 'l':
       case 'L':
@@ -211,19 +219,6 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         break
       case '1':
         viewer.current?.actual()
-        break
-      // Without these a keyboard could zoom in but never leave the middle of the picture.
-      case 'ArrowLeft':
-        viewer.current?.pan(-1, 0)
-        break
-      case 'ArrowRight':
-        viewer.current?.pan(1, 0)
-        break
-      case 'ArrowUp':
-        viewer.current?.pan(0, -1)
-        break
-      case 'ArrowDown':
-        viewer.current?.pan(0, 1)
         break
       case 'Escape':
         void navigate('/gallery')
@@ -296,7 +291,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
               annotated={pictures.annotated}
               width={item.width}
               labels={labels}
-              onZoom={(next) => setZoom((was) => (sameZoom(was, next) ? was : next))}
+              onZoom={setZoom}
               onTileError={rereadAfterTileError}
               onOpenError={explainOpenError}
             />

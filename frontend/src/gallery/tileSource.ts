@@ -8,7 +8,7 @@ export interface Picture {
 }
 
 /** A tile set in the shape OpenSeadragon opens (its "custom tile source"). */
-export interface PyramidSource {
+interface PyramidSource {
   width: number
   height: number
   tileSize: number
@@ -17,7 +17,7 @@ export interface PyramidSource {
   getTileUrl(level: number, x: number, y: number): string
 }
 
-export interface Layer {
+interface Layer {
   source: { type: 'image'; url: string } | PyramidSource
   /** True for the layers the Labels switch shows and hides. */
   annotated: boolean

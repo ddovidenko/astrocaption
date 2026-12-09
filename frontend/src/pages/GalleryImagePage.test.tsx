@@ -182,8 +182,8 @@ describe('GalleryImagePage', () => {
   })
 
   it('fades the controls after a quiet spell and brings them back on a pointer move', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // before the page arms its timer
     await open()
-    vi.useFakeTimers()
     fireEvent.pointerMove(document.body)
     expect(faded()).toBe(false)
     act(() => void vi.advanceTimersByTime(IDLE_MS - 1))
@@ -195,8 +195,8 @@ describe('GalleryImagePage', () => {
   })
 
   it('keeps the controls while one of them has keyboard focus', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // before the page arms its timer
     await open()
-    vi.useFakeTimers()
     fireEvent.pointerMove(document.body)
     act(() => labels().focus())
     act(() => void vi.advanceTimersByTime(IDLE_MS * 2))
@@ -207,8 +207,8 @@ describe('GalleryImagePage', () => {
   })
 
   it('a press that wakes the controls does not also press the control under the finger', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // before the page arms its timer
     await open()
-    vi.useFakeTimers()
     fireEvent.pointerMove(document.body)
     act(() => void vi.advanceTimersByTime(IDLE_MS))
     fireEvent.pointerDown(labels())
@@ -285,8 +285,8 @@ describe('GalleryImagePage', () => {
   })
 
   it('a waking press on the picture does not cost the keyboard its next press', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // before the page arms its timer
     await open()
-    vi.useFakeTimers()
     fireEvent.pointerMove(document.body)
     act(() => void vi.advanceTimersByTime(IDLE_MS))
     fireEvent.pointerDown(screen.getByTestId('zoom-stage'))
@@ -295,8 +295,8 @@ describe('GalleryImagePage', () => {
   })
 
   it('only the press that woke the controls is swallowed, once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true }) // before the page arms its timer
     await open()
-    vi.useFakeTimers()
     fireEvent.pointerMove(document.body)
     act(() => void vi.advanceTimersByTime(IDLE_MS))
     fireEvent.pointerDown(labels())

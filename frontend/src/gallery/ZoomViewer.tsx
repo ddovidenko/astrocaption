@@ -1,6 +1,6 @@
 import OpenSeadragon from 'openseadragon'
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, type Ref } from 'react'
-import { layers, type Layer, type Picture } from './tileSource'
+import { layers, zoomLabel, type Picture } from './tileSource'
 
 export interface ZoomState {
   /** Screen pixels per pixel of the full-size picture: 1 is its own pixels. */
@@ -57,6 +57,9 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   const annotatedItems = useRef<OpenSeadragon.TiledImage[]>([])
   const opened = useRef<{ plain: Picture; annotated: Picture } | null>(null)
   const fade = useRef(0)
+  // What the page was last told. OpenSeadragon animates on every frame of a pan as well as of
+  // a zoom; the page hears only when what it shows would change.
+  const told = useRef('')
 
   const report = useEffectEvent(() => {
     const v = viewer.current
@@ -64,11 +67,15 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     if (!v || count === 0) return
     const top = v.world.getItemAt(count - 1)
     const zoom = v.viewport.getZoom()
-    onZoom({
+    const state: ZoomState = {
       share: (top.viewportToImageZoom(v.viewport.getZoom(true)) * top.getContentSize().x) / width,
       atMin: zoom <= v.viewport.getMinZoom() * 1.001,
       atMax: zoom >= v.viewport.getMaxZoom() * 0.999,
-    })
+    }
+    const telling = `${zoomLabel(state.share)} ${state.atMin} ${state.atMax}`
+    if (telling === told.current) return
+    told.current = telling
+    onZoom(state)
   })
   const tileFailed = useEffectEvent(() => onTileError())
   const openFailed = useEffectEvent(() => {
@@ -85,8 +92,6 @@ export default function ZoomViewer(props: ZoomViewerProps) {
 
   /** Each annotated layer to `target`, over a short fade unless the visitor asked for none. */
   const setAnnotated = useEffectEvent((target: number) => {
-    const v = viewer.current
-    if (!v) return
     cancelAnimationFrame(fade.current)
     const items = annotatedItems.current
     const first = items[0]
@@ -155,9 +160,10 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     opened.current = { plain, annotated }
     cancelAnimationFrame(fade.current)
     annotatedItems.current = []
+    told.current = ''
     onZoom(null)
     v.open(
-      layers(plain, annotated).map((layer: Layer) => ({
+      layers(plain, annotated).map((layer) => ({
         tileSource: layer.source,
         opacity: layer.annotated && !labels ? 0 : 1,
         success: (event: object) => {
