@@ -608,10 +608,12 @@ start. Publication and solve status are not stored there; queries join `images`.
 
 Tile pyramids (files, not rows; #303): `data/renders/<id>/tiles/annotated/` holds
 `<level>/<col>_<row>.jpg` and a `meta.json` (`width`, `height`, `tile_size`, `levels`, `format`,
-`source`). Tiles are 512 px squares without overlap; level 0 is the export at full size, each
+`source`). Tiles are JPEG at quality 90 with full colour resolution (4:4:4), chosen from a
+measurement on real images (`make tile-measure`); they are 512 px squares without overlap; level 0 is the export at full size, each
 further level half the one before (rounded up), and the last is the first that fits one tile.
-`source` identifies the export the set was cut from (its `exported_at` and the file's
-modification time, since the stamp has one-second resolution). A background task cuts the set
+`source` identifies what the set was cut from: the export's `exported_at`, the file's
+modification time (the stamp has one-second resolution) and the tile encoding, so a release
+that changes the encoding re-cuts every set at its first start. A background task cuts the set
 when an image is published, when a published image is exported again, and at start-up for
 every published image whose set is missing or not current; it writes into a temporary
 directory and renames it into place, so a set is either whole or absent. It cuts one image at

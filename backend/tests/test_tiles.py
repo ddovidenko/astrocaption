@@ -177,14 +177,16 @@ def test_jpeg_tiles_can_keep_full_colour_resolution(tmp_path: Path) -> None:
     from PIL import JpegImagePlugin
 
     img = Image.new("RGB", (600, 400), "navy")
-    cut_tiles(img, tmp_path / "half", "x")
-    cut_tiles(img, tmp_path / "full", "x", subsampling="4:4:4")
+    cut_tiles(img, tmp_path / "full", "x")
+    cut_tiles(img, tmp_path / "half", "x", subsampling="4:2:0")
     with (
         Image.open(tmp_path / "half/0/0_0.jpg") as half,
         Image.open(tmp_path / "full/0/0_0.jpg") as full,
     ):
-        assert JpegImagePlugin.get_sampling(half) == 2  # 4:2:0, Pillow's default
+        # Full colour resolution is the default (the owner's choice from the measurement,
+        # 2026-12-08): thin coloured label text stays sharp at 100 %.
         assert JpegImagePlugin.get_sampling(full) == 0  # 4:4:4
+        assert JpegImagePlugin.get_sampling(half) == 2  # 4:2:0
 
 
 def test_a_damaged_meta_names_its_image_and_never_raises(

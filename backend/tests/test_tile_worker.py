@@ -323,3 +323,21 @@ def test_a_failing_start_up_pass_is_logged_and_the_worker_still_runs(
         asyncio.run(run())
     assert "start-up" in caplog.text and "database is locked" in caplog.text
     assert annotated_is_current(settings, rec)
+
+
+def test_a_set_cut_with_another_encoding_is_cut_again(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A release that changes the tile format or quality re-cuts at the next start; the files
+    # themselves do not say how they were encoded.
+    from app import tiles
+
+    rec = publish_exported(settings, db)
+    worker = make_tile_worker(settings, db)
+    asyncio.run(worker.process(rec.id))
+    assert annotated_is_current(settings, rec)
+    assert meta_of(settings).source.endswith(" jpeg-90-444")
+
+    monkeypatch.setattr(tiles, "TILE_QUALITY", 80)
+    assert not annotated_is_current(settings, rec)
+    assert worker.enqueue_stale() == 1

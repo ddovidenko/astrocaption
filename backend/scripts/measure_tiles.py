@@ -82,7 +82,13 @@ def measure(image: Path, out: Path, fmt: str, quality: int, subsampling: str | N
     started = time.perf_counter()  # decoding counts: the worker holds its lock across both
     img, icc = open_for_tiles(image)
     meta = cut_tiles(
-        img, set_dir, "measurement", icc=icc, fmt=fmt, quality=quality, subsampling=subsampling
+        img,
+        set_dir,
+        "measurement",
+        icc=icc,
+        fmt=fmt,
+        quality=quality,
+        subsampling=subsampling or "4:2:0",
     )
     seconds = time.perf_counter() - started
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # Linux reports KiB

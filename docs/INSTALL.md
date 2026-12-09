@@ -170,7 +170,7 @@ Published images get a set of zoom tiles for the gallery viewer, cut from the ex
 background: when you publish, when you export a published image again, and at start-up for any
 published image whose tiles are missing or older than its export. The first start after upgrading to a version with tiles
 therefore cuts them for every published image; the log shows one `tiles: cut <id>` line each.
-Tiles take roughly a third of the export's size on disk (0.15 to 0.3 MB per megapixel).
+Tiles take about half the export's size on disk (0.2 to 0.4 MB per megapixel).
 Cutting holds the whole picture in memory, about 5 to 10 bytes per pixel, so a 100-megapixel
 image needs about 1 GB for a few seconds, the same order as exporting it. Only one picture is
 cut or exported at a time: an export you start while a cut is running waits for that one

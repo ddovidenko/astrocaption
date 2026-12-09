@@ -27,8 +27,12 @@ from .storage import render_dir
 log = logging.getLogger(__name__)
 
 TILE_SIZE = 512
+# JPEG at quality 90 with full colour resolution: the owner's choice from `make tile-measure`
+# on real images (2026-12-08). About half the export's size, and the closest of the settings
+# tried to the export around coloured label text and saturated stars.
 TILE_FORMAT = "jpeg"
 TILE_QUALITY = 90
+TILE_SUBSAMPLING = "4:4:4"  # JPEG only
 MEDIA_TYPES = {"jpeg": "image/jpeg", "webp": "image/webp"}
 EXTENSIONS = {"jpeg": "jpg", "webp": "webp"}
 _PILLOW_FORMATS = {"jpeg": "JPEG", "webp": "WEBP"}
@@ -129,18 +133,18 @@ def cut_tiles(
     icc: bytes | None = None,
     fmt: str = TILE_FORMAT,
     quality: int = TILE_QUALITY,
-    subsampling: str | None = None,
+    subsampling: str = TILE_SUBSAMPLING,
 ) -> TileSetMeta:
     """Cut the RGB image ``img`` into a pyramid at ``set_dir``, replacing any set there. On a
     failure the temporary directory is removed and the set that was there is put back; if
     even that fails it is left beside it under its temporary name for ``clear_partial_sets``.
-    ``subsampling`` (JPEG only, e.g. ``"4:4:4"``) overrides the encoder's 4:2:0 default."""
+    ``subsampling`` applies to JPEG only."""
     sizes = level_sizes(img.width, img.height)
     meta = TileSetMeta(img.width, img.height, TILE_SIZE, len(sizes), fmt, source)
     save_args: dict[str, object] = {"quality": quality}
     if icc:
         save_args["icc_profile"] = icc
-    if subsampling and fmt == "jpeg":
+    if fmt == "jpeg":
         save_args["subsampling"] = subsampling
     token = uuid.uuid4().hex
     tmp = set_dir.parent / f".{set_dir.name}-{token}"
@@ -175,10 +179,18 @@ def cut_tiles(
     return meta
 
 
+def tile_encoding() -> str:
+    """How tiles are encoded now, e.g. ``jpeg-90-444``. Part of a set's ``source``, so a release
+    that changes the encoding re-cuts every set at its first start."""
+    detail = f"-{TILE_SUBSAMPLING.replace(':', '')}" if TILE_FORMAT == "jpeg" else ""
+    return f"{TILE_FORMAT}-{TILE_QUALITY}{detail}"
+
+
 def export_source(settings: Settings, rec: ImageRecord) -> str | None:
-    """What identifies the export on disk, or None when there is none: the record's stamp and
-    the file's own modification time. The stamp has one-second resolution, so two exports in
-    quick succession share it; the file is replaced by every export and never shares that."""
+    """What a current set of ``rec`` was cut from, or None when there is no export: the
+    record's stamp, the file's own modification time, and the tile encoding. The stamp has
+    one-second resolution, so two exports in quick succession share it; the file is replaced
+    by every export and never shares that."""
     if not rec.exported_at:
         return None
     try:
@@ -188,7 +200,7 @@ def export_source(settings: Settings, rec: ImageRecord) -> str | None:
     except OSError as exc:
         log.warning("tiles: cannot read the export of %s: %s", rec.id, type(exc).__name__)
         return None
-    return f"{rec.exported_at} {modified}"
+    return f"{rec.exported_at} {modified} {tile_encoding()}"
 
 
 def annotated_is_current(settings: Settings, rec: ImageRecord) -> bool:
