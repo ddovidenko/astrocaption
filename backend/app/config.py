@@ -22,7 +22,13 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .models import MAX_UPLOAD_MB, MIN_UPLOAD_MB, StyleOverrides, validate_dropping_bad_fields
+from .models import (
+    MAX_UPLOAD_MB,
+    MAX_WATERMARK_TEXT,
+    MIN_UPLOAD_MB,
+    StyleOverrides,
+    validate_dropping_bad_fields,
+)
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +53,10 @@ MAX_UPLOAD_CHUNK_MB = 64
 DEFAULT_MIN_LABEL_RADIUS_PERCENT = 0.4
 MIN_MIN_LABEL_RADIUS_PERCENT = 0.0
 MAX_MIN_LABEL_RADIUS_PERCENT = 10.0
+
+# The owner's mark on visitor copies (#303). One line of text; the corner is one of four.
+WATERMARK_CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
+DEFAULT_WATERMARK_CORNER = "bottom-right"
 
 LOCKABLE: dict[str, tuple[str, ...]] = {
     "nova_api_key": ("NOVA_API_KEY", "ASTROMETRY_API_KEY"),
@@ -116,6 +126,11 @@ class Settings:
     #: Visitors may zoom the unlabelled photo at full resolution (#303). Off unless the owner
     #: says otherwise: it publishes the originals of every published image.
     public_plain_zoom: bool = False
+    #: The owner's mark on every picture a visitor gets (#303). There is a watermark only
+    #: while it is enabled and the text is not empty (``watermark.active_watermark``).
+    watermark_enabled: bool = False
+    watermark_text: str = ""
+    watermark_corner: str = DEFAULT_WATERMARK_CORNER
     # What a visitor's Catalogues pages show (#302); config.json only, no environment override.
     catalogues_show_missing: bool = False  # entries nobody has photographed yet
     catalogues_show_completion: bool = True  # each catalogue's total and percentage
@@ -294,6 +309,35 @@ def _bool_from_config(
     return default
 
 
+def is_watermark_text(value: object) -> bool:
+    """One line of printable text of a length the stamp can set, already trimmed or not."""
+    return (
+        isinstance(value, str)
+        and len(value.strip()) <= MAX_WATERMARK_TEXT
+        and all(ch.isprintable() for ch in value.strip())
+    )
+
+
+def _watermark_text(cfg: Mapping[str, object]) -> str:
+    raw = cfg.get("watermark_text")
+    if raw is None:
+        return ""
+    if is_watermark_text(raw):
+        assert isinstance(raw, str)
+        return raw.strip()
+    # By key, never by value: the text is the owner's.
+    log.warning("ignoring watermark_text in config.json: not one line of at most 80 characters")
+    return ""
+
+
+def _watermark_corner(cfg: Mapping[str, object]) -> str:
+    raw = cfg.get("watermark_corner")
+    if raw is None or raw in WATERMARK_CORNERS:
+        return str(raw) if raw else DEFAULT_WATERMARK_CORNER
+    log.warning("ignoring watermark_corner in config.json: not one of the four corners")
+    return DEFAULT_WATERMARK_CORNER
+
+
 def _positive_seconds(raw: object, *, default: float, name: str, lo: float, hi: float) -> float:
     """A number of seconds from the environment, bounded by ``lo``-``hi``.
 
@@ -433,6 +477,11 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         site_title=str(title),
         public_gallery_enabled=gallery_on,
         public_plain_zoom=plain_zoom,
+        watermark_enabled=_bool_from_config(
+            cfg, "watermark_enabled", default=False, otherwise="the watermark stays off"
+        ),
+        watermark_text=_watermark_text(cfg),
+        watermark_corner=_watermark_corner(cfg),
         catalogues_show_missing=_bool_from_config(cfg, "catalogues_show_missing", default=False),
         catalogues_show_completion=_bool_from_config(
             cfg, "catalogues_show_completion", default=True

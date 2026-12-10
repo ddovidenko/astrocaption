@@ -607,3 +607,76 @@ def test_plain_zoom_from_the_environment_locks_the_field_and_garbage_means_off(
     assert s.public_plain_zoom is False and "public_plain_zoom" in s.locked_by
     assert "ASTROCAPTION_PUBLIC_PLAIN_ZOOM" in caplog.text and "maybe" not in caplog.text
     assert "stays off" in caplog.text
+
+
+def test_watermark_is_off_with_no_text_and_the_default_corner(tmp_path: Path) -> None:
+    s = load_settings(env_for(tmp_path))
+    assert (s.watermark_enabled, s.watermark_text, s.watermark_corner) == (
+        False,
+        "",
+        "bottom-right",
+    )
+
+
+def test_watermark_settings_read_the_file(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "watermark_enabled": True,
+                "watermark_text": "  sky.example.test ",
+                "watermark_corner": "top-left",
+            }
+        )
+    )
+    s = load_settings(env_for(tmp_path))
+    assert (s.watermark_enabled, s.watermark_text, s.watermark_corner) == (
+        True,
+        "sky.example.test",
+        "top-left",
+    )
+
+
+def test_unreadable_watermark_settings_mean_no_watermark_and_are_not_echoed(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    secretish = "x" * 200
+    for bad in (
+        {"watermark_enabled": "yes", "watermark_text": "ok"},
+        {"watermark_enabled": True, "watermark_text": secretish},
+        {"watermark_enabled": True, "watermark_text": "two\nlines"},
+        {"watermark_enabled": True, "watermark_text": 7},
+    ):
+        (tmp_path / "config.json").write_text(json.dumps(bad))
+        with caplog.at_level(logging.WARNING):
+            s = load_settings(env_for(tmp_path))
+        from app.watermark import active_watermark
+
+        assert active_watermark(s) is None, bad
+    assert "watermark_text" in caplog.text and "watermark_enabled" in caplog.text
+    assert secretish not in caplog.text and "two" not in caplog.text
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {"watermark_enabled": True, "watermark_text": "ok", "watermark_corner": "middle"}
+        )
+    )
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert s.watermark_corner == "bottom-right" and "watermark_corner" in caplog.text
+
+
+def test_the_watermark_digest_follows_the_text_and_the_corner(tmp_path: Path) -> None:
+    import dataclasses
+
+    from app.watermark import Watermark, active_watermark, watermark_digest
+
+    off = load_settings(env_for(tmp_path))
+    assert active_watermark(off) is None and watermark_digest(off) == ""
+    # Enabled without a text is no watermark either (the API refuses to save that).
+    assert watermark_digest(dataclasses.replace(off, watermark_enabled=True)) == ""
+    on = dataclasses.replace(off, watermark_enabled=True, watermark_text="sky")
+    assert active_watermark(on) == Watermark("sky", "bottom-right")
+    digest = watermark_digest(on)
+    assert len(digest) == 12 and digest == watermark_digest(dataclasses.replace(on))
+    assert watermark_digest(dataclasses.replace(on, watermark_text="sky2")) != digest
+    assert watermark_digest(dataclasses.replace(on, watermark_corner="top-left")) != digest
+    assert "sky" not in digest

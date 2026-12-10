@@ -508,6 +508,7 @@ class ImageRecord(BaseModel):
 # ---------------------------------------------------------------------------
 
 MIN_UPLOAD_MB = 1
+MAX_WATERMARK_TEXT = 80  # characters of the owner's mark on visitor copies (#303)
 MAX_UPLOAD_MB = 1024  # the bounds config.json is clamped to and PUT /api/config validates
 
 
@@ -769,6 +770,10 @@ class ConfigOut(BaseModel):
     public_gallery_enabled: bool
     #: Visitors may zoom the unlabelled photo at full resolution (#303).
     public_plain_zoom: bool
+    #: The owner's mark on visitor copies (#303): on/off, one line of text, one of four corners.
+    watermark_enabled: bool
+    watermark_text: str
+    watermark_corner: str
     nova_api_key_set: bool
     default_style: dict[str, object]
     #: The default-enabled threshold, % of image width (#211); see ``ConfigUpdate`` for bounds.
@@ -854,6 +859,21 @@ class ConfigUpdate(BaseModel):
     catalogues_show_completion: StrictBool | None = None
     #: Publishes the originals of published images as zoom tiles (#303). Strict, as above.
     public_plain_zoom: StrictBool | None = None
+    #: The watermark on visitor copies (#303). The text may be empty (no text); it cannot be
+    #: empty while the watermark is on, which the route checks against the saved settings.
+    watermark_enabled: StrictBool | None = None
+    watermark_text: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_WATERMARK_TEXT)]
+        | None
+    ) = None
+    watermark_corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] | None = None
+
+    @field_validator("watermark_text")
+    @classmethod
+    def _one_printable_line(cls, value: str | None) -> str | None:
+        if value is not None and not all(ch.isprintable() for ch in value):
+            raise PydanticCustomError("not_one_line", "must be one line of plain text")
+        return value
 
     @field_validator(
         "site_title",
@@ -863,6 +883,9 @@ class ConfigUpdate(BaseModel):
         "catalogues_show_missing",
         "catalogues_show_completion",
         "public_plain_zoom",
+        "watermark_enabled",
+        "watermark_text",
+        "watermark_corner",
         mode="before",
     )
     @classmethod
@@ -916,6 +939,7 @@ VALIDATION_MESSAGES: dict[str, str] = {
     "date_from_datetime_parsing": "must be a day as YYYY-MM-DD",
     "date_from_datetime_inexact": "must be a day as YYYY-MM-DD",
     "blank": "must not be blank",
+    "not_one_line": "must be one line of plain text",
     "position_hint_incomplete": "centre RA, Dec and radius must be given together",
 }
 GENERIC_VALIDATION_MESSAGE = "is not valid"

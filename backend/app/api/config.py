@@ -37,6 +37,9 @@ def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
         upload_chunk_mb=settings.upload_chunk_mb,
         public_gallery_enabled=settings.public_gallery_enabled,
         public_plain_zoom=settings.public_plain_zoom,
+        watermark_enabled=settings.watermark_enabled,
+        watermark_text=settings.watermark_text,
+        watermark_corner=settings.watermark_corner,
         catalogues_show_missing=settings.catalogues_show_missing,
         catalogues_show_completion=settings.catalogues_show_completion,
         nova_api_key_set=settings.nova_api_key_set,
@@ -60,6 +63,9 @@ def _locked_message(locked: list[str], settings: Settings) -> str:
     return f"{named} are set by the environment; unset them to change them here."
 
 
+WATERMARK_NEEDS_TEXT = "Enter the watermark text before switching the watermark on."
+
+
 def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | None]:
     """Translate a partial update into config.json changes, or raise a plain 422."""
     locked = sorted(body.model_fields_set & settings.locked_by.keys())
@@ -76,6 +82,16 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["public_gallery_enabled"] = body.public_gallery_enabled
     if body.public_plain_zoom is not None:
         updates["public_plain_zoom"] = body.public_plain_zoom
+    if body.watermark_enabled is not None:
+        updates["watermark_enabled"] = body.watermark_enabled
+    if body.watermark_text is not None:
+        updates["watermark_text"] = body.watermark_text
+    if body.watermark_corner is not None:
+        updates["watermark_corner"] = body.watermark_corner
+    # As it would stand after this save: on, with nothing to draw, is not a state to be in.
+    enabled = updates.get("watermark_enabled", settings.watermark_enabled)
+    if enabled and not updates.get("watermark_text", settings.watermark_text):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_NEEDS_TEXT)
     if body.catalogues_show_missing is not None:
         updates["catalogues_show_missing"] = body.catalogues_show_missing
     if body.catalogues_show_completion is not None:

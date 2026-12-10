@@ -7,19 +7,19 @@ text is drawn as text and nothing else: never a path, never markup, never logged
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from .config import WATERMARK_CORNERS, Settings
 from .fonts import load_font
 
-CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
-DEFAULT_CORNER = "bottom-right"
+CORNERS = WATERMARK_CORNERS
 #: By file name, as every font in this project (CLAUDE.md).
 WATERMARK_FONT = "Inter-Regular.ttf"
-MAX_TEXT_LENGTH = 80
 
 # The look (the design's "fixed for now"). A change here changes every stamped picture: bump
 # STAMP_VERSION with it, so that the sets made with the old look read as old.
@@ -36,6 +36,27 @@ EDGE_GAIN = 2.2  # one blurred pass is faint; this makes it carry on bright nebu
 class Watermark:
     text: str
     corner: str
+
+
+def active_watermark(settings: Settings) -> Watermark | None:
+    """The mark visitor copies carry now, or None: there is one only while the setting is on
+    and there is a text to draw (the API refuses to save "on" without one; a hand-edited file
+    can still say so, and then there is none)."""
+    if not settings.watermark_enabled or not settings.watermark_text:
+        return None
+    return Watermark(settings.watermark_text, settings.watermark_corner)
+
+
+def watermark_digest(settings: Settings) -> str:
+    """What identifies the stamp in the name of everything made with it: empty without a
+    watermark, else twelve hex digits over the text, the corner and the look. It goes into
+    each stamped set's ``source`` and into the public URLs' ``?v=``; the text cannot be read
+    back from it."""
+    mark = active_watermark(settings)
+    if mark is None:
+        return ""
+    material = f"{STAMP_VERSION}\0{mark.corner}\0{mark.text}".encode()
+    return hashlib.sha256(material).hexdigest()[:12]
 
 
 def stamp(img: Image.Image, mark: Watermark, fonts_dir: Path) -> None:

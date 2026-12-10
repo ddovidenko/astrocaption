@@ -555,3 +555,70 @@ def test_a_save_that_landed_is_reported_as_saved_even_if_queuing_the_cuts_failed
         assert resp.json()["public_plain_zoom"] is True
         assert read_config(tmp_path)["public_plain_zoom"] is True
         assert "tiles: could not queue the unlabelled sets" in caplog.text
+
+
+NEEDS_TEXT = "Enter the watermark text before switching the watermark on."
+
+
+def test_watermark_settings_are_reported_and_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        body = client.get("/api/config").json()
+        assert (body["watermark_enabled"], body["watermark_text"], body["watermark_corner"]) == (
+            False,
+            "",
+            "bottom-right",
+        )
+        saved = client.put(
+            "/api/config",
+            json={
+                "watermark_text": "  sky.example.test  ",
+                "watermark_enabled": True,
+                "watermark_corner": "top-right",
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["watermark_text"] == "sky.example.test"
+        assert saved.json()["watermark_enabled"] is True
+        on_disk = read_config(tmp_path)
+        assert on_disk["watermark_text"] == "sky.example.test"
+        assert on_disk["watermark_corner"] == "top-right"
+
+
+def test_the_watermark_cannot_be_on_without_a_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        resp = client.put("/api/config", json={"watermark_enabled": True})
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_TEXT}
+        resp = client.put("/api/config", json={"watermark_enabled": True, "watermark_text": "  "})
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_TEXT}
+        assert "watermark_enabled" not in read_config(tmp_path)  # nothing was written
+        ok = client.put("/api/config", json={"watermark_enabled": True, "watermark_text": "sky"})
+        assert ok.status_code == 200
+        # Taking the text away while it is on is the same refusal; switching off is not.
+        resp = client.put("/api/config", json={"watermark_text": ""})
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_TEXT}
+        assert read_config(tmp_path)["watermark_text"] == "sky"
+        both = client.put("/api/config", json={"watermark_text": "", "watermark_enabled": False})
+        assert both.status_code == 200 and both.json()["watermark_enabled"] is False
+
+
+def test_watermark_values_are_validated_without_echoing_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        for body in (
+            {"watermark_text": "y" * 81},
+            {"watermark_text": "two\nlines"},
+            {"watermark_text": "tab\there"},
+            {"watermark_text": 7},
+            {"watermark_text": None},
+            {"watermark_corner": "middle"},
+            {"watermark_enabled": "yes"},
+        ):
+            resp = client.put("/api/config", json=body)
+            assert resp.status_code == 422, body
+            assert "yyyy" not in resp.text and "two" not in resp.text and "middle" not in resp.text
+        assert client.put("/api/config", json={"watermark_text": "y" * 80}).status_code == 200
