@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useImperativeHandle } from 'react'
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type GalleryItem, type TileSet } from '../api'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError, type GalleryItem, type GalleryNeighbours, type TileSet } from '../api'
 import type { ZoomViewerProps } from '../gallery/ZoomViewer'
 import { IDLE_MS } from '../gallery/useIdle'
 import { galleryItem } from './galleryTestItem'
@@ -11,7 +11,7 @@ import GalleryImagePage, { TILES_RETRIES, TILES_RETRY_MS } from './GalleryImageP
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, galleryImage: vi.fn() } }
+  return { ...real, api: { ...real.api, galleryImage: vi.fn(), galleryNeighbours: vi.fn() } }
 })
 
 /** The real viewer needs a canvas (and is covered by ZoomViewer.test.tsx and the browser
@@ -28,10 +28,19 @@ vi.mock('../gallery/ZoomViewer', () => ({
   },
 }))
 
+/** A picture with no place in any list, which is all the tests before Previous / Next need. */
+const ALONE: GalleryNeighbours = { previous: null, next: null, position: null, total: 0 }
+
+beforeEach(() => {
+  vi.mocked(api.galleryNeighbours).mockResolvedValue(ALONE)
+})
+
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.mocked(api.galleryImage).mockReset()
+  vi.mocked(api.galleryNeighbours).mockReset()
   Object.values(seen.handle).forEach((fn) => fn.mockReset())
   seen.props = null
 })
@@ -45,10 +54,18 @@ function Other() {
   return <button onClick={() => void navigate('/gallery/img-2')}>Other picture</button>
 }
 
+/** Where the router is. */
+function Where() {
+  const { pathname, search } = useLocation()
+  return <span data-testid="where">{pathname + search}</span>
+}
+const where = () => screen.getByTestId('where').textContent
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Other />
+      <Where />
       <Routes>
         <Route path="/gallery" element={<p>The list</p>} />
         <Route path="/gallery/:id" element={<GalleryImagePage siteTitle="Sky" />} />
@@ -269,8 +286,9 @@ describe('GalleryImagePage', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Zoom in' }).disabled).toBe(false)
   })
 
-  it('the arrow keys pan', async () => {
+  it('the arrow keys pan a zoomed picture', async () => {
     await open()
+    act(() => seen.props!.onZoom({ share: 0.5, atMin: false, atMax: false }))
     key('ArrowLeft')
     key('ArrowDown')
     expect(seen.handle.pan.mock.calls).toEqual([
@@ -362,4 +380,170 @@ describe('GalleryImagePage', () => {
     }
     expect(api.galleryImage).toHaveBeenCalledTimes(1 + TILES_RETRIES)
   })
+
+  describe('Previous and Next (#303)', () => {
+    /** Three pictures, newest first c, b, a; every item is its own id. */
+    function gallery(around: Partial<Record<string, GalleryNeighbours>>) {
+      vi.mocked(api.galleryImage).mockImplementation((id) =>
+        Promise.resolve({ ...item, id, title: `Picture ${id}`, preview_url: `/p/${id}`, annotated_preview_url: `/a/${id}` }),
+      )
+      vi.mocked(api.galleryNeighbours).mockImplementation((id) => Promise.resolve(around[id] ?? ALONE))
+    }
+    const MIDDLE = { b: { previous: 'c', next: 'a', position: 2, total: 3 }, a: { previous: 'b', next: null, position: 3, total: 3 } }
+    const step = (name: 'Previous image' | 'Next image') => screen.queryByRole('link', { name })
+    const fitted = () => act(() => seen.props!.onZoom({ share: 0.3, atMin: true, atMax: false }))
+    const zoomedIn = () => act(() => seen.props!.onZoom({ share: 0.6, atMin: false, atMax: false }))
+
+    it('shows Previous and Next with the filter of the list on their links, and the place in it', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/b?q=orion')
+      const next = await screen.findByRole('link', { name: 'Next image' })
+      expect(next.getAttribute('href')).toBe('/gallery/a?q=orion')
+      expect(step('Previous image')!.getAttribute('href')).toBe('/gallery/c?q=orion')
+      expect(screen.getByTestId('viewer-count').textContent).toBe('2 of 3')
+      expect(api.galleryNeighbours).toHaveBeenCalledWith('b', { q: 'orion' })
+    })
+
+    it('shows no arrow where the list ends', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/a')
+      expect(await screen.findByRole('link', { name: 'Previous image' })).toBeTruthy()
+      expect(step('Next image')).toBeNull()
+    })
+
+    it('shows neither arrows nor a place for a picture outside the list', async () => {
+      gallery({})
+      renderAt('/gallery/b?q=andromeda')
+      await screen.findByTestId('zoom-stage')
+      await act(async () => {})
+      expect(step('Previous image')).toBeNull()
+      expect(step('Next image')).toBeNull()
+      expect(screen.queryByTestId('viewer-count')).toBeNull()
+    })
+
+    it('Back and Escape return to the list with its filter', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/b?q=orion')
+      await screen.findByTestId('zoom-stage')
+      expect(screen.getByRole('link', { name: 'Back to the gallery' }).getAttribute('href')).toBe('/gallery?q=orion')
+      key('Escape')
+      expect(where()).toBe('/gallery?q=orion')
+    })
+
+    it('the left and right keys step while the picture is fitted and pan once it is zoomed', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/b?q=orion')
+      await screen.findByRole('link', { name: 'Next image' })
+      zoomedIn()
+      key('ArrowRight')
+      expect(seen.handle.pan).toHaveBeenCalledExactlyOnceWith(1, 0)
+      expect(where()).toBe('/gallery/b?q=orion')
+      fitted()
+      key('ArrowRight')
+      expect(where()).toBe('/gallery/a?q=orion')
+      expect(seen.handle.pan).toHaveBeenCalledOnce()
+    })
+
+    it('up and down pan even a fitted picture, and a step at the end of the list does nothing', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/a')
+      await screen.findByRole('link', { name: 'Previous image' })
+      fitted()
+      key('ArrowRight') // a is the oldest
+      expect(where()).toBe('/gallery/a')
+      key('ArrowDown')
+      expect(seen.handle.pan).toHaveBeenCalledExactlyOnceWith(0, 1)
+    })
+
+    it('a step replaces the picture in the history, so Back leaves the viewer', async () => {
+      gallery(MIDDLE)
+      const view = render(
+        <MemoryRouter initialEntries={['/gallery?q=orion', '/gallery/b?q=orion']}>
+          <Where />
+          <Back />
+          <Routes>
+            <Route path="/gallery" element={<p>The list</p>} />
+            <Route path="/gallery/:id" element={<GalleryImagePage siteTitle="Sky" />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      fireEvent.click(await screen.findByRole('link', { name: 'Next image' }))
+      expect(where()).toBe('/gallery/a?q=orion')
+      fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
+      expect(where()).toBe('/gallery?q=orion')
+      view.unmount()
+    })
+
+    it('keeps the labels off across a step', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/b')
+      fireEvent.click(await screen.findByRole('link', { name: 'Next image' }))
+      expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+      expect(seen.props!.labels).toBe(true)
+      key('l')
+      fireEvent.click(screen.getByRole('link', { name: 'Previous image' }))
+      expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
+      expect(seen.props!.labels).toBe(false)
+    })
+
+    it("does not show one picture's neighbours on the next", async () => {
+      gallery(MIDDLE)
+      let answer: (got: GalleryNeighbours) => void = () => {}
+      vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+        id === 'b' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(ALONE),
+      )
+      renderAt('/gallery/b')
+      await screen.findByTestId('zoom-stage')
+      fireEvent.click(screen.getByRole('button', { name: 'Other picture' })) // to img-2, which is alone
+      expect(await screen.findByRole('heading', { name: 'Picture img-2' })).toBeTruthy()
+      await act(async () => {
+        answer(MIDDLE.b)
+        await Promise.resolve()
+      })
+      expect(step('Previous image')).toBeNull()
+      expect(step('Next image')).toBeNull()
+    })
+
+    it('a failed look for the neighbours leaves the picture, without arrows', async () => {
+      gallery({})
+      vi.mocked(api.galleryNeighbours).mockRejectedValue(new Error('offline'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      renderAt('/gallery/b')
+      expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
+      await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+      expect(step('Next image')).toBeNull()
+      expect(screen.queryByText(/offline/)).toBeNull()
+      warn.mockRestore()
+    })
+
+    it('reads a filter the list page would not accept as none', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/b?entry=nope&since=20261&status=failed&before=x')
+      const next = await screen.findByRole('link', { name: 'Next image' })
+      expect(next.getAttribute('href')).toBe('/gallery/a')
+      expect(api.galleryNeighbours).toHaveBeenCalledWith('b', {})
+    })
+
+    it("fetches the next picture's previews ahead, and not the previous one's", async () => {
+      const fetched: string[] = []
+      vi.stubGlobal(
+        'Image',
+        class {
+          set src(address: string) {
+            fetched.push(address)
+          }
+        },
+      )
+      gallery(MIDDLE)
+      renderAt('/gallery/b')
+      await vi.waitFor(() => expect(fetched).toEqual(['/p/a', '/a/a']))
+      expect(api.galleryImage).not.toHaveBeenCalledWith('c')
+    })
+  })
 })
+
+/** The browser's own Back button. */
+function Back() {
+  const navigate = useNavigate()
+  return <button onClick={() => void navigate(-1)}>Browser back</button>
+}

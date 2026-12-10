@@ -10,14 +10,15 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { api, ApiError, describeError, type GalleryItem } from '../api'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours } from '../api'
 import { dayLabel } from '../day'
 import { zoomLabel } from '../gallery/tileSource'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
 import { usePageTitle } from '../usePageTitle'
+import { readListQuery, toPageQuery, viewerSearch } from './listQuery'
 
 // Its own chunk: OpenSeadragon is only fetched by a visitor who opens a picture.
 const ZoomViewer = lazy(() => import('../gallery/ZoomViewer'))
@@ -98,6 +99,16 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   // The picture the address asks for now. The component outlives a change of picture, so an
   // answer about the previous one can arrive after it; such an answer is dropped.
   const route = useRef(id)
+  // The filter of the list the visitor came from, as the list page itself would read it (a
+  // value it would not accept is no filter). Previous, Next and the way back all carry it.
+  const [params] = useSearchParams()
+  const search = useMemo(() => viewerSearch(readListQuery(params)), [params])
+  const [around, setAround] = useState<{ of: string; found: GalleryNeighbours } | null>(null)
+  const place = `${id} ${search}`
+  // Only this picture's neighbours in this list: the previous picture's would step from it.
+  const neighbours = around?.of === place ? around.found : null
+  const list = `/gallery${search}`
+  const pictureAt = (other: string) => `/gallery/${other}${search}`
   const faded = useIdle() && !focused && !hovered
 
   usePageTitle(item?.title, siteTitle)
@@ -127,6 +138,33 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   }, [id])
 
   useEffect(() => () => window.clearTimeout(noteTimer.current), [])
+
+  useEffect(() => {
+    let cancelled = false
+    api
+      .galleryNeighbours(id, toPageQuery(readListQuery(new URLSearchParams(search))))
+      .then((found) => {
+        if (cancelled) return
+        setAround({ of: `${id} ${search}`, found })
+        if (found.next === null) return
+        // The likeliest next thing a visitor asks for: have its previews in the browser's
+        // cache by then. Only a head start, so a failure here is nobody's concern.
+        api
+          .galleryImage(found.next)
+          .then((ahead) => {
+            if (cancelled) return
+            for (const address of [ahead.preview_url, ahead.annotated_preview_url]) new Image().src = address
+          })
+          .catch(() => {})
+      })
+      .catch((err: unknown) => {
+        // The picture is whole without its arrows; the visitor is told nothing.
+        if (!cancelled) console.warn('gallery viewer: could not find the neighbouring pictures', err)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id, search])
 
   /** Read the shown picture's item again. `found` gets it if the visitor is still on that
    *  picture; a 404 (unpublished meanwhile) is said in its usual words; `lost` is any other
@@ -194,6 +232,15 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Ctrl/Cmd with +, − or 0 is the browser's own zoom, and a field keeps what is typed in it.
     if (e.ctrlKey || e.metaKey || e.altKey || isField(e.target)) return
+    // Left and right belong to whichever the visitor can be after: the next picture while this
+    // one is whole in the window (or cannot be zoomed), another part of it once it is not.
+    const whole = zoom === null || zoom.atMin || viewerFailed
+    if (whole && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const other = e.key === 'ArrowLeft' ? neighbours?.previous : neighbours?.next
+      if (other) void navigate(pictureAt(other), { replace: true })
+      e.preventDefault()
+      return
+    }
     // Without the arrows a keyboard could zoom in but never leave the middle of the picture.
     const pan = PAN[e.key]
     if (pan) {
@@ -221,7 +268,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         viewer.current?.actual()
         break
       case 'Escape':
-        void navigate('/gallery')
+        void navigate(list)
         break
       default:
         return
@@ -260,7 +307,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       <section className="viewer-message">
         <p className="error">{error}</p>
         <p>
-          <Link to="/gallery">Back to the gallery</Link>
+          <Link to={list}>Back to the gallery</Link>
         </p>
       </section>
     )
@@ -299,12 +346,17 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         </ViewerBoundary>
       </div>
       <div className="viewer-bar" {...hold}>
-        <Link className="viewer-back" to="/gallery" aria-label="Back to the gallery" title="Back to the gallery (Esc)">
+        <Link className="viewer-back" to={list} aria-label="Back to the gallery" title="Back to the gallery (Esc)">
           ← <span>Gallery</span>
         </Link>
         <div className="viewer-what">
           <h2 title={item.title}>{item.title}</h2>
           <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
+          {neighbours?.position != null && (
+            <span className="viewer-count" data-testid="viewer-count" title="Place in the list you came from">
+              {neighbours.position} of {neighbours.total}
+            </span>
+          )}
         </div>
         {!viewerFailed && (
           <button
@@ -360,6 +412,32 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
             100%
           </ZoomButton>
         </div>
+      )}
+      {/* A step replaces this picture in the history: the browser's Back leaves the viewer for
+          the list, and does not walk back through every picture looked at. */}
+      {neighbours?.previous && (
+        <Link
+          replace
+          className="viewer-step previous"
+          to={pictureAt(neighbours.previous)}
+          aria-label="Previous image"
+          title="Previous image (←)"
+          {...hold}
+        >
+          <span aria-hidden="true">‹</span>
+        </Link>
+      )}
+      {neighbours?.next && (
+        <Link
+          replace
+          className="viewer-step next"
+          to={pictureAt(neighbours.next)}
+          aria-label="Next image"
+          title="Next image (→)"
+          {...hold}
+        >
+          <span aria-hidden="true">›</span>
+        </Link>
       )}
       <p className={note.shown ? 'viewer-note shown' : 'viewer-note'} role="status">
         {note.text}
