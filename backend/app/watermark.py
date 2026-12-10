@@ -1,0 +1,96 @@
+"""The owner's mark on the pictures visitors get (#303, SPEC § 5.5).
+
+A last step on visitor copies, outside both renderers: ``render.py``, the editor and the
+annotation JSON know nothing of it, so the preview/export parity contract is untouched. The
+text is drawn as text and nothing else: never a path, never markup, never logged.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+from .fonts import load_font
+
+CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
+DEFAULT_CORNER = "bottom-right"
+#: By file name, as every font in this project (CLAUDE.md).
+WATERMARK_FONT = "Inter-Regular.ttf"
+MAX_TEXT_LENGTH = 80
+
+# The look (the design's "fixed for now"). A change here changes every stamped picture: bump
+# STAMP_VERSION with it, so that the sets made with the old look read as old.
+STAMP_VERSION = 1
+TEXT_SIZE = 0.022  # font size as a share of the picture's shorter side
+MIN_TEXT_PX = 12
+TEXT_OPACITY = 0.7
+MAX_WIDTH = 0.9  # of the picture's width; a longer line is set smaller
+EDGE_BLUR = 0.1  # the dark edge's blur radius, as a share of the font size
+EDGE_GAIN = 2.2  # one blurred pass is faint; this makes it carry on bright nebulosity
+
+
+@dataclass(frozen=True)
+class Watermark:
+    text: str
+    corner: str
+
+
+def stamp(img: Image.Image, mark: Watermark, fonts_dir: Path) -> None:
+    """Draw ``mark`` onto the RGB picture ``img``, in place: white text at part opacity over a
+    soft dark edge, so it reads on bright nebulosity and on black sky, inset from its corner
+    by its own height. Only the patch under the mark is touched, so a 200-megapixel picture
+    is never copied."""
+    if img.mode != "RGB":
+        raise ValueError("stamp needs an RGB picture")
+    if mark.corner not in CORNERS:
+        raise ValueError("unknown corner")
+    size = max(MIN_TEXT_PX, round(min(img.size) * TEXT_SIZE))
+    font = load_font(fonts_dir, WATERMARK_FONT, size)
+    width = font.getlength(mark.text)
+    limit = img.width * MAX_WIDTH
+    if width > limit:
+        size = max(4, math.floor(size * limit / width))
+        font = load_font(fonts_dir, WATERMARK_FONT, size)
+    # Whole pixels from here on: getbbox answers in floats.
+    left, top, right, bottom = (
+        math.floor(v) if i < 2 else math.ceil(v) for i, v in enumerate(font.getbbox(mark.text))
+    )
+    text_w, text_h = right - left, bottom - top
+    if text_w <= 0 or text_h <= 0:
+        return  # nothing drawable (spaces only): the settings refuse it, this only never fails
+
+    # Where the ink goes: inset from both edges by the font size, or centred on an axis the
+    # picture is too small for.
+    inset_x = min(size, max(0, (img.width - text_w) // 2))
+    inset_y = min(size, max(0, (img.height - text_h) // 2))
+    x = inset_x if "left" in mark.corner else img.width - inset_x - text_w
+    y = inset_y if "top" in mark.corner else img.height - inset_y - text_h
+
+    radius = max(1.0, size * EDGE_BLUR)
+    margin = math.ceil(radius * 3)
+    box = (
+        max(0, x - margin),
+        max(0, y - margin),
+        min(img.width, x + text_w + margin),
+        min(img.height, y + text_h + margin),
+    )
+    patch_size = (box[2] - box[0], box[3] - box[1])
+    # The text's own origin inside the patch: getbbox's offsets are where the ink starts.
+    at = (x - box[0] - left, y - box[1] - top)
+
+    ink = Image.new("L", patch_size, 0)
+    ImageDraw.Draw(ink).text(at, mark.text, fill=255, font=font)
+    edge = ink.filter(ImageFilter.GaussianBlur(radius)).point(
+        lambda a: min(255, round(a * EDGE_GAIN))
+    )
+    region = img.crop(box).convert("RGBA")
+    dark = Image.new("RGBA", patch_size, (0, 0, 0, 255))
+    dark.putalpha(edge)
+    region.alpha_composite(dark)
+    white = Image.new("RGBA", patch_size, (255, 255, 255, 255))
+    white.putalpha(ink.point(lambda a: round(a * TEXT_OPACITY)))
+    region.alpha_composite(white)
+    img.paste(region.convert("RGB"), box)
