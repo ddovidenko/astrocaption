@@ -44,6 +44,7 @@ No multi-user, no roles, no invites in v1.
 | Storage | SQLite (stdlib `sqlite3`, explicit SQL, `PRAGMA user_version` migrations) + filesystem | One container, one volume. Nothing to administer. *M1 note:* no ORM; three tables did not justify the dependency. |
 | Frontend | React 19 + TypeScript + Vite, react-router | Interactive canvas editor needs real state management. |
 | Canvas | react-konva (Konva.js) | Draggable text, hit-testing, zoom/pan, and export-parity math are all easier than raw Canvas 2D. |
+| Gallery viewer | OpenSeadragon | Deep zoom over pre-cut tiles (§ 5.5): tile loading, level choice and pinch are its whole job. Loaded lazily, never by the editor. |
 | State | Zustand | Small, no boilerplate. |
 | Export render | Pillow (server) | Guarantees full-res output regardless of client GPU/memory. |
 | Auth | Stateless HMAC session cookie, `hashlib.scrypt` password (§ 10) | Standard library only; a password reset re-keys every session. |
@@ -237,12 +238,40 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   (≤ 640 px) the groups collapse behind a Filters button that counts what is set (the search box
   stays), so the first card's buttons stay above the fold; the collapse does not open by itself.
   Hover (or tap on touch) swaps the preview
-  to the annotated preview. Click opens a full-size view (the 2048 px preview) with the same
-  hover behaviour and a link to download the full-resolution annotated export. The unannotated
-  original is never public. Every card, on both lists and the full-size view, names its upload
-  day (UTC, the day the From/To range selects on). Every grid card shares one 3:2 box (a portrait image is letterboxed
-  on black) and long titles wrap inside their card; only the full-size view uses the image's own
+  to the annotated preview. Click opens the viewer (below). Every card, on both lists, names its upload
+  day (UTC, the day the From/To range selects on), and so does the viewer. Every grid card shares one 3:2 box (a portrait image is letterboxed
+  on black) and long titles wrap inside their card; only the viewer uses the image's own
   proportions.
+- **The viewer** (`/gallery/:id`, #303) shows one published image filling the window: the site
+  header is put away on this route, the page does not scroll, and "← Gallery" or `Esc` leads
+  back to the list. The picture opens fitted to the window and zooms (wheel, pinch, double-click
+  or double-tap, `+` `−`) and pans (drag) down to its own pixels and no further, drawn from the
+  zoom tiles (§ 7) over the 2048 px preview, which stands in wherever tiles are missing. A
+  picture whose tiles are not cut yet (just published, or exported again) opens on the previews
+  alone and zooms as far as they go; the page looks for the tiles again every 5 s, up to twelve
+  times, and reopens on them. A double-click or double-tap goes round three stops, towards the
+  point pressed: from the whole picture halfway in (the geometric mean of fitted and 100%),
+  from anywhere in between to 100%, and from 100% back to the whole picture. `0` or Fit returns to the whole picture, `1` or 100% goes as far
+  in as the picture gets, its own pixels once tiled; the zoom is always shown as a percentage of
+  the full-size picture's pixels. The arrow keys pan by a quarter of what is in view. Annotations are a **Labels** switch
+  (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,
+  and the switch fades it, so the zoom and the position stay. The unannotated picture is served
+  at preview size only (the original is never public), so with Labels off a deep zoom is soft.
+  The bar (back link, title, upload day, Labels, a link to download the full-resolution
+  annotated export with its pixel size; at ≤ 640 px the day and the size are left out and the
+  title is cut with an ellipsis, whole in its tooltip) and the zoom controls float over the
+  picture and fade after 2.6 s without a pointer move, press, wheel turn or key; they stay
+  while one of them has keyboard focus or the pointer rests on one, and a press that brings
+  them back does not also activate the control under it. Ctrl/Cmd key combinations stay the
+  browser's. A zoom control that has run out is `aria-disabled`, so it keeps the focus. A
+  viewer left open across a re-export reads the item again when a tile fails (at most every
+  5 s) and follows it: to the previews while the new tiles are cut, then to the tiles.
+  Failures are said in the page's words: "This image is not published." when it was
+  unpublished meanwhile, "The picture could not be loaded. Check your connection and reload the
+  page." when a preview will not load, and "The zoom viewer could not be loaded." with a Reload
+  button over the still picture when the viewer's own code does not arrive.
+  The viewer is OpenSeadragon (BSD-3-Clause), fetched only when a picture is opened; its
+  licence text is served at `/licenses/openseadragon.txt`.
 - `public_gallery_enabled` (config, default true; env `ASTROCAPTION_PUBLIC_GALLERY`) switches
   the whole public surface off: every `/api/gallery` route answers 404 and the logged-out `/`
   shows only the site title and a sign-in link. While it is on, a visitor's navigation is
@@ -262,7 +291,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   crawlers out of the owner routes and the owner API while allowing `/api/gallery/` and
   `/api/health`, which the preview-card image and a rendering crawler need. Behind nginx the
   proxy must forward `Host` (INSTALL), or every absolute link names the upstream address. The
-  app sets the same title on the full-size view when a visitor navigates to it in-app.
+  app sets the same title on the viewer when a visitor navigates to it in-app.
 
 ### 5.6 Catalogues
 

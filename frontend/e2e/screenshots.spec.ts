@@ -51,14 +51,15 @@ test('capture the README screenshots', async ({ page, browser }) => {
   const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
   const pub = await visitor.newPage()
   try {
+    // The viewer (SPEC § 5.5): labels on, fitted to the window, its controls showing.
+    const tiled = pub.waitForResponse((res) => /\/tiles\/annotated\//.test(res.url()) && res.status() === 200)
     await pub.goto(`/gallery/${image!.id}`)
-    const galleryCard = pub.locator('.gallery-card')
-    await expect(galleryCard).toBeVisible()
-    // Hovering reveals the annotated preview (SPEC § 5.5); that is the picture worth showing.
-    await galleryCard.hover()
-    const overlay = galleryCard.locator('img.overlay')
-    await expect(overlay).toHaveCSS('opacity', '1')
-    await expect.poll(() => overlay.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0)
+    await expect(pub.getByTestId('zoom-stage').locator('canvas').first()).toBeVisible()
+    await tiled
+    await expect(pub.getByTestId('zoom-readout')).toHaveText(/%$/)
+    await pub.waitForTimeout(800) // let the tiles paint and the fit settle
+    await pub.mouse.move(640, 400) // the controls fade when nothing moves
+    await expect(pub.locator('.viewer-bar')).toHaveCSS('opacity', '1')
     await pub.screenshot({ path: resolve(OUT, 'gallery-image.png'), fullPage: true })
   } finally {
     await visitor.close()

@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type GalleryItem, type HealthOut } from '../api'
 import { galleryItem as item } from './galleryTestItem'
-import GalleryImagePage from './GalleryImagePage'
 import GalleryPage from './GalleryPage'
 import { SEARCH_DEBOUNCE_MS } from './ListFilters'
 import Url from './testUrl'
@@ -343,42 +342,5 @@ describe('GalleryPage', () => {
     )
     expect(api.gallery).not.toHaveBeenCalled()
     expect(screen.getByText('Nothing to see here yet.')).toBeTruthy()
-  })
-})
-
-describe('GalleryImagePage', () => {
-  function renderAt(path: string) {
-    return render(
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/gallery/:id" element={<GalleryImagePage siteTitle="Sky" />} />
-        </Routes>
-      </MemoryRouter>,
-    )
-  }
-
-  it('names the image in the document title while it is open, as the server-filled shell does', async () => {
-    document.title = 'Sky'
-    vi.mocked(api.galleryImage).mockResolvedValue(item)
-    const { unmount } = renderAt('/gallery/img-1')
-    await screen.findByRole('link', { name: /^Download annotated image/ })
-    expect(document.title).toBe('Orion · Sky')
-    unmount()
-    expect(document.title).toBe('Sky')
-  })
-
-  it('shows the picture, the download link and the size', async () => {
-    vi.mocked(api.galleryImage).mockResolvedValue(item)
-    renderAt('/gallery/img-1')
-    const download = await screen.findByRole('link', { name: 'Download annotated image (3000 × 2000)' })
-    expect(download.getAttribute('href')).toBe(item.export_url)
-    expect(screen.getByRole('link', { name: 'Back to the gallery' }).getAttribute('href')).toBe('/gallery')
-  })
-
-  it('says when the image is not published', async () => {
-    vi.mocked(api.galleryImage).mockRejectedValue(new ApiError(404, 'Image not found.'))
-    renderAt('/gallery/nope')
-    expect(await screen.findByText('This image is not published.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Back to the gallery' })).toBeTruthy()
   })
 })

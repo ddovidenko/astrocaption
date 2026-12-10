@@ -165,21 +165,29 @@ on Konva, on condition that it is free to include (it is).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ ← Gallery   Veil Nebula · uploaded 12 Oct 2026     [Labels ●] [↓ Download] │
-│                                                                      │
+│ ← Gallery  Veil Nebula · uploaded 12 Oct 2026   [Labels ●] [↓ Download] │  ← floats over the
+│                                                                      │    picture, fades when idle
 │ ‹                                                                  › │
-│                      (the picture, edge to edge,                     │
-│                        dark surround, zoom + pan)                    │
+│                 (the picture, the whole window, dark                 │
+│                       surround, zoom + pan)                          │
 │                                                                      │
-│                                                       [−] [fit] [+]  │
+│                                          [−] 12% [+] | Fit | 100%    │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- `GalleryImagePage` becomes the viewer: a dark stage filling the window under the site header
-  **(builder's call: the site header stays, so navigation and Log in remain reachable)**, the
-  picture fitted to it on arrival, a thin bar of controls over or above it. The exact look is
-  settled against the owner's UI polish bar with a mock-up or a `make dev` smoke test before
-  the PR is committed.
+- `GalleryImagePage` becomes the viewer. **Decided with the owner on a working mock-up
+  (2026-12-08): the page is immersive and its controls float.** The site header is not shown on
+  `/gallery/:id`; the dark stage is the whole window (`100dvh`) and the page does not scroll.
+  "← Gallery" in the viewer's bar is the way out (and `Esc`).
+- The bar (back link, title, upload day, Labels switch, Download with the pixel size) lies over
+  the top of the picture on a dark gradient; the zoom cluster (−, the zoom as a percentage of
+  the picture's own pixels, +, Fit, 100%) is a pill at the bottom right. All of them fade out
+  after 2.6 s without a pointer move, press, wheel or key and return on the next one. They stay
+  while keyboard focus is inside one of them or the pointer rests on one, and a visitor who
+  prefers reduced motion gets no fade animation **(builder's calls)**. A short note ("Labels
+  off") confirms the switch.
+- The same route, with the same hidden header, shows "This image is not published." and the
+  back link when there is nothing to show.
 - OpenSeadragon is loaded with `React.lazy`/dynamic import so the list pages do not carry it,
   and wrapped in one component (`ZoomViewer`) that takes the two tile sets or preview URLs and a
   `labels` boolean. Its own navigation buttons are off; ours are React buttons.
@@ -189,8 +197,12 @@ on Konva, on condition that it is free to include (it is).
   zoomed in past the preview's pixels who switches Labels off therefore sees the preview
   enlarged and soft, at the same position **(builder's call: no jump in zoom and no disabled
   switch; to be judged at the smoke test)**.
-- Controls: wheel / pinch / double-click or double-tap zoom, drag pan, `+` `−` `0` (fit) keys,
-  `L` labels, `←` `→` previous / next, `Esc` back to the list. Zoom stops at 100 % of the
+- Controls: wheel / pinch zoom, drag pan, `+` `−` `0` (fit) `1` (100 %) keys, `L` labels, `Esc`
+  back to the list. A double-click or double-tap goes round three stops: whole picture →
+  halfway in → 100 % → whole picture (owner's request at the PR 2 smoke test, 2026-12-09).
+  `←` `→` `↑` `↓` pan a zoomed picture (owner liked this at the same smoke test); for PR 3 the
+  proposal is that `←` `→` step to the previous / next image while the picture is fitted and
+  pan once it is zoomed, to be confirmed in that PR's plan. Zoom stops at 100 % of the
   largest picture shown **(builder's call: no upscaling beyond the pixels)**. Every control is a
   real button with a label, reachable by keyboard.
 - The Labels choice persists across Previous / Next within the visit (a URL parameter is not
@@ -200,7 +212,10 @@ on Konva, on condition that it is free to include (it is).
   list. The page's canonical link ignores the query (as the list's already does). The next
   picture's 2048 px preview is fetched ahead.
 - Loading and failure: the preview shows at once under the tiles; a tile that fails leaves the
-  coarser level in place. "This image is not published." stays as it is.
+  coarser level in place. A viewer left open across a re-export has tiles that now answer
+  404: on a failed tile the page reads the item again (at most once every few seconds) and, if
+  its tile address changed, reopens the picture fitted to the window **(builder's call: the
+  zoom position is not kept across that rare reopen)**. "This image is not published." stays as it is.
 - Touch: `touch-action: none` on the stage, the page itself does not scroll on this route, the
   controls are at least 44 px. Pinch is not on any manual smoke list (devtools cannot do it);
   it is covered by OpenSeadragon and checked on the owner's iPhone after the release.
@@ -281,7 +296,8 @@ on Konva, on condition that it is free to include (it is).
 ## Suggested split (builder's call)
 
 1. Tiles: the measurement, `tiles.py`, the cutting task, the tile route, `zoom` on the item.
-2. Viewer: the dependency, `ZoomViewer`, the new page, Labels switch, keys, fallback.
+2. Viewer: the dependency, `ZoomViewer`, the new page, Labels switch, keys, fallback. No
+   Previous / Next yet: the arrows and the "n of N" count arrive with 3.
 3. Previous / Next: `neighbours`, the filter query on the links.
 4. The setting and the plain set, with the config page checkbox; SPEC and INSTALL.
 5. The watermark: config and config page, the stamp, the `public/` files, the staleness digest;
