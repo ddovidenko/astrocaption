@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, type WatermarkCorner } from '../api'
 
 /** How long the typing has to pause before the sample is asked for. */
@@ -13,18 +13,30 @@ export default function WatermarkSample({ text, corner }: { text: string; corner
   const wanted = text.trim()
   const [sample, setSample] = useState<{ of: string; url: string | null; error: string | null } | null>(null)
 
+  // The address of the picture on screen. It is let go of when the next one takes its place
+  // and when the panel goes, never before: a text cleared and typed again shows the last
+  // sample until the new one arrives.
+  const held = useRef<string | null>(null)
+  useEffect(
+    () => () => {
+      if (held.current) URL.revokeObjectURL(held.current)
+    },
+    [],
+  )
+
   useEffect(() => {
     if (!wanted) return
     let cancelled = false
-    let url: string | null = null
     const of = `${corner} ${wanted}`
     const timer = window.setTimeout(() => {
       api
         .watermarkSample(wanted, corner)
         .then((picture) => {
           if (cancelled) return
-          url = URL.createObjectURL(picture)
-          setSample({ of, url, error: null })
+          const previous = held.current
+          held.current = URL.createObjectURL(picture)
+          setSample({ of, url: held.current, error: null })
+          if (previous) URL.revokeObjectURL(previous)
         })
         .catch((err: unknown) => {
           // The server's sentence when it has one (a text it refuses); else plain words.
@@ -34,7 +46,6 @@ export default function WatermarkSample({ text, corner }: { text: string; corner
     return () => {
       cancelled = true
       window.clearTimeout(timer)
-      if (url) URL.revokeObjectURL(url) // the picture on screen is already drawn
     }
   }, [wanted, corner])
 

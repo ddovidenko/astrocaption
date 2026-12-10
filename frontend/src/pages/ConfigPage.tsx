@@ -224,8 +224,9 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           </span>
           <span className="field-note">
             Applies to the gallery's pictures, the zoom and the download, not to your own files. Saving a change
-            here re-makes the pictures of every published image, which can take a few minutes; until then visitors
-            see the previous ones.
+            here re-makes the pictures of every published image in the background, which can take a few minutes.
+            Right after it is switched on the gallery is briefly empty; after a later change visitors see the
+            previous mark until each picture is re-made.
           </span>
         </label>
         <div className="row2 watermark-fields">

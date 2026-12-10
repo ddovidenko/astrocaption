@@ -99,7 +99,12 @@ gallery). Right after you switch it on, the gallery is empty for the few seconds
 previews take, and zoom and download return image by image; after a later change, visitors
 keep seeing the previous mark until each picture is re-made. Switching it off shows your
 clean files at once. If you edit `config.json` by hand instead, the gallery follows at once
-and the re-making waits for the next start.
+and the re-making waits for the next start: after switching it on by hand the gallery stays
+empty until you restart the app. A hand edit that leaves `"watermark_enabled"` on with no
+usable `"watermark_text"` (missing, longer than 80 characters, more than one line), or sets
+`"watermark_enabled"` to something other than `true` or `false`, does not switch the mark
+off: the gallery shows nothing until the text is repaired or the switch is `false`, and the
+log says so at start-up. Your pictures are never shown clean because of a typo.
 
 **Unlabelled zoom** is off unless you switch it on. Off, a visitor sees your photo without
 labels only at preview size (2048 px); the full resolution exists publicly only with the

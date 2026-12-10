@@ -27,6 +27,7 @@ from .models import (
     MAX_WATERMARK_TEXT,
     MIN_UPLOAD_MB,
     StyleOverrides,
+    is_one_line,
     validate_dropping_bad_fields,
 )
 
@@ -314,8 +315,20 @@ def is_watermark_text(value: object) -> bool:
     return (
         isinstance(value, str)
         and len(value.strip()) <= MAX_WATERMARK_TEXT
-        and all(ch.isprintable() for ch in value.strip())
+        and is_one_line(value.strip())
     )
+
+
+def _watermark_enabled(cfg: Mapping[str, object]) -> bool:
+    """Off when unset. A value that is there and is not true/false counts as on: the owner
+    wrote something about wanting a mark, and reading that as "none" would publish clean
+    pictures. With no usable text beside it, the gallery then shows nothing
+    (``watermark.watermark_blocked``) until the file is repaired."""
+    raw = cfg.get("watermark_enabled")
+    if raw is None or isinstance(raw, bool):
+        return bool(raw)
+    log.warning("watermark_enabled in config.json is not true/false; taken as on")
+    return True
 
 
 def _watermark_text(cfg: Mapping[str, object]) -> str:
@@ -477,9 +490,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         site_title=str(title),
         public_gallery_enabled=gallery_on,
         public_plain_zoom=plain_zoom,
-        watermark_enabled=_bool_from_config(
-            cfg, "watermark_enabled", default=False, otherwise="the watermark stays off"
-        ),
+        watermark_enabled=_watermark_enabled(cfg),
         watermark_text=_watermark_text(cfg),
         watermark_corner=_watermark_corner(cfg),
         catalogues_show_missing=_bool_from_config(cfg, "catalogues_show_missing", default=False),

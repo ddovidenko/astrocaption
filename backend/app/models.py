@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -509,6 +510,18 @@ class ImageRecord(BaseModel):
 
 MIN_UPLOAD_MB = 1
 MAX_WATERMARK_TEXT = 80  # characters of the owner's mark on visitor copies (#303)
+
+# Control characters, line and paragraph separators, and code points that are nobody's
+# character. Not ``str.isprintable``: that also refuses the no-break space of a name and the
+# joiners Persian and several Indic scripts write with.
+_NOT_IN_ONE_LINE = frozenset({"Cc", "Zl", "Zp", "Cs", "Co", "Cn"})
+
+
+def is_one_line(text: str) -> bool:
+    """Whether ``text`` is a single line of ordinary characters."""
+    return all(unicodedata.category(ch) not in _NOT_IN_ONE_LINE for ch in text)
+
+
 MAX_UPLOAD_MB = 1024  # the bounds config.json is clamped to and PUT /api/config validates
 
 
@@ -806,7 +819,7 @@ class WatermarkSample(BaseModel):
     @field_validator("text")
     @classmethod
     def _one_printable_line(cls, value: str) -> str:
-        if not all(ch.isprintable() for ch in value):
+        if not is_one_line(value):
             raise PydanticCustomError("not_one_line", "must be one line of plain text")
         return value
 
@@ -891,7 +904,7 @@ class ConfigUpdate(BaseModel):
     @field_validator("watermark_text")
     @classmethod
     def _one_printable_line(cls, value: str | None) -> str | None:
-        if value is not None and not all(ch.isprintable() for ch in value):
+        if value is not None and not is_one_line(value):
             raise PydanticCustomError("not_one_line", "must be one line of plain text")
         return value
 

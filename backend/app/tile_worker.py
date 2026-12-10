@@ -40,7 +40,7 @@ from .tiles import (
     remove_set,
     tiles_dir,
 )
-from .watermark import active_watermark, stamp
+from .watermark import active_watermark, stamp, watermark_blocked
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +91,14 @@ class TileWorker:
                 await self.remove_plain()
             except Exception:
                 log.exception("tiles: could not remove the unlabelled sets; nothing serves them")
-        if active_watermark(self.settings) is None:
+        if watermark_blocked(self.settings):
+            # Not "no watermark": the owner switched one on and its text is gone. What was
+            # stamped stays, and the gallery shows nothing rather than clean pictures.
+            log.error(
+                "tiles: the watermark is switched on but has no usable text; the gallery "
+                "shows nothing until watermark_text is set or watermark_enabled is off"
+            )
+        elif active_watermark(self.settings) is None:
             # Likewise the stamped copies of a watermark that is no more.
             try:
                 await self.remove_public()
@@ -293,19 +300,26 @@ class TileWorker:
             removed = await asyncio.to_thread(remove_plain_sets, self.settings)
         if removed:
             log.info("tiles: removed %d unlabelled set(s); the setting is off", removed)
+        if self.settings.public_plain_zoom:
+            await self.queue_stale()  # on again mid-removal: see remove_public
 
     async def remove_public(self) -> None:
         """Remove every image's stamped copies, between cuts. For the watermark going off:
         the gallery serves the clean files from that moment, this only gives the disk back."""
         async with self.lock:
-            if active_watermark(self.settings) is not None:
-                # Switched on again while this waited: these are a watermark's copies again,
-                # and what is old among them is re-made, not deleted.
+            if self.settings.watermark_enabled:
+                # Switched on again while this waited (or on with its text missing): these
+                # are a watermark's copies, and what is old among them is re-made, not deleted.
                 log.info("tiles: the watermark is on again; the stamped copies are kept")
                 return
             removed = await asyncio.to_thread(remove_public_sets, self.settings)
         if removed:
             log.info("tiles: removed the stamped copies of %d image(s); no watermark", removed)
+        if active_watermark(self.settings) is not None:
+            # Switched on again while the copies were being deleted: the look for old sets saw
+            # them still there and queued nothing. Without this they would stay missing, and
+            # their images out of the gallery, until the next start.
+            await self.queue_stale()
 
     def remove_plain_soon(self) -> None:
         """``remove_plain`` in the background, for a caller that must not wait for a cut."""

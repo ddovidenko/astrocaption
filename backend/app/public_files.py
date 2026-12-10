@@ -24,9 +24,9 @@ from PIL import Image
 
 from .config import Settings
 from .models import ImageRecord
-from .storage import PREVIEW_QUALITY, render_dir
+from .storage import PREVIEW_QUALITY, export_exists, render_dir
 from .tiles import META, export_source, remove_set, swap_in
-from .watermark import Watermark, stamp
+from .watermark import Watermark, active_watermark, stamp, watermark_blocked
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +94,17 @@ def public_version(set_dir: Path) -> str | None:
     None when there is no set."""
     source = _source(set_dir)
     return None if source is None else hashlib.sha256(source.encode()).hexdigest()[:12]
+
+
+def listable(settings: Settings, rec: ImageRecord) -> bool:
+    """Whether the public pages have what they show of ``rec``: its export files and, while
+    there is a watermark, its stamped previews. Without those the image is not in the gallery
+    at all, for the moments until they are made: never a clean picture in their place. The
+    one rule for the list, the item, the files, the neighbours, the Catalogues pages, the
+    sitemap and the head tags."""
+    if watermark_blocked(settings) or not export_exists(settings, rec):
+        return False
+    return active_watermark(settings) is None or previews_exist(settings, rec.id)
 
 
 def _write_meta(directory: Path, source: str) -> None:

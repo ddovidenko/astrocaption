@@ -641,7 +641,6 @@ def test_unreadable_watermark_settings_mean_no_watermark_and_are_not_echoed(
 ) -> None:
     secretish = "x" * 200
     for bad in (
-        {"watermark_enabled": "yes", "watermark_text": "ok"},
         {"watermark_enabled": True, "watermark_text": secretish},
         {"watermark_enabled": True, "watermark_text": "two\nlines"},
         {"watermark_enabled": True, "watermark_text": 7},
@@ -652,7 +651,7 @@ def test_unreadable_watermark_settings_mean_no_watermark_and_are_not_echoed(
         from app.watermark import active_watermark
 
         assert active_watermark(s) is None, bad
-    assert "watermark_text" in caplog.text and "watermark_enabled" in caplog.text
+    assert "watermark_text" in caplog.text
     assert secretish not in caplog.text and "two" not in caplog.text
     (tmp_path / "config.json").write_text(
         json.dumps(
@@ -680,3 +679,43 @@ def test_the_watermark_digest_follows_the_text_and_the_corner(tmp_path: Path) ->
     assert watermark_digest(dataclasses.replace(on, watermark_text="sky2")) != digest
     assert watermark_digest(dataclasses.replace(on, watermark_corner="top-left")) != digest
     assert "sky" not in digest
+
+
+def test_one_line_text_allows_what_names_need_and_refuses_line_breaks() -> None:
+    from app.models import is_one_line
+
+    for fine in (
+        "Dmitry D.",
+        "a\u00a0b",
+        "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+        "© 2026 • Sky",
+    ):
+        assert is_one_line(fine), fine
+    for bad in ("two\nlines", "tab\there", "a\u2028b", "a\u2029b", "bell\x07"):
+        assert not is_one_line(bad), repr(bad)
+
+
+def test_a_watermark_switched_on_but_unusable_is_not_quietly_off(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The owner asked for a mark. A hand edit that breaks it must not publish clean pictures:
+    the gallery shows nothing until it is repaired (``watermark_blocked``)."""
+    from app.watermark import active_watermark, watermark_blocked
+
+    for broken in (
+        {"watermark_enabled": True, "watermark_text": "x" * 200},
+        {"watermark_enabled": True},
+        {"watermark_enabled": "true", "watermark_text": ""},
+    ):
+        (tmp_path / "config.json").write_text(json.dumps(broken))
+        with caplog.at_level(logging.WARNING):
+            s = load_settings(env_for(tmp_path))
+        assert s.watermark_enabled is True, broken
+        assert active_watermark(s) is None and watermark_blocked(s) is True, broken
+    # An unreadable switch beside a usable text: on, which is the careful reading.
+    (tmp_path / "config.json").write_text(
+        json.dumps({"watermark_enabled": "true", "watermark_text": "sky"})
+    )
+    s = load_settings(env_for(tmp_path))
+    assert active_watermark(s) is not None and watermark_blocked(s) is False
+    assert watermark_blocked(load_settings(env_for(tmp_path / "elsewhere"))) is False

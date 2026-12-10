@@ -690,3 +690,39 @@ def test_the_watermark_sample_is_the_owners_and_writes_nothing(
             "/api/config/watermark-sample", json={"text": "sky", "corner": "top-left"}
         )
         assert refused.status_code == 401
+
+
+def test_a_text_that_cannot_be_drawn_is_refused_at_the_door(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refusal = {"detail": "The watermark text has nothing that can be drawn. Nothing was changed."}
+    with owner_client(tmp_path, monkeypatch) as client:
+        resp = client.put(
+            "/api/config", json={"watermark_text": "\ufe0f", "watermark_enabled": True}
+        )
+        assert resp.status_code == 422 and resp.json() == refusal
+        assert "watermark_enabled" not in read_config(tmp_path)
+        sample = client.post(
+            "/api/config/watermark-sample", json={"text": "\ufe0f", "corner": "top-left"}
+        )
+        assert sample.status_code == 422 and sample.json() == refusal
+        # A name with a no-break space is a name.
+        ok = client.put(
+            "/api/config", json={"watermark_text": "D.\u00a0Sky", "watermark_enabled": True}
+        )
+        assert ok.status_code == 200, ok.text
+
+
+def test_a_hand_broken_watermark_does_not_block_other_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        path = tmp_path / "data" / "config.json"
+        cfg = json.loads(path.read_text())
+        cfg["watermark_enabled"] = True  # with no text: a state only a hand edit reaches
+        path.write_text(json.dumps(cfg))
+        assert client.get("/api/config").json()["watermark_enabled"] is True
+        assert client.put("/api/config", json={"site_title": "Still mine"}).status_code == 200
+        assert client.put("/api/config", json={"watermark_corner": "top-left"}).status_code == 200
+        off = client.put("/api/config", json={"watermark_enabled": False})
+        assert off.status_code == 200 and off.json()["watermark_enabled"] is False

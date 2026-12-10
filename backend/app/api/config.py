@@ -15,7 +15,7 @@ from ..db import Database
 from ..fonts import list_fonts
 from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults, WatermarkSample
 from ..tile_worker import TileWorker
-from ..watermark import Watermark, active_watermark, stamp, watermark_digest
+from ..watermark import Watermark, active_watermark, draws, stamp, watermark_digest
 from ..worker import SolveWorker
 from .deps import DbDep, SettingsDep, TileWorkerDep, WorkerDep, require_owner
 from .errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_guard
@@ -68,6 +68,9 @@ def _locked_message(locked: list[str], settings: Settings) -> str:
 
 
 WATERMARK_NEEDS_TEXT = "Enter the watermark text before switching the watermark on."
+# Characters the settings allow and no font has ink for (a joiner, a variation selector), or a
+# font that cannot be read: saved, every picture would be "watermarked" and clean.
+WATERMARK_DRAWS_NOTHING = "The watermark text has nothing that can be drawn. Nothing was changed."
 
 
 def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | None]:
@@ -93,9 +96,15 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     if body.watermark_corner is not None:
         updates["watermark_corner"] = body.watermark_corner
     # As it would stand after this save: on, with nothing to draw, is not a state to be in.
-    enabled = updates.get("watermark_enabled", settings.watermark_enabled)
-    if enabled and not updates.get("watermark_text", settings.watermark_text):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_NEEDS_TEXT)
+    # Asked only of a save that touches the two (a hand-edited file may already be in that
+    # state, and must not make every other setting unsavable).
+    if "watermark_enabled" in updates or "watermark_text" in updates:
+        enabled = updates.get("watermark_enabled", settings.watermark_enabled)
+        text = updates.get("watermark_text", settings.watermark_text)
+        if enabled and not text:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_NEEDS_TEXT)
+        if enabled and isinstance(text, str) and not draws(text, settings.fonts_dir):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_DRAWS_NOTHING)
     if body.catalogues_show_missing is not None:
         updates["catalogues_show_missing"] = body.catalogues_show_missing
     if body.catalogues_show_completion is not None:
@@ -147,13 +156,18 @@ async def _follow_watermark(tile_worker: TileWorker, *, on: bool) -> None:
         queued = await tile_worker.queue_stale()
         log.info("tiles: the watermark changed; %d image(s) to re-make", queued)
     except Exception:
-        log.exception("tiles: could not queue the re-making; the next start does it")
+        log.exception(
+            "tiles: could not queue the re-making of the visitors' copies; with a watermark "
+            "on, images without stamped previews stay out of the gallery until the next start"
+        )
 
 
 @router.post("/config/watermark-sample")
 async def watermark_sample(body: WatermarkSample, settings: SettingsDep, db: DbDep) -> Response:
     """What the mark looks like, for the config page: the real stamp on the newest published
     picture's preview, or on a dark sky when there is none. Made in memory; nothing is kept."""
+    if not await asyncio.to_thread(draws, body.text, settings.fonts_dir):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_DRAWS_NOTHING)
     jpeg = await asyncio.to_thread(_sample, settings, db, Watermark(body.text, body.corner))
     return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
@@ -164,8 +178,13 @@ def _sample(settings: Settings, db: Database, mark: Watermark) -> bytes:
         try:
             with Image.open(settings.data_dir / rec.preview_path) as opened:
                 picture = opened.convert("RGB")
-        except OSError:
-            picture = None  # the sample is a convenience: the stand-in below will do
+        except OSError as exc:
+            # The sample is a convenience and the stand-in below will do; the same unreadable
+            # preview will fail that image's stamping, so the log says which.
+            log.warning(
+                "watermark sample: cannot read the preview of %s: %s", rec.id, type(exc).__name__
+            )
+            picture = None
     if picture is None:
         picture = Image.linear_gradient("L").resize((1200, 800)).point(lambda v: 6 + v // 6)
         picture = Image.merge("RGB", (picture, picture, picture.point(lambda v: v + 10)))

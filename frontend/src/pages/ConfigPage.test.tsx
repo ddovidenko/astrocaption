@@ -103,7 +103,7 @@ describe('ConfigPage', () => {
 
   describe('the Watermark panel (#303)', () => {
     const NOTE =
-      'Applies to the gallery\'s pictures, the zoom and the download, not to your own files. Saving a change here re-makes the pictures of every published image, which can take a few minutes; until then visitors see the previous ones.'
+      'Applies to the gallery\'s pictures, the zoom and the download, not to your own files. Saving a change here re-makes the pictures of every published image in the background, which can take a few minutes. Right after it is switched on the gallery is briefly empty; after a later change visitors see the previous mark until each picture is re-made.'
     const enabled = () => screen.getByLabelText(/^\s*Watermark the pictures visitors see/) as HTMLInputElement
     const text = () => screen.getByLabelText('Watermark text') as HTMLInputElement
     const corner = () => screen.getByLabelText('Corner') as HTMLSelectElement

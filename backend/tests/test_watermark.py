@@ -85,3 +85,20 @@ def test_stamp_works_in_place_and_keeps_mode_and_size() -> None:
 def test_a_tiny_picture_still_gets_a_whole_mark() -> None:
     left, top, right, bottom = changed_box(stamped((160, 120), "bottom-right", "sky"), GREY)
     assert left >= 0 and top >= 0 and right <= 160 and bottom <= 120
+
+
+@pytest.mark.parametrize("text", ["\ufe0f", "\u180b\u17b4", "\u034f"])
+def test_a_text_with_nothing_to_draw_is_refused_not_passed_over(text: str) -> None:
+    """Such a text would otherwise leave the picture clean under a name that says "stamped"."""
+    img = Image.new("RGB", (1200, 800), GREY)
+    with pytest.raises(ValueError, match="nothing to draw"):
+        stamp(img, Watermark(text, "bottom-right"), FONTS_DIR)
+    assert ImageChops.difference(img, Image.new("RGB", img.size, GREY)).getbbox() is None
+
+
+def test_draws_tells_a_drawable_text_from_one_that_is_not() -> None:
+    from app.watermark import draws
+
+    assert draws("sky.example.test", FONTS_DIR) is True
+    assert draws("\ufe0f", FONTS_DIR) is False
+    assert draws("sky", FONTS_DIR / "no-such-dir") is False  # no font: nothing can be drawn

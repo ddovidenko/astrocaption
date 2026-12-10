@@ -300,6 +300,17 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   switching the watermark off serves the owner's files with that save, removes the stamped
   copies in the background and cuts the tiles again without the mark. A stamp that fails is
   logged and leaves the image without that copy, never with a clean one.
+  The text is one line (no control characters or line separators; no-break spaces and the
+  joiners some scripts need are fine) and must leave ink: a text the font draws nothing for
+  is refused at the save and by the sample (422 `The watermark text has nothing that can be
+  drawn. Nothing was changed.`), and `stamp` raises for one rather than pass a clean picture
+  on. One rule, `public_files.listable`, decides what every public page shows of an image:
+  the list, the item, the files, the neighbours, the Catalogues pages, the sitemap and the
+  head tags; under a watermark the link-preview picture's address and the tiles' addresses
+  name the stamp, so they change with it. **Switched on but unusable** (`watermark_enabled`
+  true, or not a JSON boolean, with no usable text: only a hand edit of `config.json` gets
+  there) is not "off": the gallery shows nothing, what was stamped is kept, and the log says
+  so at every start, until the text is back or the switch is off.
 - `public_plain_zoom` (config, default false; env `ASTROCAPTION_PUBLIC_PLAIN_ZOOM`; the config
   page's "Unlabelled zoom" checkbox, under "Public gallery" and unavailable while that is off)
   lets visitors zoom the photo without labels at full resolution (#303). It publishes the

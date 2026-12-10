@@ -612,3 +612,66 @@ def test_a_stamp_that_fails_leaves_nothing_a_visitor_could_be_given(
     assert not public_files.previews_exist(on, rec.id)
     assert not public_files.download_exists(on, rec.id)
     assert meta_of(on) is None  # and no tiles cut from an unstamped picture
+
+
+def test_a_removal_overtaken_by_the_watermark_coming_back_leaves_nothing_hidden(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Off, then on again while the stamped copies are being deleted: the look for old sets
+    saw them still there. They are queued again when the deletion is done."""
+    from app.public_files import previews_are_current
+
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+    worker = make_tile_worker(settings, db)  # the watermark is off as the removal begins
+    from app.config import SettingsSource
+    from app.public_files import remove_public_sets as real
+
+    def removed_then_on_again(current: Settings) -> int:
+        count = real(current)
+        worker._source = SettingsSource(on)
+        return count
+
+    monkeypatch.setattr(tile_worker, "remove_public_sets", removed_then_on_again)
+
+    async def run() -> None:
+        worker._task = asyncio.create_task(worker._run())
+        await worker.remove_public()
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert previews_are_current(on, rec)
+
+
+def test_a_watermark_that_is_on_but_unusable_keeps_what_was_stamped(
+    settings: Settings, db: Database, caplog: pytest.LogCaptureFixture
+) -> None:
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+    blocked = dataclasses.replace(settings, watermark_enabled=True, watermark_text="")
+    worker = make_tile_worker(blocked, db)
+
+    async def run() -> None:
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(run())
+    assert (render_dir(settings, rec.id) / "public").is_dir()  # not thrown away as "no watermark"
+    assert "the watermark is switched on but has no usable text" in caplog.text
+
+
+def test_a_failed_removal_under_public_names_the_image(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.tiles import _log_rm_error
+
+    path = settings.data_dir / "renders" / "img-9" / ".public-abc-old" / "previews" / "preview.jpg"
+    with caplog.at_level(logging.WARNING, logger="app.tiles"):
+        _log_rm_error(None, str(path), PermissionError(13, "Permission denied"))
+    assert "img-9/.public-abc-old/previews/preview.jpg: Permission denied" in caplog.text
+    assert str(settings.data_dir) not in caplog.text

@@ -38,6 +38,28 @@ class Watermark:
     corner: str
 
 
+NOTHING_TO_DRAW = "the watermark has nothing to draw"
+
+
+def draws(text: str, fonts_dir: Path) -> bool:
+    """Whether ``text`` leaves a mark at all: some characters the settings allow have no ink
+    (a variation selector, a joiner on its own), and a font that cannot be read draws none
+    either. Asked before a text is saved, so that "watermarked" never means "clean"."""
+    trial = Image.new("RGB", (400, 300), (0, 0, 0))
+    try:
+        stamp(trial, Watermark(text, CORNERS[0]), fonts_dir)
+    except Exception:  # noqa: BLE001 - whatever the reason (no ink, no font), nothing is drawn
+        return False
+    return trial.getbbox() is not None
+
+
+def watermark_blocked(settings: Settings) -> bool:
+    """The watermark is switched on and there is none to put on: a state the API refuses to
+    save and only a hand edit of config.json reaches. The owner asked for marked pictures, so
+    the gallery shows none rather than clean ones until the text is back."""
+    return settings.watermark_enabled and active_watermark(settings) is None
+
+
 def active_watermark(settings: Settings) -> Watermark | None:
     """The mark visitor copies carry now, or None: there is one only while the setting is on
     and there is a text to draw (the API refuses to save "on" without one; a hand-edited file
@@ -81,7 +103,8 @@ def stamp(img: Image.Image, mark: Watermark, fonts_dir: Path) -> None:
     )
     text_w, text_h = right - left, bottom - top
     if text_w <= 0 or text_h <= 0:
-        return  # nothing drawable (spaces only): the settings refuse it, this only never fails
+        # Returning would leave the picture clean under a name that says it is stamped.
+        raise ValueError(NOTHING_TO_DRAW)
 
     # Where the ink goes: inset from both edges by the font size, or centred on an axis the
     # picture is too small for.
@@ -104,6 +127,8 @@ def stamp(img: Image.Image, mark: Watermark, fonts_dir: Path) -> None:
 
     ink = Image.new("L", patch_size, 0)
     ImageDraw.Draw(ink).text(at, mark.text, fill=255, font=font)
+    if ink.getbbox() is None:  # a box with no ink in it: the same thing
+        raise ValueError(NOTHING_TO_DRAW)
     edge = ink.filter(ImageFilter.GaussianBlur(radius)).point(
         lambda a: min(255, round(a * EDGE_GAIN))
     )

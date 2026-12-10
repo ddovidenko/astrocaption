@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import io
+import json
 import logging
 import shutil
 import threading
@@ -1136,3 +1137,75 @@ def test_the_image_page_of_a_picture_not_yet_stamped_is_the_plain_shell(
         assert visible_image(on, db, image["id"]) is None
         off = dataclasses.replace(on, watermark_enabled=False)
         assert visible_image(off, db, image["id"]) is not None
+
+
+def test_everything_public_follows_the_one_rule_for_an_image_not_yet_stamped(
+    settings: Settings,
+    fake_solver: FakeSolver,
+    sample_jpeg: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sitemap, the catalogue pages and the gallery's own head tags must not point at a
+    picture the gallery does not show."""
+    from app import seo
+
+    def never(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tile_worker, "make_previews", never)
+    with marked_app(settings, fake_solver) as (client, on):
+        waiting = published_image(client, sample_jpeg)
+        wait_idle(client)
+        db: Database = client.app.state.db  # type: ignore[attr-defined]
+        with make_client(on, lambda: fake_solver) as visitor:
+            assert waiting["id"] not in visitor.get("/sitemap.xml").text
+            messier = visitor.get("/api/gallery/catalogues/messier").json()
+            assert waiting["id"] not in json.dumps(messier)
+        head = seo.gallery_head_for(on, db, "http://x")
+        assert head is not None and "og:image" not in head.tags
+
+
+def test_the_link_preview_picture_gets_a_new_address_with_the_watermark(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    """A link-preview service keeps a picture by its address for weeks. Stamped, it must be
+    another address than the clean one had."""
+    from app import seo
+
+    with marked_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        db: Database = client.app.state.db  # type: ignore[attr-defined]
+        item = client.get(f"/api/gallery/{image['id']}").json()
+        for head in (
+            seo.image_head_for(on, db, "http://x", image["id"]),
+            seo.gallery_head_for(on, db, "http://x"),
+        ):
+            assert head is not None
+            assert f'content="http://x{item["annotated_preview_url"]}"' in head.tags
+        clean = seo.image_head_for(settings, db, "http://x", image["id"])
+        assert clean is not None and item["annotated_preview_url"] not in clean.tags
+        # The tiles' addresses name the stamp too.
+        with make_client(settings, lambda: fake_solver) as plain_app:
+            login(plain_app)
+            wait_idle(plain_app)
+            unmarked = plain_app.get(f"/api/gallery/{image['id']}").json()
+        assert unmarked["zoom"]["annotated"]["url"] != item["zoom"]["annotated"]["url"]
+
+
+def test_a_watermark_that_is_on_but_unusable_shows_nothing_rather_than_clean_pictures(
+    client: TestClient, settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    image = published_image(client, sample_jpeg)
+    wait_idle(client)
+    blocked = dataclasses.replace(settings, watermark_enabled=True, watermark_text="")
+    with make_client(blocked, lambda: fake_solver) as visitor:
+        assert list_ids(visitor, "/api/gallery") == []
+        for url in (
+            f"/api/gallery/{image['id']}",
+            f"/api/gallery/{image['id']}/files/preview",
+            f"/api/gallery/{image['id']}/files/export",
+            f"/api/gallery/{image['id']}/tiles/annotated/0/0_0",
+        ):
+            resp = visitor.get(url)
+            assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, url

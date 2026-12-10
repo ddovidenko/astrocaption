@@ -74,9 +74,10 @@ def _log_rm_error(_func: object, path: str, exc: BaseException) -> None:
         return
     # The path from the image's id down and the reason in words: an OSError's own text
     # repeats the full path, and the data directory stays out of the log line.
+    # Everything derived lives under renders/<image id>/: tiles and the stamped copies.
     parts = Path(path).parts
-    at = len(parts) - 1 - parts[::-1].index("tiles") - 1 if "tiles" in parts else -1
-    where = "/".join(parts[at:]) if at >= 0 else parts[-1]
+    at = len(parts) - parts[::-1].index("renders") if "renders" in parts else -1
+    where = "/".join(parts[at:]) if 0 <= at < len(parts) else parts[-1]
     reason = (exc.strerror if isinstance(exc, OSError) else None) or type(exc).__name__
     log.warning("tiles: could not remove %s: %s", where, reason)
 

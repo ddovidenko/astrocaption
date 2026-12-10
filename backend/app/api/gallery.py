@@ -28,8 +28,8 @@ from ..models import GalleryItem, GalleryNeighbours, GalleryZoom, ImageRecord, P
 from ..public_files import (
     download_dir,
     download_exists,
+    listable,
     previews_dir,
-    previews_exist,
     public_version,
 )
 from ..storage import export_exists, render_dir, slug_of
@@ -43,7 +43,7 @@ from ..tiles import (
     tile_path,
     tiles_dir,
 )
-from ..watermark import active_watermark
+from ..watermark import active_watermark, watermark_digest
 from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url
 from .images import (
     PAGE_GONE,
@@ -130,19 +130,14 @@ def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
     """The tile sets of ``rec`` a visitor may zoom (#303): the annotated one once it is cut
     from the current export, the unlabelled one only while ``public_plain_zoom`` is on. Until
     the background cut has caught up this names none, and the viewer shows the preview."""
+    # With a watermark the addresses name it, so they change when the stamp does (#303);
+    # without one they are what they were.
+    digest = watermark_digest(settings)
+    mark = f"-{digest}" if digest else ""
     return GalleryZoom(
-        annotated=_tile_set(settings, rec, "annotated", rec.exported_at or ""),
-        plain=_tile_set(settings, rec, "plain", tile_encoding()),
+        annotated=_tile_set(settings, rec, "annotated", f"{rec.exported_at or ''}{mark}"),
+        plain=_tile_set(settings, rec, "plain", f"{tile_encoding()}{mark}"),
     )
-
-
-def listable(settings: Settings, rec: ImageRecord) -> bool:
-    """Whether the gallery has what it shows of ``rec``: its export files and, while there is
-    a watermark, its stamped previews (#303). Without those the image is not in the gallery at
-    all, for the moments until they are made: never a clean picture in their place."""
-    if not export_exists(settings, rec):
-        return False
-    return active_watermark(settings) is None or previews_exist(settings, rec.id)
 
 
 def gallery_item(
@@ -390,6 +385,8 @@ async def sitemap(request: Request, settings: SettingsDep, db: DbDep) -> Respons
                     "sitemap: skipping published image %s: its export files are missing", rec.id
                 )
                 continue
+            if not listable(settings, rec):
+                continue  # not in the gallery yet (#303): no page to send a crawler to
             assert rec.exported_at  # export_exists checked it
             urls.append(
                 f"  <url><loc>{base}/gallery/{rec.id}</loc>"

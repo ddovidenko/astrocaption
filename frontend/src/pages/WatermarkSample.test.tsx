@@ -59,6 +59,19 @@ describe('WatermarkSample', () => {
     expect(revoked).toEqual(['blob:sample-1', 'blob:sample-2'])
   })
 
+  it('never shows a picture it has already let go of', async () => {
+    const { rerender } = render(<WatermarkSample text="sky" corner="bottom-right" />)
+    await settle()
+    rerender(<WatermarkSample text="" corner="bottom-right" />)
+    rerender(<WatermarkSample text="s" corner="bottom-right" />)
+    // Typing again shows the last sample until the next arrives: it must still be alive.
+    const shown = screen.getByRole('img').getAttribute('src')!
+    expect(revoked).not.toContain(shown)
+    await settle()
+    expect(screen.getByRole('img').getAttribute('src')).toBe('blob:sample-2')
+    expect(revoked).toEqual(['blob:sample-1'])
+  })
+
   it('says so in plain words when the sample cannot be made', async () => {
     vi.mocked(api.watermarkSample).mockRejectedValue(new TypeError('Failed to fetch'))
     const { rerender } = render(<WatermarkSample text="sky" corner="bottom-right" />)
