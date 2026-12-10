@@ -279,6 +279,27 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the whole public surface off: every `/api/gallery` route answers 404 and the logged-out `/`
   shows only the site title and a sign-in link. While it is on, a visitor's navigation is
   Gallery, Catalogues, Log in; while it is off, Log in alone.
+- **Watermark** (#303; config `watermark_enabled` default false, `watermark_text`,
+  `watermark_corner`; the config page's Watermark panel, with a "Use this site's address"
+  button for the text and a sample drawn by the server). While it is on and has a text, every
+  picture a visitor gets at 2048 px or more carries that one line in the chosen corner: the
+  two previews, both tile sets and the download. The 400 px thumbnails do not. The mark is a
+  last step on visitor copies (`app/watermark.py`), outside both renderers: white at 70 %
+  opacity over a soft dark edge, in `Inter-Regular.ttf`, its size 2.2 % of the picture's
+  shorter side, inset from the corner by that size, and set smaller if the line would exceed
+  90 % of the width. The editor, the export, `annotated.jpg`, the previews the owner sees and
+  the original are untouched, and the owner's routes serve them as before.
+  The stamped copies live beside the tiles (§ 7) and are made by the tile worker: each
+  image's stamped previews first, for every waiting image, then its stamped download and its
+  tiles, cut from the stamped pictures. **Never a clean copy by accident:** while the
+  watermark is on, an image without stamped previews is not in the gallery at all (list, item,
+  files, neighbours, head tags) for the moments until they exist; without its stamped download
+  it has no download link; tiles are served only when current. A copy stamped with an earlier
+  text, or from an earlier export, is still stamped, and is served until its replacement is
+  swapped in. Saving a changed text or corner re-makes everything for every published image;
+  switching the watermark off serves the owner's files with that save, removes the stamped
+  copies in the background and cuts the tiles again without the mark. A stamp that fails is
+  logged and leaves the image without that copy, never with a clean one.
 - `public_plain_zoom` (config, default false; env `ASTROCAPTION_PUBLIC_PLAIN_ZOOM`; the config
   page's "Unlabelled zoom" checkbox, under "Public gallery" and unavailable while that is off)
   lets visitors zoom the photo without labels at full resolution (#303). It publishes the
@@ -665,6 +686,15 @@ label off" cards (§ 5.6).
 The rows are derived (`app/collection_index.py`), rewritten in the same transaction as every
 label write (a solve, the backfill, a save, an autosave) and re-derived for every image at
 start. Publication and solve status are not stored there; queries join `images`.
+
+Stamped copies (files; #303, § 5.5): while a watermark is on, `data/renders/<id>/public/previews/`
+holds `preview.jpg` and `annotated_preview.jpg` with the mark, and `public/download/` holds
+`annotated.jpg` with the mark (JPEG quality 92, the export's colour profile and chroma
+subsampling). Each directory is written under a temporary name and renamed into place, with a
+`meta.json` naming what it was made from; that, and every tile set's `source`, ends in
+` wm:<digest>` (twelve hex digits over the text, the corner and the look) while a watermark is
+on, and is exactly what it was before watermarks when there is none. None of these exist
+while the watermark is off.
 
 Tile pyramids (files, not rows; #303): `data/renders/<id>/tiles/annotated/` holds
 `<level>/<col>_<row>.jpg` and a `meta.json` (`width`, `height`, `tile_size`, `levels`, `format`,
