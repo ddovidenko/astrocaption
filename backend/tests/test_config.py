@@ -334,6 +334,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
             "max_upload_mb",
             "site_title",
             "public_gallery_enabled",
+            "public_plain_zoom",
             "min_label_radius_percent",
         }
     )
@@ -342,6 +343,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
         "max_upload_mb": "ASTROCAPTION_MAX_UPLOAD_MB",
         "site_title": "ASTROCAPTION_SITE_TITLE",
         "public_gallery_enabled": "ASTROCAPTION_PUBLIC_GALLERY",
+        "public_plain_zoom": "ASTROCAPTION_PUBLIC_PLAIN_ZOOM",
         "min_label_radius_percent": "ASTROCAPTION_MIN_LABEL_RADIUS_PERCENT",
     }
 
