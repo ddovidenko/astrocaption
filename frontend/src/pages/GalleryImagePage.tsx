@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -29,6 +30,11 @@ const NOTE_MS = 1600
 /** A viewer left open across a re-export asks for tiles that are gone. One look at the item is
  *  enough to learn the new address; a tile that keeps failing must not turn into a request loop. */
 const REREAD_MS = 5000
+/** A dropped connection or a server error while looking for the neighbouring pictures: looked
+ *  for again this often, this many times. Without it one lost request would leave the picture
+ *  looking like the only one in its list until a reload. */
+export const NEIGHBOURS_RETRY_MS = 2000
+export const NEIGHBOURS_RETRIES = 2
 /** A picture with no tiles yet (just published, or being cut again after an export) is shown
  *  from its previews; the page looks again this often, this many times, for the tiles. */
 export const TILES_RETRY_MS = 5000
@@ -40,7 +46,7 @@ const isField = (target: EventTarget | null) =>
 /** A control that took focus from the keyboard (or a script), not from a click or a tap: the
  *  browser's own distinction, which is also the one a focus ring follows. */
 function keyboardFocused(el: Element): boolean {
-  if (!el.closest('.viewer-bar, .viewer-zoom')) return false
+  if (!el.closest('.viewer-bar, .viewer-zoom, .viewer-step')) return false
   try {
     return el.matches(':focus-visible')
   } catch {
@@ -96,6 +102,11 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const noteTimer = useRef(0)
   const lastReread = useRef(0)
   const wakingPress = useRef(false)
+  // An arrow removed while the pointer rests on it (the list ended there) is never left by the
+  // pointer, so nothing else would stop it holding the controls.
+  const leftWithHover = useCallback((el: HTMLAnchorElement | null) => {
+    if (el === null) setHovered(false)
+  }, [])
   // The picture the address asks for now. The component outlives a change of picture, so an
   // answer about the previous one can arrive after it; such an answer is dropped.
   const route = useRef(id)
@@ -104,9 +115,12 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const [params] = useSearchParams()
   const search = useMemo(() => viewerSearch(readListQuery(params)), [params])
   const [around, setAround] = useState<{ of: string; found: GalleryNeighbours } | null>(null)
-  const place = `${id} ${search}`
-  // Only this picture's neighbours in this list: the previous picture's would step from it.
-  const neighbours = around?.of === place ? around.found : null
+  // Only this picture's neighbours in this list lead anywhere: the previous picture's would
+  // step from it. Until they are known the last answer's arrows stay where they are, unusable,
+  // so a step does not take the arrow from under the pointer or the keyboard's focus with it.
+  const settled = around?.of === `${id} ${search}`
+  const shown = around?.found ?? null
+  const neighbours = settled ? shown : null
   const list = `/gallery${search}`
   const pictureAt = (other: string) => `/gallery/${other}${search}`
   const faded = useIdle() && !focused && !hovered
@@ -141,28 +155,43 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
 
   useEffect(() => {
     let cancelled = false
-    api
-      .galleryNeighbours(id, toPageQuery(readListQuery(new URLSearchParams(search))))
-      .then((found) => {
-        if (cancelled) return
-        setAround({ of: `${id} ${search}`, found })
-        if (found.next === null) return
-        // The likeliest next thing a visitor asks for: have its previews in the browser's
-        // cache by then. Only a head start, so a failure here is nobody's concern.
-        api
-          .galleryImage(found.next)
-          .then((ahead) => {
-            if (cancelled) return
-            for (const address of [ahead.preview_url, ahead.annotated_preview_url]) new Image().src = address
-          })
-          .catch(() => {})
-      })
-      .catch((err: unknown) => {
-        // The picture is whole without its arrows; the visitor is told nothing.
-        if (!cancelled) console.warn('gallery viewer: could not find the neighbouring pictures', err)
-      })
+    let timer = 0
+    const look = (left: number) => {
+      api
+        .galleryNeighbours(id, toPageQuery(readListQuery(new URLSearchParams(search))))
+        .then((found) => {
+          if (cancelled) return
+          setAround({ of: `${id} ${search}`, found })
+          if (found.next === null) return
+          // The likeliest next thing a visitor asks for: have its previews in the browser's
+          // cache by then. Only a head start, so a failure here is nobody's concern.
+          api
+            .galleryImage(found.next)
+            .then((ahead) => {
+              if (cancelled) return
+              for (const address of [ahead.preview_url, ahead.annotated_preview_url]) new Image().src = address
+            })
+            .catch(() => {})
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return
+          const refused = err instanceof ApiError && err.status < 500
+          if (!refused && left > 0) {
+            timer = window.setTimeout(() => look(left - 1), NEIGHBOURS_RETRY_MS)
+            return
+          }
+          // The picture is whole without its arrows, and the visitor is told nothing. A 404 is
+          // the picture itself being gone, which the page says in its own words.
+          setAround(null)
+          if (!(err instanceof ApiError && err.status === 404)) {
+            console.warn('gallery viewer: could not find the neighbouring pictures', err)
+          }
+        })
+    }
+    look(NEIGHBOURS_RETRIES)
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
   }, [id, search])
 
@@ -315,6 +344,28 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   if (!item || !pictures) return <p className="meta viewer-message">Loading…</p>
 
   const hold = { onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false) }
+  /** One arrow. Its link is kept while a step's answer is awaited, leading nowhere meanwhile. */
+  const stepLink = (side: 'previous' | 'next', label: string, hint: string, glyph: string) => {
+    const other = shown?.[side]
+    if (!other) return null
+    return (
+      <Link
+        replace
+        ref={leftWithHover}
+        className={`viewer-step ${side}`}
+        to={pictureAt(other)}
+        aria-label={label}
+        aria-disabled={settled ? undefined : true}
+        title={hint}
+        onClick={(e) => {
+          if (!settled) e.preventDefault()
+        }}
+        {...hold}
+      >
+        <span aria-hidden="true">{glyph}</span>
+      </Link>
+    )
+  }
   const noPicture = zoom === null
   return (
     <section
@@ -353,9 +404,9 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
           <h2 title={item.title}>{item.title}</h2>
           <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
           {/* "1 of 1" would say nothing. */}
-          {neighbours?.position != null && neighbours.total > 1 && (
+          {shown?.position != null && shown.total > 1 && (
             <span className="viewer-count" data-testid="viewer-count" title="Place in the list you came from">
-              {neighbours.position} of {neighbours.total}
+              {shown.position} of {shown.total}
             </span>
           )}
         </div>
@@ -416,30 +467,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       )}
       {/* A step replaces this picture in the history: the browser's Back leaves the viewer for
           the list, and does not walk back through every picture looked at. */}
-      {neighbours?.previous && (
-        <Link
-          replace
-          className="viewer-step previous"
-          to={pictureAt(neighbours.previous)}
-          aria-label="Previous image"
-          title="Previous image (←)"
-          {...hold}
-        >
-          <span aria-hidden="true">‹</span>
-        </Link>
-      )}
-      {neighbours?.next && (
-        <Link
-          replace
-          className="viewer-step next"
-          to={pictureAt(neighbours.next)}
-          aria-label="Next image"
-          title="Next image (→)"
-          {...hold}
-        >
-          <span aria-hidden="true">›</span>
-        </Link>
-      )}
+      {stepLink('previous', 'Previous image', 'Previous image (←)', '‹')}
+      {stepLink('next', 'Next image', 'Next image (→)', '›')}
       <p className={note.shown ? 'viewer-note shown' : 'viewer-note'} role="status">
         {note.text}
       </p>

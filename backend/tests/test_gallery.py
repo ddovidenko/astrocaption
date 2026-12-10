@@ -376,14 +376,23 @@ def test_neighbours_follow_each_public_filter_and_no_owner_one(
 
 
 def test_neighbours_pass_over_a_row_whose_export_vanished(
-    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+    client: TestClient,
+    anon_client: TestClient,
+    settings: Settings,
+    sample_jpeg: Path,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     oldest = published_image(client, sample_jpeg)
     gone = published_image(client, sample_jpeg)
     newest = published_image(client, sample_jpeg)
     (settings.renders_dir / gone["id"] / "annotated.jpg").unlink()
     # The list skips that row, so stepping must too: it would land on "not published".
-    assert neighbours(anon_client, newest["id"])["next"] == oldest["id"]
+    with caplog.at_level(logging.WARNING, logger="app.api.gallery"):
+        assert neighbours(anon_client, newest["id"])["next"] == oldest["id"]
+    # As for the list: the owner's log names the row, the visitor is told nothing.
+    assert [r.getMessage() for r in caplog.records if r.name == "app.api.gallery"] == [
+        f"gallery: passing over published image {gone['id']}: its export files are missing"
+    ]
     assert neighbours(anon_client, oldest["id"])["previous"] == newest["id"]
 
 

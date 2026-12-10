@@ -668,7 +668,9 @@ class GalleryNeighbours(BaseModel):
     """Where one published image stands in a filtered gallery list (SPEC § 8, public), for the
     viewer's Previous and Next. The list is newest first: ``previous`` is the newer image,
     ``next`` the older one, None at either end. An image the filter leaves out has no place
-    in the list: both None, ``position`` None, ``total`` 0."""
+    in the list: both None, ``position`` None, ``total`` 0. ``position`` and ``total`` count
+    the list's rows, so a row whose export files were removed by hand, which the list skips
+    and a step passes over, is still counted."""
 
     previous: str | None = None
     next: str | None = None

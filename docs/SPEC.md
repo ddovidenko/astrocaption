@@ -311,8 +311,10 @@ photographed and which are still missing.
   `←` and `→` step while the picture is fitted to the window (or cannot be zoomed) and pan
   once it is zoomed in; `↑` and `↓` always pan. A step replaces the history entry, so the
   browser's Back leaves the viewer for the list. The Labels choice is kept across steps, and
-  the next picture's two previews are fetched ahead. If the neighbours cannot be read the
-  picture is shown without arrows.
+  the next picture's two previews are fetched ahead. While a step's neighbours are being read
+  the arrows stay in place and lead nowhere. A read that fails for want of a connection or
+  with a server error is tried twice more, 2 s apart; after that, or when the server refuses
+  the filter, the picture is shown without arrows and the visitor is told nothing.
 - **Catalogues:** Messier (110), Caldwell (109), Sharpless (313), Barnard (349). An entry is
   photographed when an image has it in the catalogue index (§ 7, `collection_entries`: an
   enabled label on the object or on one at the same spot).
@@ -710,7 +712,8 @@ unpublished or not currently solved, its export files are missing, or the galler
   <id> | null, position: <n> | null, total: <n>}` (#303): where the image stands in the list
   those filters give, for the viewer's Previous and Next. The list's order: `previous` is the
   newer image, `next` the older one, `position` 1 the newest. A row the list skips (its export
-  files are missing) is passed over. An image the filter leaves out answers both `null`,
+  files are missing) is passed over, with a line in the server log, though `position` and
+  `total` still count it; past five such rows in a row the step ends there. An image the filter leaves out answers both `null`,
   `position` `null` and `total` 0. Only the public filters are read.
 - `GET /gallery/{id}/files/{thumb|preview|annotated-preview|export}` → the file, `Cache-Control:
   public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is

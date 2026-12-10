@@ -7,7 +7,7 @@ import { api, ApiError, type GalleryItem, type GalleryNeighbours, type TileSet }
 import type { ZoomViewerProps } from '../gallery/ZoomViewer'
 import { IDLE_MS } from '../gallery/useIdle'
 import { galleryItem } from './galleryTestItem'
-import GalleryImagePage, { TILES_RETRIES, TILES_RETRY_MS } from './GalleryImagePage'
+import GalleryImagePage, { NEIGHBOURS_RETRIES, NEIGHBOURS_RETRY_MS, TILES_RETRIES, TILES_RETRY_MS } from './GalleryImagePage'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
@@ -512,16 +512,115 @@ describe('GalleryImagePage', () => {
       expect(step('Next image')).toBeNull()
     })
 
-    it('a failed look for the neighbours leaves the picture, without arrows', async () => {
+    it('looks again for the neighbours after a dropped connection', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      gallery(MIDDLE)
+      vi.mocked(api.galleryNeighbours).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      renderAt('/gallery/b')
+      expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
+      expect(step('Next image')).toBeNull()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(NEIGHBOURS_RETRY_MS)))
+      expect(step('Next image')).toBeTruthy()
+      expect(api.galleryNeighbours).toHaveBeenCalledTimes(2)
+    })
+
+    it('gives up on the neighbours after a few looks, leaving the picture without arrows', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       gallery({})
-      vi.mocked(api.galleryNeighbours).mockRejectedValue(new Error('offline'))
+      vi.mocked(api.galleryNeighbours).mockRejectedValue(new ApiError(502, 'Bad gateway'))
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       renderAt('/gallery/b')
       expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
-      await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+      for (let i = 0; i < NEIGHBOURS_RETRIES + 3; i++) {
+        await act(async () => void (await vi.advanceTimersByTimeAsync(NEIGHBOURS_RETRY_MS)))
+      }
+      expect(api.galleryNeighbours).toHaveBeenCalledTimes(1 + NEIGHBOURS_RETRIES)
+      expect(warn).toHaveBeenCalledOnce()
       expect(step('Next image')).toBeNull()
-      expect(screen.queryByText(/offline/)).toBeNull()
+      expect(screen.queryByText(/gateway/)).toBeNull()
       warn.mockRestore()
+    })
+
+    it('does not ask again for an answer that will not change', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      gallery({})
+      // A filter the server refuses: the same request would be refused again.
+      vi.mocked(api.galleryNeighbours).mockRejectedValue(new ApiError(422, 'Unknown catalogue entry.'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      renderAt('/gallery/b?entry=messier:M 999')
+      expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(NEIGHBOURS_RETRY_MS * 3)))
+      expect(api.galleryNeighbours).toHaveBeenCalledOnce()
+      expect(warn).toHaveBeenCalledOnce()
+      warn.mockRestore()
+    })
+
+    it('says nothing about the neighbours of a picture that is not published', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const gone = new ApiError(404, 'Image not found.')
+      vi.mocked(api.galleryImage).mockRejectedValue(gone)
+      vi.mocked(api.galleryNeighbours).mockRejectedValue(gone)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      renderAt('/gallery/b')
+      expect(await screen.findByText('This image is not published.')).toBeTruthy()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(NEIGHBOURS_RETRY_MS * 3)))
+      expect(api.galleryNeighbours).toHaveBeenCalledOnce()
+      expect(warn).not.toHaveBeenCalled()
+      warn.mockRestore()
+    })
+
+    it('keeps the controls while a step arrow has keyboard focus', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      gallery(MIDDLE)
+      renderAt('/gallery/b')
+      const next = await screen.findByRole('link', { name: 'Next image' })
+      fireEvent.pointerMove(document.body)
+      act(() => next.focus())
+      act(() => void vi.advanceTimersByTime(IDLE_MS * 2))
+      expect(faded()).toBe(false)
+    })
+
+    it("keeps an arrow where it is, unusable, until the next picture's neighbours are known", async () => {
+      gallery(MIDDLE)
+      let answer: (got: GalleryNeighbours) => void = () => {}
+      vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+        id === 'c' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(MIDDLE.b),
+      )
+      renderAt('/gallery/b?q=orion')
+      const previous = await screen.findByRole('link', { name: 'Previous image' })
+      act(() => previous.focus())
+      fireEvent.click(previous)
+      expect(where()).toBe('/gallery/c?q=orion')
+      // The same element, so a keyboard keeps its place and a mouse its target; it leads
+      // nowhere until the answer is in, and neither do the keys.
+      expect(step('Previous image')).toBe(previous)
+      expect(document.activeElement).toBe(previous)
+      expect(previous.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(previous)
+      key('ArrowLeft')
+      expect(where()).toBe('/gallery/c?q=orion')
+      await act(async () => {
+        answer({ previous: null, next: 'b', position: 1, total: 3 })
+        await Promise.resolve()
+      })
+      expect(step('Previous image')).toBeNull() // c is the newest
+      const next = step('Next image')!
+      expect(next.getAttribute('aria-disabled')).toBeNull()
+      expect(next.getAttribute('href')).toBe('/gallery/b?q=orion')
+    })
+
+    it('an arrow that goes away under the pointer no longer holds the controls', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      gallery(MIDDLE)
+      renderAt('/gallery/b')
+      const next = await screen.findByRole('link', { name: 'Next image' })
+      fireEvent.pointerEnter(next)
+      fireEvent.click(next)
+      expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+      await vi.waitFor(() => expect(step('Next image')).toBeNull()) // a is the oldest
+      fireEvent.pointerMove(document.body)
+      act(() => void vi.advanceTimersByTime(IDLE_MS))
+      expect(faded()).toBe(true)
     })
 
     it('reads a filter the list page would not accept as none', async () => {

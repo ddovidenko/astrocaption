@@ -210,7 +210,13 @@ async def get_gallery_neighbours(
         return GalleryNeighbours()
 
     def nearest(rows: list[ImageRecord]) -> str | None:
-        return next((rec.id for rec in rows if export_exists(settings, rec)), None)
+        for rec in rows:
+            if export_exists(settings, rec):
+                return rec.id
+            log.warning(
+                "gallery: passing over published image %s: its export files are missing", rec.id
+            )
+        return None
 
     return GalleryNeighbours(
         previous=nearest(around.newer),
