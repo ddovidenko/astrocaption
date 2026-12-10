@@ -288,7 +288,9 @@ def test_a_plain_set_is_current_until_the_encoding_changes(
 ) -> None:
     rec = _record("img")
     assert plain_is_current(settings, rec) is False
-    cut_tiles(Image.new("RGB", (600, 400)), tiles_dir(settings, "img", "plain"), plain_source())
+    cut_tiles(
+        Image.new("RGB", (600, 400)), tiles_dir(settings, "img", "plain"), plain_source(settings)
+    )
     assert plain_is_current(settings, rec) is True
     monkeypatch.setattr("app.tiles.TILE_QUALITY", 80)
     assert plain_is_current(settings, rec) is False
@@ -297,7 +299,7 @@ def test_a_plain_set_is_current_until_the_encoding_changes(
 def test_removing_the_plain_sets_leaves_the_annotated_ones(settings: Settings) -> None:
     img = Image.new("RGB", (600, 400))
     for image_id in ("a", "b"):
-        cut_tiles(img, tiles_dir(settings, image_id, "plain"), plain_source())
+        cut_tiles(img, tiles_dir(settings, image_id, "plain"), plain_source(settings))
         cut_tiles(img, tiles_dir(settings, image_id, "annotated"), "export")
     cut_tiles(img, tiles_dir(settings, "c", "annotated"), "export")
     assert remove_plain_sets(settings) == 2
@@ -328,7 +330,7 @@ def test_a_removal_that_cannot_finish_leaves_nothing_that_reads_as_a_set(
     """Tiles gone and meta.json left would look whole for ever: never re-cut, served with
     holes. The set is moved aside before it is deleted, so it is a set or it is not."""
     plain = tiles_dir(settings, "img", "plain")
-    cut_tiles(Image.new("RGB", (600, 400)), plain, plain_source())
+    cut_tiles(Image.new("RGB", (600, 400)), plain, plain_source(settings))
     with monkeypatch.context() as stuck:
         stuck.setattr("app.tiles.shutil.rmtree", lambda *a, **k: None)
         assert remove_plain_sets(settings) == 1

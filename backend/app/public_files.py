@@ -1,0 +1,174 @@
+"""The stamped copies a visitor gets while the watermark is on (#303, SPEC § 5.5).
+
+Beside an image's tiles, under ``renders/<id>/public/``, in two sets that are each swapped in
+whole (``tiles.swap_in``; ``meta.json`` is written last and names what the set was made from):
+
+- ``previews/``: ``preview.jpg`` and ``annotated_preview.jpg``, the two 2048 px pictures the
+  gallery shows, stamped at that size so the mark reads there as well as at full size;
+- ``download/``: ``annotated.jpg``, the export with the mark, at the export's size.
+
+Two questions are asked of a set, by different callers. The gallery's routes ask whether it
+*exists*: a set made with an older text or from an older export is still a stamped set and is
+served until its replacement is in. The worker asks whether it is *current*, and re-makes it
+when it is not. The owner's own files are only ever read here.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from pathlib import Path
+
+from PIL import Image
+
+from .config import Settings
+from .models import ImageRecord
+from .storage import PREVIEW_QUALITY, render_dir
+from .tiles import META, export_source, remove_set, swap_in
+from .watermark import Watermark, stamp
+
+log = logging.getLogger(__name__)
+
+#: High enough that the re-encoding shows nowhere but under the mark (the tiles' measurement
+#: judged 90 near-lossless on the owner's pictures).
+DOWNLOAD_QUALITY = 92
+
+
+def public_dir(settings: Settings, image_id: str) -> Path:
+    return render_dir(settings, image_id) / "public"
+
+
+def previews_dir(settings: Settings, image_id: str) -> Path:
+    return public_dir(settings, image_id) / "previews"
+
+
+def download_dir(settings: Settings, image_id: str) -> Path:
+    return public_dir(settings, image_id) / "download"
+
+
+def _source(set_dir: Path) -> str | None:
+    """What the set at ``set_dir`` was made from; None when there is no whole set there."""
+    try:
+        meta = json.loads((set_dir / META).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        log.warning(
+            "public files: unreadable %s/%s/%s: %s",
+            set_dir.parent.parent.name,
+            set_dir.name,
+            META,
+            type(exc).__name__,
+        )
+        return None
+    source = meta.get("source") if isinstance(meta, dict) else None
+    return source if isinstance(source, str) and source else None
+
+
+def previews_exist(settings: Settings, image_id: str) -> bool:
+    return _source(previews_dir(settings, image_id)) is not None
+
+
+def download_exists(settings: Settings, image_id: str) -> bool:
+    return _source(download_dir(settings, image_id)) is not None
+
+
+def _is_current(set_dir: Path, settings: Settings, rec: ImageRecord) -> bool:
+    source = _source(set_dir)
+    return source is not None and source == export_source(settings, rec)
+
+
+def previews_are_current(settings: Settings, rec: ImageRecord) -> bool:
+    """Made from the export now on disk with the watermark now set."""
+    return _is_current(previews_dir(settings, rec.id), settings, rec)
+
+
+def download_is_current(settings: Settings, rec: ImageRecord) -> bool:
+    return _is_current(download_dir(settings, rec.id), settings, rec)
+
+
+def public_version(set_dir: Path) -> str | None:
+    """A short name for the set now at ``set_dir``, for the ``?v=`` of its URLs: it changes
+    whenever the set is re-made from something else, so a browser never keeps the old picture.
+    None when there is no set."""
+    source = _source(set_dir)
+    return None if source is None else hashlib.sha256(source.encode()).hexdigest()[:12]
+
+
+def _write_meta(directory: Path, source: str) -> None:
+    (directory / META).write_text(json.dumps({"source": source}) + "\n", encoding="utf-8")
+
+
+def make_previews(settings: Settings, rec: ImageRecord, mark: Watermark) -> None:
+    """Stamp the two 2048 px pictures into ``public/previews``. The source is named before
+    anything is read, so an export that lands meanwhile leaves this set reading as old."""
+    source = export_source(settings, rec)
+    if source is None:
+        raise FileNotFoundError("the export went away before its previews were stamped")
+    clean = {
+        "preview.jpg": settings.data_dir / rec.preview_path,
+        "annotated_preview.jpg": render_dir(settings, rec.id) / "annotated_preview.jpg",
+    }
+
+    def fill(tmp: Path) -> None:
+        for name, path in clean.items():
+            with Image.open(path) as opened:
+                icc = opened.info.get("icc_profile")
+                picture = opened.convert("RGB")
+            stamp(picture, mark, settings.fonts_dir)
+            picture.save(
+                tmp / name, "JPEG", quality=PREVIEW_QUALITY, optimize=True, icc_profile=icc
+            )
+        _write_meta(tmp, source)
+
+    swap_in(previews_dir(settings, rec.id), fill)
+
+
+def write_download(
+    settings: Settings,
+    rec: ImageRecord,
+    stamped: Image.Image,
+    source: str,
+    *,
+    icc: bytes | None,
+    subsampling: str | None,
+) -> None:
+    """Save the already stamped full-size picture as the visitor's download, with the export's
+    colour profile and chroma subsampling."""
+    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY}
+    if icc:
+        save_args["icc_profile"] = icc
+    if subsampling:
+        save_args["subsampling"] = subsampling
+
+    def fill(tmp: Path) -> None:
+        stamped.save(tmp / "annotated.jpg", "JPEG", **save_args)
+        _write_meta(tmp, source)
+
+    swap_in(download_dir(settings, rec.id), fill)
+
+
+def jpeg_subsampling(path: Path) -> str | None:
+    """The chroma subsampling of the JPEG at ``path`` as Pillow names it for saving, or None
+    (not a JPEG, or a layout Pillow has no name for)."""
+    from PIL import JpegImagePlugin
+
+    try:
+        with Image.open(path) as opened:
+            if opened.format != "JPEG":
+                return None
+            index = JpegImagePlugin.get_sampling(opened)
+    except OSError:
+        return None
+    return {0: "4:4:4", 1: "4:2:2", 2: "4:2:0"}.get(index)
+
+
+def remove_public_sets(settings: Settings) -> int:
+    """Remove every image's stamped copies (the watermark was switched off); how many images
+    that was. Moved aside first, as a tile set is (``tiles.remove_set``)."""
+    return sum(
+        remove_set(directory)
+        for directory in settings.data_dir.glob("renders/*/public")
+        if directory.is_dir()
+    )

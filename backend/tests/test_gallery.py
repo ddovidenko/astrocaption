@@ -892,7 +892,11 @@ def test_with_the_setting_off_an_unlabelled_set_on_disk_is_nobodys_to_see(
     wait_idle(client)
     # As after the setting was switched off and before (or without) the removal.
     with Image.open(sample_jpeg) as picture:
-        cut_tiles(picture.convert("RGB"), tiles_dir(settings, image["id"], "plain"), plain_source())
+        cut_tiles(
+            picture.convert("RGB"),
+            tiles_dir(settings, image["id"], "plain"),
+            plain_source(settings),
+        )
     assert plain_meta(settings, image["id"]) is not None
     for who in (anon_client, client):
         zoom = who.get(f"/api/gallery/{image['id']}").json()["zoom"]
