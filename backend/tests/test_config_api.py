@@ -503,3 +503,36 @@ def test_plain_zoom_set_by_the_environment_cannot_be_changed_here(
         resp = client.put("/api/config", json={"public_plain_zoom": False})
         assert resp.status_code == 422
         assert "ASTROCAPTION_PUBLIC_PLAIN_ZOOM" in resp.json()["detail"]
+
+
+def test_switching_plain_zoom_cuts_or_removes_the_unlabelled_sets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+        calls: list[str] = []
+
+        def queued() -> int:
+            calls.append("cut")
+            return 0
+
+        monkeypatch.setattr(worker, "enqueue_stale", queued)
+
+        async def removed() -> None:
+            calls.append("remove")
+
+        monkeypatch.setattr(worker, "remove_plain", removed)
+
+        def put(**body: object) -> None:
+            assert client.put("/api/config", json=body).status_code == 200
+
+        put(site_title="Other")  # nothing to do with it
+        put(public_plain_zoom=False)  # already off
+        assert calls == []
+        put(public_plain_zoom=True)
+        assert calls == ["cut"]
+        put(public_plain_zoom=True, site_title="Again")  # no change of the switch
+        assert calls == ["cut"]
+        put(public_plain_zoom=False)
+        client.get("/api/health")  # a turn of the loop, for the background removal
+        assert calls == ["cut", "remove"]

@@ -11,8 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from ..config import Settings, SettingsSource, update_config, write_and_reload
 from ..fonts import list_fonts
 from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults
+from ..tile_worker import TileWorker
 from ..worker import SolveWorker
-from .deps import SettingsDep, WorkerDep, require_owner
+from .deps import SettingsDep, TileWorkerDep, WorkerDep, require_owner
 from .errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_guard
 
 log = logging.getLogger(__name__)
@@ -97,9 +98,24 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     return updates
 
 
+def _follow_plain_zoom(tile_worker: TileWorker, on: bool) -> None:
+    """The unlabelled-zoom switch was turned (#303). On: every published image gets its
+    unlabelled set, in the background. Off: the gallery stops serving them with this save, and
+    the files go in the background, between cuts."""
+    if on:
+        queued = tile_worker.enqueue_stale()
+        log.info("tiles: unlabelled zoom is on; %d image(s) to cut", queued)
+    else:
+        tile_worker.remove_plain_soon()
+
+
 @router.put("/config")
 async def put_config(
-    body: ConfigUpdate, request: Request, settings: SettingsDep, worker: WorkerDep
+    body: ConfigUpdate,
+    request: Request,
+    settings: SettingsDep,
+    worker: WorkerDep,
+    tile_worker: TileWorkerDep,
 ) -> ConfigOut:
     updates = _updates_for(body, settings)
     if not updates:  # nothing to change: never rewrite the file that holds the secrets
@@ -114,6 +130,8 @@ async def put_config(
                 partial(update_config, settings.config_path, updates),
             )
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
+    if fresh.config_error is None and fresh.public_plain_zoom != settings.public_plain_zoom:
+        _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
     if fresh.config_error is not None:  # the write landed, the file no longer parses
         log.error("config.json unusable immediately after a write: %s", fresh.config_error)
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, CONFIG_SAVED_BUT_UNREADABLE)

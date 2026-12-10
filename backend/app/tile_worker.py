@@ -47,6 +47,8 @@ class TileWorker:
         self._queue: asyncio.Queue[str] = asyncio.Queue()
         self._queued: set[str] = set()
         self._task: asyncio.Task[None] | None = None
+        #: Removals under way. Held here because the loop keeps only a weak reference to a task.
+        self._removals: set[asyncio.Task[None]] = set()
 
     @property
     def settings(self) -> Settings:
@@ -87,6 +89,8 @@ class TileWorker:
             except asyncio.CancelledError:
                 pass
             self._task = None
+        for removal in list(self._removals):
+            removal.cancel()
 
     def enqueue(self, image_id: str) -> None:
         if image_id not in self._queued:
@@ -197,6 +201,20 @@ class TileWorker:
             removed = await asyncio.to_thread(remove_plain_sets, self.settings)
         if removed:
             log.info("tiles: removed %d unlabelled set(s); the setting is off", removed)
+
+    def remove_plain_soon(self) -> None:
+        """``remove_plain`` in the background, for a caller that must not wait for a cut."""
+
+        async def remove() -> None:
+            try:
+                await self.remove_plain()
+            except Exception:
+                # Nothing serves the sets while the setting is off; the next start removes them.
+                log.exception("tiles: could not remove the unlabelled sets")
+
+        task = asyncio.create_task(remove(), name="remove-plain-tiles")
+        self._removals.add(task)
+        task.add_done_callback(self._removals.discard)
 
     async def _drop_deleted(self, image_id: str) -> None:
         """The image was deleted while its cut ran. The delete stays the last word: whatever

@@ -685,7 +685,9 @@ unpublished or not currently solved, its export files are missing, or the galler
   `{width, height, tile_size, levels, url}`: the tile pyramid of the annotated export (§ 7),
   `url` a template with literal `{level}`, `{col}` and `{row}` for the viewer to fill. A set is
   named only while it is whole and cut from the export now on disk; `null` means "no tiles
-  (yet): show the preview". `plain` is always `null` for now.
+  (yet): show the preview". `plain` is the same for the photo without labels, cut from the
+  original upload, and is named only while the `public_plain_zoom` setting is on (§ 5.5); off,
+  it is `null` whether or not such a set is still on disk.
   Newest first is insertion order, not the created-time stamp, so a host clock stepped backwards
   cannot reorder two uploads (#214). Paging is keyset on that order: `before` names the last
   item seen and the page holds what was inserted before it, so uploads and deletions elsewhere
@@ -719,10 +721,11 @@ unpublished or not currently solved, its export files are missing, or the galler
   public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is
   the same 404. A request whose `If-None-Match` names the file's `ETag` is answered `304`, so
   the ask-before-reuse the cache header demands is not a second download.
-- `GET /gallery/{id}/tiles/annotated/{level}/{col}_{row}` → one tile of the annotated pyramid
+- `GET /gallery/{id}/tiles/{annotated|plain}/{level}/{col}_{row}` → one tile of that pyramid
   (#303), with the same visibility rule, cache header and `304` as the files. A tile outside
-  the pyramid, any other set name, a malformed level or name, and a set that is not cut from
-  the current export are the same 404.
+  the pyramid, any other set name, a malformed level or name, and an annotated set that is not
+  cut from the current export are the same 404. So is every `plain` tile while
+  `public_plain_zoom` is off, from the save that switched it off.
 - `GET /gallery/catalogues` → the four catalogues (#302), each `{key, title, photographed,
   total}`; `total` is null while `catalogues_show_completion` is off.
 - `GET /gallery/catalogues/{key}` → that summary plus `show_missing`, `show_completion` and

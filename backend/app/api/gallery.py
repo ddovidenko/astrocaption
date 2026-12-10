@@ -25,7 +25,16 @@ from ..config import Settings
 from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
 from ..models import GalleryItem, GalleryNeighbours, GalleryZoom, ImageRecord, Page, TileSet
 from ..storage import export_exists, render_dir, slug_of
-from ..tiles import MEDIA_TYPES, annotated_is_current, read_meta, tile_path, tiles_dir
+from ..tiles import (
+    MEDIA_TYPES,
+    TILE_SETS,
+    annotated_is_current,
+    plain_is_current,
+    read_meta,
+    tile_encoding,
+    tile_path,
+    tiles_dir,
+)
 from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url
 from .images import (
     PAGE_GONE,
@@ -84,28 +93,37 @@ router = APIRouter(
 )
 
 
-def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
-    """The tile sets of ``rec`` that are whole and cut from its current export (#303). Until
-    the background cut has caught up with a publish or an export this names none, and the
-    viewer shows the preview."""
-    if not annotated_is_current(settings, rec):
-        return GalleryZoom()
-    meta = read_meta(tiles_dir(settings, rec.id, "annotated"))
+def _set_is_public(settings: Settings, rec: ImageRecord, tile_set: str) -> bool:
+    """Whether a visitor may have this set of ``rec`` now: it is whole and current, and for
+    the unlabelled one the owner allows it. The setting is asked first and alone decides:
+    a set still on disk after it was switched off is nobody's to see."""
+    if tile_set == "plain":
+        return settings.public_plain_zoom and plain_is_current(settings, rec)
+    return tile_set == "annotated" and annotated_is_current(settings, rec)
+
+
+def _tile_set(settings: Settings, rec: ImageRecord, tile_set: str, version: str) -> TileSet | None:
+    if not _set_is_public(settings, rec, tile_set):
+        return None
+    meta = read_meta(tiles_dir(settings, rec.id, tile_set))
     if meta is None:  # removed between the two reads
-        return GalleryZoom()
-    assert rec.exported_at  # annotated_is_current checked it
-    url = (
-        f"/api/gallery/{rec.id}/tiles/annotated/{{level}}/{{col}}_{{row}}"
-        f"?v={quote(rec.exported_at)}"
+        return None
+    return TileSet(
+        width=meta.width,
+        height=meta.height,
+        tile_size=meta.tile_size,
+        levels=meta.levels,
+        url=f"/api/gallery/{rec.id}/tiles/{tile_set}/{{level}}/{{col}}_{{row}}?v={quote(version)}",
     )
+
+
+def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
+    """The tile sets of ``rec`` a visitor may zoom (#303): the annotated one once it is cut
+    from the current export, the unlabelled one only while ``public_plain_zoom`` is on. Until
+    the background cut has caught up this names none, and the viewer shows the preview."""
     return GalleryZoom(
-        annotated=TileSet(
-            width=meta.width,
-            height=meta.height,
-            tile_size=meta.tile_size,
-            levels=meta.levels,
-            url=url,
-        )
+        annotated=_tile_set(settings, rec, "annotated", rec.exported_at or ""),
+        plain=_tile_set(settings, rec, "plain", tile_encoding()),
     )
 
 
@@ -274,9 +292,9 @@ async def gallery_tile(
 ) -> Response:
     rec = _visible(settings, db, image_id)
     named = _TILE_NAME.fullmatch(name)
-    if tile_set != "annotated" or not _TILE_LEVEL.fullmatch(level) or named is None:
+    if tile_set not in TILE_SETS or not _TILE_LEVEL.fullmatch(level) or named is None:
         raise _not_found()
-    if not annotated_is_current(settings, rec):
+    if not _set_is_public(settings, rec, tile_set):
         raise _not_found()
     set_dir = tiles_dir(settings, image_id, tile_set)
     meta = read_meta(set_dir)

@@ -854,3 +854,59 @@ def test_an_unlabelled_set_cut_while_the_setting_went_off_does_not_stay(
         wait_idle(client)
         assert not tiles_dir(on, image["id"], "plain").exists()
         assert tiles_meta(on, image["id"]) is not None
+
+
+def test_the_item_names_the_unlabelled_tiles_and_a_visitor_gets_them(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with zoom_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_for_tiles(client, on, image["id"])
+        wait_idle(client)
+        with make_client(on, lambda: fake_solver) as visitor:  # no session
+            zoom = visitor.get(f"/api/gallery/{image['id']}").json()["zoom"]
+            plain = zoom["plain"]
+            assert zoom["annotated"] is not None
+            assert (plain["width"], plain["height"]) == (image["width"], image["height"])
+            assert plain["tile_size"] == 512
+            base = f"/api/gallery/{image['id']}/tiles/plain/"
+            assert plain["url"].startswith(base + "{level}/{col}_{row}?v=")
+            resp = visitor.get(base + "0/0_0")
+            assert resp.status_code == 200
+            assert resp.headers["content-type"] == "image/jpeg"
+            assert resp.headers["cache-control"] == "public, no-cache"
+            assert visitor.head(base + "0/0_0").status_code == 200
+            assert visitor.get(base + "99/0_0").status_code == 404
+            # Unpublished, the unlabelled tiles go with everything else.
+            set_published(client, image["id"], False)
+            gone = visitor.get(base + "0/0_0")
+            assert gone.status_code == 404 and gone.json() == {"detail": NOT_FOUND}
+
+
+def test_with_the_setting_off_an_unlabelled_set_on_disk_is_nobodys_to_see(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    from app.tiles import plain_source
+
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    wait_idle(client)
+    # As after the setting was switched off and before (or without) the removal.
+    with Image.open(sample_jpeg) as picture:
+        cut_tiles(picture.convert("RGB"), tiles_dir(settings, image["id"], "plain"), plain_source())
+    assert plain_meta(settings, image["id"]) is not None
+    for who in (anon_client, client):
+        zoom = who.get(f"/api/gallery/{image['id']}").json()["zoom"]
+        assert zoom["plain"] is None and zoom["annotated"] is not None
+        resp = who.get(f"/api/gallery/{image['id']}/tiles/plain/0/0_0")
+        assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}
+    listed = anon_client.get("/api/gallery").json()["items"][0]
+    assert listed["zoom"]["plain"] is None
+
+
+def test_no_other_set_name_is_served(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    for name in ("original", "plain", "..", "Annotated"):
+        resp = anon_client.get(f"/api/gallery/{image['id']}/tiles/{name}/0/0_0")
+        assert resp.status_code == 404, name
