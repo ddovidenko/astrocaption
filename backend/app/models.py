@@ -767,6 +767,8 @@ class ConfigOut(BaseModel):
     site_title: str
     max_upload_mb: int
     public_gallery_enabled: bool
+    #: Visitors may zoom the unlabelled photo at full resolution (#303).
+    public_plain_zoom: bool
     nova_api_key_set: bool
     default_style: dict[str, object]
     #: The default-enabled threshold, % of image width (#211); see ``ConfigUpdate`` for bounds.
@@ -850,6 +852,8 @@ class ConfigUpdate(BaseModel):
     #: The visitor's Catalogues pages (#302). Strict: only a JSON true or false.
     catalogues_show_missing: StrictBool | None = None
     catalogues_show_completion: StrictBool | None = None
+    #: Publishes the originals of published images as zoom tiles (#303). Strict, as above.
+    public_plain_zoom: StrictBool | None = None
 
     @field_validator(
         "site_title",
@@ -858,6 +862,7 @@ class ConfigUpdate(BaseModel):
         "min_label_radius_percent",
         "catalogues_show_missing",
         "catalogues_show_completion",
+        "public_plain_zoom",
         mode="before",
     )
     @classmethod

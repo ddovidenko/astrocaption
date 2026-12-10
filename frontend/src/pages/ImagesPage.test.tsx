@@ -34,6 +34,7 @@ const config: ConfigOut = {
   site_title: 'Sky',
   max_upload_mb: 50,
   public_gallery_enabled: true,
+  public_plain_zoom: false,
   nova_api_key_set: true,
   default_style: {},
   style_defaults: {} as ConfigOut['style_defaults'],

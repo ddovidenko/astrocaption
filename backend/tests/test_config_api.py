@@ -475,3 +475,83 @@ def test_catalogue_settings_are_reported_saved_and_reject_null(
         for bad in (None, "yes", 1):
             for key in ("catalogues_show_missing", "catalogues_show_completion"):
                 assert client.put("/api/config", json={key: bad}).status_code == 422, (key, bad)
+
+
+def test_plain_zoom_is_reported_saved_and_strict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert client.get("/api/config").json()["public_plain_zoom"] is False
+        saved = client.put("/api/config", json={"public_plain_zoom": True})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["public_plain_zoom"] is True
+        assert read_config(tmp_path)["public_plain_zoom"] is True
+        assert client.get("/api/config").json()["public_plain_zoom"] is True
+        for wrong in ("yes", 1, None):
+            resp = client.put("/api/config", json={"public_plain_zoom": wrong})
+            assert resp.status_code == 422, wrong
+        assert read_config(tmp_path)["public_plain_zoom"] is True
+
+
+def test_plain_zoom_set_by_the_environment_cannot_be_changed_here(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch, ASTROCAPTION_PUBLIC_PLAIN_ZOOM="on") as client:
+        body = client.get("/api/config").json()
+        assert body["public_plain_zoom"] is True
+        assert body["locked_by"] == {"public_plain_zoom": "ASTROCAPTION_PUBLIC_PLAIN_ZOOM"}
+        resp = client.put("/api/config", json={"public_plain_zoom": False})
+        assert resp.status_code == 422
+        assert "ASTROCAPTION_PUBLIC_PLAIN_ZOOM" in resp.json()["detail"]
+
+
+def test_switching_plain_zoom_cuts_or_removes_the_unlabelled_sets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+        calls: list[str] = []
+
+        async def queued() -> int:
+            calls.append("cut")
+            return 0
+
+        monkeypatch.setattr(worker, "queue_stale", queued)
+
+        async def removed() -> None:
+            calls.append("remove")
+
+        monkeypatch.setattr(worker, "remove_plain", removed)
+
+        def put(**body: object) -> None:
+            assert client.put("/api/config", json=body).status_code == 200
+
+        put(site_title="Other")  # nothing to do with it
+        put(public_plain_zoom=False)  # already off
+        assert calls == []
+        put(public_plain_zoom=True)
+        assert calls == ["cut"]
+        put(public_plain_zoom=True, site_title="Again")  # no change of the switch
+        assert calls == ["cut"]
+        put(public_plain_zoom=False)
+        client.get("/api/health")  # a turn of the loop, for the background removal
+        assert calls == ["cut", "remove"]
+
+
+def test_a_save_that_landed_is_reported_as_saved_even_if_queuing_the_cuts_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An error here would tell the owner the switch did not take, while it did."""
+    with owner_client(tmp_path, monkeypatch) as client:
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+
+        async def locked_database() -> int:
+            raise RuntimeError("database is locked")
+
+        monkeypatch.setattr(worker, "queue_stale", locked_database)
+        with caplog.at_level(logging.ERROR, logger="app.api.config"):
+            resp = client.put("/api/config", json={"public_plain_zoom": True})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["public_plain_zoom"] is True
+        assert read_config(tmp_path)["public_plain_zoom"] is True
+        assert "tiles: could not queue the unlabelled sets" in caplog.text

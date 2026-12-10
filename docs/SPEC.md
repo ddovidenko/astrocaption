@@ -256,8 +256,10 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the full-size picture's pixels. The arrow keys pan by a quarter of what is in view;
   `←` and `→` do so only once the picture is zoomed in (see Previous and Next below). Annotations are a **Labels** switch
   (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,
-  and the switch fades it, so the zoom and the position stay. The unannotated picture is served
-  at preview size only (the original is never public), so with Labels off a deep zoom is soft.
+  and the switch fades it, so the zoom and the position stay. By default the unannotated picture is served
+  at preview size only (the original is not public), so with Labels off a deep zoom is soft.
+  The owner can change that with `public_plain_zoom` (below): the photo without labels then has
+  its own tile set, cut from the original upload, and is as sharp as the annotated one.
   The bar (back link, title, upload day, Labels, a link to download the full-resolution
   annotated export with its pixel size; at ≤ 640 px the day and the size are left out and the
   title is cut with an ellipsis, whole in its tooltip) and the zoom controls float over the
@@ -277,6 +279,18 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the whole public surface off: every `/api/gallery` route answers 404 and the logged-out `/`
   shows only the site title and a sign-in link. While it is on, a visitor's navigation is
   Gallery, Catalogues, Log in; while it is off, Log in alone.
+- `public_plain_zoom` (config, default false; env `ASTROCAPTION_PUBLIC_PLAIN_ZOOM`; the config
+  page's "Unlabelled zoom" checkbox, under "Public gallery" and unavailable while that is off)
+  lets visitors zoom the photo without labels at full resolution (#303). It publishes the
+  original's pixels of every published image, as tiles; the file itself is still never served
+  and never modified. An unreadable value, in the file or the environment, means off. Switched
+  on, the unlabelled set of every published image is cut in the background (and from then on
+  with each publish); switched off, the gallery stops naming and serving those tiles with that
+  save and the sets are removed in the background, or at the next start. A removal that
+  finds the setting on again keeps the sets. The unlabelled set is read from the original as
+  the preview is (a 16-bit or float picture is scaled from its full range), and is not cut
+  after an annotated cut that failed. A value changed by a hand edit of `config.json` is
+  honoured for serving at once and for cutting and removing at the next start.
 - Routes: signed out, `/` is the gallery; `/gallery` and `/gallery/:id` work signed in and out,
   so the owner sees exactly what visitors see; `/login` is unchanged.
 - Crawlers and link previews (#187): the server fills the shell's head for `/`, `/gallery` and
@@ -668,7 +682,8 @@ together: an export asked for during a cut waits for that image to finish. Unpub
 the tiles; deleting the image removes them.
 
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
-`site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`,
+`site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
+(default false, § 5.5),
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
@@ -685,7 +700,9 @@ unpublished or not currently solved, its export files are missing, or the galler
   `{width, height, tile_size, levels, url}`: the tile pyramid of the annotated export (§ 7),
   `url` a template with literal `{level}`, `{col}` and `{row}` for the viewer to fill. A set is
   named only while it is whole and cut from the export now on disk; `null` means "no tiles
-  (yet): show the preview". `plain` is always `null` for now.
+  (yet): show the preview". `plain` is the same for the photo without labels, cut from the
+  original upload, and is named only while the `public_plain_zoom` setting is on (§ 5.5); off,
+  it is `null` whether or not such a set is still on disk.
   Newest first is insertion order, not the created-time stamp, so a host clock stepped backwards
   cannot reorder two uploads (#214). Paging is keyset on that order: `before` names the last
   item seen and the page holds what was inserted before it, so uploads and deletions elsewhere
@@ -719,10 +736,11 @@ unpublished or not currently solved, its export files are missing, or the galler
   public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is
   the same 404. A request whose `If-None-Match` names the file's `ETag` is answered `304`, so
   the ask-before-reuse the cache header demands is not a second download.
-- `GET /gallery/{id}/tiles/annotated/{level}/{col}_{row}` → one tile of the annotated pyramid
+- `GET /gallery/{id}/tiles/{annotated|plain}/{level}/{col}_{row}` → one tile of that pyramid
   (#303), with the same visibility rule, cache header and `304` as the files. A tile outside
-  the pyramid, any other set name, a malformed level or name, and a set that is not cut from
-  the current export are the same 404.
+  the pyramid, any other set name, a malformed level or name, and an annotated set that is not
+  cut from the current export are the same 404. So is every `plain` tile while
+  `public_plain_zoom` is off, from the save that switched it off.
 - `GET /gallery/catalogues` → the four catalogues (#302), each `{key, title, photographed,
   total}`; `total` is null while `catalogues_show_completion` is off.
 - `GET /gallery/catalogues/{key}` → that summary plus `show_missing`, `show_completion` and
@@ -753,9 +771,9 @@ Owner (cookie session):
   that has it in frame with its label off (#307), else null. The public routes always send
   null there.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
-  locked_by, public_gallery_enabled, catalogues_show_missing, catalogues_show_completion,
+  locked_by, public_gallery_enabled, public_plain_zoom, catalogues_show_missing, catalogues_show_completion,
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
-  (env-only knobs). The two `catalogues_` fields take a JSON true or false only. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
+  (env-only knobs). The two `catalogues_` fields and `public_plain_zoom` take a JSON true or false only. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
   `default_style` replaces the owner's whole override set — a save from the page therefore stores exactly the
   fields it shows filled in, and every field left blank goes back to the built-in default (derived from the
   image size for `font_size`, `halo_width`, `marker_width` and `marker_min_radius`). It is validated against

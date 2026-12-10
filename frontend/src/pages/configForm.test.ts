@@ -35,6 +35,7 @@ describe('config form helpers', () => {
       site_title: 'Sky',
       max_upload_mb: 60,
       public_gallery_enabled: true,
+      public_plain_zoom: false,
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -63,6 +64,7 @@ describe('config form helpers', () => {
       novaKey: '',
       style: { ...empty, font_file: 'Roboto-Bold.ttf' },
       publicGallery: true,
+      publicPlainZoom: false,
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
     }
@@ -124,6 +126,7 @@ describe('config form helpers', () => {
       site_title: 'Sky',
       max_upload_mb: 60,
       public_gallery_enabled: true,
+      public_plain_zoom: false,
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -152,6 +155,7 @@ describe('config form helpers', () => {
       novaKey: '',
       style: { ...empty, font_file: 'Roboto-Bold.ttf' },
       publicGallery: true,
+      publicPlainZoom: false,
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
     }
@@ -165,6 +169,13 @@ describe('config form helpers', () => {
       expect(buildUpdate(form, config)).toEqual({})
       expect(buildUpdate({ ...form, cataloguesShowMissing: true }, config)).toEqual({ catalogues_show_missing: true })
       expect(buildUpdate({ ...form, cataloguesShowCompletion: false }, config)).toEqual({ catalogues_show_completion: false })
+    })
+
+    it('sends the unlabelled-zoom switch only when it changed, and never when the environment sets it (#303)', () => {
+      expect(buildUpdate(form, config)).not.toHaveProperty('public_plain_zoom')
+      expect(buildUpdate({ ...form, publicPlainZoom: true }, config)).toEqual({ public_plain_zoom: true })
+      const locked = { ...config, locked: ['public_plain_zoom'], locked_by: { public_plain_zoom: 'ASTROCAPTION_PUBLIC_PLAIN_ZOOM' } }
+      expect(buildUpdate({ ...form, publicPlainZoom: true }, locked)).toEqual({})
     })
 
     it('never sends a locked flag', () => {

@@ -25,6 +25,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [labelRadiusPercent, setLabelRadiusPercent] = useState('')
   const [novaKey, setNovaKey] = useState('')
   const [publicGallery, setPublicGallery] = useState(true)
+  const [publicPlainZoom, setPublicPlainZoom] = useState(false)
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
@@ -40,6 +41,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setUploadMb(String(fresh.max_upload_mb))
     setLabelRadiusPercent(String(fresh.min_label_radius_percent))
     setPublicGallery(fresh.public_gallery_enabled)
+    setPublicPlainZoom(fresh.public_plain_zoom)
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setStyle(styleFormFromOverrides(fresh.default_style))
@@ -81,7 +83,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setError(null)
     setSaved(null)
     const body = buildUpdate(
-      { siteTitle, uploadMb, labelRadiusPercent, novaKey, style, publicGallery, cataloguesShowMissing, cataloguesShowCompletion },
+      { siteTitle, uploadMb, labelRadiusPercent, novaKey, style, publicGallery, publicPlainZoom, cataloguesShowMissing, cataloguesShowCompletion },
       config,
     )
     try {
@@ -158,6 +160,22 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           <span className="field-note">
             Show published images to visitors who are not signed in.
             {locked('public_gallery_enabled') && <> · {lockedNote('public_gallery_enabled')}</>}
+          </span>
+        </label>
+        <label className="field checkbox">
+          <span>
+            <input
+              type="checkbox"
+              checked={publicPlainZoom}
+              // Nothing is public while the gallery is off; the choice is kept for when it is.
+              disabled={locked('public_plain_zoom') || !publicGallery}
+              onChange={(e) => edit(setPublicPlainZoom, e.target.checked)}
+            />{' '}
+            Unlabelled zoom
+          </span>
+          <span className="field-note">
+            Let visitors zoom the unlabelled photo at full resolution. Anyone can then copy it.
+            {locked('public_plain_zoom') && <> · {lockedNote('public_plain_zoom')}</>}
           </span>
         </label>
       </section>

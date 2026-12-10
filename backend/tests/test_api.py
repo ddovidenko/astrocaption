@@ -69,6 +69,7 @@ def test_health_and_fonts(client: TestClient) -> None:
         "site_title": "Test Site",
         "max_upload_mb": 5,
         "public_gallery_enabled": True,
+        "public_plain_zoom": False,
         "nova_api_key_set": False,
         "default_style": {},
         "locked": [],

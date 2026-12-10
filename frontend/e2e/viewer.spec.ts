@@ -142,6 +142,14 @@ test('Previous and Next walk the list the visitor came from', async ({ page, bro
   try {
     await publish(older!.id, true)
     await publish(newer!.id, true)
+    // Both with their tiles, so that 100% is further in than fitted on either picture.
+    for (const id of [older!.id, newer!.id]) {
+      await expect
+        .poll(async () => (await (await page.request.get(`/api/gallery/${id}`)).json()).zoom?.annotated?.levels, {
+          timeout: 30_000,
+        })
+        .toBeGreaterThan(1)
+    }
     const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     const pub = await visitor.newPage()
     const count = pub.getByTestId('viewer-count')
@@ -168,6 +176,8 @@ test('Previous and Next walk the list the visitor came from', async ({ page, bro
       await pub.keyboard.press('ArrowLeft')
       await expect(pub).toHaveURL(at(newer!.id))
       await expect(pub.getByRole('heading', { name: SECOND })).toBeVisible()
+      // The step opens a new picture: its zoom is unknown, and `1` does nothing, until it is in.
+      await expect(readout).toHaveText(/^\d+(\.\d)?%$/)
       await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
       await pub.keyboard.press('1')
       await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
@@ -191,5 +201,55 @@ test('Previous and Next walk the list the visitor came from', async ({ page, bro
   } finally {
     await page.request.put(`/api/images/${older!.id}/published`, { data: { published: false } })
     await deleteImageIfPresent(page.request, SECOND)
+  }
+})
+
+// Unlabelled zoom (#303): off, the photo without labels exists only at preview size; switched
+// on, it has tiles of its own, and switched off again they are gone for a visitor at once.
+test('the unlabelled photo zooms sharp only while the owner allows it', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  const card = await ensureSolvedImage(page, 'Orion')
+  await ensureExported(card, 'Orion')
+  const [image] = await imagesTitled(page.request, 'Orion')
+  const setting = async (on: boolean) =>
+    expect((await page.request.put('/api/config', { data: { public_plain_zoom: on } })).status()).toBe(200)
+  const zoomOf = async () => (await (await page.request.get(`/api/gallery/${image!.id}`)).json()).zoom
+  const plainTile = `/api/gallery/${image!.id}/tiles/plain/0/0_0`
+
+  try {
+    expect((await page.request.put(`/api/images/${image!.id}/published`, { data: { published: true } })).status()).toBe(200)
+    await expect.poll(async () => (await zoomOf()).annotated?.levels, { timeout: 30_000 }).toBeGreaterThan(1)
+    expect((await zoomOf()).plain).toBeNull()
+    expect((await page.request.get(plainTile)).status()).toBe(404)
+
+    await setting(true)
+    await expect.poll(async () => (await zoomOf()).plain?.levels, { timeout: 30_000 }).toBeGreaterThan(1)
+
+    const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const pub = await visitor.newPage()
+    const plain: string[] = []
+    pub.on('response', (res) => {
+      const at = res.url().match(/\/tiles\/plain\/(\d+)\//)
+      if (at && res.status() === 200) plain.push(at[1]!)
+    })
+    try {
+      await pub.goto(`/gallery/${image!.id}`)
+      await expect(pub.getByTestId('zoom-readout')).toHaveText(/^\d+(\.\d)?%$/)
+      await pub.keyboard.press('l')
+      await pub.keyboard.press('1')
+      await expect(pub.getByTestId('zoom-readout')).toHaveText('100%')
+      // Its own pixels, from its own tiles: level 0 of the unlabelled set.
+      await expect.poll(() => plain.includes('0')).toBe(true)
+    } finally {
+      await visitor.close()
+    }
+
+    await setting(false)
+    expect((await zoomOf()).plain).toBeNull()
+    expect((await page.request.get(plainTile)).status()).toBe(404)
+    expect((await page.request.get(`/api/gallery/${image!.id}/tiles/annotated/0/0_0`)).status()).toBe(200)
+  } finally {
+    await page.request.put('/api/config', { data: { public_plain_zoom: false } })
+    await page.request.put(`/api/images/${image!.id}/published`, { data: { published: false } })
   }
 })

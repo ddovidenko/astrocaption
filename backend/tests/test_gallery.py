@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import io
 import logging
 import shutil
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -17,10 +20,17 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import tile_worker
-from app.config import Settings
+from app.config import Settings, SettingsSource
 from app.db import Database
 from app.models import SolveStatus
-from app.tiles import TileSetMeta, annotated_is_current, cut_tiles, read_meta, tiles_dir
+from app.tiles import (
+    TileSetMeta,
+    annotated_is_current,
+    cut_tiles,
+    plain_is_current,
+    read_meta,
+    tiles_dir,
+)
 from tests.conftest import (
     FakeSolver,
     list_ids,
@@ -697,3 +707,206 @@ def test_a_file_gone_between_the_check_and_the_read_is_the_plain_404(tmp_path: P
         assert (caught.value.status_code, caught.value.detail) == (404, NOT_FOUND)
     (tmp_path / "there.jpg").write_bytes(b"x")
     assert _file(request, tmp_path / "there.jpg", "image/jpeg").status_code == 200
+
+
+# -- the unlabelled tile set, behind public_plain_zoom (#303) ----------------------------
+
+
+@contextmanager
+def zoom_app(
+    settings: Settings, fake_solver: FakeSolver, on: bool = True
+) -> Iterator[tuple[TestClient, Settings]]:
+    """A signed-in app on the usual data directory with the unlabelled-zoom setting as given."""
+    chosen = dataclasses.replace(settings, public_plain_zoom=on)
+    with make_client(chosen, lambda: fake_solver) as app_client:
+        login(app_client)
+        yield app_client, chosen
+
+
+def wait_idle(client: TestClient, timeout: float = 15.0) -> None:
+    """Until the tile worker has nothing queued and nothing in hand."""
+    worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+    deadline = time.monotonic() + timeout
+    quiet = 0
+    while quiet < 3:  # the lock is free for a moment between an image's two cuts
+        idle = worker._queue.empty() and not worker._queued and not worker.lock.locked()
+        quiet = quiet + 1 if idle and worker._queue._unfinished_tasks == 0 else 0
+        if time.monotonic() > deadline:
+            raise AssertionError("the tile worker did not come to rest")
+        time.sleep(0.02)
+
+
+def plain_meta(settings: Settings, image_id: str) -> TileSetMeta | None:
+    return read_meta(tiles_dir(settings, image_id, "plain"))
+
+
+def test_publishing_cuts_no_unlabelled_set_while_the_setting_is_off(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image = published_image(client, sample_jpeg)
+    wait_for_tiles(client, settings, image["id"])
+    wait_idle(client)
+    assert not tiles_dir(settings, image["id"], "plain").exists()
+
+
+def test_publishing_cuts_the_unlabelled_set_from_the_untouched_original(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with zoom_app(settings, fake_solver) as (client, on):
+        image = exported_image(client, sample_jpeg)
+        db: Database = client.app.state.db  # type: ignore[attr-defined]
+        rec = db.get_image(image["id"])
+        assert rec is not None
+        original = on.data_dir / rec.original_path
+        before = hashlib.sha256(original.read_bytes()).hexdigest()
+        set_published(client, image["id"], True)
+        wait_idle(client)
+        meta = plain_meta(on, image["id"])
+        assert meta is not None and plain_is_current(on, rec)
+        assert (meta.width, meta.height) == (image["width"], image["height"])
+        assert tiles_meta(on, image["id"]) is not None  # and the annotated set as before
+        assert hashlib.sha256(original.read_bytes()).hexdigest() == before
+
+
+def test_start_up_cuts_a_missing_unlabelled_set_and_removes_one_nobody_may_see(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with make_client(settings, lambda: fake_solver) as first:  # the setting is off
+        login(first)
+        image = published_image(first, sample_jpeg)
+        wait_for_tiles(first, settings, image["id"])
+        wait_idle(first)
+    assert plain_meta(settings, image["id"]) is None
+    with zoom_app(settings, fake_solver) as (second, _):  # switched on between two runs
+        wait_idle(second)
+        assert plain_meta(settings, image["id"]) is not None
+    with zoom_app(settings, fake_solver, on=False) as (third, _):  # and off again
+        wait_idle(third)
+        assert not tiles_dir(settings, image["id"], "plain").exists()
+        assert tiles_meta(settings, image["id"]) is not None
+
+
+def test_an_export_recuts_the_annotated_set_and_not_the_unlabelled_one(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with zoom_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        meta_file = tiles_dir(on, image["id"], "plain") / "meta.json"
+        cut_at = meta_file.stat().st_mtime_ns
+        first = tiles_meta(on, image["id"])
+        assert client.post(f"/api/images/{image['id']}/export", json={}).status_code == 200
+        wait_for_tiles(client, on, image["id"])
+        wait_idle(client)
+        again = tiles_meta(on, image["id"])
+        assert first is not None and again is not None and again.source != first.source
+        assert meta_file.stat().st_mtime_ns == cut_at
+
+
+def test_an_original_that_cannot_be_read_costs_only_the_unlabelled_set(
+    settings: Settings,
+    fake_solver: FakeSolver,
+    sample_jpeg: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with zoom_app(settings, fake_solver) as (client, on):
+        image = exported_image(client, sample_jpeg)
+        db: Database = client.app.state.db  # type: ignore[attr-defined]
+        rec = db.get_image(image["id"])
+        assert rec is not None
+        (on.data_dir / rec.original_path).write_bytes(b"not a picture")
+        with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+            set_published(client, image["id"], True)
+            wait_for_tiles(client, on, image["id"])
+            wait_idle(client)
+        assert plain_meta(on, image["id"]) is None
+        # The line names the image, not where it lives; the traceback under it may.
+        failures = [r.getMessage() for r in caplog.records if r.name == "app.tile_worker"]
+        assert failures == [f"tiles: cutting the unlabelled set of {image['id']} failed"]
+        # The worker goes on: the next image gets both sets.
+        other = published_image(client, sample_jpeg)
+        wait_idle(client)
+        assert plain_meta(on, other["id"]) is not None
+
+
+def test_an_unlabelled_set_cut_while_the_setting_went_off_does_not_stay(
+    settings: Settings,
+    fake_solver: FakeSolver,
+    sample_jpeg: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with zoom_app(settings, fake_solver) as (client, on):
+        image = exported_image(client, sample_jpeg)
+        cutting, release = threading.Event(), threading.Event()
+
+        def slow_cut(img: Any, set_dir: Path, *args: Any, **kwargs: Any) -> TileSetMeta:
+            if set_dir.name == "plain":
+                cutting.set()
+                assert release.wait(10)
+            return cut_tiles(img, set_dir, *args, **kwargs)
+
+        monkeypatch.setattr(tile_worker, "cut_tiles", slow_cut)
+        set_published(client, image["id"], True)
+        assert cutting.wait(10)
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+        worker._source = SettingsSource(dataclasses.replace(on, public_plain_zoom=False))
+        release.set()
+        wait_idle(client)
+        assert not tiles_dir(on, image["id"], "plain").exists()
+        assert tiles_meta(on, image["id"]) is not None
+
+
+def test_the_item_names_the_unlabelled_tiles_and_a_visitor_gets_them(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with zoom_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_for_tiles(client, on, image["id"])
+        wait_idle(client)
+        with make_client(on, lambda: fake_solver) as visitor:  # no session
+            zoom = visitor.get(f"/api/gallery/{image['id']}").json()["zoom"]
+            plain = zoom["plain"]
+            assert zoom["annotated"] is not None
+            assert (plain["width"], plain["height"]) == (image["width"], image["height"])
+            assert plain["tile_size"] == 512
+            base = f"/api/gallery/{image['id']}/tiles/plain/"
+            assert plain["url"].startswith(base + "{level}/{col}_{row}?v=")
+            resp = visitor.get(base + "0/0_0")
+            assert resp.status_code == 200
+            assert resp.headers["content-type"] == "image/jpeg"
+            assert resp.headers["cache-control"] == "public, no-cache"
+            assert visitor.head(base + "0/0_0").status_code == 200
+            assert visitor.get(base + "99/0_0").status_code == 404
+            # Unpublished, the unlabelled tiles go with everything else.
+            set_published(client, image["id"], False)
+            gone = visitor.get(base + "0/0_0")
+            assert gone.status_code == 404 and gone.json() == {"detail": NOT_FOUND}
+
+
+def test_with_the_setting_off_an_unlabelled_set_on_disk_is_nobodys_to_see(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    from app.tiles import plain_source
+
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    wait_idle(client)
+    # As after the setting was switched off and before (or without) the removal.
+    with Image.open(sample_jpeg) as picture:
+        cut_tiles(picture.convert("RGB"), tiles_dir(settings, image["id"], "plain"), plain_source())
+    assert plain_meta(settings, image["id"]) is not None
+    for who in (anon_client, client):
+        zoom = who.get(f"/api/gallery/{image['id']}").json()["zoom"]
+        assert zoom["plain"] is None and zoom["annotated"] is not None
+        resp = who.get(f"/api/gallery/{image['id']}/tiles/plain/0/0_0")
+        assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}
+    listed = anon_client.get("/api/gallery").json()["items"][0]
+    assert listed["zoom"]["plain"] is None
+
+
+def test_no_other_set_name_is_served(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    for name in ("original", "plain", "..", "Annotated"):
+        resp = anon_client.get(f"/api/gallery/{image['id']}/tiles/{name}/0/0_0")
+        assert resp.status_code == 404, name
