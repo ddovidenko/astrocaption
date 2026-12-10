@@ -150,6 +150,8 @@ export interface ConfigOut {
   site_title: string
   max_upload_mb: number
   public_gallery_enabled: boolean
+  /** Visitors may zoom the unlabelled photo at full resolution (#303). */
+  public_plain_zoom: boolean
   nova_api_key_set: boolean
   default_style: StyleOverrides
   style_defaults: StyleDefaults
@@ -178,6 +180,7 @@ export interface ConfigUpdate {
   site_title?: string
   max_upload_mb?: number
   public_gallery_enabled?: boolean
+  public_plain_zoom?: boolean
   nova_api_key?: string | null
   default_style?: StyleOverrides
   min_label_radius_percent?: number

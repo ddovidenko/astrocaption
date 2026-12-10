@@ -122,6 +122,12 @@ describe('GalleryImagePage', () => {
     })
   })
 
+  it('hands the viewer the unlabelled tiles when the item has them', async () => {
+    const plain: TileSet = { ...tiles, url: '/t/plain/{level}/{col}_{row}?v=jpeg-90-444' }
+    await open({ ...item, zoom: { annotated: tiles, plain } })
+    expect(seen.props!.plain).toEqual({ preview: item.preview_url, tiles: plain })
+  })
+
   it('opens on the previews alone while no tiles have been cut', async () => {
     await open(galleryItem)
     expect(seen.props).toMatchObject({ plain: { tiles: null }, annotated: { tiles: null } })

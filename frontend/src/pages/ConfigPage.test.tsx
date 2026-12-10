@@ -16,6 +16,7 @@ const config: ConfigOut = {
   site_title: 'Sky',
   max_upload_mb: 60,
   public_gallery_enabled: true,
+  public_plain_zoom: false,
   nova_api_key_set: false,
   default_style: {},
   style_defaults: {
@@ -95,6 +96,45 @@ describe('ConfigPage', () => {
     const body = vi.mocked(api.updateConfig).mock.calls[0]![0]
     expect(body).toEqual({ site_title: 'New sky' })
     expect('max_upload_mb' in body).toBe(false)
+  })
+
+  describe('the unlabelled-zoom switch (#303)', () => {
+    const zoom = () => screen.getByLabelText(/^\s*Unlabelled zoom/) as HTMLInputElement
+
+    it('is off as loaded, says what it exposes, and saves alone when ticked', async () => {
+      await mount()
+      expect(zoom().checked).toBe(false)
+      expect(screen.getByText(/Let visitors zoom the unlabelled photo at full resolution\. Anyone can then copy it\./)).toBeTruthy()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, public_plain_zoom: true })
+      fireEvent.click(zoom())
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ public_plain_zoom: true })
+      expect(zoom().checked).toBe(true)
+    })
+
+    it('is disabled and named when the environment sets it', async () => {
+      vi.mocked(api.config).mockResolvedValue({
+        ...config,
+        public_plain_zoom: true,
+        locked: ['public_plain_zoom'],
+        locked_by: { public_plain_zoom: 'ASTROCAPTION_PUBLIC_PLAIN_ZOOM' },
+      })
+      await mount()
+      expect(zoom().checked).toBe(true)
+      expect(zoom().disabled).toBe(true)
+      expect(screen.getByText(/Set by ASTROCAPTION_PUBLIC_PLAIN_ZOOM/)).toBeTruthy()
+    })
+
+    it('cannot be turned while the public gallery is off, and keeps its value', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, public_plain_zoom: true })
+      await mount()
+      fireEvent.click(screen.getByLabelText(/^\s*Public gallery/))
+      expect(zoom().disabled).toBe(true)
+      expect(zoom().checked).toBe(true)
+      fireEvent.click(screen.getByLabelText(/^\s*Public gallery/))
+      expect(zoom().disabled).toBe(false)
+    })
   })
 
   it('the label threshold is shown as a percentage and saved as a number (#211)', async () => {

@@ -19,6 +19,8 @@ export interface ConfigForm {
   novaKey: string
   style: StyleForm
   publicGallery: boolean
+  /** Unlabelled zoom (#303): publishes the originals of published images as zoom tiles. */
+  publicPlainZoom: boolean
   /** What a visitor's Catalogues pages show (#302); neither has an environment override. */
   cataloguesShowMissing: boolean
   cataloguesShowCompletion: boolean
@@ -46,6 +48,9 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   }
   if (!locked('public_gallery_enabled') && form.publicGallery !== config.public_gallery_enabled) {
     body.public_gallery_enabled = form.publicGallery
+  }
+  if (!locked('public_plain_zoom') && form.publicPlainZoom !== config.public_plain_zoom) {
+    body.public_plain_zoom = form.publicPlainZoom
   }
   if (form.cataloguesShowMissing !== config.catalogues_show_missing) body.catalogues_show_missing = form.cataloguesShowMissing
   if (form.cataloguesShowCompletion !== config.catalogues_show_completion) {
