@@ -232,8 +232,10 @@ def test_gallery_hides_unpublished_unknown_and_unsolved_images(
         f"/api/gallery/{image['id']}",
         f"/api/gallery/{image['id']}/files/thumb",
         f"/api/gallery/{image['id']}/files/export",
+        f"/api/gallery/{image['id']}/neighbours",
         "/api/gallery/nope",
         "/api/gallery/nope/files/thumb",
+        "/api/gallery/nope/neighbours",
     ):
         resp = anon_client.get(url)
         assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, url
@@ -283,6 +285,7 @@ def test_gallery_is_404_everywhere_when_switched_off(
             f"/api/gallery/{image['id']}/files/thumb",
             f"/api/gallery/{image['id']}/files/export",
             f"/api/gallery/{image['id']}/files/original",
+            f"/api/gallery/{image['id']}/neighbours",
         ):
             resp = client.get(url)
             assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, url
@@ -313,6 +316,75 @@ def test_gallery_filters_by_catalogue_entry_and_lists_published_images_only(
     exported_image(client, sample_jpeg)  # holds M 42 too, but is not published
     assert list_ids(anon_client, "/api/gallery", entry="messier:M 42") == [published["id"]]
     assert list_ids(anon_client, "/api/gallery", entry="messier:M 1") == []
+
+
+# -- Previous / Next for the viewer (#303) -----------------------------------------------
+
+
+def neighbours(client: TestClient, image_id: str, **params: str) -> dict[str, Any]:
+    resp = client.get(f"/api/gallery/{image_id}/neighbours", params=params)
+    assert resp.status_code == 200, resp.text
+    body: dict[str, Any] = resp.json()
+    return body
+
+
+def test_neighbours_of_a_published_image(
+    client: TestClient, anon_client: TestClient, sample_jpeg: Path
+) -> None:
+    oldest = published_image(client, sample_jpeg)
+    exported_image(client, sample_jpeg)  # unpublished: never a neighbour
+    middle = published_image(client, sample_jpeg)
+    newest = published_image(client, sample_jpeg)
+    # The list's order, newest first: "previous" is the newer image, "next" the older one.
+    assert neighbours(anon_client, middle["id"]) == {
+        "previous": newest["id"],
+        "next": oldest["id"],
+        "position": 2,
+        "total": 3,
+    }
+    assert neighbours(anon_client, newest["id"]) == {
+        "previous": None,
+        "next": middle["id"],
+        "position": 1,
+        "total": 3,
+    }
+    assert neighbours(anon_client, oldest["id"])["next"] is None
+    assert anon_client.head(f"/api/gallery/{middle['id']}/neighbours").status_code == 200
+
+
+def test_neighbours_follow_each_public_filter_and_no_owner_one(
+    client: TestClient, anon_client: TestClient, sample_jpeg: Path
+) -> None:
+    older = published_image(client, sample_jpeg)
+    newer = published_image(client, sample_jpeg)
+    day = newer["created_at"][:10]
+    inside = {"previous": None, "next": older["id"], "position": 1, "total": 2}
+    # Seen from an image the filter leaves out there is no list to step through.
+    outside = {"previous": None, "next": None, "position": None, "total": 0}
+    for within, without in (
+        ({"q": "orion"}, {"q": "andromeda"}),
+        ({"kind": "nebula"}, {"kind": "cluster"}),
+        ({"since": day, "until": day}, {"until": "2000-01-01"}),
+        ({"entry": "messier:M 42"}, {"entry": "messier:M 1"}),
+    ):
+        assert neighbours(anon_client, newer["id"], **within) == inside, within
+        assert neighbours(anon_client, newer["id"], **without) == outside, without
+    # The owner's filters are not this route's: sent, they change nothing.
+    assert neighbours(anon_client, newer["id"], status="failed", published="false") == inside
+    url = f"/api/gallery/{newer['id']}/neighbours"
+    assert anon_client.get(url, params={"kind": "planet"}).status_code == 422
+
+
+def test_neighbours_pass_over_a_row_whose_export_vanished(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    oldest = published_image(client, sample_jpeg)
+    gone = published_image(client, sample_jpeg)
+    newest = published_image(client, sample_jpeg)
+    (settings.renders_dir / gone["id"] / "annotated.jpg").unlink()
+    # The list skips that row, so stepping must too: it would land on "not published".
+    assert neighbours(anon_client, newest["id"])["next"] == oldest["id"]
+    assert neighbours(anon_client, oldest["id"])["previous"] == newest["id"]
 
 
 # -- tiles for the viewer (#303) ---------------------------------------------------------

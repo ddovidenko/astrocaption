@@ -691,6 +691,12 @@ unpublished or not currently solved, its export files are missing, or the galler
   an unknown one, so the cursor cannot confirm that a private id exists. A published row whose
   export files are missing is skipped but still counted, so a page can be short by one.
 - `GET /gallery/{id}` → one `GalleryItem`
+- `GET /gallery/{id}/neighbours?q=&kind=&since=&until=&entry=` → `{previous: <id> | null, next:
+  <id> | null, position: <n> | null, total: <n>}` (#303): where the image stands in the list
+  those filters give, for the viewer's Previous and Next. The list's order: `previous` is the
+  newer image, `next` the older one, `position` 1 the newest. A row the list skips (its export
+  files are missing) is passed over. An image the filter leaves out answers both `null`,
+  `position` `null` and `total` 0. Only the public filters are read.
 - `GET /gallery/{id}/files/{thumb|preview|annotated-preview|export}` → the file, `Cache-Control:
   public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is
   the same 404. A request whose `If-None-Match` names the file's `ETag` is answered `304`, so

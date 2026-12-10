@@ -42,6 +42,7 @@ PUBLIC_API_ROUTES = {
     "/api/gallery/{image_id}",
     "/api/gallery/{image_id}/files/{kind}",
     "/api/gallery/{image_id}/tiles/{tile_set}/{level}/{name}",  # the viewer's tiles (#303)
+    "/api/gallery/{image_id}/neighbours",  # the viewer's Previous / Next (#303)
     "/api/gallery/catalogues",
     "/api/gallery/catalogues/{key}",
 }
