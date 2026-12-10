@@ -5,7 +5,8 @@ itself. The rules are: the whole gallery is 404 when ``public_gallery_enabled`` 
 router-level dependency answers 404 for every route then); an image is served only when it
 is published, solved and its export files exist; every miss is the same ``Image not found.``,
 so a visitor cannot tell "off" from "unpublished" from "unknown". Nothing here reads the
-original, the objects or the annotations.
+original, the objects or the annotations; the tiles the worker cut from the original are
+served only while ``public_plain_zoom`` is on (#303).
 """
 
 from __future__ import annotations

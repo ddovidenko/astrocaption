@@ -256,8 +256,10 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the full-size picture's pixels. The arrow keys pan by a quarter of what is in view;
   `←` and `→` do so only once the picture is zoomed in (see Previous and Next below). Annotations are a **Labels** switch
   (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,
-  and the switch fades it, so the zoom and the position stay. The unannotated picture is served
-  at preview size only (the original is never public), so with Labels off a deep zoom is soft.
+  and the switch fades it, so the zoom and the position stay. By default the unannotated picture is served
+  at preview size only (the original is not public), so with Labels off a deep zoom is soft.
+  The owner can change that with `public_plain_zoom` (below): the photo without labels then has
+  its own tile set, cut from the original upload, and is as sharp as the annotated one.
   The bar (back link, title, upload day, Labels, a link to download the full-resolution
   annotated export with its pixel size; at ≤ 640 px the day and the size are left out and the
   title is cut with an ellipsis, whole in its tooltip) and the zoom controls float over the
@@ -277,6 +279,14 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the whole public surface off: every `/api/gallery` route answers 404 and the logged-out `/`
   shows only the site title and a sign-in link. While it is on, a visitor's navigation is
   Gallery, Catalogues, Log in; while it is off, Log in alone.
+- `public_plain_zoom` (config, default false; env `ASTROCAPTION_PUBLIC_PLAIN_ZOOM`; the config
+  page's "Unlabelled zoom" checkbox, under "Public gallery" and unavailable while that is off)
+  lets visitors zoom the photo without labels at full resolution (#303). It publishes the
+  original's pixels of every published image, as tiles; the file itself is still never served
+  and never modified. An unreadable value, in the file or the environment, means off. Switched
+  on, the unlabelled set of every published image is cut in the background (and from then on
+  with each publish); switched off, the gallery stops naming and serving those tiles with that
+  save and the sets are removed in the background, or at the next start.
 - Routes: signed out, `/` is the gallery; `/gallery` and `/gallery/:id` work signed in and out,
   so the owner sees exactly what visitors see; `/login` is unchanged.
 - Crawlers and link previews (#187): the server fills the shell's head for `/`, `/gallery` and
@@ -668,7 +678,8 @@ together: an export asked for during a cut waits for that image to finish. Unpub
 the tiles; deleting the image removes them.
 
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
-`site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`,
+`site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
+(default false, § 5.5),
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
@@ -756,9 +767,9 @@ Owner (cookie session):
   that has it in frame with its label off (#307), else null. The public routes always send
   null there.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
-  locked_by, public_gallery_enabled, catalogues_show_missing, catalogues_show_completion,
+  locked_by, public_gallery_enabled, public_plain_zoom, catalogues_show_missing, catalogues_show_completion,
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
-  (env-only knobs). The two `catalogues_` fields take a JSON true or false only. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
+  (env-only knobs). The two `catalogues_` fields and `public_plain_zoom` take a JSON true or false only. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
   `default_style` replaces the owner's whole override set — a save from the page therefore stores exactly the
   fields it shows filled in, and every field left blank goes back to the built-in default (derived from the
   image size for `font_size`, `halo_width`, `marker_width` and `marker_min_radius`). It is validated against

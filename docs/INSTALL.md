@@ -65,6 +65,7 @@ a new one inside the running container and logs every browser out; on a source c
 | Upload limit | `ASTROCAPTION_MAX_UPLOAD_MB` env, or `"max_upload_mb"`, or the config page | 60 (and 300 megapixels) |
 | Site title | `ASTROCAPTION_SITE_TITLE` env, or `"site_title"`, or the config page | AstroCaption |
 | Public gallery | `ASTROCAPTION_PUBLIC_GALLERY` env (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, case-insensitive), or `"public_gallery_enabled"`, or the config page | on |
+| Unlabelled zoom | `ASTROCAPTION_PUBLIC_PLAIN_ZOOM` env (the same words as above), or `"public_plain_zoom"` (`true`/`false`), or the config page. On, visitors can zoom the photo without labels at full resolution, which hands anyone its pixels; see below | off |
 | Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off, a visitor's Catalogues page lists only the entries that have a published photo | off |
 | Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off hides each catalogue's total and percentage, not the count of photographed entries | on |
 | Data directory | `ASTROCAPTION_DATA_DIR` env | `/data` in the container |
@@ -83,6 +84,16 @@ it off (`ASTROCAPTION_PUBLIC_GALLERY=false` or the config page) serves 404 on ev
 and shows only the site title and a plain sentence at `/` (the header's own "Log in" link is
 still there). An unrecognised value for `ASTROCAPTION_PUBLIC_GALLERY` is logged and leaves the
 gallery on.
+
+**Unlabelled zoom** is off unless you switch it on. Off, a visitor sees your photo without
+labels only at preview size (2048 px); the full resolution exists publicly only with the
+annotations on it. On (`ASTROCAPTION_PUBLIC_PLAIN_ZOOM=true` or the config page's "Unlabelled
+zoom"), the viewer's Labels switch shows the clean photo as sharp as the annotated one, and
+anyone can save those tiles and put the full picture back together. The original file itself
+is still never served. Switching it on cuts a second tile set for every published image in the
+background (see the tiles note below for time, memory and disk); switching it off stops serving
+them at once and deletes them. An unrecognised value, in the environment or in `config.json`,
+is logged and counts as off.
 
 Solve timeout and poll interval are not exposed on the config page; they are read once at
 process start, so changing one means restarting the app. Unset or blank = the default; a
@@ -163,14 +174,16 @@ data/
   uploads/<id>/solve.jpg     ≤ 3000 px copy that is sent to nova
   uploads/<id>/nova_annotations.json, wcs.fits
   renders/<id>/annotated.jpg, annotated_preview.jpg
-  renders/<id>/tiles/        zoom tiles of a published image's export (see below)
+  renders/<id>/tiles/        zoom tiles of a published image: annotated/ from its export, and
+                             plain/ from the original while Unlabelled zoom is on (see below)
 ```
 
 Published images get a set of zoom tiles for the gallery viewer, cut from the export in the
 background: when you publish, when you export a published image again, and at start-up for any
 published image whose tiles are missing or older than its export. The first start after upgrading to a version with tiles
 therefore cuts them for every published image; the log shows one `tiles: cut <id>` line each.
-Tiles take about half the export's size on disk (0.2 to 0.4 MB per megapixel).
+Tiles take about half the export's size on disk (0.2 to 0.4 MB per megapixel). With Unlabelled
+zoom on there are two sets per published image, so about twice that.
 Cutting holds the whole picture in memory, about 5 to 10 bytes per pixel, so a 100-megapixel
 image needs about 1 GB for a few seconds, the same order as exporting it. Only one picture is
 cut or exported at a time: an export you start while a cut is running waits for that one
