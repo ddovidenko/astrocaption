@@ -131,12 +131,15 @@ describe('ZoomViewer', () => {
     ])
   })
 
-  it('hides the annotated layers when labels go off and shows them again', async () => {
+  it('hides the annotated layers when labels go off and shows them again', { timeout: 30_000 }, async () => {
     const { props, rerender } = await show()
+    // The fade runs on animation frames in real time. A busy CI runner starves them, and the
+    // default one-second wait once ended a frame short of the end (opacity 0.004).
+    const faded = { timeout: 10_000 }
     rerender(<ZoomViewer {...props} labels={false} />)
-    await vi.waitFor(() => expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 0, 0]))
+    await vi.waitFor(() => expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 0, 0]), faded)
     rerender(<ZoomViewer {...props} labels />)
-    await vi.waitFor(() => expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 1, 1]))
+    await vi.waitFor(() => expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 1, 1]), faded)
     expect(made[0]!.items[0]!.touched).toBe(false)
   })
 
