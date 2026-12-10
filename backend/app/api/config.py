@@ -35,6 +35,7 @@ def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
         max_upload_mb=settings.max_upload_mb,
         upload_chunk_mb=settings.upload_chunk_mb,
         public_gallery_enabled=settings.public_gallery_enabled,
+        public_plain_zoom=settings.public_plain_zoom,
         catalogues_show_missing=settings.catalogues_show_missing,
         catalogues_show_completion=settings.catalogues_show_completion,
         nova_api_key_set=settings.nova_api_key_set,
@@ -72,6 +73,8 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["max_upload_mb"] = body.max_upload_mb
     if body.public_gallery_enabled is not None:
         updates["public_gallery_enabled"] = body.public_gallery_enabled
+    if body.public_plain_zoom is not None:
+        updates["public_plain_zoom"] = body.public_plain_zoom
     if body.catalogues_show_missing is not None:
         updates["catalogues_show_missing"] = body.catalogues_show_missing
     if body.catalogues_show_completion is not None:

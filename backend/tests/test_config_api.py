@@ -475,3 +475,31 @@ def test_catalogue_settings_are_reported_saved_and_reject_null(
         for bad in (None, "yes", 1):
             for key in ("catalogues_show_missing", "catalogues_show_completion"):
                 assert client.put("/api/config", json={key: bad}).status_code == 422, (key, bad)
+
+
+def test_plain_zoom_is_reported_saved_and_strict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert client.get("/api/config").json()["public_plain_zoom"] is False
+        saved = client.put("/api/config", json={"public_plain_zoom": True})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["public_plain_zoom"] is True
+        assert read_config(tmp_path)["public_plain_zoom"] is True
+        assert client.get("/api/config").json()["public_plain_zoom"] is True
+        for wrong in ("yes", 1, None):
+            resp = client.put("/api/config", json={"public_plain_zoom": wrong})
+            assert resp.status_code == 422, wrong
+        assert read_config(tmp_path)["public_plain_zoom"] is True
+
+
+def test_plain_zoom_set_by_the_environment_cannot_be_changed_here(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch, ASTROCAPTION_PUBLIC_PLAIN_ZOOM="on") as client:
+        body = client.get("/api/config").json()
+        assert body["public_plain_zoom"] is True
+        assert body["locked_by"] == {"public_plain_zoom": "ASTROCAPTION_PUBLIC_PLAIN_ZOOM"}
+        resp = client.put("/api/config", json={"public_plain_zoom": False})
+        assert resp.status_code == 422
+        assert "ASTROCAPTION_PUBLIC_PLAIN_ZOOM" in resp.json()["detail"]

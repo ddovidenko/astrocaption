@@ -53,6 +53,7 @@ LOCKABLE: dict[str, tuple[str, ...]] = {
     "max_upload_mb": ("ASTROCAPTION_MAX_UPLOAD_MB",),
     "site_title": ("ASTROCAPTION_SITE_TITLE",),
     "public_gallery_enabled": ("ASTROCAPTION_PUBLIC_GALLERY",),
+    "public_plain_zoom": ("ASTROCAPTION_PUBLIC_PLAIN_ZOOM",),
     "min_label_radius_percent": ("ASTROCAPTION_MIN_LABEL_RADIUS_PERCENT",),
 }
 """Env vars that pin each lockable config.json field (read-only in the UI when one is set).
@@ -112,6 +113,9 @@ class Settings:
     max_upload_mb: int
     site_title: str
     public_gallery_enabled: bool = True  # SPEC § 5.5: the logged-out gallery can be switched off
+    #: Visitors may zoom the unlabelled photo at full resolution (#303). Off unless the owner
+    #: says otherwise: it publishes the originals of every published image.
+    public_plain_zoom: bool = False
     # What a visitor's Catalogues pages show (#302); config.json only, no environment override.
     catalogues_show_missing: bool = False  # entries nobody has photographed yet
     catalogues_show_completion: bool = True  # each catalogue's total and percentage
@@ -261,17 +265,20 @@ _FLAG_WORDS = {
 }
 
 
-def _flag_from_env(raw: str, var: str) -> bool:
-    """``public_gallery_enabled`` from an environment variable's flag word (1/true/yes/on,
-    0/false/no/off, case-insensitive); anything else is logged and treated as on.
+def _flag_from_env(
+    raw: str, var: str, *, default: bool = True, otherwise: str = "the public gallery stays on"
+) -> bool:
+    """An on/off setting from an environment variable's flag word (1/true/yes/on,
+    0/false/no/off, case-insensitive); anything else is logged and ``default`` applies, which
+    ``otherwise`` puts in words for the owner.
 
     ``var`` names the variable for the log line; the value itself is never logged
     (CLAUDE.md: reasons only)."""
     word = raw.strip().lower()
     if word in _FLAG_WORDS:
         return _FLAG_WORDS[word]
-    log.warning("ignoring %s: not true/false; the public gallery stays on", var)
-    return True
+    log.warning("ignoring %s: not true/false; %s", var, otherwise)
+    return default
 
 
 def _bool_from_config(
@@ -363,6 +370,19 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             cfg, "public_gallery_enabled", default=True, otherwise="the public gallery stays on"
         )
     )
+    # An unreadable value never exposes anything: off, whichever of the two it came from.
+    plain_off = "unlabelled zoom stays off"
+    plain_env, plain_var = from_env["public_plain_zoom"]
+    plain_zoom = (
+        _flag_from_env(
+            plain_env,
+            plain_var or "ASTROCAPTION_PUBLIC_PLAIN_ZOOM",
+            default=False,
+            otherwise=plain_off,
+        )
+        if plain_env is not None
+        else _bool_from_config(cfg, "public_plain_zoom", default=False, otherwise=plain_off)
+    )
     default_style = _normalise_style(cfg.get("default_style"))
     radius_env = from_env["min_label_radius_percent"][0]
     min_label_radius = _label_radius_percent(
@@ -409,6 +429,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         max_upload_mb=max_mb,
         site_title=str(title),
         public_gallery_enabled=gallery_on,
+        public_plain_zoom=plain_zoom,
         catalogues_show_missing=_bool_from_config(cfg, "catalogues_show_missing", default=False),
         catalogues_show_completion=_bool_from_config(
             cfg, "catalogues_show_completion", default=True

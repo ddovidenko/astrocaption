@@ -322,6 +322,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
             ASTROCAPTION_MAX_UPLOAD_MB="7",
             ASTROCAPTION_SITE_TITLE="T",
             ASTROCAPTION_PUBLIC_GALLERY="false",
+            ASTROCAPTION_PUBLIC_PLAIN_ZOOM="false",
             ASTROCAPTION_MIN_LABEL_RADIUS_PERCENT="1",
         )
     )
@@ -574,3 +575,33 @@ def test_a_catalogue_setting_that_is_not_a_boolean_keeps_its_default(
     assert "catalogues_show_missing" in caplog.text
     assert "catalogues_show_completion" in caplog.text
     assert "SECRET" not in caplog.text
+
+
+def test_plain_zoom_is_off_unless_the_file_says_true(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert load_settings(env_for(tmp_path)).public_plain_zoom is False
+    (tmp_path / "config.json").write_text(json.dumps({"public_plain_zoom": True}))
+    assert load_settings(env_for(tmp_path)).public_plain_zoom is True
+    # Anything but a JSON boolean exposes nothing: the setting publishes the owner's originals.
+    (tmp_path / "config.json").write_text(json.dumps({"public_plain_zoom": "yes"}))
+    with caplog.at_level(logging.WARNING):
+        assert load_settings(env_for(tmp_path)).public_plain_zoom is False
+    assert "public_plain_zoom" in caplog.text
+
+
+def test_plain_zoom_from_the_environment_locks_the_field_and_garbage_means_off(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"public_plain_zoom": True}))
+    for raw in ("1", "true", "on", "YES"):
+        s = load_settings(env_for(tmp_path, ASTROCAPTION_PUBLIC_PLAIN_ZOOM=raw))
+        assert s.public_plain_zoom is True, raw
+        assert s.locked_by == {"public_plain_zoom": "ASTROCAPTION_PUBLIC_PLAIN_ZOOM"}
+    s = load_settings(env_for(tmp_path, ASTROCAPTION_PUBLIC_PLAIN_ZOOM="off"))
+    assert s.public_plain_zoom is False and "public_plain_zoom" in s.locked_by
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path, ASTROCAPTION_PUBLIC_PLAIN_ZOOM="maybe"))
+    assert s.public_plain_zoom is False and "public_plain_zoom" in s.locked_by
+    assert "ASTROCAPTION_PUBLIC_PLAIN_ZOOM" in caplog.text and "maybe" not in caplog.text
+    assert "stays off" in caplog.text
