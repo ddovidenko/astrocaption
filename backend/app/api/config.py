@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 from functools import partial
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from PIL import Image
 
 from ..config import Settings, SettingsSource, update_config, write_and_reload
+from ..db import Database
 from ..fonts import list_fonts
-from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults
+from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults, WatermarkSample
 from ..tile_worker import TileWorker
+from ..watermark import Watermark, active_watermark, stamp, watermark_digest
 from ..worker import SolveWorker
-from .deps import SettingsDep, TileWorkerDep, WorkerDep, require_owner
+from .deps import DbDep, SettingsDep, TileWorkerDep, WorkerDep, require_owner
 from .errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_guard
 
 log = logging.getLogger(__name__)
@@ -132,6 +136,45 @@ async def _follow_plain_zoom(tile_worker: TileWorker, on: bool) -> None:
         log.exception("tiles: could not %s; the next start does it", what)
 
 
+async def _follow_watermark(tile_worker: TileWorker, *, on: bool) -> None:
+    """The watermark changed (#303): switched on or off, or its text or corner. Every stamped
+    copy and every tile set now reads as old, and is re-made in the background, previews
+    first. Off: the gallery serves the clean files with this save, and the stamped ones go.
+    Never raises, for the reason `_follow_plain_zoom` gives."""
+    try:
+        if not on:
+            tile_worker.remove_public_soon()
+        queued = await tile_worker.queue_stale()
+        log.info("tiles: the watermark changed; %d image(s) to re-make", queued)
+    except Exception:
+        log.exception("tiles: could not queue the re-making; the next start does it")
+
+
+@router.post("/config/watermark-sample")
+async def watermark_sample(body: WatermarkSample, settings: SettingsDep, db: DbDep) -> Response:
+    """What the mark looks like, for the config page: the real stamp on the newest published
+    picture's preview, or on a dark sky when there is none. Made in memory; nothing is kept."""
+    jpeg = await asyncio.to_thread(_sample, settings, db, Watermark(body.text, body.corner))
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+def _sample(settings: Settings, db: Database, mark: Watermark) -> bytes:
+    picture: Image.Image | None = None
+    for rec in db.published_images(limit=1):
+        try:
+            with Image.open(settings.data_dir / rec.preview_path) as opened:
+                picture = opened.convert("RGB")
+        except OSError:
+            picture = None  # the sample is a convenience: the stand-in below will do
+    if picture is None:
+        picture = Image.linear_gradient("L").resize((1200, 800)).point(lambda v: 6 + v // 6)
+        picture = Image.merge("RGB", (picture, picture, picture.point(lambda v: v + 10)))
+    stamp(picture, mark, settings.fonts_dir)
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=85)
+    return out.getvalue()
+
+
 @router.put("/config")
 async def put_config(
     body: ConfigUpdate,
@@ -148,7 +191,7 @@ async def put_config(
     async with lock:  # two saves (or a save and setup) must not read-modify-write over each other
         # As it stands now, not as it stood when this request arrived: another save may have
         # turned the switch while this one waited for the lock.
-        plain_zoom_was = source.current().public_plain_zoom
+        was = source.current()
         with config_write_guard("Settings", "config.json could not be written"):
             _, fresh = await asyncio.to_thread(
                 write_and_reload,
@@ -156,8 +199,11 @@ async def put_config(
                 partial(update_config, settings.config_path, updates),
             )
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
-    if fresh.config_error is None and fresh.public_plain_zoom != plain_zoom_was:
-        await _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
+    if fresh.config_error is None:
+        if fresh.public_plain_zoom != was.public_plain_zoom:
+            await _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
+        if watermark_digest(fresh) != watermark_digest(was):
+            await _follow_watermark(tile_worker, on=active_watermark(fresh) is not None)
     if fresh.config_error is not None:  # the write landed, the file no longer parses
         log.error("config.json unusable immediately after a write: %s", fresh.config_error)
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, CONFIG_SAVED_BUT_UNREADABLE)

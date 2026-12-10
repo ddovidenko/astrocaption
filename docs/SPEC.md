@@ -683,7 +683,9 @@ the tiles; deleting the image removes them.
 
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
 `site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
-(default false, § 5.5),
+(default false, § 5.5), `watermark_enabled` (default false), `watermark_text` (one line, at most
+80 characters) and `watermark_corner` (`top-left`, `top-right`, `bottom-left`, `bottom-right`;
+default `bottom-right`): the owner's mark on visitor copies (§ 5.5; no environment override),
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
@@ -724,7 +726,10 @@ unpublished or not currently solved, its export files are missing, or the galler
   page can tell a gone cursor from a malformed parameter). An unpublished id gets the same answer as
   an unknown one, so the cursor cannot confirm that a private id exists. A published row whose
   export files are missing is skipped but still counted, so a page can be short by one.
-- `GET /gallery/{id}` → one `GalleryItem`
+- `GET /gallery/{id}` → one `GalleryItem`. While a watermark is on (§ 5.5): `preview_url` and
+  `annotated_preview_url` carry `?v=` naming the stamped copies now on disk, `export_url` is
+  `null` until the stamped download exists, and an image whose stamped previews do not exist
+  yet is 404 here and absent from the list, the neighbours and the head tags.
 - `GET /gallery/{id}/neighbours?q=&kind=&since=&until=&entry=` → `{previous: <id> | null, next:
   <id> | null, position: <n> | null, total: <n>}` (#303): where the image stands in the list
   those filters give, for the viewer's Previous and Next. The list's order: `previous` is the
@@ -771,9 +776,15 @@ Owner (cookie session):
   that has it in frame with its label off (#307), else null. The public routes always send
   null there.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
-  locked_by, public_gallery_enabled, public_plain_zoom, catalogues_show_missing, catalogues_show_completion,
+  locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
+  catalogues_show_missing, catalogues_show_completion,
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
-  (env-only knobs). The two `catalogues_` fields and `public_plain_zoom` take a JSON true or false only. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
+  (env-only knobs). The two `catalogues_` fields, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
+  A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
+  before switching the watermark on.`).
+- `POST /config/watermark-sample` {text, corner} → `image/jpeg`, `no-store`: the mark as it
+  would be stamped, on the newest published image's preview or on a stand-in; nothing is
+  written. For the config page's sample. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
   `default_style` replaces the owner's whole override set — a save from the page therefore stores exactly the
   fields it shows filled in, and every field left blank goes back to the built-in default (derived from the
   image size for `font_size`, `halo_width`, `marker_width` and `marker_min_radius`). It is validated against

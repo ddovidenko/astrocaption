@@ -695,7 +695,8 @@ class GalleryItem(BaseModel):
     thumb_url: str
     preview_url: str
     annotated_preview_url: str
-    export_url: str
+    #: The download. None while a watermark is on and the stamped copy is not made yet (#303).
+    export_url: str | None
     zoom: GalleryZoom = Field(default_factory=GalleryZoom)
 
 
@@ -789,6 +790,25 @@ class ConfigOut(BaseModel):
     #: catalogue's total and percentage.
     catalogues_show_missing: bool
     catalogues_show_completion: bool
+
+
+class WatermarkSample(BaseModel):
+    """A mark to show on a sample (#303): what the config page has in its fields, saved or
+    not. The same limits as the settings, and here a text is required."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_WATERMARK_TEXT)
+    ]
+    corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"]
+
+    @field_validator("text")
+    @classmethod
+    def _one_printable_line(cls, value: str) -> str:
+        if not all(ch.isprintable() for ch in value):
+            raise PydanticCustomError("not_one_line", "must be one line of plain text")
+        return value
 
 
 class UploadSessionRequest(BaseModel):

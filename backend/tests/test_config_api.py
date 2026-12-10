@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import errno
+import io
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.api.errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_error, write_failure_message
 from app.config import CONFIG_NOT_JSON, CONFIG_UNREADABLE, ConfigError
@@ -622,3 +624,69 @@ def test_watermark_values_are_validated_without_echoing_them(
             assert resp.status_code == 422, body
             assert "yyyy" not in resp.text and "two" not in resp.text and "middle" not in resp.text
         assert client.put("/api/config", json={"watermark_text": "y" * 80}).status_code == 200
+
+
+def test_a_changed_watermark_remakes_the_copies_and_switching_off_removes_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+        calls: list[str] = []
+
+        async def queued() -> int:
+            calls.append("remake")
+            return 0
+
+        monkeypatch.setattr(worker, "queue_stale", queued)
+        monkeypatch.setattr(worker, "remove_public_soon", lambda: calls.append("remove"))
+
+        def put(**body: object) -> None:
+            resp = client.put("/api/config", json=body)
+            assert resp.status_code == 200, resp.text
+
+        put(watermark_text="sky")  # a text alone is no watermark yet
+        put(watermark_corner="top-left")
+        assert calls == []
+        put(watermark_enabled=True)
+        assert calls == ["remake"]
+        put(site_title="Other")  # nothing to do with it
+        put(watermark_text="sky")  # the same text
+        assert calls == ["remake"]
+        put(watermark_text="other sky")
+        put(watermark_corner="bottom-left")
+        assert calls == ["remake"] * 3
+        put(watermark_enabled=False)
+        # Clean files at once; the stamped ones go, and the tiles are cut again without it.
+        assert calls == ["remake"] * 3 + ["remove", "remake"]
+
+
+def test_the_watermark_sample_is_the_owners_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*"))
+        ok = client.post(
+            "/api/config/watermark-sample", json={"text": "sky.example", "corner": "top-left"}
+        )
+        assert ok.status_code == 200 and ok.headers["content-type"] == "image/jpeg"
+        assert ok.headers["cache-control"] == "no-store"
+        with Image.open(io.BytesIO(ok.content)) as sample:
+            assert sample.width >= 600 and sample.height >= 300
+        other = client.post(
+            "/api/config/watermark-sample", json={"text": "sky.example", "corner": "bottom-right"}
+        )
+        assert other.content != ok.content
+        for bad in (
+            {"text": "y" * 81, "corner": "top-left"},
+            {"text": "   ", "corner": "top-left"},
+            {"text": "a\nb", "corner": "top-left"},
+            {"text": "sky", "corner": "middle"},
+            {"text": "sky"},
+        ):
+            assert client.post("/api/config/watermark-sample", json=bad).status_code == 422, bad
+        assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")) == before
+        client.post("/api/logout")
+        refused = client.post(
+            "/api/config/watermark-sample", json={"text": "sky", "corner": "top-left"}
+        )
+        assert refused.status_code == 401

@@ -25,6 +25,13 @@ from ..catalog.collections import collections
 from ..config import Settings
 from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
 from ..models import GalleryItem, GalleryNeighbours, GalleryZoom, ImageRecord, Page, TileSet
+from ..public_files import (
+    download_dir,
+    download_exists,
+    previews_dir,
+    previews_exist,
+    public_version,
+)
 from ..storage import export_exists, render_dir, slug_of
 from ..tiles import (
     MEDIA_TYPES,
@@ -36,6 +43,7 @@ from ..tiles import (
     tile_path,
     tiles_dir,
 )
+from ..watermark import active_watermark
 from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url
 from .images import (
     PAGE_GONE,
@@ -128,10 +136,41 @@ def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
     )
 
 
-def gallery_item(rec: ImageRecord, zoom: GalleryZoom | None = None) -> GalleryItem:
+def listable(settings: Settings, rec: ImageRecord) -> bool:
+    """Whether the gallery has what it shows of ``rec``: its export files and, while there is
+    a watermark, its stamped previews (#303). Without those the image is not in the gallery at
+    all, for the moments until they are made: never a clean picture in their place."""
+    if not export_exists(settings, rec):
+        return False
+    return active_watermark(settings) is None or previews_exist(settings, rec.id)
+
+
+def gallery_item(
+    rec: ImageRecord, zoom: GalleryZoom | None = None, settings: Settings | None = None
+) -> GalleryItem:
+    """``rec`` as a visitor gets it. With ``settings`` that carry a watermark the addresses
+    name the stamped copies now on disk (their ``?v=`` changes when those are re-made), and
+    there is a download only once its stamped copy exists. Without, or with none given (the
+    head tags only need the address), they are what they have always been."""
     assert rec.exported_at  # export_exists() checked it
     base = f"/api/gallery/{rec.id}/files"
     v = quote(rec.exported_at)
+    if settings is not None and active_watermark(settings) is not None:
+        shown = public_version(previews_dir(settings, rec.id)) or v
+        download = public_version(download_dir(settings, rec.id))
+        return GalleryItem(
+            id=rec.id,
+            title=rec.title,
+            width=rec.width,
+            height=rec.height,
+            created_at=rec.created_at,
+            exported_at=rec.exported_at,
+            thumb_url=f"{base}/thumb",
+            preview_url=f"{base}/preview?v={shown}",
+            annotated_preview_url=f"{base}/annotated-preview?v={shown}",
+            export_url=f"{base}/export?v={download}" if download else None,
+            zoom=zoom or GalleryZoom(),
+        )
     return GalleryItem(
         id=rec.id,
         title=rec.title,
@@ -151,7 +190,7 @@ def visible_image(settings: Settings, db: Database, image_id: str) -> ImageRecor
     """The record a visitor may see, or None: published, solved, with its export files. The
     one rule for the API, the files and the page's head tags (#187)."""
     rec = db.get_image(image_id)
-    if rec is None or not rec.published or not export_exists(settings, rec):
+    if rec is None or not rec.published or not listable(settings, rec):
         return None
     return rec
 
@@ -195,7 +234,9 @@ async def list_gallery(
                 "gallery: skipping published image %s: its export files are missing", rec.id
             )
             continue
-        items.append(gallery_item(rec, zoom_of(settings, rec)))
+        if not listable(settings, rec):
+            continue  # its stamped previews are moments away (#303); nothing to tell anyone
+        items.append(gallery_item(rec, zoom_of(settings, rec), settings))
     return Page(items=items, next=page.next)
 
 
@@ -203,7 +244,7 @@ async def list_gallery(
 @router.head("/{image_id}", include_in_schema=False)
 async def get_gallery_item(image_id: str, settings: SettingsDep, db: DbDep) -> GalleryItem:
     rec = _visible(settings, db, image_id)
-    return gallery_item(rec, zoom_of(settings, rec))
+    return gallery_item(rec, zoom_of(settings, rec), settings)
 
 
 @router.get("/{image_id}/neighbours")
@@ -230,11 +271,13 @@ async def get_gallery_neighbours(
 
     def nearest(rows: list[ImageRecord]) -> str | None:
         for rec in rows:
-            if export_exists(settings, rec):
+            if listable(settings, rec):
                 return rec.id
-            log.warning(
-                "gallery: passing over published image %s: its export files are missing", rec.id
-            )
+            if not export_exists(settings, rec):
+                log.warning(
+                    "gallery: passing over published image %s: its export files are missing",
+                    rec.id,
+                )
         return None
 
     return GalleryNeighbours(
@@ -257,7 +300,17 @@ async def gallery_file(
         raise _not_found()
     out = render_dir(settings, image_id)
     if kind == "thumb":
-        path = settings.data_dir / rec.thumb_path
+        path = settings.data_dir / rec.thumb_path  # too small for a mark to read: as it is
+    elif active_watermark(settings) is not None:
+        # Only ever a stamped copy (#303). `_visible` saw the previews; the download may not
+        # be made yet, and then there is none. One made with an older text is still stamped.
+        if kind == "export":
+            if not download_exists(settings, image_id):
+                raise _not_found()
+            path = download_dir(settings, image_id) / "annotated.jpg"
+        else:
+            name = "preview.jpg" if kind == "preview" else "annotated_preview.jpg"
+            path = previews_dir(settings, image_id) / name
     elif kind == "preview":
         path = settings.data_dir / rec.preview_path
     elif kind == "annotated-preview":
