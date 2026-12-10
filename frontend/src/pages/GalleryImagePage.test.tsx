@@ -122,6 +122,12 @@ describe('GalleryImagePage', () => {
     })
   })
 
+  it('offers no download while the item has none (a watermarked copy still being made)', async () => {
+    await open({ ...item, export_url: null })
+    expect(screen.queryByRole('link', { name: /^Download/ })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Orion' })).toBeTruthy()
+  })
+
   it('hands the viewer the unlabelled tiles when the item has them', async () => {
     const plain: TileSet = { ...tiles, url: '/t/plain/{level}/{col}_{row}?v=jpeg-90-444' }
     await open({ ...item, zoom: { annotated: tiles, plain } })

@@ -36,6 +36,9 @@ describe('config form helpers', () => {
       max_upload_mb: 60,
       public_gallery_enabled: true,
       public_plain_zoom: false,
+      watermark_enabled: false,
+      watermark_text: '',
+      watermark_corner: 'bottom-right',
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -65,6 +68,9 @@ describe('config form helpers', () => {
       style: { ...empty, font_file: 'Roboto-Bold.ttf' },
       publicGallery: true,
       publicPlainZoom: false,
+      watermarkEnabled: false,
+      watermarkText: '',
+      watermarkCorner: 'bottom-right' as const,
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
     }
@@ -127,6 +133,9 @@ describe('config form helpers', () => {
       max_upload_mb: 60,
       public_gallery_enabled: true,
       public_plain_zoom: false,
+      watermark_enabled: false,
+      watermark_text: '',
+      watermark_corner: 'bottom-right',
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -156,6 +165,9 @@ describe('config form helpers', () => {
       style: { ...empty, font_file: 'Roboto-Bold.ttf' },
       publicGallery: true,
       publicPlainZoom: false,
+      watermarkEnabled: false,
+      watermarkText: '',
+      watermarkCorner: 'bottom-right' as const,
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
     }
@@ -176,6 +188,21 @@ describe('config form helpers', () => {
       expect(buildUpdate({ ...form, publicPlainZoom: true }, config)).toEqual({ public_plain_zoom: true })
       const locked = { ...config, locked: ['public_plain_zoom'], locked_by: { public_plain_zoom: 'ASTROCAPTION_PUBLIC_PLAIN_ZOOM' } }
       expect(buildUpdate({ ...form, publicPlainZoom: true }, locked)).toEqual({})
+    })
+
+    it('sends each watermark setting only when it changed, the text trimmed (#303)', () => {
+      expect(buildUpdate(form, config)).toEqual({})
+      expect(buildUpdate({ ...form, watermarkText: '  sky.example ' }, config)).toEqual({ watermark_text: 'sky.example' })
+      expect(buildUpdate({ ...form, watermarkEnabled: true, watermarkCorner: 'top-left' }, config)).toEqual({
+        watermark_enabled: true,
+        watermark_corner: 'top-left',
+      })
+      const on = { ...config, watermark_enabled: true, watermark_text: 'sky' }
+      expect(buildUpdate({ ...form, watermarkEnabled: true, watermarkText: 'sky ' }, on)).toEqual({})
+      expect(buildUpdate({ ...form, watermarkEnabled: false, watermarkText: '' }, on)).toEqual({
+        watermark_enabled: false,
+        watermark_text: '',
+      })
     })
 
     it('never sends a locked flag', () => {

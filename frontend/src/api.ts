@@ -152,6 +152,10 @@ export interface ConfigOut {
   public_gallery_enabled: boolean
   /** Visitors may zoom the unlabelled photo at full resolution (#303). */
   public_plain_zoom: boolean
+  /** The owner's mark on visitor copies (#303). */
+  watermark_enabled: boolean
+  watermark_text: string
+  watermark_corner: WatermarkCorner
   nova_api_key_set: boolean
   default_style: StyleOverrides
   style_defaults: StyleDefaults
@@ -175,12 +179,18 @@ export interface UploadSessionOut {
   chunks: number
 }
 
+export const WATERMARK_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
+export type WatermarkCorner = (typeof WATERMARK_CORNERS)[number]
+
 /** Partial: absent keeps, `nova_api_key: null` clears; `default_style` replaces the override set. */
 export interface ConfigUpdate {
   site_title?: string
   max_upload_mb?: number
   public_gallery_enabled?: boolean
   public_plain_zoom?: boolean
+  watermark_enabled?: boolean
+  watermark_text?: string
+  watermark_corner?: WatermarkCorner
   nova_api_key?: string | null
   default_style?: StyleOverrides
   min_label_radius_percent?: number
@@ -350,7 +360,8 @@ export interface GalleryItem {
   thumb_url: string
   preview_url: string
   annotated_preview_url: string
-  export_url: string
+  /** The download; null while a watermarked copy of it is still being made (#303). */
+  export_url: string | null
   /** The tile sets a visitor may zoom; null means none (yet): show the preview. */
   zoom: { annotated: TileSet | null; plain: TileSet | null }
 }
@@ -618,6 +629,12 @@ export const api = {
   config: () => request<ConfigOut>('/api/config'),
   fonts: () => request<FontOut[]>('/api/fonts'),
   updateConfig: (body: ConfigUpdate) => request<ConfigOut>('/api/config', json('PUT', body)),
+  /** The watermark as the server would stamp it, on a sample picture (#303): a JPEG. */
+  async watermarkSample(text: string, corner: WatermarkCorner): Promise<Blob> {
+    const res = await fetch('/api/config/watermark-sample', json('POST', { text, corner }))
+    if (!res.ok) return settle<never>(res.status, await res.text()) // throws, in the API's words
+    return res.blob()
+  },
   listImages: (page: PageQuery = {}) => request<Page<ImageOut>>(paged('/api/images', page)),
   image: (id: string) => request<ImageOut>(`/api/images/${id}`),
   /** The style an image would use with no owner overrides: the site defaults with the config's
