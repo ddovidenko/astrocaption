@@ -137,6 +137,20 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     v.addHandler('animation', () => report())
     v.addHandler('resize', () => report())
     v.addHandler('tile-load-failed', () => tileFailed())
+    // A double-click or double-tap goes round three stops, towards the point pressed: the whole
+    // picture, halfway in (as a ratio, so a large mosaic and a small frame both get a real
+    // step), the picture's own pixels, and back out. Decided by where the zoom stands, so the
+    // wheel or a pinch in between never leaves the round out of step.
+    v.addHandler('canvas-double-click', (event) => {
+      event.preventDefaultAction = true // OpenSeadragon's own would zoom by a fixed factor as well
+      const { viewport } = v
+      const zoom = viewport.getZoom()
+      const min = viewport.getMinZoom()
+      const max = viewport.getMaxZoom()
+      if (zoom >= max * 0.999) return void viewport.goHome()
+      viewport.zoomTo(zoom <= min * 1.001 ? Math.sqrt(min * max) : max, viewport.pointFromPixel(event.position, true))
+      viewport.applyConstraints()
+    })
     // The page owns the keys (the arrows pan through `pan`): OpenSeadragon's own would act as
     // well, and its r and f would rotate and flip the picture.
     v.addHandler('canvas-key', (event) => {

@@ -249,7 +249,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   zoom tiles (§ 7) over the 2048 px preview, which stands in wherever tiles are missing. A
   picture whose tiles are not cut yet (just published, or exported again) opens on the previews
   alone and zooms as far as they go; the page looks for the tiles again every 5 s, up to twelve
-  times, and reopens on them. `0` or Fit returns to the whole picture, `1` or 100% goes as far
+  times, and reopens on them. A double-click or double-tap goes round three stops, towards the
+  point pressed: from the whole picture halfway in (the geometric mean of fitted and 100%),
+  from anywhere in between to 100%, and from 100% back to the whole picture. `0` or Fit returns to the whole picture, `1` or 100% goes as far
   in as the picture gets, its own pixels once tiled; the zoom is always shown as a percentage of
   the full-size picture's pixels. The arrow keys pan by a quarter of what is in view. Annotations are a **Labels** switch
   (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,

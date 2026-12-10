@@ -46,6 +46,7 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
       await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
       await expect.poll(() => tiles.length).toBeGreaterThan(0)
       expect(tiles).not.toContain('0')
+      const fitted = (await readout.textContent())!
 
       // 1: the picture's own pixels, which are level 0, and no further in.
       await pub.keyboard.press('1')
@@ -63,6 +64,17 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
       await pub.keyboard.press('ArrowRight')
       await expect.poll(async () => (await stage.screenshot()).equals(before)).toBe(false)
       await pub.keyboard.press('0')
+      await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
+      await expect(readout).toHaveText(fitted) // the zoom is animated: wait for it to arrive
+
+      // A double-click goes round three stops: halfway in, the picture's own pixels, back out.
+      await stage.dblclick({ position: { x: 500, y: 300 } })
+      await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
+      await expect(pub.getByRole('button', { name: 'Zoom in' })).toBeEnabled()
+      await stage.dblclick({ position: { x: 500, y: 300 } })
+      await expect(readout).toHaveText('100%')
+      await stage.dblclick({ position: { x: 500, y: 300 } })
+      await expect(readout).toHaveText(fitted)
       await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
 
       // Labels: the switch and its key, with the zoom left where it was.

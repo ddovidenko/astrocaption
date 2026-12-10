@@ -24,7 +24,10 @@ interface FakeViewer {
   items: FakeItem[]
   destroyed: boolean
   panned: { x: number; y: number }[]
-  fire(name: string): void
+  /** Where the zoom stands, between the fake's whole picture (1) and its own pixels (2). */
+  zoom: number
+  viewport: { goHome: ReturnType<typeof vi.fn>; zoomTo: ReturnType<typeof vi.fn> }
+  fire(name: string, event?: object): void
   /** What OpenSeadragon does once the sources have loaded; `failing` is one that did not. */
   finish(failing?: number): void
 }
@@ -39,7 +42,8 @@ vi.mock('openseadragon', () => {
       items: [] as FakeItem[],
       destroyed: false,
       panned: [] as { x: number; y: number }[],
-      fire: (name: string) => (handlers.get(name) ?? []).forEach((fn) => fn({})),
+      zoom: 1,
+      fire: (name: string, event: object = {}) => (handlers.get(name) ?? []).forEach((fn) => fn(event)),
       addHandler: (name: string, fn: (event: object) => void) =>
         void handlers.set(name, [...(handlers.get(name) ?? []), fn]),
       open(sources: Source[]) {
@@ -74,7 +78,8 @@ vi.mock('openseadragon', () => {
         applyConstraints: vi.fn(),
         panBy: (delta: { x: number; y: number }) => void viewer.panned.push(delta),
         getBounds: () => ({ width: 0.4, height: 0.2 }),
-        getZoom: () => 1,
+        getZoom: () => viewer.zoom,
+        pointFromPixel: (at: { x: number; y: number }) => ({ x: at.x / 1000, y: at.y / 1000 }),
         getMinZoom: () => 1,
         getMaxZoom: () => 2,
       },
@@ -222,5 +227,38 @@ describe('ZoomViewer', () => {
       { x: 0.1, y: 0 },
       { x: 0, y: -0.05 },
     ])
+  })
+
+  describe('a double-click', () => {
+    /** One double-click at (300, 200) with the zoom at `zoom`; the event OpenSeadragon raised. */
+    async function doubleClickAt(zoom: number) {
+      await show()
+      const viewer = made[0]!
+      viewer.viewport.goHome.mockClear() // opening fits the picture
+      viewer.zoom = zoom
+      const event = { position: { x: 300, y: 200 }, preventDefaultAction: false }
+      viewer.fire('canvas-double-click', event)
+      return { viewer, event }
+    }
+
+    it('on the whole picture goes halfway to its own pixels, towards the point', async () => {
+      const { viewer, event } = await doubleClickAt(1)
+      expect(viewer.viewport.zoomTo).toHaveBeenCalledExactlyOnceWith(expect.closeTo(Math.SQRT2, 6), { x: 0.3, y: 0.2 })
+      expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+      expect(event.preventDefaultAction).toBe(true)
+    })
+
+    it('anywhere in between goes to its own pixels, towards the point', async () => {
+      const { viewer, event } = await doubleClickAt(Math.SQRT2)
+      expect(viewer.viewport.zoomTo).toHaveBeenCalledExactlyOnceWith(2, { x: 0.3, y: 0.2 })
+      expect(event.preventDefaultAction).toBe(true)
+    })
+
+    it('at its own pixels goes back to the whole picture', async () => {
+      const { viewer, event } = await doubleClickAt(2)
+      expect(viewer.viewport.goHome).toHaveBeenCalledOnce()
+      expect(viewer.viewport.zoomTo).not.toHaveBeenCalled()
+      expect(event.preventDefaultAction).toBe(true)
+    })
   })
 })

@@ -197,8 +197,12 @@ on Konva, on condition that it is free to include (it is).
   zoomed in past the preview's pixels who switches Labels off therefore sees the preview
   enlarged and soft, at the same position **(builder's call: no jump in zoom and no disabled
   switch; to be judged at the smoke test)**.
-- Controls: wheel / pinch / double-click or double-tap zoom, drag pan, `+` `−` `0` (fit) keys,
-  `L` labels, `←` `→` previous / next, `Esc` back to the list. Zoom stops at 100 % of the
+- Controls: wheel / pinch zoom, drag pan, `+` `−` `0` (fit) `1` (100 %) keys, `L` labels, `Esc`
+  back to the list. A double-click or double-tap goes round three stops: whole picture →
+  halfway in → 100 % → whole picture (owner's request at the PR 2 smoke test, 2026-12-09).
+  `←` `→` `↑` `↓` pan a zoomed picture (owner liked this at the same smoke test); for PR 3 the
+  proposal is that `←` `→` step to the previous / next image while the picture is fitted and
+  pan once it is zoomed, to be confirmed in that PR's plan. Zoom stops at 100 % of the
   largest picture shown **(builder's call: no upscaling beyond the pixels)**. Every control is a
   real button with a label, reachable by keyboard.
 - The Labels choice persists across Previous / Next within the visit (a URL parameter is not
