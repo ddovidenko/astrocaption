@@ -512,11 +512,11 @@ def test_switching_plain_zoom_cuts_or_removes_the_unlabelled_sets(
         worker = client.app.state.tile_worker  # type: ignore[attr-defined]
         calls: list[str] = []
 
-        def queued() -> int:
+        async def queued() -> int:
             calls.append("cut")
             return 0
 
-        monkeypatch.setattr(worker, "enqueue_stale", queued)
+        monkeypatch.setattr(worker, "queue_stale", queued)
 
         async def removed() -> None:
             calls.append("remove")
@@ -536,3 +536,22 @@ def test_switching_plain_zoom_cuts_or_removes_the_unlabelled_sets(
         put(public_plain_zoom=False)
         client.get("/api/health")  # a turn of the loop, for the background removal
         assert calls == ["cut", "remove"]
+
+
+def test_a_save_that_landed_is_reported_as_saved_even_if_queuing_the_cuts_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An error here would tell the owner the switch did not take, while it did."""
+    with owner_client(tmp_path, monkeypatch) as client:
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+
+        async def locked_database() -> int:
+            raise RuntimeError("database is locked")
+
+        monkeypatch.setattr(worker, "queue_stale", locked_database)
+        with caplog.at_level(logging.ERROR, logger="app.api.config"):
+            resp = client.put("/api/config", json={"public_plain_zoom": True})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["public_plain_zoom"] is True
+        assert read_config(tmp_path)["public_plain_zoom"] is True
+        assert "tiles: could not queue the unlabelled sets" in caplog.text

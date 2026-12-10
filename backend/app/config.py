@@ -265,9 +265,7 @@ _FLAG_WORDS = {
 }
 
 
-def _flag_from_env(
-    raw: str, var: str, *, default: bool = True, otherwise: str = "the public gallery stays on"
-) -> bool:
+def _flag_from_env(raw: str, var: str, *, default: bool, otherwise: str) -> bool:
     """An on/off setting from an environment variable's flag word (1/true/yes/on,
     0/false/no/off, case-insensitive); anything else is logged and ``default`` applies, which
     ``otherwise`` puts in words for the owner.
@@ -364,7 +362,12 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     title = from_env["site_title"][0] or cfg.get("site_title") or DEFAULT_SITE_TITLE
     gallery_env, gallery_var = from_env["public_gallery_enabled"]
     gallery_on = (
-        _flag_from_env(gallery_env, gallery_var or "ASTROCAPTION_PUBLIC_GALLERY")
+        _flag_from_env(
+            gallery_env,
+            gallery_var or "ASTROCAPTION_PUBLIC_GALLERY",
+            default=True,
+            otherwise="the public gallery stays on",
+        )
         if gallery_env is not None
         else _bool_from_config(
             cfg, "public_gallery_enabled", default=True, otherwise="the public gallery stays on"

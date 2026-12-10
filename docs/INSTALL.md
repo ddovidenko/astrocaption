@@ -93,7 +93,10 @@ anyone can save those tiles and put the full picture back together. The original
 is still never served. Switching it on cuts a second tile set for every published image in the
 background (see the tiles note below for time, memory and disk); switching it off stops serving
 them at once and deletes them. An unrecognised value, in the environment or in `config.json`,
-is logged and counts as off.
+is logged and counts as off; an empty `ASTROCAPTION_PUBLIC_PLAIN_ZOOM=` is no setting at all,
+as for the other variables, and leaves the choice to `config.json` or the config page. If you
+edit `config.json` by hand instead of using the config page, switching off still stops serving
+at once, but the files are deleted, and after switching on the sets are cut, at the next start.
 
 Solve timeout and poll interval are not exposed on the config page; they are read once at
 process start, so changing one means restarting the app. Unset or blank = the default; a

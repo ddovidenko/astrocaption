@@ -13,6 +13,7 @@ from app.tiles import (
     clear_partial_sets,
     cut_tiles,
     level_sizes,
+    open_for_tiles,
     plain_is_current,
     plain_source,
     read_meta,
@@ -304,3 +305,34 @@ def test_removing_the_plain_sets_leaves_the_annotated_ones(settings: Settings) -
         assert not tiles_dir(settings, image_id, "plain").exists()
         assert read_meta(tiles_dir(settings, image_id, "annotated")) is not None
     assert remove_plain_sets(settings) == 0
+
+
+def test_a_sixteen_bit_original_is_scaled_like_its_preview_not_clipped_to_white(
+    tmp_path: Path,
+) -> None:
+    """The unlabelled set is cut from whatever the owner uploaded; a plain convert() would turn
+    every value above 255 white, and the preview and the export do not do that."""
+    path = tmp_path / "mono.png"
+    Image.new("I;16", (600, 400), 30000).save(path)
+    img, _ = open_for_tiles(path)
+    assert img.mode == "RGB" and img.size == (600, 400)
+    from app.storage import to_rgb
+
+    with Image.open(path) as src:
+        assert img.getpixel((300, 200)) == to_rgb(src).getpixel((300, 200)) != (255, 255, 255)
+
+
+def test_a_removal_that_cannot_finish_leaves_nothing_that_reads_as_a_set(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tiles gone and meta.json left would look whole for ever: never re-cut, served with
+    holes. The set is moved aside before it is deleted, so it is a set or it is not."""
+    plain = tiles_dir(settings, "img", "plain")
+    cut_tiles(Image.new("RGB", (600, 400)), plain, plain_source())
+    with monkeypatch.context() as stuck:
+        stuck.setattr("app.tiles.shutil.rmtree", lambda *a, **k: None)
+        assert remove_plain_sets(settings) == 1
+    assert read_meta(plain) is None and not plain.exists()
+    assert plain_is_current(settings, _record("img")) is False
+    assert clear_partial_sets(settings) == 1  # what the stuck delete left, gone at the next start
+    assert list(plain.parent.iterdir()) == []

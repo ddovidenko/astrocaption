@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 from pathlib import Path
 from typing import Any
@@ -351,3 +352,73 @@ def test_a_set_cut_with_another_encoding_is_cut_again(
     assert meta_of(settings).source.endswith(" jpeg-60-444")
     assert quantisation(rec.id) != before
     assert annotated_is_current(settings, rec) and worker.enqueue_stale() == 0
+
+
+# -- the unlabelled set (#303): review findings ------------------------------------------
+
+
+def plain_of(settings: Settings, image_id: str = "img-1") -> Any:
+    return read_meta(tiles_dir(settings, image_id, "plain"))
+
+
+def test_a_removal_that_arrives_after_the_setting_is_on_again_removes_nothing(
+    settings: Settings, db: Database
+) -> None:
+    """Off, then on again while the removal still waits for the lock: it must not delete the
+    sets of a setting that is on."""
+    on = dataclasses.replace(settings, public_plain_zoom=True)
+    rec = publish_exported(on, db)
+    worker = make_tile_worker(on, db)
+
+    async def cut_then_late_removal() -> None:
+        await worker.process(rec.id)
+        assert plain_of(on) is not None
+        await worker.remove_plain()
+
+    asyncio.run(cut_then_late_removal())
+    assert plain_of(on) is not None
+
+    off_worker = make_tile_worker(settings, db)
+    asyncio.run(off_worker.remove_plain())
+    assert plain_of(settings) is None and meta_of(settings) is not None
+
+
+def test_a_failed_annotated_cut_is_not_followed_by_the_unlabelled_one(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on = dataclasses.replace(settings, public_plain_zoom=True)
+    rec = publish_exported(on, db)
+    asked: list[str] = []
+
+    def full_disk(img: Image.Image, set_dir: Path, source: str, **kwargs: Any) -> Any:
+        asked.append(set_dir.name)
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", full_disk)
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+    assert asked == ["annotated"]  # a second full-size picture straight after would not help
+
+
+def test_a_start_up_removal_that_fails_does_not_cost_the_annotated_backfill(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rec = publish_exported(settings, db)  # the setting is off: start-up removes plain sets
+
+    def broken(_settings: Settings) -> int:
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(tile_worker, "remove_plain_sets", broken)
+    worker = make_tile_worker(settings, db)
+
+    async def run() -> None:
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(run())
+    assert annotated_is_current(settings, rec)
+    assert "tiles: could not remove the unlabelled sets" in caplog.text

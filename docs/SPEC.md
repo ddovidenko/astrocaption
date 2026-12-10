@@ -286,7 +286,11 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   and never modified. An unreadable value, in the file or the environment, means off. Switched
   on, the unlabelled set of every published image is cut in the background (and from then on
   with each publish); switched off, the gallery stops naming and serving those tiles with that
-  save and the sets are removed in the background, or at the next start.
+  save and the sets are removed in the background, or at the next start. A removal that
+  finds the setting on again keeps the sets. The unlabelled set is read from the original as
+  the preview is (a 16-bit or float picture is scaled from its full range), and is not cut
+  after an annotated cut that failed. A value changed by a hand edit of `config.json` is
+  honoured for serving at once and for cutting and removing at the next start.
 - Routes: signed out, `/` is the gallery; `/gallery` and `/gallery/:id` work signed in and out,
   so the owner sees exactly what visitors see; `/login` is unchanged.
 - Crawlers and link previews (#187): the server fills the shell's head for `/`, `/gallery` and

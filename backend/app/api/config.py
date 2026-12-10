@@ -98,15 +98,22 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     return updates
 
 
-def _follow_plain_zoom(tile_worker: TileWorker, on: bool) -> None:
+async def _follow_plain_zoom(tile_worker: TileWorker, on: bool) -> None:
     """The unlabelled-zoom switch was turned (#303). On: every published image gets its
     unlabelled set, in the background. Off: the gallery stops serving them with this save, and
-    the files go in the background, between cuts."""
-    if on:
-        queued = tile_worker.enqueue_stale()
-        log.info("tiles: unlabelled zoom is on; %d image(s) to cut", queued)
-    else:
-        tile_worker.remove_plain_soon()
+    the files go in the background, between cuts.
+
+    Never raises: the setting is saved by now, and an error from here would tell the owner it
+    was not. What could not be queued is cut at the next start, publish or export."""
+    try:
+        if on:
+            queued = await tile_worker.queue_stale()
+            log.info("tiles: unlabelled zoom is on; %d image(s) to cut", queued)
+        else:
+            tile_worker.remove_plain_soon()
+    except Exception:
+        what = "queue the unlabelled sets" if on else "start removing the unlabelled sets"
+        log.exception("tiles: could not %s; the next start does it", what)
 
 
 @router.put("/config")
@@ -123,6 +130,9 @@ async def put_config(
     source: SettingsSource = request.app.state.settings_source
     lock: asyncio.Lock = request.app.state.config_write_lock
     async with lock:  # two saves (or a save and setup) must not read-modify-write over each other
+        # As it stands now, not as it stood when this request arrived: another save may have
+        # turned the switch while this one waited for the lock.
+        plain_zoom_was = source.current().public_plain_zoom
         with config_write_guard("Settings", "config.json could not be written"):
             _, fresh = await asyncio.to_thread(
                 write_and_reload,
@@ -130,8 +140,8 @@ async def put_config(
                 partial(update_config, settings.config_path, updates),
             )
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
-    if fresh.config_error is None and fresh.public_plain_zoom != settings.public_plain_zoom:
-        _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
+    if fresh.config_error is None and fresh.public_plain_zoom != plain_zoom_was:
+        await _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
     if fresh.config_error is not None:  # the write landed, the file no longer parses
         log.error("config.json unusable immediately after a write: %s", fresh.config_error)
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, CONFIG_SAVED_BUT_UNREADABLE)

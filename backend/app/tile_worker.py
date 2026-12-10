@@ -28,6 +28,7 @@ from .tiles import (
     plain_is_current,
     plain_source,
     remove_plain_sets,
+    remove_set,
     tiles_dir,
 )
 
@@ -63,10 +64,17 @@ class TileWorker:
             cleared = await asyncio.to_thread(clear_partial_sets, self.settings)
             if cleared:
                 log.info("tiles: removed %d leftover set(s) of an interrupted cut", cleared)
-            if not self.settings.public_plain_zoom:
-                # Switched off between two runs (the environment can do that): what was cut
-                # while it was on must not lie about.
+        except Exception:
+            log.exception("tiles: could not clear what an interrupted cut left behind")
+        if not self.settings.public_plain_zoom:
+            # Switched off between two runs (the environment can do that): what was cut while
+            # it was on must not lie about. Its failure is its own: nothing serves those sets,
+            # and the annotated ones below are still owed.
+            try:
                 await self.remove_plain()
+            except Exception:
+                log.exception("tiles: could not remove the unlabelled sets; nothing serves them")
+        try:
             stale = await asyncio.to_thread(self._stale)
         except Exception:
             # Tiles are an extra: the editor and the gallery must come up without them.
@@ -110,6 +118,14 @@ class TileWorker:
             and (not annotated_is_current(settings, rec) or self._wants_plain(rec))
         ]
 
+    async def queue_stale(self) -> int:
+        """``enqueue_stale`` for a request handler: the look through the database and the
+        disk runs in a thread, the queuing here on the loop."""
+        stale = await asyncio.to_thread(self._stale)
+        for image_id in stale:
+            self.enqueue(image_id)
+        return len(stale)
+
     def enqueue_stale(self) -> int:
         """Queue every published image with a set that is missing or old; how many that is."""
         stale = self._stale()
@@ -146,7 +162,8 @@ class TileWorker:
 
     async def process(self, image_id: str) -> None:
         """Cut whichever of the image's sets is missing or old. The lock is let go between
-        the two, so an export that has been waiting goes before the second."""
+        the two, so an export that has been waiting goes before the second. A failed first
+        cut ends it there: a second full-size picture straight after would likely fail too."""
         if await self._cut_set(image_id, "annotated"):
             await self._cut_set(image_id, "plain")
 
@@ -156,8 +173,8 @@ class TileWorker:
         return not annotated_is_current(self.settings, rec)
 
     async def _cut_set(self, image_id: str, tile_set: str) -> bool:
-        """One set of one image, if it is needed. False when the image is gone or no longer
-        a visitor's to see, so there is nothing further to do for it."""
+        """One set of one image, if it is needed. False when there is nothing further to do
+        for the image now: it is gone, no longer a visitor's to see, or its cut failed."""
         # As the log has always named an image for its annotated set: by its id alone.
         what = image_id if tile_set == "annotated" else f"the unlabelled set of {image_id}"
         async with self.lock:
@@ -178,7 +195,7 @@ class TileWorker:
                 # Left without that set; the viewer falls back to the preview. Tried again at
                 # the next start or export.
                 log.exception("tiles: cutting %s failed", what)
-                return True
+                return False
             after = self.db.get_image(image_id)
             if after is None:
                 await self._drop_deleted(image_id)
@@ -186,10 +203,9 @@ class TileWorker:
             log.info("tiles: cut %s in %.1f s", what, time.monotonic() - started)
             if tile_set == "plain":
                 if not self.settings.public_plain_zoom:
-                    # Switched off while this was being cut: its removal pass has been and gone.
-                    await asyncio.to_thread(
-                        shutil.rmtree, tiles_dir(self.settings, image_id, "plain"), True
-                    )
+                    # Switched off while this was being cut. The removal pass either ran
+                    # before this cut began or waits behind this lock and finds nothing.
+                    await asyncio.to_thread(remove_set, tiles_dir(self.settings, image_id, "plain"))
             elif not annotated_is_current(self.settings, after):
                 self.enqueue(image_id)  # exported again meanwhile: these tiles are already old
             return True
@@ -198,6 +214,11 @@ class TileWorker:
         """Remove every unlabelled set, between cuts. For the setting going off: nothing
         serves the sets from that moment, this only gives the disk back."""
         async with self.lock:
+            if self.settings.public_plain_zoom:
+                # Switched on again while this waited for a cut to finish: these are the sets
+                # of a setting that is on, and nothing would cut them again before a restart.
+                log.info("tiles: unlabelled zoom is on again; its sets are kept")
+                return
             removed = await asyncio.to_thread(remove_plain_sets, self.settings)
         if removed:
             log.info("tiles: removed %d unlabelled set(s); the setting is off", removed)

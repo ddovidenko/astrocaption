@@ -142,6 +142,14 @@ test('Previous and Next walk the list the visitor came from', async ({ page, bro
   try {
     await publish(older!.id, true)
     await publish(newer!.id, true)
+    // Both with their tiles, so that 100% is further in than fitted on either picture.
+    for (const id of [older!.id, newer!.id]) {
+      await expect
+        .poll(async () => (await (await page.request.get(`/api/gallery/${id}`)).json()).zoom?.annotated?.levels, {
+          timeout: 30_000,
+        })
+        .toBeGreaterThan(1)
+    }
     const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     const pub = await visitor.newPage()
     const count = pub.getByTestId('viewer-count')
@@ -168,6 +176,8 @@ test('Previous and Next walk the list the visitor came from', async ({ page, bro
       await pub.keyboard.press('ArrowLeft')
       await expect(pub).toHaveURL(at(newer!.id))
       await expect(pub.getByRole('heading', { name: SECOND })).toBeVisible()
+      // The step opens a new picture: its zoom is unknown, and `1` does nothing, until it is in.
+      await expect(readout).toHaveText(/^\d+(\.\d)?%$/)
       await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
       await pub.keyboard.press('1')
       await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeEnabled()

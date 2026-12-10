@@ -22,7 +22,7 @@ from PIL import Image
 
 from .config import Settings
 from .models import ImageRecord
-from .storage import render_dir
+from .storage import render_dir, to_rgb
 
 log = logging.getLogger(__name__)
 
@@ -121,7 +121,8 @@ def tile_path(set_dir: Path, meta: TileSetMeta, level: int, col: int, row: int) 
 
 
 def open_for_tiles(path: Path) -> tuple[Image.Image, bytes | None]:
-    """The export at ``path`` decoded as RGB, with its colour profile. An RGB file is decoded
+    """The picture at ``path`` (an export, or an original upload for the unlabelled set)
+    decoded as RGB, with its colour profile. An RGB file is decoded
     once and not copied: at 200 megapixels a second copy is 600 MB."""
     opened = Image.open(path)
     try:
@@ -129,7 +130,9 @@ def open_for_tiles(path: Path) -> tuple[Image.Image, bytes | None]:
         opened.load()  # decodes, and lets go of the file for a single-frame format
         if opened.mode == "RGB":
             return opened, icc
-        return opened.convert("RGB"), icc
+        # As the preview and the export read it: a 16-bit or float original is scaled from its
+        # full range, where a plain convert() would turn everything above 255 white.
+        return to_rgb(opened), icc
     except BaseException:
         opened.close()
         raise
@@ -239,12 +242,30 @@ def plain_is_current(settings: Settings, rec: ImageRecord) -> bool:
 def remove_plain_sets(settings: Settings) -> int:
     """Remove every image's unlabelled set (the setting was switched off); how many went. A
     set that will not go is logged and left: nothing serves it while the setting is off."""
-    removed = 0
-    for set_dir in settings.data_dir.glob("renders/*/tiles/plain"):
-        if set_dir.is_dir():
-            shutil.rmtree(set_dir, onexc=_log_rm_error)
-            removed += not set_dir.exists()
-    return removed
+    return sum(
+        remove_set(set_dir)
+        for set_dir in settings.data_dir.glob("renders/*/tiles/plain")
+        if set_dir.is_dir()
+    )
+
+
+def remove_set(set_dir: Path) -> bool:
+    """Remove one tile set; False when it could not even be taken out of use. The set is
+    renamed aside first and deleted under that name: a delete that stops halfway would
+    otherwise leave ``meta.json`` over missing tiles, a set that reads as whole for ever.
+    What a stopped delete leaves is cleared at the next start (``clear_partial_sets``)."""
+    doomed = set_dir.parent / f".{set_dir.name}-{uuid.uuid4().hex}-old"
+    try:
+        set_dir.rename(doomed)
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        log.warning(
+            "tiles: could not remove %s: %s", _owner(set_dir), exc.strerror or type(exc).__name__
+        )
+        return False
+    shutil.rmtree(doomed, onexc=_log_rm_error)
+    return True
 
 
 def clear_partial_sets(settings: Settings) -> int:
