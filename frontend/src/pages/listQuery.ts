@@ -108,6 +108,15 @@ export function pageHref(query: ListQuery, before: string): string {
   return `?${params}`
 }
 
+/** What a gallery link hands the viewer (`/gallery/:id`, SPEC § 5.5): the list's public
+ *  filters, so that Previous, Next and Back stay inside the list the visitor came from. Empty
+ *  or `?…`. Never the owner's two filters, which the gallery does not read, nor the cursor:
+ *  a position in the list is not part of which list it is. */
+export function viewerSearch(query: ListQuery): string {
+  const params = writeListQuery(new URLSearchParams(), { ...query, status: null, published: null })
+  return params.size ? `?${params}` : ''
+}
+
 /** The query's URL keys and string values, in URL order; null for an unset one. */
 function entries(query: ListQuery): [string, string | null][] {
   const q = query.q.trim()

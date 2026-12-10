@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_QUERY, entryOf, isFiltered, pageHref, readListQuery, toPageQuery, writeListQuery } from './listQuery'
+import { EMPTY_QUERY, entryOf, isFiltered, pageHref, readListQuery, toPageQuery, viewerSearch, writeListQuery } from './listQuery'
 
 describe('readListQuery', () => {
   it('reads every filter from the URL and trims the text', () => {
@@ -55,6 +55,24 @@ describe('isFiltered', () => {
     expect(isFiltered({ ...EMPTY_QUERY, q: ' ' })).toBe(false)
     expect(isFiltered({ ...EMPTY_QUERY, published: false })).toBe(true)
     expect(isFiltered({ ...EMPTY_QUERY, until: '2026-10-31' })).toBe(true)
+  })
+})
+
+describe('viewerSearch', () => {
+  it('is empty for an unfiltered list', () => {
+    expect(viewerSearch(EMPTY_QUERY)).toBe('')
+  })
+
+  it("carries the public filters and never the owner's", () => {
+    const search = viewerSearch({ q: ' M 42 ', status: 'failed', published: false, kind: 'galaxy', since: '2026-01-02', until: '2026-03-04', entry: 'messier:M 42' })
+    expect(search.startsWith('?')).toBe(true)
+    expect([...new URLSearchParams(search)]).toEqual([
+      ['q', 'M 42'],
+      ['kind', 'galaxy'],
+      ['since', '2026-01-02'],
+      ['until', '2026-03-04'],
+      ['entry', 'messier:M 42'],
+    ])
   })
 })
 

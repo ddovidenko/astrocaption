@@ -36,6 +36,17 @@ describe('GalleryPage', () => {
     expect(screen.queryByRole('link', { name: 'Show more' })).toBeNull()
   })
 
+  it('links each image with the filter of the list, and not its cursor (#303)', async () => {
+    vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
+    render(
+      <MemoryRouter initialEntries={['/gallery?q=orion&before=img-7']}>
+        <GalleryPage health={health()} />
+      </MemoryRouter>,
+    )
+    const link = await screen.findByRole('link', { name: /Orion/ })
+    expect(link.getAttribute('href')).toBe('/gallery/img-1?q=orion')
+  })
+
   it('asks the API for the catalogue entry the URL names (#302)', async () => {
     vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
     render(
