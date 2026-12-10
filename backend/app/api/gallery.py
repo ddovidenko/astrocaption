@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from ..catalog.collections import collections
 from ..config import Settings
 from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
-from ..models import GalleryItem, GalleryZoom, ImageRecord, Page, TileSet
+from ..models import GalleryItem, GalleryNeighbours, GalleryZoom, ImageRecord, Page, TileSet
 from ..storage import export_exists, render_dir, slug_of
 from ..tiles import MEDIA_TYPES, annotated_is_current, read_meta, tile_path, tiles_dir
 from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url
@@ -185,6 +185,45 @@ async def list_gallery(
 async def get_gallery_item(image_id: str, settings: SettingsDep, db: DbDep) -> GalleryItem:
     rec = _visible(settings, db, image_id)
     return gallery_item(rec, zoom_of(settings, rec))
+
+
+@router.get("/{image_id}/neighbours")
+@router.head("/{image_id}/neighbours", include_in_schema=False)
+async def get_gallery_neighbours(
+    image_id: str,
+    settings: SettingsDep,
+    db: DbDep,
+    q: QParam = "",
+    kind: KindParam = None,
+    since: DateParam = None,
+    until: DateParam = None,
+    entry: EntryParam = None,
+) -> GalleryNeighbours:
+    """The viewer's Previous and Next (#303): the images either side of this one in the list
+    these filters give. A row the list would skip (its export files are gone) is passed over
+    here too, or a step would land on "not published"."""
+    _visible(settings, db, image_id)
+    around = db.published_neighbours(
+        image_id, ListFilter(q=q, kind=kind, since=since, until=until, entry=entry)
+    )
+    if around is None:
+        return GalleryNeighbours()
+
+    def nearest(rows: list[ImageRecord]) -> str | None:
+        for rec in rows:
+            if export_exists(settings, rec):
+                return rec.id
+            log.warning(
+                "gallery: passing over published image %s: its export files are missing", rec.id
+            )
+        return None
+
+    return GalleryNeighbours(
+        previous=nearest(around.newer),
+        next=nearest(around.older),
+        position=around.position,
+        total=around.total,
+    )
 
 
 # A link checker or a crawler probing a gallery URL gets 200 rather than 405 (#137); FileResponse

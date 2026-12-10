@@ -253,7 +253,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   point pressed: from the whole picture halfway in (the geometric mean of fitted and 100%),
   from anywhere in between to 100%, and from 100% back to the whole picture. `0` or Fit returns to the whole picture, `1` or 100% goes as far
   in as the picture gets, its own pixels once tiled; the zoom is always shown as a percentage of
-  the full-size picture's pixels. The arrow keys pan by a quarter of what is in view. Annotations are a **Labels** switch
+  the full-size picture's pixels. The arrow keys pan by a quarter of what is in view;
+  `←` and `→` do so only once the picture is zoomed in (see Previous and Next below). Annotations are a **Labels** switch
   (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,
   and the switch fades it, so the zoom and the position stay. The unannotated picture is served
   at preview size only (the original is never public), so with Labels off a deep zoom is soft.
@@ -298,6 +299,22 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
 A third section beside Images and Gallery (#302): which entries of a catalogue have been
 photographed and which are still missing.
 
+- **Previous and Next** (#303): the viewer steps through the list the visitor came from. A
+  gallery card's link carries the list's public filters (`q`, `kind`, `since`, `until`,
+  `entry`; never the cursor), the viewer asks `/api/gallery/{id}/neighbours` (§ 8) with them,
+  and its Previous, Next and "← Gallery" links (and `Esc`) carry them on, so the way back is to
+  the same filtered list, from its top. A direct link has no filter and steps through the
+  whole gallery. The order is the list's, newest first: Next is the older image, and there is
+  no wrap-around at either end. Round arrows at mid-height on the left and right edges step,
+  shown only where there is a picture to step to, and "n of N" beside the title gives the
+  place in the list (not shown for a list of one, nor for a picture the filter leaves out).
+  `←` and `→` step while the picture is fitted to the window (or cannot be zoomed) and pan
+  once it is zoomed in; `↑` and `↓` always pan. A step replaces the history entry, so the
+  browser's Back leaves the viewer for the list. The Labels choice is kept across steps, and
+  the next picture's two previews are fetched ahead. While a step's neighbours are being read
+  the arrows stay in place and lead nowhere. A read that fails for want of a connection or
+  with a server error is tried twice more, 2 s apart; after that, or when the server refuses
+  the filter, the picture is shown without arrows and the visitor is told nothing.
 - **Catalogues:** Messier (110), Caldwell (109), Sharpless (313), Barnard (349). An entry is
   photographed when an image has it in the catalogue index (§ 7, `collection_entries`: an
   enabled label on the object or on one at the same spot).
@@ -691,6 +708,13 @@ unpublished or not currently solved, its export files are missing, or the galler
   an unknown one, so the cursor cannot confirm that a private id exists. A published row whose
   export files are missing is skipped but still counted, so a page can be short by one.
 - `GET /gallery/{id}` → one `GalleryItem`
+- `GET /gallery/{id}/neighbours?q=&kind=&since=&until=&entry=` → `{previous: <id> | null, next:
+  <id> | null, position: <n> | null, total: <n>}` (#303): where the image stands in the list
+  those filters give, for the viewer's Previous and Next. The list's order: `previous` is the
+  newer image, `next` the older one, `position` 1 the newest. A row the list skips (its export
+  files are missing) is passed over, with a line in the server log, though `position` and
+  `total` still count it; past five such rows in a row the step ends there. An image the filter leaves out answers both `null`,
+  `position` `null` and `total` 0. Only the public filters are read.
 - `GET /gallery/{id}/files/{thumb|preview|annotated-preview|export}` → the file, `Cache-Control:
   public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is
   the same 404. A request whose `If-None-Match` names the file's `ETag` is answered `304`, so

@@ -3,7 +3,7 @@ import { api, describeError, isPageGone, type GalleryItem, type HealthOut, type 
 import { dayLabel } from '../day'
 import GalleryCard from './GalleryCard'
 import ListFilters from './ListFilters'
-import { isFiltered, toPageQuery } from './listQuery'
+import { isFiltered, toPageQuery, viewerSearch } from './listQuery'
 import ShowMore from './ShowMore'
 import { useListQuery } from './useListQuery'
 
@@ -118,7 +118,7 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
             item={item}
             plain={item.thumb_url}
             annotated={item.annotated_preview_url}
-            to={`/gallery/${item.id}`}
+            to={`/gallery/${item.id}${viewerSearch(query)}`}
             frame="uniform"
           >
             {item.title}

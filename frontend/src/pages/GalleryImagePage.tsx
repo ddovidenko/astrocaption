@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -10,14 +11,15 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { api, ApiError, describeError, type GalleryItem } from '../api'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours } from '../api'
 import { dayLabel } from '../day'
 import { zoomLabel } from '../gallery/tileSource'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
 import { usePageTitle } from '../usePageTitle'
+import { readListQuery, toPageQuery, viewerSearch } from './listQuery'
 
 // Its own chunk: OpenSeadragon is only fetched by a visitor who opens a picture.
 const ZoomViewer = lazy(() => import('../gallery/ZoomViewer'))
@@ -28,6 +30,11 @@ const NOTE_MS = 1600
 /** A viewer left open across a re-export asks for tiles that are gone. One look at the item is
  *  enough to learn the new address; a tile that keeps failing must not turn into a request loop. */
 const REREAD_MS = 5000
+/** A dropped connection or a server error while looking for the neighbouring pictures: looked
+ *  for again this often, this many times. Without it one lost request would leave the picture
+ *  looking like the only one in its list until a reload. */
+export const NEIGHBOURS_RETRY_MS = 2000
+export const NEIGHBOURS_RETRIES = 2
 /** A picture with no tiles yet (just published, or being cut again after an export) is shown
  *  from its previews; the page looks again this often, this many times, for the tiles. */
 export const TILES_RETRY_MS = 5000
@@ -39,7 +46,7 @@ const isField = (target: EventTarget | null) =>
 /** A control that took focus from the keyboard (or a script), not from a click or a tap: the
  *  browser's own distinction, which is also the one a focus ring follows. */
 function keyboardFocused(el: Element): boolean {
-  if (!el.closest('.viewer-bar, .viewer-zoom')) return false
+  if (!el.closest('.viewer-bar, .viewer-zoom, .viewer-step')) return false
   try {
     return el.matches(':focus-visible')
   } catch {
@@ -95,9 +102,27 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const noteTimer = useRef(0)
   const lastReread = useRef(0)
   const wakingPress = useRef(false)
+  // An arrow removed while the pointer rests on it (the list ended there) is never left by the
+  // pointer, so nothing else would stop it holding the controls.
+  const leftWithHover = useCallback((el: HTMLAnchorElement | null) => {
+    if (el === null) setHovered(false)
+  }, [])
   // The picture the address asks for now. The component outlives a change of picture, so an
   // answer about the previous one can arrive after it; such an answer is dropped.
   const route = useRef(id)
+  // The filter of the list the visitor came from, as the list page itself would read it (a
+  // value it would not accept is no filter). Previous, Next and the way back all carry it.
+  const [params] = useSearchParams()
+  const search = useMemo(() => viewerSearch(readListQuery(params)), [params])
+  const [around, setAround] = useState<{ of: string; found: GalleryNeighbours } | null>(null)
+  // Only this picture's neighbours in this list lead anywhere: the previous picture's would
+  // step from it. Until they are known the last answer's arrows stay where they are, unusable,
+  // so a step does not take the arrow from under the pointer or the keyboard's focus with it.
+  const settled = around?.of === `${id} ${search}`
+  const shown = around?.found ?? null
+  const neighbours = settled ? shown : null
+  const list = `/gallery${search}`
+  const pictureAt = (other: string) => `/gallery/${other}${search}`
   const faded = useIdle() && !focused && !hovered
 
   usePageTitle(item?.title, siteTitle)
@@ -127,6 +152,48 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   }, [id])
 
   useEffect(() => () => window.clearTimeout(noteTimer.current), [])
+
+  useEffect(() => {
+    let cancelled = false
+    let timer = 0
+    const look = (left: number) => {
+      api
+        .galleryNeighbours(id, toPageQuery(readListQuery(new URLSearchParams(search))))
+        .then((found) => {
+          if (cancelled) return
+          setAround({ of: `${id} ${search}`, found })
+          if (found.next === null) return
+          // The likeliest next thing a visitor asks for: have its previews in the browser's
+          // cache by then. Only a head start, so a failure here is nobody's concern.
+          api
+            .galleryImage(found.next)
+            .then((ahead) => {
+              if (cancelled) return
+              for (const address of [ahead.preview_url, ahead.annotated_preview_url]) new Image().src = address
+            })
+            .catch(() => {})
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return
+          const refused = err instanceof ApiError && err.status < 500
+          if (!refused && left > 0) {
+            timer = window.setTimeout(() => look(left - 1), NEIGHBOURS_RETRY_MS)
+            return
+          }
+          // The picture is whole without its arrows, and the visitor is told nothing. A 404 is
+          // the picture itself being gone, which the page says in its own words.
+          setAround(null)
+          if (!(err instanceof ApiError && err.status === 404)) {
+            console.warn('gallery viewer: could not find the neighbouring pictures', err)
+          }
+        })
+    }
+    look(NEIGHBOURS_RETRIES)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [id, search])
 
   /** Read the shown picture's item again. `found` gets it if the visitor is still on that
    *  picture; a 404 (unpublished meanwhile) is said in its usual words; `lost` is any other
@@ -194,6 +261,15 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Ctrl/Cmd with +, − or 0 is the browser's own zoom, and a field keeps what is typed in it.
     if (e.ctrlKey || e.metaKey || e.altKey || isField(e.target)) return
+    // Left and right belong to whichever the visitor can be after: the next picture while this
+    // one is whole in the window (or cannot be zoomed), another part of it once it is not.
+    const whole = zoom === null || zoom.atMin || viewerFailed
+    if (whole && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const other = e.key === 'ArrowLeft' ? neighbours?.previous : neighbours?.next
+      if (other) void navigate(pictureAt(other), { replace: true })
+      e.preventDefault()
+      return
+    }
     // Without the arrows a keyboard could zoom in but never leave the middle of the picture.
     const pan = PAN[e.key]
     if (pan) {
@@ -221,7 +297,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         viewer.current?.actual()
         break
       case 'Escape':
-        void navigate('/gallery')
+        void navigate(list)
         break
       default:
         return
@@ -260,7 +336,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       <section className="viewer-message">
         <p className="error">{error}</p>
         <p>
-          <Link to="/gallery">Back to the gallery</Link>
+          <Link to={list}>Back to the gallery</Link>
         </p>
       </section>
     )
@@ -268,6 +344,28 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   if (!item || !pictures) return <p className="meta viewer-message">Loading…</p>
 
   const hold = { onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false) }
+  /** One arrow. Its link is kept while a step's answer is awaited, leading nowhere meanwhile. */
+  const stepLink = (side: 'previous' | 'next', label: string, hint: string, glyph: string) => {
+    const other = shown?.[side]
+    if (!other) return null
+    return (
+      <Link
+        replace
+        ref={leftWithHover}
+        className={`viewer-step ${side}`}
+        to={pictureAt(other)}
+        aria-label={label}
+        aria-disabled={settled ? undefined : true}
+        title={hint}
+        onClick={(e) => {
+          if (!settled) e.preventDefault()
+        }}
+        {...hold}
+      >
+        <span aria-hidden="true">{glyph}</span>
+      </Link>
+    )
+  }
   const noPicture = zoom === null
   return (
     <section
@@ -299,12 +397,18 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         </ViewerBoundary>
       </div>
       <div className="viewer-bar" {...hold}>
-        <Link className="viewer-back" to="/gallery" aria-label="Back to the gallery" title="Back to the gallery (Esc)">
+        <Link className="viewer-back" to={list} aria-label="Back to the gallery" title="Back to the gallery (Esc)">
           ← <span>Gallery</span>
         </Link>
         <div className="viewer-what">
           <h2 title={item.title}>{item.title}</h2>
           <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
+          {/* "1 of 1" would say nothing. */}
+          {shown?.position != null && shown.total > 1 && (
+            <span className="viewer-count" data-testid="viewer-count" title="Place in the list you came from">
+              {shown.position} of {shown.total}
+            </span>
+          )}
         </div>
         {!viewerFailed && (
           <button
@@ -361,6 +465,10 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
           </ZoomButton>
         </div>
       )}
+      {/* A step replaces this picture in the history: the browser's Back leaves the viewer for
+          the list, and does not walk back through every picture looked at. */}
+      {stepLink('previous', 'Previous image', 'Previous image (←)', '‹')}
+      {stepLink('next', 'Next image', 'Next image (→)', '›')}
       <p className={note.shown ? 'viewer-note shown' : 'viewer-note'} role="status">
         {note.text}
       </p>

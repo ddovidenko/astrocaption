@@ -1019,3 +1019,52 @@ def test_the_entry_filter_selects_images_that_hold_the_entry_and_pages_them(
     ]
     assert db.list_images(9, None, ListFilter(entry=("messier", "M 1"))).items == []
     assert db.list_images(9, None, ListFilter(entry=("messier", "M 42"), q="nothing")).items == []
+
+
+def _gallery_of(tmp_path: Path, ids: list[str]) -> Database:
+    """Published, solved images inserted in the order given: the last is the newest."""
+    db = Database(tmp_path / "t.sqlite")
+    db.init()
+    for image_id in ids:
+        db.insert_image(_plain_image(image_id, "2026-09-01T00:00:00Z", True))
+    return db
+
+
+def _around(db: Database, image_id: str, **kw: object) -> tuple[list[str], list[str], int, int]:
+    found = db.published_neighbours(image_id, **kw)  # type: ignore[arg-type]
+    assert found is not None
+    return (
+        [r.id for r in found.newer],
+        [r.id for r in found.older],
+        found.position,
+        found.total,
+    )
+
+
+def test_neighbours_follow_the_list_order(tmp_path: Path) -> None:
+    db = _gallery_of(tmp_path, ["a", "b", "c", "d", "e"])
+    assert _around(db, "c") == (["d", "e"], ["b", "a"], 3, 5)
+
+
+def test_neighbours_at_the_ends(tmp_path: Path) -> None:
+    db = _gallery_of(tmp_path, ["a", "b", "c", "d", "e"])
+    assert _around(db, "e") == ([], ["d", "c", "b", "a"], 1, 5)
+    assert _around(db, "a") == (["b", "c", "d", "e"], [], 5, 5)
+
+
+def test_neighbours_respect_the_filter(tmp_path: Path) -> None:
+    db = _gallery_of(tmp_path, ["orion-1", "m31-1", "orion-2", "m31-2", "orion-3"])
+    assert _around(db, "orion-2", filter=ListFilter(q="orion")) == (["orion-3"], ["orion-1"], 2, 3)
+
+
+def test_neighbours_of_an_image_outside_the_set_is_none(tmp_path: Path) -> None:
+    db = _gallery_of(tmp_path, ["orion-1", "m31-1"])
+    db.insert_image(_plain_image("hidden", "2026-09-01T00:00:00Z", False))
+    assert db.published_neighbours("hidden") is None
+    assert db.published_neighbours("nobody") is None
+    assert db.published_neighbours("m31-1", ListFilter(q="orion")) is None
+
+
+def test_neighbours_reach_is_bounded(tmp_path: Path) -> None:
+    db = _gallery_of(tmp_path, list("abcdefgh"))
+    assert _around(db, "d", reach=2) == (["e", "f"], ["c", "b"], 5, 8)

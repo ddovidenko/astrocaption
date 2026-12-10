@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
+import { deleteImageIfPresent, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
 
 // The gallery viewer (SPEC § 5.5, #303) with the real OpenSeadragon on the real tiles: the
 // picture fills the window with the site header put away, zooming in fetches the full-size
@@ -123,5 +123,73 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
   } finally {
     // Leave the shared data dir as it was found, whatever failed above (#116).
     await page.request.put(`/api/images/${image!.id}/published`, { data: { published: false } })
+  }
+})
+
+// Previous and Next (#303): they walk the list the visitor came from, here a search both
+// pictures answer to, and the way back is to that list.
+test('Previous and Next walk the list the visitor came from', async ({ page, browser }) => {
+  const SECOND = 'Second light'
+  await ensureSetUpAndSignedIn(page)
+  await deleteImageIfPresent(page.request, SECOND, page)
+  await ensureExported(await ensureSolvedImage(page, 'Orion'), 'Orion')
+  await ensureExported(await ensureSolvedImage(page, SECOND), SECOND)
+  const [older] = await imagesTitled(page.request, 'Orion')
+  const [newer] = await imagesTitled(page.request, SECOND)
+  const publish = async (id: string, published: boolean) =>
+    expect((await page.request.put(`/api/images/${id}/published`, { data: { published } })).status()).toBe(200)
+
+  try {
+    await publish(older!.id, true)
+    await publish(newer!.id, true)
+    const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const pub = await visitor.newPage()
+    const count = pub.getByTestId('viewer-count')
+    const readout = pub.getByTestId('zoom-readout')
+    const at = (id: string) => new RegExp(`/gallery/${id}\\?q=M\\+42$`)
+    try {
+      // Both pictures hold M 42, so the search lists both, the newer one first.
+      await pub.goto('/gallery?q=M+42')
+      await expect(pub.locator('.gallery-card')).toHaveCount(2)
+      await pub.locator('.gallery-card', { hasText: SECOND }).click()
+      await expect(pub).toHaveURL(at(newer!.id))
+      await expect(count).toHaveText('1 of 2')
+      await expect(pub.getByRole('link', { name: 'Previous image' })).toHaveCount(0)
+
+      await pub.mouse.move(640, 400)
+      await pub.getByRole('link', { name: 'Next image' }).click()
+      await expect(pub).toHaveURL(at(older!.id))
+      await expect(pub.getByRole('heading', { name: 'Orion' })).toBeVisible()
+      await expect(count).toHaveText('2 of 2')
+      await expect(pub.getByRole('link', { name: 'Next image' })).toHaveCount(0)
+
+      // Fitted, the left key steps; zoomed in, the right key pans and the picture stays.
+      await expect(readout).toHaveText(/^\d+(\.\d)?%$/)
+      await pub.keyboard.press('ArrowLeft')
+      await expect(pub).toHaveURL(at(newer!.id))
+      await expect(pub.getByRole('heading', { name: SECOND })).toBeVisible()
+      await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
+      await pub.keyboard.press('1')
+      await expect(pub.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
+      await pub.keyboard.press('ArrowRight')
+      await expect(count).toHaveText('1 of 2')
+      await expect(pub).toHaveURL(at(newer!.id))
+
+      // A step replaced the picture in the history: Back leaves the viewer for the list.
+      await pub.goBack()
+      await expect(pub).toHaveURL(/\/gallery\?q=M\+42$/)
+      await expect(pub.locator('.gallery-card')).toHaveCount(2)
+
+      // Escape returns to the same filtered list.
+      await pub.locator('.gallery-card', { hasText: 'Orion' }).click()
+      await expect(count).toHaveText('2 of 2')
+      await pub.keyboard.press('Escape')
+      await expect(pub).toHaveURL(/\/gallery\?q=M\+42$/)
+    } finally {
+      await visitor.close()
+    }
+  } finally {
+    await page.request.put(`/api/images/${older!.id}/published`, { data: { published: false } })
+    await deleteImageIfPresent(page.request, SECOND)
   }
 })

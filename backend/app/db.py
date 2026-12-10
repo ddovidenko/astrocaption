@@ -53,6 +53,17 @@ class ImagePage(NamedTuple):
     next: str | None
 
 
+class Neighbourhood(NamedTuple):
+    """Where one image stands in a filtered gallery list, and the rows next to it (#303)."""
+
+    #: Nearest first, at most ``reach`` each way. Newer rows come before it in the list.
+    newer: list[ImageRecord]
+    older: list[ImageRecord]
+    #: Its place in the list, the newest row being 1.
+    position: int
+    total: int
+
+
 class EntryPhoto(NamedTuple):
     """One row of the catalogue index with the image it belongs to (#302)."""
 
@@ -772,6 +783,40 @@ class Database:
         conds, values = _filter_conditions(filter)
         return self._list_images(
             limit, before, [*_GALLERY_CONDS, *conds], [*_GALLERY_VALUES, *values]
+        )
+
+    def published_neighbours(
+        self, image_id: str, filter: ListFilter = NO_FILTER, reach: int = 5
+    ) -> Neighbourhood | None:
+        """The gallery rows either side of ``image_id`` in the list ``filter`` gives, in that
+        list's order (rowid, as ``_list_images`` explains), or None when the image is not a
+        row of that list. Several each way and not one: the caller passes over a row whose
+        export files are gone, as the list does. Without the WCS header."""
+        conds, values = _filter_conditions(filter)
+        where = " AND ".join([*_GALLERY_CONDS, *conds])
+        params = [*_GALLERY_VALUES, *values]
+        with self.connect() as conn:
+            here = conn.execute(
+                f"SELECT rowid FROM images WHERE id = ? AND {where}", (image_id, *params)
+            ).fetchone()
+            if here is None:
+                return None
+            newer = conn.execute(
+                f"SELECT {_LIGHT_COLUMNS} FROM images WHERE {where} AND rowid > ?"
+                " ORDER BY rowid ASC LIMIT ?",
+                (*params, here[0], reach),
+            ).fetchall()
+            older = conn.execute(
+                f"SELECT {_LIGHT_COLUMNS} FROM images WHERE {where} AND rowid < ?"
+                " ORDER BY rowid DESC LIMIT ?",
+                (*params, here[0], reach),
+            ).fetchall()
+            position, total = conn.execute(
+                f"SELECT COALESCE(SUM(rowid >= ?), 0), COUNT(*) FROM images WHERE {where}",
+                (here[0], *params),
+            ).fetchone()
+        return Neighbourhood(
+            [_row_to_image(r) for r in newer], [_row_to_image(r) for r in older], position, total
         )
 
     def published_images(self, limit: int | None = None) -> list[ImageRecord]:

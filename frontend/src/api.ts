@@ -325,6 +325,16 @@ export interface TileSet {
   url: string
 }
 
+/** Mirrors GalleryNeighbours. The list is newest first: `previous` is the newer image, `next`
+ *  the older one. An image the filter leaves out has no place: nulls and a total of 0. */
+export interface GalleryNeighbours {
+  previous: string | null
+  next: string | null
+  /** 1 for the newest image of the list. */
+  position: number | null
+  total: number
+}
+
 /** One published image as the public gallery serves it. Mirrors GalleryItem. All URLs are
  *  under /api/gallery and need no session. */
 export interface GalleryItem {
@@ -655,6 +665,9 @@ export const api = {
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),
   galleryImage: (id: string) => request<GalleryItem>(`/api/gallery/${id}`, undefined, { sessionAware: false }),
+  /** Where the image stands in the gallery list `filter` gives: the viewer's Previous and Next. */
+  galleryNeighbours: (id: string, filter: PageQuery = {}) =>
+    request<GalleryNeighbours>(paged(`/api/gallery/${id}/neighbours`, filter), undefined, { sessionAware: false }),
   // The Catalogues section (#302): the owner's routes count every solved image, the public
   // ones published images only, and need no session.
   catalogues: (owner: boolean) =>
