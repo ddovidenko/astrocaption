@@ -37,6 +37,9 @@ MEDIA_TYPES = {"jpeg": "image/jpeg", "webp": "image/webp"}
 EXTENSIONS = {"jpeg": "jpg", "webp": "webp"}
 _PILLOW_FORMATS = {"jpeg": "JPEG", "webp": "WEBP"}
 META = "meta.json"
+#: The sets an image can have: its annotated export, and the photo without labels (the
+#: original upload), which only exists while ``public_plain_zoom`` is on.
+TILE_SETS = ("annotated", "plain")
 
 
 @dataclass(frozen=True)
@@ -46,7 +49,8 @@ class TileSetMeta:
     tile_size: int
     levels: int
     format: str
-    #: What the set was cut from: ``export_source`` for ``annotated``.
+    #: What the set was cut from: ``export_source`` for ``annotated``, ``plain_source`` for
+    #: ``plain``.
     source: str
 
 
@@ -217,6 +221,30 @@ def annotated_is_current(settings: Settings, rec: ImageRecord) -> bool:
     """True when the annotated set is whole and was cut from the export now on disk."""
     meta = read_meta(tiles_dir(settings, rec.id, "annotated"))
     return meta is not None and meta.source == export_source(settings, rec)
+
+
+def plain_source() -> str:
+    """What a current unlabelled set was cut from. The original never changes, so only a
+    change of the tile encoding makes such a set old."""
+    return f"original {tile_encoding()}"
+
+
+def plain_is_current(settings: Settings, rec: ImageRecord) -> bool:
+    """True when the unlabelled set is whole and in today's encoding. Whether anyone may see
+    it is ``public_plain_zoom``, which the callers ask; this only reads the disk."""
+    meta = read_meta(tiles_dir(settings, rec.id, "plain"))
+    return meta is not None and meta.source == plain_source()
+
+
+def remove_plain_sets(settings: Settings) -> int:
+    """Remove every image's unlabelled set (the setting was switched off); how many went. A
+    set that will not go is logged and left: nothing serves it while the setting is off."""
+    removed = 0
+    for set_dir in settings.data_dir.glob("renders/*/tiles/plain"):
+        if set_dir.is_dir():
+            shutil.rmtree(set_dir, onexc=_log_rm_error)
+            removed += not set_dir.exists()
+    return removed
 
 
 def clear_partial_sets(settings: Settings) -> int:
