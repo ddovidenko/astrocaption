@@ -292,6 +292,10 @@ def test_image_page_carries_its_tags_and_the_gallery_lists_it(
         )
         assert TITLE_PLACEHOLDER not in head and HEAD_MARKER not in head
         assert '<div id="root"></div>' in resp.text
+        # The viewer's links carry the list's filter (#303); the page is one page whatever
+        # list led to it.
+        filtered = client.get(f"/gallery/{image['id']}", params={"q": "orion", "kind": "nebula"})
+        assert head_of(filtered.text) == head
 
         for path in ("/", "/gallery"):
             resp = client.get(path)

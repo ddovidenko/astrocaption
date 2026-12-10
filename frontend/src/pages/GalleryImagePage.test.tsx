@@ -421,6 +421,14 @@ describe('GalleryImagePage', () => {
       expect(screen.queryByTestId('viewer-count')).toBeNull()
     })
 
+    it('shows no place in a list of one', async () => {
+      gallery({ b: { previous: null, next: null, position: 1, total: 1 } })
+      renderAt('/gallery/b')
+      await screen.findByTestId('zoom-stage')
+      await act(async () => {})
+      expect(screen.queryByTestId('viewer-count')).toBeNull()
+    })
+
     it('Back and Escape return to the list with its filter', async () => {
       gallery(MIDDLE)
       renderAt('/gallery/b?q=orion')

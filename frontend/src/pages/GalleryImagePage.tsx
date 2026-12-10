@@ -352,7 +352,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         <div className="viewer-what">
           <h2 title={item.title}>{item.title}</h2>
           <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
-          {neighbours?.position != null && (
+          {/* "1 of 1" would say nothing. */}
+          {neighbours?.position != null && neighbours.total > 1 && (
             <span className="viewer-count" data-testid="viewer-count" title="Place in the list you came from">
               {neighbours.position} of {neighbours.total}
             </span>
