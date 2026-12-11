@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import errno
+import io
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.api.errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_error, write_failure_message
 from app.config import CONFIG_NOT_JSON, CONFIG_UNREADABLE, ConfigError
@@ -555,3 +557,210 @@ def test_a_save_that_landed_is_reported_as_saved_even_if_queuing_the_cuts_failed
         assert resp.json()["public_plain_zoom"] is True
         assert read_config(tmp_path)["public_plain_zoom"] is True
         assert "tiles: could not queue the unlabelled sets" in caplog.text
+
+
+NEEDS_TEXT = "Enter the watermark text before switching the watermark on."
+
+
+def test_watermark_settings_are_reported_and_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        body = client.get("/api/config").json()
+        assert (body["watermark_enabled"], body["watermark_text"], body["watermark_corner"]) == (
+            False,
+            "",
+            "bottom-right",
+        )
+        saved = client.put(
+            "/api/config",
+            json={
+                "watermark_text": "  sky.example.test  ",
+                "watermark_enabled": True,
+                "watermark_corner": "top-right",
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["watermark_text"] == "sky.example.test"
+        assert saved.json()["watermark_enabled"] is True
+        on_disk = read_config(tmp_path)
+        assert on_disk["watermark_text"] == "sky.example.test"
+        assert on_disk["watermark_corner"] == "top-right"
+
+
+def test_the_watermark_cannot_be_on_without_a_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        resp = client.put("/api/config", json={"watermark_enabled": True})
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_TEXT}
+        resp = client.put("/api/config", json={"watermark_enabled": True, "watermark_text": "  "})
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_TEXT}
+        assert "watermark_enabled" not in read_config(tmp_path)  # nothing was written
+        ok = client.put("/api/config", json={"watermark_enabled": True, "watermark_text": "sky"})
+        assert ok.status_code == 200
+        # Taking the text away while it is on is the same refusal; switching off is not.
+        resp = client.put("/api/config", json={"watermark_text": ""})
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_TEXT}
+        assert read_config(tmp_path)["watermark_text"] == "sky"
+        both = client.put("/api/config", json={"watermark_text": "", "watermark_enabled": False})
+        assert both.status_code == 200 and both.json()["watermark_enabled"] is False
+
+
+def test_watermark_values_are_validated_without_echoing_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        for body in (
+            {"watermark_text": "y" * 81},
+            {"watermark_text": "two\nlines"},
+            {"watermark_text": "tab\there"},
+            {"watermark_text": 7},
+            {"watermark_text": None},
+            {"watermark_corner": "middle"},
+            {"watermark_enabled": "yes"},
+        ):
+            resp = client.put("/api/config", json=body)
+            assert resp.status_code == 422, body
+            assert "yyyy" not in resp.text and "two" not in resp.text and "middle" not in resp.text
+        assert client.put("/api/config", json={"watermark_text": "y" * 80}).status_code == 200
+
+
+def test_a_changed_watermark_remakes_the_copies_and_switching_off_removes_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+        calls: list[str] = []
+
+        async def queued() -> int:
+            calls.append("remake")
+            return 0
+
+        monkeypatch.setattr(worker, "queue_stale", queued)
+        monkeypatch.setattr(worker, "remove_public_soon", lambda: calls.append("remove"))
+
+        def put(**body: object) -> None:
+            resp = client.put("/api/config", json=body)
+            assert resp.status_code == 200, resp.text
+
+        put(watermark_text="sky")  # a text alone is no watermark yet
+        put(watermark_corner="top-left")
+        assert calls == []
+        put(watermark_enabled=True)
+        assert calls == ["remake"]
+        put(site_title="Other")  # nothing to do with it
+        put(watermark_text="sky")  # the same text
+        assert calls == ["remake"]
+        put(watermark_text="other sky")
+        put(watermark_corner="bottom-left")
+        assert calls == ["remake"] * 3
+        put(watermark_enabled=False)
+        # Clean files at once; the stamped ones go, and the tiles are cut again without it.
+        assert calls == ["remake"] * 3 + ["remove", "remake"]
+
+
+def test_the_watermark_sample_is_the_owners_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*"))
+        ok = client.post(
+            "/api/config/watermark-sample", json={"text": "sky.example", "corner": "top-left"}
+        )
+        assert ok.status_code == 200 and ok.headers["content-type"] == "image/jpeg"
+        assert ok.headers["cache-control"] == "no-store"
+        with Image.open(io.BytesIO(ok.content)) as sample:
+            assert sample.width >= 600 and sample.height >= 300
+        other = client.post(
+            "/api/config/watermark-sample", json={"text": "sky.example", "corner": "bottom-right"}
+        )
+        assert other.content != ok.content
+        for bad in (
+            {"text": "y" * 81, "corner": "top-left"},
+            {"text": "   ", "corner": "top-left"},
+            {"text": "a\nb", "corner": "top-left"},
+            {"text": "sky", "corner": "middle"},
+            {"text": "sky"},
+        ):
+            assert client.post("/api/config/watermark-sample", json=bad).status_code == 422, bad
+        assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")) == before
+        client.post("/api/logout")
+        refused = client.post(
+            "/api/config/watermark-sample", json={"text": "sky", "corner": "top-left"}
+        )
+        assert refused.status_code == 401
+
+
+def test_a_text_that_cannot_be_drawn_is_refused_at_the_door(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refusal = {"detail": "The watermark text has nothing that can be drawn. Nothing was changed."}
+    with owner_client(tmp_path, monkeypatch) as client:
+        resp = client.put(
+            "/api/config", json={"watermark_text": "\ufe0f", "watermark_enabled": True}
+        )
+        assert resp.status_code == 422 and resp.json() == refusal
+        assert "watermark_enabled" not in read_config(tmp_path)
+        sample = client.post(
+            "/api/config/watermark-sample", json={"text": "\ufe0f", "corner": "top-left"}
+        )
+        assert sample.status_code == 422 and sample.json() == refusal
+        # A name with a no-break space is a name.
+        ok = client.put(
+            "/api/config", json={"watermark_text": "D.\u00a0Sky", "watermark_enabled": True}
+        )
+        assert ok.status_code == 200, ok.text
+
+
+def test_a_hand_broken_watermark_does_not_block_other_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        path = tmp_path / "data" / "config.json"
+        cfg = json.loads(path.read_text())
+        cfg["watermark_enabled"] = True  # with no text: a state only a hand edit reaches
+        path.write_text(json.dumps(cfg))
+        assert client.get("/api/config").json()["watermark_enabled"] is True
+        assert client.put("/api/config", json={"site_title": "Still mine"}).status_code == 200
+        assert client.put("/api/config", json={"watermark_corner": "top-left"}).status_code == 200
+        off = client.put("/api/config", json={"watermark_enabled": False})
+        assert off.status_code == 200 and off.json()["watermark_enabled"] is False
+
+
+def test_the_watermark_font_is_reported_saved_and_must_be_bundled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert client.get("/api/config").json()["watermark_font"] == "Inter-Regular.ttf"
+        saved = client.put("/api/config", json={"watermark_font": "Ubuntu-Bold.ttf"})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["watermark_font"] == "Ubuntu-Bold.ttf"
+        assert read_config(tmp_path)["watermark_font"] == "Ubuntu-Bold.ttf"
+        for bad in ("Gone-Regular.ttf", "../Inter-Regular.ttf", "", "x" * 101):
+            resp = client.put("/api/config", json={"watermark_font": bad})
+            assert resp.status_code == 422, bad
+        assert read_config(tmp_path)["watermark_font"] == "Ubuntu-Bold.ttf"
+        gone = client.put("/api/config", json={"watermark_font": "Gone-Regular.ttf"})
+        assert gone.json() == {"detail": "watermark_font is not a bundled font."}
+
+
+def test_the_watermark_sample_is_set_in_the_font_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        mark = {"text": "sky.example", "corner": "top-left"}
+        default = client.post("/api/config/watermark-sample", json=mark)
+        inter = client.post(
+            "/api/config/watermark-sample", json={**mark, "font": "Inter-Regular.ttf"}
+        )
+        serif = client.post(
+            "/api/config/watermark-sample", json={**mark, "font": "SourceSerif4-Bold.ttf"}
+        )
+        assert default.status_code == inter.status_code == serif.status_code == 200
+        assert default.content == inter.content != serif.content
+        gone = client.post(
+            "/api/config/watermark-sample", json={**mark, "font": "Gone-Regular.ttf"}
+        )
+        assert gone.status_code == 422
+        assert gone.json() == {"detail": "watermark_font is not a bundled font."}

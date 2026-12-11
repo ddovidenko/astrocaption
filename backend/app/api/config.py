@@ -3,17 +3,27 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 from functools import partial
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from PIL import Image
 
-from ..config import Settings, SettingsSource, update_config, write_and_reload
-from ..fonts import list_fonts
-from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults
+from ..config import (
+    DEFAULT_WATERMARK_FONT,
+    Settings,
+    SettingsSource,
+    update_config,
+    write_and_reload,
+)
+from ..db import Database
+from ..fonts import list_fonts, resolve_font_file
+from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults, WatermarkSample
 from ..tile_worker import TileWorker
+from ..watermark import Watermark, active_watermark, draws, stamp, watermark_digest
 from ..worker import SolveWorker
-from .deps import SettingsDep, TileWorkerDep, WorkerDep, require_owner
+from .deps import DbDep, SettingsDep, TileWorkerDep, WorkerDep, require_owner
 from .errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_guard
 
 log = logging.getLogger(__name__)
@@ -37,6 +47,10 @@ def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
         upload_chunk_mb=settings.upload_chunk_mb,
         public_gallery_enabled=settings.public_gallery_enabled,
         public_plain_zoom=settings.public_plain_zoom,
+        watermark_enabled=settings.watermark_enabled,
+        watermark_text=settings.watermark_text,
+        watermark_corner=settings.watermark_corner,
+        watermark_font=settings.watermark_font,
         catalogues_show_missing=settings.catalogues_show_missing,
         catalogues_show_completion=settings.catalogues_show_completion,
         nova_api_key_set=settings.nova_api_key_set,
@@ -60,6 +74,21 @@ def _locked_message(locked: list[str], settings: Settings) -> str:
     return f"{named} are set by the environment; unset them to change them here."
 
 
+WATERMARK_NEEDS_TEXT = "Enter the watermark text before switching the watermark on."
+# Characters the settings allow and no font has ink for (a joiner, a variation selector), or a
+# font that cannot be read: saved, every picture would be "watermarked" and clean.
+WATERMARK_DRAWS_NOTHING = "The watermark text has nothing that can be drawn. Nothing was changed."
+WATERMARK_FONT_NOT_BUNDLED = "watermark_font is not a bundled font."
+
+
+def _bundled_font(settings: Settings, font: str) -> str:
+    """``font`` if the page could have offered it, else a plain 422: the same cached list,
+    so a font is savable iff it is selectable."""
+    if font not in {f.file for f in list_fonts(settings.fonts_dir)}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_FONT_NOT_BUNDLED)
+    return font
+
+
 def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | None]:
     """Translate a partial update into config.json changes, or raise a plain 422."""
     locked = sorted(body.model_fields_set & settings.locked_by.keys())
@@ -76,6 +105,31 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["public_gallery_enabled"] = body.public_gallery_enabled
     if body.public_plain_zoom is not None:
         updates["public_plain_zoom"] = body.public_plain_zoom
+    if body.watermark_enabled is not None:
+        updates["watermark_enabled"] = body.watermark_enabled
+    if body.watermark_text is not None:
+        updates["watermark_text"] = body.watermark_text
+    if body.watermark_corner is not None:
+        updates["watermark_corner"] = body.watermark_corner
+    if body.watermark_font is not None:
+        updates["watermark_font"] = _bundled_font(settings, body.watermark_font)
+    # As it would stand after this save: on, with nothing to draw, is not a state to be in.
+    # Asked only of a save that touches the two (a hand-edited file may already be in that
+    # state, and must not make every other setting unsavable).
+    if "watermark_enabled" in updates or "watermark_text" in updates:
+        enabled = updates.get("watermark_enabled", settings.watermark_enabled)
+        text = updates.get("watermark_text", settings.watermark_text)
+        if enabled and not text:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_NEEDS_TEXT)
+    # Likewise of a save that changes the font: what one font draws, another may not.
+    if updates.keys() & {"watermark_enabled", "watermark_text", "watermark_font"}:
+        enabled = updates.get("watermark_enabled", settings.watermark_enabled)
+        text = updates.get("watermark_text", settings.watermark_text)
+        font = updates.get("watermark_font")
+        if not isinstance(font, str):
+            font = resolve_font_file(settings.fonts_dir, settings.watermark_font)
+        if enabled and isinstance(text, str) and text and not draws(text, settings.fonts_dir, font):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_DRAWS_NOTHING)
     if body.catalogues_show_missing is not None:
         updates["catalogues_show_missing"] = body.catalogues_show_missing
     if body.catalogues_show_completion is not None:
@@ -116,6 +170,57 @@ async def _follow_plain_zoom(tile_worker: TileWorker, on: bool) -> None:
         log.exception("tiles: could not %s; the next start does it", what)
 
 
+async def _follow_watermark(tile_worker: TileWorker, *, on: bool) -> None:
+    """The watermark changed (#303): switched on or off, or its text, corner or font. Every stamped
+    copy and every tile set now reads as old, and is re-made in the background, previews
+    first. Off: the gallery serves the clean files with this save, and the stamped ones go.
+    Never raises, for the reason `_follow_plain_zoom` gives."""
+    try:
+        if not on:
+            tile_worker.remove_public_soon()
+        queued = await tile_worker.queue_stale()
+        log.info("tiles: the watermark changed; %d image(s) to re-make", queued)
+    except Exception:
+        log.exception(
+            "tiles: could not queue the re-making of the visitors' copies; with a watermark "
+            "on, images without stamped previews stay out of the gallery until the next start"
+        )
+
+
+@router.post("/config/watermark-sample")
+async def watermark_sample(body: WatermarkSample, settings: SettingsDep, db: DbDep) -> Response:
+    """What the mark looks like, for the config page: the real stamp on the newest published
+    picture's preview, or on a dark sky when there is none. Made in memory; nothing is kept."""
+    font = _bundled_font(settings, body.font or DEFAULT_WATERMARK_FONT)
+    if not await asyncio.to_thread(draws, body.text, settings.fonts_dir, font):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_DRAWS_NOTHING)
+    mark = Watermark(body.text, body.corner, font)
+    jpeg = await asyncio.to_thread(_sample, settings, db, mark)
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+def _sample(settings: Settings, db: Database, mark: Watermark) -> bytes:
+    picture: Image.Image | None = None
+    for rec in db.published_images(limit=1):
+        try:
+            with Image.open(settings.data_dir / rec.preview_path) as opened:
+                picture = opened.convert("RGB")
+        except OSError as exc:
+            # The sample is a convenience and the stand-in below will do; the same unreadable
+            # preview will fail that image's stamping, so the log says which.
+            log.warning(
+                "watermark sample: cannot read the preview of %s: %s", rec.id, type(exc).__name__
+            )
+            picture = None
+    if picture is None:
+        picture = Image.linear_gradient("L").resize((1200, 800)).point(lambda v: 6 + v // 6)
+        picture = Image.merge("RGB", (picture, picture, picture.point(lambda v: v + 10)))
+    stamp(picture, mark, settings.fonts_dir)
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=85)
+    return out.getvalue()
+
+
 @router.put("/config")
 async def put_config(
     body: ConfigUpdate,
@@ -132,7 +237,7 @@ async def put_config(
     async with lock:  # two saves (or a save and setup) must not read-modify-write over each other
         # As it stands now, not as it stood when this request arrived: another save may have
         # turned the switch while this one waited for the lock.
-        plain_zoom_was = source.current().public_plain_zoom
+        was = source.current()
         with config_write_guard("Settings", "config.json could not be written"):
             _, fresh = await asyncio.to_thread(
                 write_and_reload,
@@ -140,8 +245,11 @@ async def put_config(
                 partial(update_config, settings.config_path, updates),
             )
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
-    if fresh.config_error is None and fresh.public_plain_zoom != plain_zoom_was:
-        await _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
+    if fresh.config_error is None:
+        if fresh.public_plain_zoom != was.public_plain_zoom:
+            await _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
+        if watermark_digest(fresh) != watermark_digest(was):
+            await _follow_watermark(tile_worker, on=active_watermark(fresh) is not None)
     if fresh.config_error is not None:  # the write landed, the file no longer parses
         log.error("config.json unusable immediately after a write: %s", fresh.config_error)
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, CONFIG_SAVED_BUT_UNREADABLE)

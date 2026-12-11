@@ -253,3 +253,85 @@ test('the unlabelled photo zooms sharp only while the owner allows it', async ({
     await page.request.put(`/api/images/${image!.id}/published`, { data: { published: false } })
   }
 })
+
+// The watermark (#303): switched on, what a visitor is shown and what they download carry the
+// owner's mark in the chosen corner, and the owner's own files do not; switched off, the
+// visitor gets the owner's files again.
+test('visitor copies carry the watermark while it is on, and the owner\'s files never do', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  const card = await ensureSolvedImage(page, 'Orion')
+  await ensureExported(card, 'Orion')
+  const [image] = await imagesTitled(page.request, 'Orion')
+  const config = async (data: object) => expect((await page.request.put('/api/config', { data })).status()).toBe(200)
+  const item = async () => (await (await page.request.get(`/api/gallery/${image!.id}`)).json()) as {
+    annotated_preview_url: string
+    export_url: string | null
+    zoom?: { annotated: { levels: number } | null }
+  }
+  const owners = `/api/images/${image!.id}/files/annotated-preview`
+
+  /** The largest difference between two same-sized pictures, in the bottom-right corner and
+   *  in the top-left one, decoded by the browser. */
+  const corners = (a: string, b: string) =>
+    page.evaluate(
+      async ([first, second]) => {
+        const load = async (url: string) => {
+          const picture = await createImageBitmap(await (await fetch(url!)).blob())
+          const canvas = new OffscreenCanvas(picture.width, picture.height)
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(picture, 0, 0)
+          return { ctx, width: picture.width, height: picture.height }
+        }
+        const [x, y] = [await load(first!), await load(second!)]
+        if (x.width !== y.width || x.height !== y.height) throw new Error('the pictures differ in size')
+        const [w, h] = [Math.round(x.width / 3), Math.round(x.height / 6)]
+        const peak = (left: number, top: number) => {
+          const p = x.ctx.getImageData(left, top, w, h).data
+          const q = y.ctx.getImageData(left, top, w, h).data
+          let most = 0
+          for (let i = 0; i < p.length; i += 4) most = Math.max(most, Math.abs(p[i]! - q[i]!))
+          return most
+        }
+        return { bottomRight: peak(x.width - w, x.height - h), topLeft: peak(0, 0) }
+      },
+      [a, b],
+    )
+
+  try {
+    await config({ watermark_text: 'e2e.example.test', watermark_corner: 'bottom-right', watermark_enabled: true })
+    expect((await page.request.put(`/api/images/${image!.id}/published`, { data: { published: true } })).status()).toBe(200)
+    // In the gallery once its stamped previews exist; download and zoom follow.
+    await expect.poll(async () => (await page.request.get(`/api/gallery/${image!.id}`)).status(), { timeout: 30_000 }).toBe(200)
+    await expect.poll(async () => (await item()).export_url, { timeout: 30_000 }).not.toBeNull()
+    await expect.poll(async () => (await item()).zoom?.annotated?.levels, { timeout: 30_000 }).toBeGreaterThan(1)
+    const stamped = await item()
+
+    const shown = await corners(stamped.annotated_preview_url, owners)
+    expect(shown.bottomRight).toBeGreaterThan(60)
+    expect(shown.topLeft).toBeLessThan(40)
+    const download = await corners(stamped.export_url!, `/api/images/${image!.id}/export`)
+    expect(download.bottomRight).toBeGreaterThan(60)
+    expect(download.topLeft).toBeLessThan(40)
+
+    // A visitor's viewer opens on the stamped pictures and offers the stamped download.
+    const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const pub = await visitor.newPage()
+    try {
+      await pub.goto(`/gallery/${image!.id}`)
+      await expect(pub.getByTestId('zoom-readout')).toHaveText(/^\d+(\.\d)?%$/)
+      const link = pub.getByRole('link', { name: /^Download annotated image/ })
+      expect(await link.getAttribute('href')).toBe(stamped.export_url)
+    } finally {
+      await visitor.close()
+    }
+
+    await config({ watermark_enabled: false })
+    const clean = await item()
+    expect(clean.annotated_preview_url).not.toBe(stamped.annotated_preview_url)
+    const back = await corners(clean.annotated_preview_url, owners)
+    expect(back.bottomRight).toBe(0)
+  } finally {
+    await page.request.put('/api/config', { data: { watermark_enabled: false, watermark_text: '' } })
+    await page.request.put(`/api/images/${image!.id}/published`, { data: { published: false } })
+  }
+})

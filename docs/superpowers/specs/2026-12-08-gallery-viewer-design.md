@@ -237,8 +237,9 @@ on Konva, on condition that it is free to include (it is).
   address" button that fills the text field from the browser's location
   **(builder's call)**. The config page shows the mark on a sample, in the manner of
   `LabelPreview`, and says that saving re-makes the pictures of every published image.
-- **Look (builder's call, fixed for now)**: one line in a bundled font named by file
-  (`Inter-Regular.ttf`), white at partial opacity with a soft dark edge so it reads on bright
+- **Look (builder's call, fixed for now, but for the font)**: one line in a bundled font named
+  by file, which the owner picks from the same list as the label style's (`watermark_font`,
+  default `Inter-Regular.ttf`; the owner's request at the smoke test, 2026-12-10), white at partial opacity with a soft dark edge so it reads on bright
   nebulosity and on black sky, its height a fixed fraction of the picture's shorter side, inset
   from the chosen corner by the same measure. Drawn with Pillow as text; the string is never
   interpreted as markup or as a path. Judged with the owner on real images at the smoke test.

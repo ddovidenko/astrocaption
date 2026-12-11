@@ -423,17 +423,20 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
             <kbd aria-hidden="true">L</kbd>
           </button>
         )}
-        <a
-          className="viewer-download"
-          href={item.export_url}
-          aria-label={`Download annotated image (${item.width} × ${item.height})`}
-          title="Download the annotated image at full resolution"
-        >
-          ↓ <span className="word">Download</span>{' '}
-          <small>
-            {item.width} × {item.height}
-          </small>
-        </a>
+        {/* None while a watermarked copy of the download is still being made (#303). */}
+        {item.export_url && (
+          <a
+            className="viewer-download"
+            href={item.export_url}
+            aria-label={`Download annotated image (${item.width} × ${item.height})`}
+            title="Download the annotated image at full resolution"
+          >
+            ↓ <span className="word">Download</span>{' '}
+            <small>
+              {item.width} × {item.height}
+            </small>
+          </a>
+        )}
       </div>
       {!viewerFailed && (
         <div className="viewer-zoom" role="group" aria-label="Zoom" {...hold}>

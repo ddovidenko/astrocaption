@@ -15,6 +15,7 @@ import json
 import logging
 import shutil
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from PIL import Image
 from .config import Settings
 from .models import ImageRecord
 from .storage import render_dir, to_rgb
+from .watermark import watermark_digest
 
 log = logging.getLogger(__name__)
 
@@ -72,9 +74,10 @@ def _log_rm_error(_func: object, path: str, exc: BaseException) -> None:
         return
     # The path from the image's id down and the reason in words: an OSError's own text
     # repeats the full path, and the data directory stays out of the log line.
+    # Everything derived lives under renders/<image id>/: tiles and the stamped copies.
     parts = Path(path).parts
-    at = len(parts) - 1 - parts[::-1].index("tiles") - 1 if "tiles" in parts else -1
-    where = "/".join(parts[at:]) if at >= 0 else parts[-1]
+    at = len(parts) - parts[::-1].index("renders") if "renders" in parts else -1
+    where = "/".join(parts[at:]) if 0 <= at < len(parts) else parts[-1]
     reason = (exc.strerror if isinstance(exc, OSError) else None) or type(exc).__name__
     log.warning("tiles: could not remove %s: %s", where, reason)
 
@@ -163,10 +166,8 @@ def cut_tiles(
         save_args["icc_profile"] = icc
     if fmt == "jpeg":
         save_args["subsampling"] = subsampling
-    token = uuid.uuid4().hex
-    tmp = set_dir.parent / f".{set_dir.name}-{token}"
-    old = set_dir.parent / f".{set_dir.name}-{token}-old"
-    try:
+
+    def fill(tmp: Path) -> None:
         level_img = img
         for level, (width, height) in enumerate(sizes):
             if level:
@@ -181,6 +182,23 @@ def cut_tiles(
                     name = f"{left // TILE_SIZE}_{top // TILE_SIZE}.{EXTENSIONS[fmt]}"
                     level_img.crop(box).save(level_dir / name, _PILLOW_FORMATS[fmt], **save_args)
         (tmp / META).write_text(json.dumps(asdict(meta)) + "\n", encoding="utf-8")
+
+    swap_in(set_dir, fill)
+    return meta
+
+
+def swap_in(set_dir: Path, fill: Callable[[Path], None]) -> None:
+    """Make the directory ``set_dir`` anew: ``fill`` writes it under a temporary name beside
+    it, and only a finished one takes its place, by rename, so a reader sees the old set or
+    the new one and never a mix. On a failure the temporary directory is removed and the set
+    that was there is put back; if even that fails it stays beside it under its temporary
+    name for ``clear_partial_sets``."""
+    token = uuid.uuid4().hex
+    tmp = set_dir.parent / f".{set_dir.name}-{token}"
+    old = set_dir.parent / f".{set_dir.name}-{token}-old"
+    try:
+        tmp.mkdir(parents=True)
+        fill(tmp)
         if set_dir.exists():
             set_dir.rename(old)
         try:
@@ -193,7 +211,6 @@ def cut_tiles(
         shutil.rmtree(tmp, onexc=_log_rm_error)
         raise
     shutil.rmtree(old, onexc=_log_rm_error)  # only once the new set is in place
-    return meta
 
 
 def tile_encoding() -> str:
@@ -217,7 +234,14 @@ def export_source(settings: Settings, rec: ImageRecord) -> str | None:
     except OSError as exc:
         log.warning("tiles: cannot read the export of %s: %s", rec.id, type(exc).__name__)
         return None
-    return f"{rec.exported_at} {modified} {tile_encoding()}"
+    return f"{rec.exported_at} {modified} {tile_encoding()}{_stamped(settings)}"
+
+
+def _stamped(settings: Settings) -> str:
+    """The tail of a source that names the watermark the set was made with (#303): nothing
+    without one, so that every source is what it was before watermarks existed."""
+    digest = watermark_digest(settings)
+    return f" wm:{digest}" if digest else ""
 
 
 def annotated_is_current(settings: Settings, rec: ImageRecord) -> bool:
@@ -226,17 +250,17 @@ def annotated_is_current(settings: Settings, rec: ImageRecord) -> bool:
     return meta is not None and meta.source == export_source(settings, rec)
 
 
-def plain_source() -> str:
+def plain_source(settings: Settings) -> str:
     """What a current unlabelled set was cut from. The original never changes, so only a
-    change of the tile encoding makes such a set old."""
-    return f"original {tile_encoding()}"
+    change of the tile encoding, or of the watermark stamped on it, makes such a set old."""
+    return f"original {tile_encoding()}{_stamped(settings)}"
 
 
 def plain_is_current(settings: Settings, rec: ImageRecord) -> bool:
     """True when the unlabelled set is whole and in today's encoding. Whether anyone may see
     it is ``public_plain_zoom``, which the callers ask; this only reads the disk."""
     meta = read_meta(tiles_dir(settings, rec.id, "plain"))
-    return meta is not None and meta.source == plain_source()
+    return meta is not None and meta.source == plain_source(settings)
 
 
 def remove_plain_sets(settings: Settings) -> int:
@@ -272,7 +296,14 @@ def clear_partial_sets(settings: Settings) -> int:
     """Remove the temporary directories a cut left behind when the process died under it.
     Only safe while no cut is running: the worker calls it before it starts."""
     removed = 0
-    for leftover in settings.data_dir.glob("renders/*/tiles/.*"):
+    renders = settings.data_dir / "renders"
+    # Tile sets, the stamped copies beside them (#303), and a whole public/ moved aside.
+    leftovers = [
+        *renders.glob("*/tiles/.*"),
+        *renders.glob("*/public/.*"),
+        *renders.glob("*/.public-*"),
+    ]
+    for leftover in leftovers:
         if leftover.is_dir():
             shutil.rmtree(leftover, onexc=_log_rm_error)
             removed += not leftover.exists()

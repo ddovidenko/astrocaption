@@ -1,4 +1,4 @@
-import type { ConfigOut, ConfigUpdate, StyleOverrides } from '../api'
+import type { ConfigOut, ConfigUpdate, StyleOverrides, WatermarkCorner } from '../api'
 import { overridesFromStyleForm, type StyleForm } from '../style/styleForm'
 
 /** True when two override sets carry the same fields and values, whatever their key order.
@@ -21,6 +21,12 @@ export interface ConfigForm {
   publicGallery: boolean
   /** Unlabelled zoom (#303): publishes the originals of published images as zoom tiles. */
   publicPlainZoom: boolean
+  /** The owner's mark on visitor copies (#303). */
+  watermarkEnabled: boolean
+  watermarkText: string
+  watermarkCorner: WatermarkCorner
+  /** A bundled font's file name, as the label style's. */
+  watermarkFont: string
   /** What a visitor's Catalogues pages show (#302); neither has an environment override. */
   cataloguesShowMissing: boolean
   cataloguesShowCompletion: boolean
@@ -52,6 +58,11 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   if (!locked('public_plain_zoom') && form.publicPlainZoom !== config.public_plain_zoom) {
     body.public_plain_zoom = form.publicPlainZoom
   }
+  if (form.watermarkEnabled !== config.watermark_enabled) body.watermark_enabled = form.watermarkEnabled
+  const mark = form.watermarkText.trim()
+  if (mark !== config.watermark_text) body.watermark_text = mark
+  if (form.watermarkCorner !== config.watermark_corner) body.watermark_corner = form.watermarkCorner
+  if (form.watermarkFont !== config.watermark_font) body.watermark_font = form.watermarkFont
   if (form.cataloguesShowMissing !== config.catalogues_show_missing) body.catalogues_show_missing = form.cataloguesShowMissing
   if (form.cataloguesShowCompletion !== config.catalogues_show_completion) {
     body.catalogues_show_completion = form.cataloguesShowCompletion

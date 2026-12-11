@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import io
+import json
 import logging
 import shutil
 import threading
@@ -892,7 +893,11 @@ def test_with_the_setting_off_an_unlabelled_set_on_disk_is_nobodys_to_see(
     wait_idle(client)
     # As after the setting was switched off and before (or without) the removal.
     with Image.open(sample_jpeg) as picture:
-        cut_tiles(picture.convert("RGB"), tiles_dir(settings, image["id"], "plain"), plain_source())
+        cut_tiles(
+            picture.convert("RGB"),
+            tiles_dir(settings, image["id"], "plain"),
+            plain_source(settings),
+        )
     assert plain_meta(settings, image["id"]) is not None
     for who in (anon_client, client):
         zoom = who.get(f"/api/gallery/{image['id']}").json()["zoom"]
@@ -910,3 +915,297 @@ def test_no_other_set_name_is_served(
     for name in ("original", "plain", "..", "Annotated"):
         resp = anon_client.get(f"/api/gallery/{image['id']}/tiles/{name}/0/0_0")
         assert resp.status_code == 404, name
+
+
+# -- the watermark on visitor copies (#303) ----------------------------------------------
+
+
+@contextmanager
+def marked_app(
+    settings: Settings, fake_solver: FakeSolver, text: str = "sky.example.test", **more: Any
+) -> Iterator[tuple[TestClient, Settings]]:
+    """A signed-in app on the usual data directory with the watermark on."""
+    chosen = dataclasses.replace(settings, watermark_enabled=True, watermark_text=text, **more)
+    with make_client(chosen, lambda: fake_solver) as app_client:
+        login(app_client)
+        yield app_client, chosen
+
+
+def marks_the_corner(stamped: bytes, clean: bytes, level: int = 60) -> bool:
+    """Whether ``stamped`` differs from ``clean``, beyond re-encoding, in the bottom-right
+    quarter and nowhere else."""
+    from PIL import ImageChops
+
+    with Image.open(io.BytesIO(stamped)) as a, Image.open(io.BytesIO(clean)) as b:
+        assert a.size == b.size
+        diff = ImageChops.difference(a.convert("L"), b.convert("L"))
+        box = diff.point(lambda v: 255 if v > level else 0).getbbox()
+        return box is not None and box[0] > a.width / 2 and box[1] > a.height / 2
+
+
+def differs(a: bytes, b: bytes, level: int = 60) -> bool:
+    """Whether two pictures of one size differ somewhere by more than re-encoding explains."""
+    from PIL import ImageChops
+
+    with Image.open(io.BytesIO(a)) as first, Image.open(io.BytesIO(b)) as second:
+        assert first.size == second.size
+        peak = ImageChops.difference(first.convert("L"), second.convert("L")).getextrema()
+        return bool(peak[1] > level)  # type: ignore[operator]
+
+
+def owners_files(settings: Settings, client: TestClient, image_id: str) -> dict[str, bytes]:
+    db: Database = client.app.state.db  # type: ignore[attr-defined]
+    rec = db.get_image(image_id)
+    assert rec is not None
+    out = settings.renders_dir / image_id
+    return {
+        "preview": (settings.data_dir / rec.preview_path).read_bytes(),
+        "annotated-preview": (out / "annotated_preview.jpg").read_bytes(),
+        "export": (out / "annotated.jpg").read_bytes(),
+        "original": (settings.data_dir / rec.original_path).read_bytes(),
+    }
+
+
+def test_with_a_watermark_every_large_picture_a_visitor_gets_is_stamped(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with marked_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        clean = owners_files(on, client, image["id"])
+        with make_client(on, lambda: fake_solver) as visitor:  # no session
+            item = visitor.get(f"/api/gallery/{image['id']}").json()
+            for kind, url in (
+                ("preview", item["preview_url"]),
+                ("annotated-preview", item["annotated_preview_url"]),
+                ("export", item["export_url"]),
+            ):
+                assert "?v=" in url, kind
+                resp = visitor.get(url)
+                assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg"
+                assert marks_the_corner(resp.content, clean[kind]), kind
+            # The zoom is cut from the stamped export: its last tile shows the mark too.
+            zoom = item["zoom"]["annotated"]
+            col, row = (zoom["width"] - 1) // 512, (zoom["height"] - 1) // 512
+            tile = visitor.get(f"/api/gallery/{image['id']}/tiles/annotated/0/{col}_{row}")
+            assert tile.status_code == 200
+            with Image.open(io.BytesIO(clean["export"])) as export:
+                corner = io.BytesIO()
+                export.crop((col * 512, row * 512, export.width, export.height)).save(
+                    corner, "JPEG", quality=95
+                )
+            assert differs(tile.content, corner.getvalue())
+            # The small thumbnail stays as it is.
+            thumb = visitor.get(item["thumb_url"])
+            assert thumb.status_code == 200
+        # And the owner's own files are what they were: on disk and through the owner's routes.
+        assert owners_files(on, client, image["id"]) == clean
+        assert client.get(f"/api/images/{image['id']}/files/preview").content == clean["preview"]
+        owner_export = client.get(f"/api/images/{image['id']}/export")
+        assert owner_export.status_code == 200 and owner_export.content == clean["export"]
+
+
+def test_an_image_with_no_stamped_previews_yet_is_not_in_the_gallery(
+    settings: Settings,
+    fake_solver: FakeSolver,
+    sample_jpeg: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    with marked_app(settings, fake_solver) as (client, on):
+        ready = published_image(client, sample_jpeg)
+        wait_idle(client)
+        monkeypatch.setattr(tile_worker, "make_previews", never)
+        waiting = published_image(client, sample_jpeg)  # published, exported, never stamped
+        wait_idle(client)
+        with make_client(on, lambda: fake_solver) as visitor:
+            assert list_ids(visitor, "/api/gallery") == [ready["id"]]
+            base = f"/api/gallery/{waiting['id']}"
+            for url in (
+                base,
+                f"{base}/files/preview",
+                f"{base}/files/annotated-preview",
+                f"{base}/files/export",
+                f"{base}/files/thumb",
+                f"{base}/tiles/annotated/0/0_0",
+                f"{base}/neighbours",
+            ):
+                resp = visitor.get(url)
+                assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, url
+            around = visitor.get(f"/api/gallery/{ready['id']}/neighbours").json()
+            # No way to step to it; the count is of the list's rows, as documented.
+            assert around == {"previous": None, "next": None, "position": 2, "total": 2}
+        # The owner still has it, unchanged.
+        assert client.get(f"/api/images/{waiting['id']}").json()["published"] is True
+
+
+def test_until_the_stamped_download_exists_there_is_none(
+    settings: Settings,
+    fake_solver: FakeSolver,
+    sample_jpeg: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    with marked_app(settings, fake_solver) as (client, on):
+        monkeypatch.setattr(tile_worker, "write_download", never)
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        with make_client(on, lambda: fake_solver) as visitor:
+            item = visitor.get(f"/api/gallery/{image['id']}").json()
+            assert item["export_url"] is None
+            assert item["zoom"] == {"annotated": None, "plain": None}
+            assert visitor.get(item["annotated_preview_url"]).status_code == 200
+            gone = visitor.get(f"/api/gallery/{image['id']}/files/export")
+            assert gone.status_code == 404 and gone.json() == {"detail": NOT_FOUND}
+
+
+def test_copies_stamped_with_the_old_text_are_served_until_the_new_ones_are_in(
+    settings: Settings,
+    fake_solver: FakeSolver,
+    sample_jpeg: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with marked_app(settings, fake_solver, "first") as (client, _):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        old = client.get(f"/api/gallery/{image['id']}").json()
+    real_previews, real_download = tile_worker.make_previews, tile_worker.write_download  # type: ignore[attr-defined]
+
+    def never(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tile_worker, "make_previews", never)
+    with marked_app(settings, fake_solver, "second") as (client, _):
+        wait_idle(client)  # the start-up pass tried, and could not, re-make them
+        item = client.get(f"/api/gallery/{image['id']}").json()
+        assert item["annotated_preview_url"] == old["annotated_preview_url"]
+        assert item["export_url"] == old["export_url"]
+        assert client.get(item["annotated_preview_url"]).status_code == 200
+        assert client.get(item["export_url"]).status_code == 200
+        assert item["zoom"]["annotated"] is None  # tiles are served only when current
+        monkeypatch.setattr(tile_worker, "make_previews", real_previews)
+        monkeypatch.setattr(tile_worker, "write_download", real_download)
+        # Queued from inside the app, as it always is: a publish queues the image's work.
+        set_published(client, image["id"], False)
+        set_published(client, image["id"], True)
+        wait_idle(client)
+        fresh = client.get(f"/api/gallery/{image['id']}").json()
+        assert fresh["annotated_preview_url"] != old["annotated_preview_url"]
+        assert fresh["preview_url"] != old["preview_url"]
+        assert fresh["export_url"] != old["export_url"]
+        assert fresh["zoom"]["annotated"] is not None
+
+
+def test_without_a_watermark_the_gallery_serves_the_owners_files_as_before(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image = published_image(client, sample_jpeg)
+    wait_idle(client)
+    clean = owners_files(settings, client, image["id"])
+    item = anon_client.get(f"/api/gallery/{image['id']}").json()
+    base = f"/api/gallery/{image['id']}/files"
+    v = quote(image["exported_at"])
+    assert item["preview_url"] == f"{base}/preview"
+    assert item["annotated_preview_url"] == f"{base}/annotated-preview?v={v}"
+    assert item["export_url"] == f"{base}/export?v={v}"
+    for kind in ("preview", "annotated-preview", "export"):
+        assert anon_client.get(f"{base}/{kind}").content == clean[kind], kind
+    assert not (settings.renders_dir / image["id"] / "public").exists()
+
+
+def test_the_image_page_of_a_picture_not_yet_stamped_is_the_plain_shell(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.api.gallery import visible_image
+    from tests.conftest import make_settings
+
+    def never(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tile_worker, "make_previews", never)
+    on = make_settings(tmp_path, watermark_enabled=True, watermark_text="sky")
+    with make_client(on, lambda: fake_solver) as client:
+        login(client)
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        db: Database = client.app.state.db  # type: ignore[attr-defined]
+        # The one rule the head tags and the sitemap ask too.
+        assert visible_image(on, db, image["id"]) is None
+        off = dataclasses.replace(on, watermark_enabled=False)
+        assert visible_image(off, db, image["id"]) is not None
+
+
+def test_everything_public_follows_the_one_rule_for_an_image_not_yet_stamped(
+    settings: Settings,
+    fake_solver: FakeSolver,
+    sample_jpeg: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The sitemap, the catalogue pages and the gallery's own head tags must not point at a
+    picture the gallery does not show."""
+    from app import seo
+
+    def never(*args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(tile_worker, "make_previews", never)
+    with marked_app(settings, fake_solver) as (client, on):
+        waiting = published_image(client, sample_jpeg)
+        wait_idle(client)
+        db: Database = client.app.state.db  # type: ignore[attr-defined]
+        with make_client(on, lambda: fake_solver) as visitor:
+            assert waiting["id"] not in visitor.get("/sitemap.xml").text
+            messier = visitor.get("/api/gallery/catalogues/messier").json()
+            assert waiting["id"] not in json.dumps(messier)
+        head = seo.gallery_head_for(on, db, "http://x")
+        assert head is not None and "og:image" not in head.tags
+
+
+def test_the_link_preview_picture_gets_a_new_address_with_the_watermark(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    """A link-preview service keeps a picture by its address for weeks. Stamped, it must be
+    another address than the clean one had."""
+    from app import seo
+
+    with marked_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        db: Database = client.app.state.db  # type: ignore[attr-defined]
+        item = client.get(f"/api/gallery/{image['id']}").json()
+        for head in (
+            seo.image_head_for(on, db, "http://x", image["id"]),
+            seo.gallery_head_for(on, db, "http://x"),
+        ):
+            assert head is not None
+            assert f'content="http://x{item["annotated_preview_url"]}"' in head.tags
+        clean = seo.image_head_for(settings, db, "http://x", image["id"])
+        assert clean is not None and item["annotated_preview_url"] not in clean.tags
+        # The tiles' addresses name the stamp too.
+        with make_client(settings, lambda: fake_solver) as plain_app:
+            login(plain_app)
+            wait_idle(plain_app)
+            unmarked = plain_app.get(f"/api/gallery/{image['id']}").json()
+        assert unmarked["zoom"]["annotated"]["url"] != item["zoom"]["annotated"]["url"]
+
+
+def test_a_watermark_that_is_on_but_unusable_shows_nothing_rather_than_clean_pictures(
+    client: TestClient, settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    image = published_image(client, sample_jpeg)
+    wait_idle(client)
+    blocked = dataclasses.replace(settings, watermark_enabled=True, watermark_text="")
+    with make_client(blocked, lambda: fake_solver) as visitor:
+        assert list_ids(visitor, "/api/gallery") == []
+        for url in (
+            f"/api/gallery/{image['id']}",
+            f"/api/gallery/{image['id']}/files/preview",
+            f"/api/gallery/{image['id']}/files/export",
+            f"/api/gallery/{image['id']}/tiles/annotated/0/0_0",
+        ):
+            resp = visitor.get(url)
+            assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, url

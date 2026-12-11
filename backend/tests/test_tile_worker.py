@@ -422,3 +422,256 @@ def test_a_start_up_removal_that_fails_does_not_cost_the_annotated_backfill(
         asyncio.run(run())
     assert annotated_is_current(settings, rec)
     assert "tiles: could not remove the unlabelled sets" in caplog.text
+
+
+# -- the watermark on visitor copies (#303) ----------------------------------------------
+
+
+def marked(settings: Settings, text: str = "sky.example.test", **more: Any) -> Settings:
+    return dataclasses.replace(settings, watermark_enabled=True, watermark_text=text, **more)
+
+
+def corner_differs(a: Image.Image, b: Image.Image, level: int = 60) -> bool:
+    """Whether the two pictures differ, beyond what re-encoding explains, in the bottom-right
+    quarter and nowhere else."""
+    from PIL import ImageChops
+
+    assert a.size == b.size
+    diff = ImageChops.difference(a.convert("L"), b.convert("L")).point(
+        lambda v: 255 if v > level else 0
+    )
+    box = diff.getbbox()
+    return box is not None and box[0] > a.width / 2 and box[1] > a.height / 2
+
+
+def test_with_a_watermark_everything_a_visitor_gets_is_stamped_and_nothing_of_the_owners_changes(
+    settings: Settings, db: Database
+) -> None:
+    import hashlib
+
+    from app.public_files import (
+        download_dir,
+        download_is_current,
+        previews_are_current,
+    )
+    from app.tiles import plain_is_current
+
+    on = marked(settings, public_plain_zoom=True)
+    rec = publish_exported(on, db)
+    export = render_dir(on, rec.id) / "annotated.jpg"
+    original = on.data_dir / rec.original_path
+    owners = [export, original, render_dir(on, rec.id) / "annotated_preview.jpg"]
+    before = [hashlib.sha256(p.read_bytes()).hexdigest() for p in owners]
+
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+
+    assert previews_are_current(on, rec) and download_is_current(on, rec)
+    assert annotated_is_current(on, rec) and plain_is_current(on, rec)
+    assert [hashlib.sha256(p.read_bytes()).hexdigest() for p in owners] == before
+    stamped_export = download_dir(on, rec.id) / "annotated.jpg"
+    with Image.open(stamped_export) as download, Image.open(export) as clean:
+        assert download.size == clean.size == (1200, 800)
+        assert corner_differs(download, clean)
+    # The tiles are cut from the stamped pictures: the corner tile of each set shows it.
+    for tile_set, source in (("annotated", export), ("plain", original)):
+        meta = read_meta(tiles_dir(on, rec.id, tile_set))
+        assert meta is not None and meta.source.endswith(" wm:" + meta.source.split("wm:")[1])
+        with Image.open(source) as clean:
+            picture = clean.convert("RGB")
+        col, row = (picture.width - 1) // 512, (picture.height - 1) // 512
+        with Image.open(tiles_dir(on, rec.id, tile_set) / "0" / f"{col}_{row}.jpg") as tile:
+            clean_tile = picture.crop((col * 512, row * 512, picture.width, picture.height))
+            assert tile.size == clean_tile.size
+            from PIL import ImageChops
+
+            peak = ImageChops.difference(tile.convert("L"), clean_tile.convert("L")).getextrema()
+            assert peak[1] > 60, tile_set  # type: ignore[operator]
+
+
+def test_without_a_watermark_nothing_public_is_made(settings: Settings, db: Database) -> None:
+    rec = publish_exported(settings, db)
+    asyncio.run(make_tile_worker(settings, db).process(rec.id))
+    assert not (render_dir(settings, rec.id) / "public").exists()
+    assert "wm:" not in meta_of(settings).source
+
+
+def test_every_image_gets_its_stamped_previews_before_any_full_size_work(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on = marked(settings)
+    for image_id in ("a", "b", "c"):
+        publish_exported(on, db, image_id)
+    order: list[str] = []
+    from app.public_files import make_previews as real_previews
+
+    real_cut = cut_tiles
+
+    def previews(settings: Settings, rec: Any, mark: Any) -> None:
+        order.append("previews")
+        real_previews(settings, rec, mark)
+
+    def cut(*args: Any, **kwargs: Any) -> Any:
+        order.append("cut")
+        return real_cut(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "make_previews", previews)
+    monkeypatch.setattr(tile_worker, "cut_tiles", cut)
+    worker = make_tile_worker(on, db)
+
+    async def run() -> None:
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert order == ["previews"] * 3 + ["cut"] * 3
+
+
+def test_a_changed_text_remakes_every_stamped_set(settings: Settings, db: Database) -> None:
+    from app.public_files import download_is_current, previews_are_current, previews_exist
+
+    first = marked(settings, "first")
+    rec = publish_exported(first, db)
+    asyncio.run(make_tile_worker(first, db).process(rec.id))
+    second = marked(settings, "second")
+    # What is on disk is old, and still a stamped set a visitor may be shown meanwhile.
+    assert previews_exist(second, rec.id)
+    assert not previews_are_current(second, rec) and not download_is_current(second, rec)
+    assert not annotated_is_current(second, rec)
+    worker = make_tile_worker(second, db)
+    assert worker.enqueue_stale() == 1
+    asyncio.run(worker.process(rec.id))
+    assert previews_are_current(second, rec) and download_is_current(second, rec)
+    assert annotated_is_current(second, rec)
+
+
+def test_switching_the_watermark_off_removes_the_stamped_copies_and_recuts_clean(
+    settings: Settings, db: Database
+) -> None:
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+    assert (render_dir(on, rec.id) / "public").is_dir()
+
+    async def off_then_keep() -> None:
+        late = make_tile_worker(on, db)  # a removal that finds the watermark on again
+        await late.remove_public()
+
+    asyncio.run(off_then_keep())
+    assert (render_dir(on, rec.id) / "public").is_dir()
+
+    worker = make_tile_worker(settings, db)
+
+    async def off() -> None:
+        await worker.remove_public()
+        assert worker.enqueue_stale() == 1  # its tiles were cut from a stamped picture
+        await worker.process(rec.id)
+
+    asyncio.run(off())
+    assert not (render_dir(settings, rec.id) / "public").exists()
+    assert annotated_is_current(settings, rec) and "wm:" not in meta_of(settings).source
+
+
+def test_start_up_without_a_watermark_removes_stamped_copies(
+    settings: Settings, db: Database
+) -> None:
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+    worker = make_tile_worker(settings, db)
+
+    async def run() -> None:
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert not (render_dir(settings, rec.id) / "public").exists()
+    assert annotated_is_current(settings, rec)
+
+
+def test_a_stamp_that_fails_leaves_nothing_a_visitor_could_be_given(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from app import public_files
+
+    on = marked(settings)
+    rec = publish_exported(on, db)
+
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("no such glyph")
+
+    monkeypatch.setattr(public_files, "stamp", broken)
+    monkeypatch.setattr(tile_worker, "stamp", broken)
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(make_tile_worker(on, db).process(rec.id))
+    assert f"tiles: stamping {rec.id} failed" in caplog.text
+    assert not public_files.previews_exist(on, rec.id)
+    assert not public_files.download_exists(on, rec.id)
+    assert meta_of(on) is None  # and no tiles cut from an unstamped picture
+
+
+def test_a_removal_overtaken_by_the_watermark_coming_back_leaves_nothing_hidden(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Off, then on again while the stamped copies are being deleted: the look for old sets
+    saw them still there. They are queued again when the deletion is done."""
+    from app.public_files import previews_are_current
+
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+    worker = make_tile_worker(settings, db)  # the watermark is off as the removal begins
+    from app.config import SettingsSource
+    from app.public_files import remove_public_sets as real
+
+    def removed_then_on_again(current: Settings) -> int:
+        count = real(current)
+        worker._source = SettingsSource(on)
+        return count
+
+    monkeypatch.setattr(tile_worker, "remove_public_sets", removed_then_on_again)
+
+    async def run() -> None:
+        worker._task = asyncio.create_task(worker._run())
+        await worker.remove_public()
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert previews_are_current(on, rec)
+
+
+def test_a_watermark_that_is_on_but_unusable_keeps_what_was_stamped(
+    settings: Settings, db: Database, caplog: pytest.LogCaptureFixture
+) -> None:
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    asyncio.run(make_tile_worker(on, db).process(rec.id))
+    blocked = dataclasses.replace(settings, watermark_enabled=True, watermark_text="")
+    worker = make_tile_worker(blocked, db)
+
+    async def run() -> None:
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(run())
+    assert (render_dir(settings, rec.id) / "public").is_dir()  # not thrown away as "no watermark"
+    assert "the watermark is switched on but has no usable text" in caplog.text
+
+
+def test_a_failed_removal_under_public_names_the_image(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.tiles import _log_rm_error
+
+    path = settings.data_dir / "renders" / "img-9" / ".public-abc-old" / "previews" / "preview.jpg"
+    with caplog.at_level(logging.WARNING, logger="app.tiles"):
+        _log_rm_error(None, str(path), PermissionError(13, "Permission denied"))
+    assert "img-9/.public-abc-old/previews/preview.jpg: Permission denied" in caplog.text
+    assert str(settings.data_dir) not in caplog.text

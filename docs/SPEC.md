@@ -279,6 +279,41 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the whole public surface off: every `/api/gallery` route answers 404 and the logged-out `/`
   shows only the site title and a sign-in link. While it is on, a visitor's navigation is
   Gallery, Catalogues, Log in; while it is off, Log in alone.
+- **Watermark** (#303; config `watermark_enabled` default false, `watermark_text`,
+  `watermark_corner`, `watermark_font`; the config page's Watermark panel, with a "Use this
+  site's address" button for the text, a font select offering the bundled fonts as the label
+  style's does, and a sample drawn by the server). While it is on and has a text, every
+  picture a visitor gets at 2048 px or more carries that one line in the chosen corner: the
+  two previews, both tile sets and the download. The 400 px thumbnails do not. The mark is a
+  last step on visitor copies (`app/watermark.py`), outside both renderers: white at 70 %
+  opacity over a soft dark edge, in the bundled font the owner picked (`Inter-Regular.ttf`
+  unless set; a saved font that is no longer bundled is replaced by it, with a warning in the
+  log), its size 2.2 % of the picture's
+  shorter side, inset from the corner by that size, and set smaller if the line would exceed
+  90 % of the width. The editor, the export, `annotated.jpg`, the previews the owner sees and
+  the original are untouched, and the owner's routes serve them as before.
+  The stamped copies live beside the tiles (§ 7) and are made by the tile worker: each
+  image's stamped previews first, for every waiting image, then its stamped download and its
+  tiles, cut from the stamped pictures. **Never a clean copy by accident:** while the
+  watermark is on, an image without stamped previews is not in the gallery at all (list, item,
+  files, neighbours, head tags) for the moments until they exist; without its stamped download
+  it has no download link; tiles are served only when current. A copy stamped with an earlier
+  text, or from an earlier export, is still stamped, and is served until its replacement is
+  swapped in. Saving a changed text, corner or font re-makes everything for every published image;
+  switching the watermark off serves the owner's files with that save, removes the stamped
+  copies in the background and cuts the tiles again without the mark. A stamp that fails is
+  logged and leaves the image without that copy, never with a clean one.
+  The text is one line (no control characters or line separators; no-break spaces and the
+  joiners some scripts need are fine) and must leave ink: a text the font draws nothing for
+  is refused at the save and by the sample (422 `The watermark text has nothing that can be
+  drawn. Nothing was changed.`), and `stamp` raises for one rather than pass a clean picture
+  on. One rule, `public_files.listable`, decides what every public page shows of an image:
+  the list, the item, the files, the neighbours, the Catalogues pages, the sitemap and the
+  head tags; under a watermark the link-preview picture's address and the tiles' addresses
+  name the stamp, so they change with it. **Switched on but unusable** (`watermark_enabled`
+  true, or not a JSON boolean, with no usable text: only a hand edit of `config.json` gets
+  there) is not "off": the gallery shows nothing, what was stamped is kept, and the log says
+  so at every start, until the text is back or the switch is off.
 - `public_plain_zoom` (config, default false; env `ASTROCAPTION_PUBLIC_PLAIN_ZOOM`; the config
   page's "Unlabelled zoom" checkbox, under "Public gallery" and unavailable while that is off)
   lets visitors zoom the photo without labels at full resolution (#303). It publishes the
@@ -666,6 +701,15 @@ The rows are derived (`app/collection_index.py`), rewritten in the same transact
 label write (a solve, the backfill, a save, an autosave) and re-derived for every image at
 start. Publication and solve status are not stored there; queries join `images`.
 
+Stamped copies (files; #303, § 5.5): while a watermark is on, `data/renders/<id>/public/previews/`
+holds `preview.jpg` and `annotated_preview.jpg` with the mark, and `public/download/` holds
+`annotated.jpg` with the mark (JPEG quality 92, the export's colour profile and chroma
+subsampling). Each directory is written under a temporary name and renamed into place, with a
+`meta.json` naming what it was made from; that, and every tile set's `source`, ends in
+` wm:<digest>` (twelve hex digits over the text, the corner, the font and the look) while a watermark is
+on, and is exactly what it was before watermarks when there is none. None of these exist
+while the watermark is off.
+
 Tile pyramids (files, not rows; #303): `data/renders/<id>/tiles/annotated/` holds
 `<level>/<col>_<row>.jpg` and a `meta.json` (`width`, `height`, `tile_size`, `levels`, `format`,
 `source`). Tiles are JPEG at quality 90 with full colour resolution (4:4:4), chosen from a
@@ -683,7 +727,10 @@ the tiles; deleting the image removes them.
 
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
 `site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
-(default false, § 5.5),
+(default false, § 5.5), `watermark_enabled` (default false), `watermark_text` (one line, at most
+80 characters), `watermark_corner` (`top-left`, `top-right`, `bottom-left`, `bottom-right`;
+default `bottom-right`) and `watermark_font` (a bundled font's file name; default
+`Inter-Regular.ttf`): the owner's mark on visitor copies (§ 5.5; no environment override),
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
@@ -724,7 +771,10 @@ unpublished or not currently solved, its export files are missing, or the galler
   page can tell a gone cursor from a malformed parameter). An unpublished id gets the same answer as
   an unknown one, so the cursor cannot confirm that a private id exists. A published row whose
   export files are missing is skipped but still counted, so a page can be short by one.
-- `GET /gallery/{id}` → one `GalleryItem`
+- `GET /gallery/{id}` → one `GalleryItem`. While a watermark is on (§ 5.5): `preview_url` and
+  `annotated_preview_url` carry `?v=` naming the stamped copies now on disk, `export_url` is
+  `null` until the stamped download exists, and an image whose stamped previews do not exist
+  yet is 404 here and absent from the list, the neighbours and the head tags.
 - `GET /gallery/{id}/neighbours?q=&kind=&since=&until=&entry=` → `{previous: <id> | null, next:
   <id> | null, position: <n> | null, total: <n>}` (#303): where the image stands in the list
   those filters give, for the viewer's Previous and Next. The list's order: `previous` is the
@@ -771,9 +821,16 @@ Owner (cookie session):
   that has it in frame with its label off (#307), else null. The public routes always send
   null there.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
-  locked_by, public_gallery_enabled, public_plain_zoom, catalogues_show_missing, catalogues_show_completion,
+  locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
+  watermark_font,
+  catalogues_show_missing, catalogues_show_completion,
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
-  (env-only knobs). The two `catalogues_` fields and `public_plain_zoom` take a JSON true or false only. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
+  (env-only knobs). The two `catalogues_` fields, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
+  A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
+  before switching the watermark on.`).
+- `POST /config/watermark-sample` {text, corner, font?} → `image/jpeg`, `no-store`: the mark as it
+  would be stamped, on the newest published image's preview or on a stand-in; nothing is
+  written. For the config page's sample. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
   `default_style` replaces the owner's whole override set — a save from the page therefore stores exactly the
   fields it shows filled in, and every field left blank goes back to the built-in default (derived from the
   image size for `font_size`, `halo_width`, `marker_width` and `marker_min_radius`). It is validated against

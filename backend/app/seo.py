@@ -22,6 +22,7 @@ from .catalogue_views import photos_of, summary
 from .config import Settings
 from .db import Database
 from .models import Annotations, ImageRecord, SolveObject
+from .public_files import listable
 from .render import ALIAS_SEP, label_text
 from .storage import PREVIEW_MAX_PX, export_exists, fit_within
 
@@ -76,10 +77,14 @@ def _meta(attr: str, name: str, value: str) -> str:
     return f'<meta {attr}="{name}" content="{html.escape(value, quote=True)}" />\n'
 
 
-def _image_tags(base: str, rec: ImageRecord) -> str:
+def _image_tags(base: str, rec: ImageRecord, settings: Settings | None = None) -> str:
+    # With the settings, the address is the one the gallery gives: under a watermark it names
+    # the stamped copy (#303), so a link-preview service that kept the clean picture by its
+    # old address is asked for another.
     w, h = fit_within(rec.width, rec.height, PREVIEW_MAX_PX)
+    picture = gallery_item(rec, settings=settings).annotated_preview_url
     return (
-        _meta("property", "og:image", base + gallery_item(rec).annotated_preview_url)
+        _meta("property", "og:image", base + picture)
         + _meta("property", "og:image:width", str(w))
         + _meta("property", "og:image:height", str(h))
         + _meta("name", "twitter:card", "summary_large_image")
@@ -98,14 +103,28 @@ def _common(url: str, kind: str, title: str, description: str, site_title: str) 
     )
 
 
-def image_head(base: str, site_title: str, rec: ImageRecord, names: list[str]) -> Head:
+def image_head(
+    base: str,
+    site_title: str,
+    rec: ImageRecord,
+    names: list[str],
+    settings: Settings | None = None,
+) -> Head:
     url = f"{base}/gallery/{rec.id}"
     description = image_description(names, rec.created_at)
-    tags = _common(url, "article", rec.title, description, site_title) + _image_tags(base, rec)
+    tags = _common(url, "article", rec.title, description, site_title) + _image_tags(
+        base, rec, settings
+    )
     return Head(title=f"{rec.title} · {site_title}", tags=tags)
 
 
-def gallery_head(base: str, site_title: str, count: int, newest: ImageRecord | None) -> Head:
+def gallery_head(
+    base: str,
+    site_title: str,
+    count: int,
+    newest: ImageRecord | None,
+    settings: Settings | None = None,
+) -> Head:
     if count == 0:
         description = "Annotated astrophotos"
     elif count == 1:
@@ -114,7 +133,7 @@ def gallery_head(base: str, site_title: str, count: int, newest: ImageRecord | N
         description = f"{count} annotated astrophotos"
     tags = _common(f"{base}/gallery", "website", site_title, description, site_title)
     if newest is not None:
-        tags += _image_tags(base, newest)
+        tags += _image_tags(base, newest, settings)
     return Head(title=site_title, tags=tags)
 
 
@@ -125,6 +144,7 @@ def catalogue_head(
     photographed: int,
     total: int | None,
     newest: ImageRecord | None,
+    settings: Settings | None = None,
 ) -> Head:
     """A catalogue page's head (#302). ``total`` is None while the owner hides completion from
     visitors; ``newest`` is the card image, the newest photo a visitor may see."""
@@ -139,7 +159,7 @@ def catalogue_head(
     url = f"{base}/catalogues/{collection.key}"
     tags = _common(url, "website", name, description, site_title)
     if newest is not None:
-        tags += _image_tags(base, newest)
+        tags += _image_tags(base, newest, settings)
     return Head(title=f"{name} · {site_title}", tags=tags)
 
 
@@ -149,11 +169,14 @@ def gallery_head_for(settings: Settings, db: Database, base: str) -> Head | None
         return None
     newest = None
     for rec in db.published_images(limit=NEWEST_CANDIDATES):
-        if export_exists(settings, rec):
+        if listable(settings, rec):
             newest = rec
             break
-        log.warning("head tags: skipping published image %s: its export files are missing", rec.id)
-    return gallery_head(base, settings.site_title, db.count_published_images(), newest)
+        if not export_exists(settings, rec):
+            log.warning(
+                "head tags: skipping published image %s: its export files are missing", rec.id
+            )
+    return gallery_head(base, settings.site_title, db.count_published_images(), newest, settings)
 
 
 def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -> Head | None:
@@ -173,7 +196,7 @@ def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -
             rec.id,
         )
         names = []
-    return image_head(base, settings.site_title, rec, names)
+    return image_head(base, settings.site_title, rec, names, settings)
 
 
 def catalogue_head_for(
@@ -192,5 +215,5 @@ def catalogue_head_for(
     figures = summary(collection, photos, with_total=settings.catalogues_show_completion)
     newest = next((row.image for row in rows if row.designation in photos), None)
     return catalogue_head(
-        base, settings.site_title, collection, figures.photographed, figures.total, newest
+        base, settings.site_title, collection, figures.photographed, figures.total, newest, settings
     )

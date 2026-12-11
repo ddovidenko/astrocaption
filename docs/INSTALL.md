@@ -65,6 +65,7 @@ a new one inside the running container and logs every browser out; on a source c
 | Upload limit | `ASTROCAPTION_MAX_UPLOAD_MB` env, or `"max_upload_mb"`, or the config page | 60 (and 300 megapixels) |
 | Site title | `ASTROCAPTION_SITE_TITLE` env, or `"site_title"`, or the config page | AstroCaption |
 | Public gallery | `ASTROCAPTION_PUBLIC_GALLERY` env (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, case-insensitive), or `"public_gallery_enabled"`, or the config page | on |
+| Watermark | `"watermark_enabled"` (`true`/`false`), `"watermark_text"` (one line, at most 80 characters) , `"watermark_corner"` (`top-left`, `top-right`, `bottom-left`, `bottom-right`) and `"watermark_font"` (the file name of a bundled font, such as `Ubuntu-Bold.ttf`; `Inter-Regular.ttf` unless set) in `data/config.json`, or the config page (Watermark panel); no environment variables. On, every picture a visitor sees at 2048 px or more, zooms into or downloads carries the text; see below | off |
 | Unlabelled zoom | `ASTROCAPTION_PUBLIC_PLAIN_ZOOM` env (the same words as above), or `"public_plain_zoom"` (`true`/`false`), or the config page. On, visitors can zoom the photo without labels at full resolution, which hands anyone its pixels; see below | off |
 | Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off, a visitor's Catalogues page lists only the entries that have a published photo | off |
 | Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off hides each catalogue's total and percentage, not the count of photographed entries | on |
@@ -84,6 +85,26 @@ it off (`ASTROCAPTION_PUBLIC_GALLERY=false` or the config page) serves 404 on ev
 and shows only the site title and a plain sentence at `/` (the header's own "Log in" link is
 still there). An unrecognised value for `ASTROCAPTION_PUBLIC_GALLERY` is logged and leaves the
 gallery on.
+
+**Watermark.** Off unless you switch it on. On, the gallery's pictures, the zoom tiles and the
+download carry one line of text of your choosing (your name, or the site's address: the
+config page has a button for that) in the corner you pick. Your own files are never touched:
+the editor, your export and the Images page show no mark, and the mark is put on separate
+copies kept under `data/renders/<id>/public/`. It is in Inter, which covers Latin, Greek and
+Cyrillic; other scripts would show as empty boxes. A mark in a corner deters casual reuse and
+no more: it can be cropped out. What it costs: per published image two stamped previews and
+one more full-size JPEG about the size of the export, and every change of the text or the
+corner re-makes those and cuts every tile set again, in the background (minutes for a large
+gallery). Right after you switch it on, the gallery is empty for the few seconds the stamped
+previews take, and zoom and download return image by image; after a later change, visitors
+keep seeing the previous mark until each picture is re-made. Switching it off shows your
+clean files at once. If you edit `config.json` by hand instead, the gallery follows at once
+and the re-making waits for the next start: after switching it on by hand the gallery stays
+empty until you restart the app. A hand edit that leaves `"watermark_enabled"` on with no
+usable `"watermark_text"` (missing, longer than 80 characters, more than one line), or sets
+`"watermark_enabled"` to something other than `true` or `false`, does not switch the mark
+off: the gallery shows nothing until the text is repaired or the switch is `false`, and the
+log says so at start-up. Your pictures are never shown clean because of a typo.
 
 **Unlabelled zoom** is off unless you switch it on. Off, a visitor sees your photo without
 labels only at preview size (2048 px); the full resolution exists publicly only with the
@@ -177,6 +198,7 @@ data/
   uploads/<id>/solve.jpg     ≤ 3000 px copy that is sent to nova
   uploads/<id>/nova_annotations.json, wcs.fits
   renders/<id>/annotated.jpg, annotated_preview.jpg
+  renders/<id>/public/       stamped copies for visitors while the watermark is on
   renders/<id>/tiles/        zoom tiles of a published image: annotated/ from its export, and
                              plain/ from the original while Unlabelled zoom is on (see below)
 ```

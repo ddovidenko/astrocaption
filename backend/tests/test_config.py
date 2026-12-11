@@ -607,3 +607,143 @@ def test_plain_zoom_from_the_environment_locks_the_field_and_garbage_means_off(
     assert s.public_plain_zoom is False and "public_plain_zoom" in s.locked_by
     assert "ASTROCAPTION_PUBLIC_PLAIN_ZOOM" in caplog.text and "maybe" not in caplog.text
     assert "stays off" in caplog.text
+
+
+def test_watermark_is_off_with_no_text_and_the_default_corner(tmp_path: Path) -> None:
+    s = load_settings(env_for(tmp_path))
+    assert (s.watermark_enabled, s.watermark_text, s.watermark_corner) == (
+        False,
+        "",
+        "bottom-right",
+    )
+
+
+def test_watermark_settings_read_the_file(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "watermark_enabled": True,
+                "watermark_text": "  sky.example.test ",
+                "watermark_corner": "top-left",
+            }
+        )
+    )
+    s = load_settings(env_for(tmp_path))
+    assert (s.watermark_enabled, s.watermark_text, s.watermark_corner) == (
+        True,
+        "sky.example.test",
+        "top-left",
+    )
+
+
+def test_unreadable_watermark_settings_mean_no_watermark_and_are_not_echoed(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    secretish = "x" * 200
+    for bad in (
+        {"watermark_enabled": True, "watermark_text": secretish},
+        {"watermark_enabled": True, "watermark_text": "two\nlines"},
+        {"watermark_enabled": True, "watermark_text": 7},
+    ):
+        (tmp_path / "config.json").write_text(json.dumps(bad))
+        with caplog.at_level(logging.WARNING):
+            s = load_settings(env_for(tmp_path))
+        from app.watermark import active_watermark
+
+        assert active_watermark(s) is None, bad
+    assert "watermark_text" in caplog.text
+    assert secretish not in caplog.text and "two" not in caplog.text
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {"watermark_enabled": True, "watermark_text": "ok", "watermark_corner": "middle"}
+        )
+    )
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert s.watermark_corner == "bottom-right" and "watermark_corner" in caplog.text
+
+
+def test_the_watermark_digest_follows_the_text_and_the_corner(tmp_path: Path) -> None:
+    import dataclasses
+
+    from app.watermark import Watermark, active_watermark, watermark_digest
+
+    off = load_settings(env_for(tmp_path))
+    assert active_watermark(off) is None and watermark_digest(off) == ""
+    # Enabled without a text is no watermark either (the API refuses to save that).
+    assert watermark_digest(dataclasses.replace(off, watermark_enabled=True)) == ""
+    on = dataclasses.replace(off, watermark_enabled=True, watermark_text="sky")
+    assert active_watermark(on) == Watermark("sky", "bottom-right")
+    digest = watermark_digest(on)
+    assert len(digest) == 12 and digest == watermark_digest(dataclasses.replace(on))
+    assert watermark_digest(dataclasses.replace(on, watermark_text="sky2")) != digest
+    assert watermark_digest(dataclasses.replace(on, watermark_corner="top-left")) != digest
+    assert "sky" not in digest
+
+
+def test_one_line_text_allows_what_names_need_and_refuses_line_breaks() -> None:
+    from app.models import is_one_line
+
+    for fine in (
+        "Dmitry D.",
+        "a\u00a0b",
+        "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+        "© 2026 • Sky",
+    ):
+        assert is_one_line(fine), fine
+    for bad in ("two\nlines", "tab\there", "a\u2028b", "a\u2029b", "bell\x07"):
+        assert not is_one_line(bad), repr(bad)
+
+
+def test_a_watermark_switched_on_but_unusable_is_not_quietly_off(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The owner asked for a mark. A hand edit that breaks it must not publish clean pictures:
+    the gallery shows nothing until it is repaired (``watermark_blocked``)."""
+    from app.watermark import active_watermark, watermark_blocked
+
+    for broken in (
+        {"watermark_enabled": True, "watermark_text": "x" * 200},
+        {"watermark_enabled": True},
+        {"watermark_enabled": "true", "watermark_text": ""},
+    ):
+        (tmp_path / "config.json").write_text(json.dumps(broken))
+        with caplog.at_level(logging.WARNING):
+            s = load_settings(env_for(tmp_path))
+        assert s.watermark_enabled is True, broken
+        assert active_watermark(s) is None and watermark_blocked(s) is True, broken
+    # An unreadable switch beside a usable text: on, which is the careful reading.
+    (tmp_path / "config.json").write_text(
+        json.dumps({"watermark_enabled": "true", "watermark_text": "sky"})
+    )
+    s = load_settings(env_for(tmp_path))
+    assert active_watermark(s) is not None and watermark_blocked(s) is False
+    assert watermark_blocked(load_settings(env_for(tmp_path / "elsewhere"))) is False
+
+
+def test_the_watermark_font_is_inter_unless_the_file_names_a_bundled_one(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import dataclasses
+
+    from app.watermark import active_watermark, watermark_blocked, watermark_digest
+
+    assert load_settings(env_for(tmp_path)).watermark_font == "Inter-Regular.ttf"
+    cfg = {"watermark_enabled": True, "watermark_text": "sky", "watermark_font": "Ubuntu-Bold.ttf"}
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    s = load_settings(env_for(tmp_path))
+    mark = active_watermark(s)
+    assert s.watermark_font == "Ubuntu-Bold.ttf" and mark is not None
+    assert mark.font == "Ubuntu-Bold.ttf"
+    # A font is part of the look: stamped copies made with another one are old.
+    inter = dataclasses.replace(s, watermark_font="Inter-Regular.ttf")
+    assert watermark_digest(s) != watermark_digest(inter)
+    # A font that is not there (a hand edit, a font dropped from the bundle) or not a file
+    # name at all: the mark is still put on, in the default font, and the gallery stays up.
+    for bad in ("Gone-Regular.ttf", "../Inter-Regular.ttf", 7):
+        (tmp_path / "config.json").write_text(json.dumps({**cfg, "watermark_font": bad}))
+        s = load_settings(env_for(tmp_path))
+        mark = active_watermark(s)
+        assert mark is not None and mark.font == "Inter-Regular.ttf", bad
+        assert watermark_blocked(s) is False
+        assert watermark_digest(s) == watermark_digest(inter), bad

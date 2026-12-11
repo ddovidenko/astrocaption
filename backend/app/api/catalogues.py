@@ -20,6 +20,7 @@ from ..catalogue_views import entries, photos_of, summary
 from ..config import Settings
 from ..db import Database, EntryPhoto
 from ..models import CatalogueDetail, CatalogueSummary, ImageRecord, PublicCatalogueDetail
+from ..public_files import listable
 from ..storage import export_exists
 from .deps import DbDep, SettingsDep, require_owner
 from .gallery import require_gallery_open
@@ -56,8 +57,8 @@ def _visible_rows(settings: Settings, rows: list[EntryPhoto]) -> list[EntryPhoto
     visible: dict[str, bool] = {}
     for row in rows:
         if row.image.id not in visible:
-            visible[row.image.id] = export_exists(settings, row.image)
-            if not visible[row.image.id]:
+            visible[row.image.id] = listable(settings, row.image)
+            if not export_exists(settings, row.image):
                 log.warning(
                     "catalogues: skipping published image %s: its export files are missing",
                     row.image.id,

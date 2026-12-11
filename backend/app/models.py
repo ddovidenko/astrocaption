@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -508,6 +509,19 @@ class ImageRecord(BaseModel):
 # ---------------------------------------------------------------------------
 
 MIN_UPLOAD_MB = 1
+MAX_WATERMARK_TEXT = 80  # characters of the owner's mark on visitor copies (#303)
+
+# Control characters, line and paragraph separators, and code points that are nobody's
+# character. Not ``str.isprintable``: that also refuses the no-break space of a name and the
+# joiners Persian and several Indic scripts write with.
+_NOT_IN_ONE_LINE = frozenset({"Cc", "Zl", "Zp", "Cs", "Co", "Cn"})
+
+
+def is_one_line(text: str) -> bool:
+    """Whether ``text`` is a single line of ordinary characters."""
+    return all(unicodedata.category(ch) not in _NOT_IN_ONE_LINE for ch in text)
+
+
 MAX_UPLOAD_MB = 1024  # the bounds config.json is clamped to and PUT /api/config validates
 
 
@@ -694,7 +708,8 @@ class GalleryItem(BaseModel):
     thumb_url: str
     preview_url: str
     annotated_preview_url: str
-    export_url: str
+    #: The download. None while a watermark is on and the stamped copy is not made yet (#303).
+    export_url: str | None
     zoom: GalleryZoom = Field(default_factory=GalleryZoom)
 
 
@@ -769,6 +784,11 @@ class ConfigOut(BaseModel):
     public_gallery_enabled: bool
     #: Visitors may zoom the unlabelled photo at full resolution (#303).
     public_plain_zoom: bool
+    #: The owner's mark on visitor copies (#303): on/off, one line of text, one of four corners, a bundled font.
+    watermark_enabled: bool
+    watermark_text: str
+    watermark_corner: str
+    watermark_font: str
     nova_api_key_set: bool
     default_style: dict[str, object]
     #: The default-enabled threshold, % of image width (#211); see ``ConfigUpdate`` for bounds.
@@ -784,6 +804,27 @@ class ConfigOut(BaseModel):
     #: catalogue's total and percentage.
     catalogues_show_missing: bool
     catalogues_show_completion: bool
+
+
+class WatermarkSample(BaseModel):
+    """A mark to show on a sample (#303): what the config page has in its fields, saved or
+    not. The same limits as the settings, and here a text is required."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_WATERMARK_TEXT)
+    ]
+    corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"]
+    #: A bundled font's file name; the route checks it against the list. None: the default.
+    font: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+
+    @field_validator("text")
+    @classmethod
+    def _one_printable_line(cls, value: str) -> str:
+        if not is_one_line(value):
+            raise PydanticCustomError("not_one_line", "must be one line of plain text")
+        return value
 
 
 class UploadSessionRequest(BaseModel):
@@ -854,6 +895,23 @@ class ConfigUpdate(BaseModel):
     catalogues_show_completion: StrictBool | None = None
     #: Publishes the originals of published images as zoom tiles (#303). Strict, as above.
     public_plain_zoom: StrictBool | None = None
+    #: The watermark on visitor copies (#303). The text may be empty (no text); it cannot be
+    #: empty while the watermark is on, which the route checks against the saved settings.
+    watermark_enabled: StrictBool | None = None
+    watermark_text: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_WATERMARK_TEXT)]
+        | None
+    ) = None
+    watermark_corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] | None = None
+    #: A bundled font's file name; the route checks it against the list, as for the style.
+    watermark_font: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+
+    @field_validator("watermark_text")
+    @classmethod
+    def _one_printable_line(cls, value: str | None) -> str | None:
+        if value is not None and not is_one_line(value):
+            raise PydanticCustomError("not_one_line", "must be one line of plain text")
+        return value
 
     @field_validator(
         "site_title",
@@ -863,6 +921,10 @@ class ConfigUpdate(BaseModel):
         "catalogues_show_missing",
         "catalogues_show_completion",
         "public_plain_zoom",
+        "watermark_enabled",
+        "watermark_text",
+        "watermark_corner",
+        "watermark_font",
         mode="before",
     )
     @classmethod
@@ -916,6 +978,7 @@ VALIDATION_MESSAGES: dict[str, str] = {
     "date_from_datetime_parsing": "must be a day as YYYY-MM-DD",
     "date_from_datetime_inexact": "must be a day as YYYY-MM-DD",
     "blank": "must not be blank",
+    "not_one_line": "must be one line of plain text",
     "position_hint_incomplete": "centre RA, Dec and radius must be given together",
 }
 GENERIC_VALIDATION_MESSAGE = "is not valid"

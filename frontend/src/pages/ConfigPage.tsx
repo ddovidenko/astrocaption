@@ -4,18 +4,28 @@ import {
   MAX_UPLOAD_MB,
   MIN_LABEL_RADIUS_PERCENT,
   MIN_UPLOAD_MB,
+  WATERMARK_CORNERS,
   api,
   pageError,
   type ConfigOut,
   type FontOut,
   type HealthOut,
+  type WatermarkCorner,
 } from '../api'
 import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import { buildUpdate } from './configForm'
+import WatermarkSample from './WatermarkSample'
 import { NOVA_COPIES_NOTE } from './novaNote'
 
 const HEADER_NOT_REFRESHED = 'Saved, but the page header could not be refreshed; reload to see the new title.'
+
+const CORNER_LABELS: Record<WatermarkCorner, string> = {
+  'top-left': 'Top left',
+  'top-right': 'Top right',
+  'bottom-left': 'Bottom left',
+  'bottom-right': 'Bottom right',
+}
 
 export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Promise<HealthOut | null> }) {
   const [config, setConfig] = useState<ConfigOut | null>(null)
@@ -26,6 +36,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [novaKey, setNovaKey] = useState('')
   const [publicGallery, setPublicGallery] = useState(true)
   const [publicPlainZoom, setPublicPlainZoom] = useState(false)
+  const [watermarkEnabled, setWatermarkEnabled] = useState(false)
+  const [watermarkText, setWatermarkText] = useState('')
+  const [watermarkCorner, setWatermarkCorner] = useState<WatermarkCorner>('bottom-right')
+  const [watermarkFont, setWatermarkFont] = useState('')
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
@@ -33,6 +47,9 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const novaNoteId = useId()
+  const watermarkTextId = useId()
+  const watermarkCornerId = useId()
+  const watermarkFontId = useId()
 
   /** Apply a config from the server, loaded or just saved, to every piece of form state. */
   const adopt = useCallback((fresh: ConfigOut) => {
@@ -42,6 +59,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setLabelRadiusPercent(String(fresh.min_label_radius_percent))
     setPublicGallery(fresh.public_gallery_enabled)
     setPublicPlainZoom(fresh.public_plain_zoom)
+    setWatermarkEnabled(fresh.watermark_enabled)
+    setWatermarkText(fresh.watermark_text)
+    setWatermarkCorner(fresh.watermark_corner)
+    setWatermarkFont(fresh.watermark_font)
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setStyle(styleFormFromOverrides(fresh.default_style))
@@ -83,7 +104,21 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setError(null)
     setSaved(null)
     const body = buildUpdate(
-      { siteTitle, uploadMb, labelRadiusPercent, novaKey, style, publicGallery, publicPlainZoom, cataloguesShowMissing, cataloguesShowCompletion },
+      {
+        siteTitle,
+        uploadMb,
+        labelRadiusPercent,
+        novaKey,
+        style,
+        publicGallery,
+        publicPlainZoom,
+        watermarkEnabled,
+        watermarkText,
+        watermarkCorner,
+        watermarkFont,
+        cataloguesShowMissing,
+        cataloguesShowCompletion,
+      },
       config,
     )
     try {
@@ -178,6 +213,85 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             {locked('public_plain_zoom') && <> · {lockedNote('public_plain_zoom')}</>}
           </span>
         </label>
+      </section>
+
+      <section className="panel">
+        <h2>Watermark</h2>
+        <label className="field checkbox">
+          <span>
+            <input
+              type="checkbox"
+              checked={watermarkEnabled}
+              onChange={(e) => edit(setWatermarkEnabled, e.target.checked)}
+            />{' '}
+            Watermark the pictures visitors see
+          </span>
+          <span className="field-note">
+            Applies to the gallery's pictures, the zoom and the download, not to your own files. Saving a change
+            here re-makes the pictures of every published image in the background, which can take a few minutes.
+            Right after it is switched on the gallery is briefly empty; after a later change visitors see the
+            previous mark until each picture is re-made.
+          </span>
+        </label>
+        <div className="field watermark-text">
+          <label className="field-label" htmlFor={watermarkTextId}>
+            Watermark text
+          </label>
+          <input
+            id={watermarkTextId}
+            type="text"
+            value={watermarkText}
+            maxLength={80}
+            placeholder="Your name or your site's address"
+            onChange={(e) => edit(setWatermarkText, e.target.value)}
+          />
+          <button type="button" className="secondary" onClick={() => edit(setWatermarkText, window.location.host)}>
+            Use this site's address
+          </button>
+        </div>
+        <div className="row2 watermark-fields">
+          <div className="field">
+            <label className="field-label" htmlFor={watermarkFontId}>
+              Watermark font
+            </label>
+            {/* The same bundled fonts, by file name, as the label style's select. */}
+            <select
+              id={watermarkFontId}
+              value={watermarkFont}
+              disabled={fonts === null}
+              onChange={(e) => edit(setWatermarkFont, e.target.value)}
+            >
+              {!(fonts ?? []).some((f) => f.file === watermarkFont) && (
+                <option value={watermarkFont}>
+                  {fonts === null ? watermarkFont : `${watermarkFont} (not installed)`}
+                </option>
+              )}
+              {(fonts ?? []).map((f) => (
+                <option key={f.file} value={f.file}>
+                  {f.family} {f.weight}
+                </option>
+              ))}
+            </select>
+            {fonts === null && <span className="field-note">The font list could not be loaded; the saved font is kept.</span>}
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor={watermarkCornerId}>
+              Corner
+            </label>
+            <select
+              id={watermarkCornerId}
+              value={watermarkCorner}
+              onChange={(e) => edit(setWatermarkCorner, e.target.value as WatermarkCorner)}
+            >
+              {WATERMARK_CORNERS.map((c) => (
+                <option key={c} value={c}>
+                  {CORNER_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <WatermarkSample text={watermarkText} corner={watermarkCorner} font={watermarkFont} />
       </section>
 
       <section className="panel">
