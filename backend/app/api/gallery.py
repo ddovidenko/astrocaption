@@ -111,9 +111,20 @@ def _set_is_public(settings: Settings, rec: ImageRecord, tile_set: str) -> bool:
     return tile_set == "annotated" and annotated_is_current(settings, rec)
 
 
-def _tile_set(settings: Settings, rec: ImageRecord, tile_set: str, version: str) -> TileSet | None:
+def _tile_version(settings: Settings, rec: ImageRecord, tile_set: str) -> str:
+    """The ``?v=`` of a set's tile addresses: what the set was cut from, so a new cut is a new
+    address. With a watermark it names that too, and changes when the stamp does (#303);
+    without one it is what it was."""
+    digest = watermark_digest(settings)
+    mark = f"-{digest}" if digest else ""
+    cut_from = tile_encoding() if tile_set == "plain" else rec.exported_at or ""
+    return f"{cut_from}{mark}"
+
+
+def _tile_set(settings: Settings, rec: ImageRecord, tile_set: str) -> TileSet | None:
     if not _set_is_public(settings, rec, tile_set):
         return None
+    version = _tile_version(settings, rec, tile_set)
     meta = read_meta(tiles_dir(settings, rec.id, tile_set))
     if meta is None:  # removed between the two reads
         return None
@@ -130,13 +141,9 @@ def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
     """The tile sets of ``rec`` a visitor may zoom (#303): the annotated one once it is cut
     from the current export, the unlabelled one only while ``public_plain_zoom`` is on. Until
     the background cut has caught up this names none, and the viewer shows the preview."""
-    # With a watermark the addresses name it, so they change when the stamp does (#303);
-    # without one they are what they were.
-    digest = watermark_digest(settings)
-    mark = f"-{digest}" if digest else ""
     return GalleryZoom(
-        annotated=_tile_set(settings, rec, "annotated", f"{rec.exported_at or ''}{mark}"),
-        plain=_tile_set(settings, rec, "plain", f"{tile_encoding()}{mark}"),
+        annotated=_tile_set(settings, rec, "annotated"),
+        plain=_tile_set(settings, rec, "plain"),
     )
 
 
@@ -327,7 +334,10 @@ _TILE_NAME = re.compile(r"(0|[1-9][0-9]{0,5})_(0|[1-9][0-9]{0,5})")
 # cache rule: a browser keeps a tile but asks before using it again, so an unpublished image
 # is gone at once. The path is built from three integers, never from the request's text, and
 # only a set cut from the current export is served: tiles of an older one would not match the
-# picture the page describes.
+# picture the page describes. For the same reason a `v` that names an earlier cut is a 404
+# (#334): a viewer left open across a re-export would otherwise mix the new tiles into the old
+# picture without ever noticing, and on a failed tile it reads the item again. An address with
+# no `v` at all is served, as the file routes do.
 @router.get("/{image_id}/tiles/{tile_set}/{level}/{name}")
 @router.head("/{image_id}/tiles/{tile_set}/{level}/{name}", include_in_schema=False)
 async def gallery_tile(
@@ -338,12 +348,15 @@ async def gallery_tile(
     name: str,
     settings: SettingsDep,
     db: DbDep,
+    v: str | None = None,
 ) -> Response:
     rec = _visible(settings, db, image_id)
     named = _TILE_NAME.fullmatch(name)
     if tile_set not in TILE_SETS or not _TILE_LEVEL.fullmatch(level) or named is None:
         raise _not_found()
     if not _set_is_public(settings, rec, tile_set):
+        raise _not_found()
+    if v is not None and v != _tile_version(settings, rec, tile_set):
         raise _not_found()
     set_dir = tiles_dir(settings, image_id, tile_set)
     meta = read_meta(set_dir)
