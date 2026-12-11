@@ -156,6 +156,8 @@ export interface ConfigOut {
   watermark_enabled: boolean
   watermark_text: string
   watermark_corner: WatermarkCorner
+  /** A bundled font's file name, as saved; it may name one that is no longer bundled. */
+  watermark_font: string
   nova_api_key_set: boolean
   default_style: StyleOverrides
   style_defaults: StyleDefaults
@@ -191,6 +193,7 @@ export interface ConfigUpdate {
   watermark_enabled?: boolean
   watermark_text?: string
   watermark_corner?: WatermarkCorner
+  watermark_font?: string
   nova_api_key?: string | null
   default_style?: StyleOverrides
   min_label_radius_percent?: number
@@ -630,8 +633,8 @@ export const api = {
   fonts: () => request<FontOut[]>('/api/fonts'),
   updateConfig: (body: ConfigUpdate) => request<ConfigOut>('/api/config', json('PUT', body)),
   /** The watermark as the server would stamp it, on a sample picture (#303): a JPEG. */
-  async watermarkSample(text: string, corner: WatermarkCorner): Promise<Blob> {
-    const res = await fetch('/api/config/watermark-sample', json('POST', { text, corner }))
+  async watermarkSample(text: string, corner: WatermarkCorner, font: string): Promise<Blob> {
+    const res = await fetch('/api/config/watermark-sample', json('POST', { text, corner, font }))
     if (!res.ok) return settle<never>(res.status, await res.text()) // throws, in the API's words
     return res.blob()
   },

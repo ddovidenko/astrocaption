@@ -58,6 +58,9 @@ MAX_MIN_LABEL_RADIUS_PERCENT = 10.0
 # The owner's mark on visitor copies (#303). One line of text; the corner is one of four.
 WATERMARK_CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 DEFAULT_WATERMARK_CORNER = "bottom-right"
+#: By file name, as every font in this project (CLAUDE.md).
+DEFAULT_WATERMARK_FONT = "Inter-Regular.ttf"
+MAX_FONT_FILE_NAME = 100
 
 LOCKABLE: dict[str, tuple[str, ...]] = {
     "nova_api_key": ("NOVA_API_KEY", "ASTROMETRY_API_KEY"),
@@ -132,6 +135,9 @@ class Settings:
     watermark_enabled: bool = False
     watermark_text: str = ""
     watermark_corner: str = DEFAULT_WATERMARK_CORNER
+    #: As saved: a bundled font's file name. One that is no longer bundled is replaced by the
+    #: default where the mark is made (``watermark.active_watermark``), never here.
+    watermark_font: str = DEFAULT_WATERMARK_FONT
     # What a visitor's Catalogues pages show (#302); config.json only, no environment override.
     catalogues_show_missing: bool = False  # entries nobody has photographed yet
     catalogues_show_completion: bool = True  # each catalogue's total and percentage
@@ -351,6 +357,21 @@ def _watermark_corner(cfg: Mapping[str, object]) -> str:
     return DEFAULT_WATERMARK_CORNER
 
 
+def _watermark_font(cfg: Mapping[str, object]) -> str:
+    raw = cfg.get("watermark_font")
+    if raw is None:
+        return DEFAULT_WATERMARK_FONT
+    if (
+        isinstance(raw, str)
+        and 0 < len(raw) <= MAX_FONT_FILE_NAME
+        and Path(raw).name == raw
+        and raw.lower().endswith(".ttf")
+    ):
+        return raw
+    log.warning("ignoring watermark_font in config.json: not a font file name")
+    return DEFAULT_WATERMARK_FONT
+
+
 def _positive_seconds(raw: object, *, default: float, name: str, lo: float, hi: float) -> float:
     """A number of seconds from the environment, bounded by ``lo``-``hi``.
 
@@ -493,6 +514,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         watermark_enabled=_watermark_enabled(cfg),
         watermark_text=_watermark_text(cfg),
         watermark_corner=_watermark_corner(cfg),
+        watermark_font=_watermark_font(cfg),
         catalogues_show_missing=_bool_from_config(cfg, "catalogues_show_missing", default=False),
         catalogues_show_completion=_bool_from_config(
             cfg, "catalogues_show_completion", default=True

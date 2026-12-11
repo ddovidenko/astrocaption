@@ -784,10 +784,11 @@ class ConfigOut(BaseModel):
     public_gallery_enabled: bool
     #: Visitors may zoom the unlabelled photo at full resolution (#303).
     public_plain_zoom: bool
-    #: The owner's mark on visitor copies (#303): on/off, one line of text, one of four corners.
+    #: The owner's mark on visitor copies (#303): on/off, one line of text, one of four corners, a bundled font.
     watermark_enabled: bool
     watermark_text: str
     watermark_corner: str
+    watermark_font: str
     nova_api_key_set: bool
     default_style: dict[str, object]
     #: The default-enabled threshold, % of image width (#211); see ``ConfigUpdate`` for bounds.
@@ -815,6 +816,8 @@ class WatermarkSample(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_WATERMARK_TEXT)
     ]
     corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"]
+    #: A bundled font's file name; the route checks it against the list. None: the default.
+    font: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
 
     @field_validator("text")
     @classmethod
@@ -900,6 +903,8 @@ class ConfigUpdate(BaseModel):
         | None
     ) = None
     watermark_corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] | None = None
+    #: A bundled font's file name; the route checks it against the list, as for the style.
+    watermark_font: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
 
     @field_validator("watermark_text")
     @classmethod
@@ -919,6 +924,7 @@ class ConfigUpdate(BaseModel):
         "watermark_enabled",
         "watermark_text",
         "watermark_corner",
+        "watermark_font",
         mode="before",
     )
     @classmethod

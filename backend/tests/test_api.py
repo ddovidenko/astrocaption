@@ -73,6 +73,7 @@ def test_health_and_fonts(client: TestClient) -> None:
         "watermark_enabled": False,
         "watermark_text": "",
         "watermark_corner": "bottom-right",
+        "watermark_font": "Inter-Regular.ttf",
         "nova_api_key_set": False,
         "default_style": {},
         "locked": [],

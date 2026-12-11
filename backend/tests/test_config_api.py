@@ -726,3 +726,41 @@ def test_a_hand_broken_watermark_does_not_block_other_settings(
         assert client.put("/api/config", json={"watermark_corner": "top-left"}).status_code == 200
         off = client.put("/api/config", json={"watermark_enabled": False})
         assert off.status_code == 200 and off.json()["watermark_enabled"] is False
+
+
+def test_the_watermark_font_is_reported_saved_and_must_be_bundled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert client.get("/api/config").json()["watermark_font"] == "Inter-Regular.ttf"
+        saved = client.put("/api/config", json={"watermark_font": "Ubuntu-Bold.ttf"})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["watermark_font"] == "Ubuntu-Bold.ttf"
+        assert read_config(tmp_path)["watermark_font"] == "Ubuntu-Bold.ttf"
+        for bad in ("Gone-Regular.ttf", "../Inter-Regular.ttf", "", "x" * 101):
+            resp = client.put("/api/config", json={"watermark_font": bad})
+            assert resp.status_code == 422, bad
+        assert read_config(tmp_path)["watermark_font"] == "Ubuntu-Bold.ttf"
+        gone = client.put("/api/config", json={"watermark_font": "Gone-Regular.ttf"})
+        assert gone.json() == {"detail": "watermark_font is not a bundled font."}
+
+
+def test_the_watermark_sample_is_set_in_the_font_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        mark = {"text": "sky.example", "corner": "top-left"}
+        default = client.post("/api/config/watermark-sample", json=mark)
+        inter = client.post(
+            "/api/config/watermark-sample", json={**mark, "font": "Inter-Regular.ttf"}
+        )
+        serif = client.post(
+            "/api/config/watermark-sample", json={**mark, "font": "SourceSerif4-Bold.ttf"}
+        )
+        assert default.status_code == inter.status_code == serif.status_code == 200
+        assert default.content == inter.content != serif.content
+        gone = client.post(
+            "/api/config/watermark-sample", json={**mark, "font": "Gone-Regular.ttf"}
+        )
+        assert gone.status_code == 422
+        assert gone.json() == {"detail": "watermark_font is not a bundled font."}

@@ -25,6 +25,8 @@ export interface ConfigForm {
   watermarkEnabled: boolean
   watermarkText: string
   watermarkCorner: WatermarkCorner
+  /** A bundled font's file name, as the label style's. */
+  watermarkFont: string
   /** What a visitor's Catalogues pages show (#302); neither has an environment override. */
   cataloguesShowMissing: boolean
   cataloguesShowCompletion: boolean
@@ -60,6 +62,7 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   const mark = form.watermarkText.trim()
   if (mark !== config.watermark_text) body.watermark_text = mark
   if (form.watermarkCorner !== config.watermark_corner) body.watermark_corner = form.watermarkCorner
+  if (form.watermarkFont !== config.watermark_font) body.watermark_font = form.watermarkFont
   if (form.cataloguesShowMissing !== config.catalogues_show_missing) body.catalogues_show_missing = form.cataloguesShowMissing
   if (form.cataloguesShowCompletion !== config.catalogues_show_completion) {
     body.catalogues_show_completion = form.cataloguesShowCompletion

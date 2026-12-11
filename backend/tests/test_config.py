@@ -719,3 +719,31 @@ def test_a_watermark_switched_on_but_unusable_is_not_quietly_off(
     s = load_settings(env_for(tmp_path))
     assert active_watermark(s) is not None and watermark_blocked(s) is False
     assert watermark_blocked(load_settings(env_for(tmp_path / "elsewhere"))) is False
+
+
+def test_the_watermark_font_is_inter_unless_the_file_names_a_bundled_one(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import dataclasses
+
+    from app.watermark import active_watermark, watermark_blocked, watermark_digest
+
+    assert load_settings(env_for(tmp_path)).watermark_font == "Inter-Regular.ttf"
+    cfg = {"watermark_enabled": True, "watermark_text": "sky", "watermark_font": "Ubuntu-Bold.ttf"}
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    s = load_settings(env_for(tmp_path))
+    mark = active_watermark(s)
+    assert s.watermark_font == "Ubuntu-Bold.ttf" and mark is not None
+    assert mark.font == "Ubuntu-Bold.ttf"
+    # A font is part of the look: stamped copies made with another one are old.
+    inter = dataclasses.replace(s, watermark_font="Inter-Regular.ttf")
+    assert watermark_digest(s) != watermark_digest(inter)
+    # A font that is not there (a hand edit, a font dropped from the bundle) or not a file
+    # name at all: the mark is still put on, in the default font, and the gallery stays up.
+    for bad in ("Gone-Regular.ttf", "../Inter-Regular.ttf", 7):
+        (tmp_path / "config.json").write_text(json.dumps({**cfg, "watermark_font": bad}))
+        s = load_settings(env_for(tmp_path))
+        mark = active_watermark(s)
+        assert mark is not None and mark.font == "Inter-Regular.ttf", bad
+        assert watermark_blocked(s) is False
+        assert watermark_digest(s) == watermark_digest(inter), bad

@@ -9,7 +9,7 @@ const SAMPLE_FAILED = 'The sample could not be made. The setting can still be sa
 /** The watermark as it will look (SPEC § 5.5, #303): the server stamps the text in the fields,
  *  saved or not, onto the newest published picture and sends the result, so this is the real
  *  mark and not an imitation of it. Asked for once the typing pauses. */
-export default function WatermarkSample({ text, corner }: { text: string; corner: WatermarkCorner }) {
+export default function WatermarkSample({ text, corner, font }: { text: string; corner: WatermarkCorner; font: string }) {
   const wanted = text.trim()
   const [sample, setSample] = useState<{ of: string; url: string | null; error: string | null } | null>(null)
 
@@ -27,10 +27,10 @@ export default function WatermarkSample({ text, corner }: { text: string; corner
   useEffect(() => {
     if (!wanted) return
     let cancelled = false
-    const of = `${corner} ${wanted}`
+    const of = `${corner} ${font} ${wanted}`
     const timer = window.setTimeout(() => {
       api
-        .watermarkSample(wanted, corner)
+        .watermarkSample(wanted, corner, font)
         .then((picture) => {
           if (cancelled) return
           const previous = held.current
@@ -47,7 +47,7 @@ export default function WatermarkSample({ text, corner }: { text: string; corner
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [wanted, corner])
+  }, [wanted, corner, font])
 
   if (!wanted) return <p className="field-note watermark-sample">Enter a text to see the mark.</p>
   return (

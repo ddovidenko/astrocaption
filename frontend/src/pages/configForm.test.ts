@@ -39,6 +39,7 @@ describe('config form helpers', () => {
       watermark_enabled: false,
       watermark_text: '',
       watermark_corner: 'bottom-right',
+      watermark_font: 'Inter-Regular.ttf',
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -71,6 +72,7 @@ describe('config form helpers', () => {
       watermarkEnabled: false,
       watermarkText: '',
       watermarkCorner: 'bottom-right' as const,
+      watermarkFont: 'Inter-Regular.ttf',
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
     }
@@ -136,6 +138,7 @@ describe('config form helpers', () => {
       watermark_enabled: false,
       watermark_text: '',
       watermark_corner: 'bottom-right',
+      watermark_font: 'Inter-Regular.ttf',
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -168,6 +171,7 @@ describe('config form helpers', () => {
       watermarkEnabled: false,
       watermarkText: '',
       watermarkCorner: 'bottom-right' as const,
+      watermarkFont: 'Inter-Regular.ttf',
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
     }
@@ -197,6 +201,7 @@ describe('config form helpers', () => {
         watermark_enabled: true,
         watermark_corner: 'top-left',
       })
+      expect(buildUpdate({ ...form, watermarkFont: 'Ubuntu-Bold.ttf' }, config)).toEqual({ watermark_font: 'Ubuntu-Bold.ttf' })
       const on = { ...config, watermark_enabled: true, watermark_text: 'sky' }
       expect(buildUpdate({ ...form, watermarkEnabled: true, watermarkText: 'sky ' }, on)).toEqual({})
       expect(buildUpdate({ ...form, watermarkEnabled: false, watermarkText: '' }, on)).toEqual({

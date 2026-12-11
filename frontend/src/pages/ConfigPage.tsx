@@ -39,6 +39,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [watermarkEnabled, setWatermarkEnabled] = useState(false)
   const [watermarkText, setWatermarkText] = useState('')
   const [watermarkCorner, setWatermarkCorner] = useState<WatermarkCorner>('bottom-right')
+  const [watermarkFont, setWatermarkFont] = useState('')
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
@@ -48,6 +49,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const novaNoteId = useId()
   const watermarkTextId = useId()
   const watermarkCornerId = useId()
+  const watermarkFontId = useId()
 
   /** Apply a config from the server, loaded or just saved, to every piece of form state. */
   const adopt = useCallback((fresh: ConfigOut) => {
@@ -60,6 +62,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setWatermarkEnabled(fresh.watermark_enabled)
     setWatermarkText(fresh.watermark_text)
     setWatermarkCorner(fresh.watermark_corner)
+    setWatermarkFont(fresh.watermark_font)
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setStyle(styleFormFromOverrides(fresh.default_style))
@@ -112,6 +115,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         watermarkEnabled,
         watermarkText,
         watermarkCorner,
+        watermarkFont,
         cataloguesShowMissing,
         cataloguesShowCompletion,
       },
@@ -229,22 +233,46 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             previous mark until each picture is re-made.
           </span>
         </label>
+        <div className="field watermark-text">
+          <label className="field-label" htmlFor={watermarkTextId}>
+            Watermark text
+          </label>
+          <input
+            id={watermarkTextId}
+            type="text"
+            value={watermarkText}
+            maxLength={80}
+            placeholder="Your name or your site's address"
+            onChange={(e) => edit(setWatermarkText, e.target.value)}
+          />
+          <button type="button" className="secondary" onClick={() => edit(setWatermarkText, window.location.host)}>
+            Use this site's address
+          </button>
+        </div>
         <div className="row2 watermark-fields">
           <div className="field">
-            <label className="field-label" htmlFor={watermarkTextId}>
-              Watermark text
+            <label className="field-label" htmlFor={watermarkFontId}>
+              Watermark font
             </label>
-            <input
-              id={watermarkTextId}
-              type="text"
-              value={watermarkText}
-              maxLength={80}
-              placeholder="Your name or your site's address"
-              onChange={(e) => edit(setWatermarkText, e.target.value)}
-            />
-            <button type="button" className="secondary" onClick={() => edit(setWatermarkText, window.location.host)}>
-              Use this site's address
-            </button>
+            {/* The same bundled fonts, by file name, as the label style's select. */}
+            <select
+              id={watermarkFontId}
+              value={watermarkFont}
+              disabled={fonts === null}
+              onChange={(e) => edit(setWatermarkFont, e.target.value)}
+            >
+              {!(fonts ?? []).some((f) => f.file === watermarkFont) && (
+                <option value={watermarkFont}>
+                  {fonts === null ? watermarkFont : `${watermarkFont} (not installed)`}
+                </option>
+              )}
+              {(fonts ?? []).map((f) => (
+                <option key={f.file} value={f.file}>
+                  {f.family} {f.weight}
+                </option>
+              ))}
+            </select>
+            {fonts === null && <span className="field-note">The font list could not be loaded; the saved font is kept.</span>}
           </div>
           <div className="field">
             <label className="field-label" htmlFor={watermarkCornerId}>
@@ -263,7 +291,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             </select>
           </div>
         </div>
-        <WatermarkSample text={watermarkText} corner={watermarkCorner} />
+        <WatermarkSample text={watermarkText} corner={watermarkCorner} font={watermarkFont} />
       </section>
 
       <section className="panel">

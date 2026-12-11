@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api, type ConfigOut } from '../api'
+import { ApiError, api, type ConfigOut, type FontOut } from '../api'
 import ConfigPage from './ConfigPage'
 
 // The config page's component test (#47): what the Playwright smoke test does not pin. A save
@@ -20,6 +20,7 @@ const config: ConfigOut = {
   watermark_enabled: false,
   watermark_text: '',
   watermark_corner: 'bottom-right',
+  watermark_font: 'Inter-Regular.ttf',
   nova_api_key_set: false,
   default_style: {},
   style_defaults: {
@@ -122,6 +123,40 @@ describe('ConfigPage', () => {
       expect(corner().value).toBe('top-left')
       expect([...corner().options].map((o) => o.text)).toEqual(['Top left', 'Top right', 'Bottom left', 'Bottom right'])
       expect(screen.getByText(NOTE)).toBeTruthy()
+    })
+
+    const FONTS = [
+      { file: 'Inter-Regular.ttf', family: 'Inter', weight: 'Regular' },
+      { file: 'Ubuntu-Bold.ttf', family: 'Ubuntu', weight: 'Bold' },
+    ] as FontOut[]
+    const font = () => screen.getByLabelText('Watermark font') as HTMLSelectElement
+
+    it('offers the bundled fonts, as the label style does, and saves the one picked', async () => {
+      vi.mocked(api.fonts).mockResolvedValue(FONTS)
+      await mount()
+      expect(font().value).toBe('Inter-Regular.ttf')
+      expect([...font().options].map((o) => o.text)).toEqual(['Inter Regular', 'Ubuntu Bold'])
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, watermark_font: 'Ubuntu-Bold.ttf' })
+      fireEvent.change(font(), { target: { value: 'Ubuntu-Bold.ttf' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ watermark_font: 'Ubuntu-Bold.ttf' })
+      expect(font().value).toBe('Ubuntu-Bold.ttf')
+    })
+
+    it('keeps a saved font that is no longer bundled, and says so', async () => {
+      vi.mocked(api.fonts).mockResolvedValue(FONTS)
+      vi.mocked(api.config).mockResolvedValue({ ...config, watermark_font: 'Gone-Regular.ttf' })
+      await mount()
+      expect(font().value).toBe('Gone-Regular.ttf')
+      expect(font().options[0]!.text).toBe('Gone-Regular.ttf (not installed)')
+    })
+
+    it('keeps the saved font when the font list did not load', async () => {
+      vi.mocked(api.fonts).mockRejectedValue(new TypeError('Failed to fetch'))
+      await mount()
+      expect(font().disabled).toBe(true)
+      expect(font().value).toBe('Inter-Regular.ttf')
     })
 
     it('fills the text with this site\'s address', async () => {

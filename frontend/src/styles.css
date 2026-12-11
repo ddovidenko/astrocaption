@@ -103,8 +103,9 @@ form.config { display: grid; gap: 1.5rem; max-width: 680px; margin: 0 auto; widt
 .row2 + .row2 { margin-top: 1.1rem; } /* stacked rows in one panel keep .grid3's rhythm */
 /* The Watermark panel (config page, #303): text and corner side by side, the address button
    under the text, and the server's sample of the mark below. */
-.watermark-fields { margin-top: 1.1rem; grid-template-columns: 2fr 1fr; align-items: start; }
-.watermark-fields .field button { justify-self: start; margin-top: 0.5rem; }
+.watermark-text { margin-top: 1.1rem; }
+.watermark-text button { justify-self: start; margin-top: 0.5rem; }
+.watermark-fields { margin-top: 1.1rem; align-items: start; }
 .watermark-sample { margin: 1.1rem 0 0; }
 .watermark-sample img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 1.25rem; margin-top: 1rem; align-items: end; }

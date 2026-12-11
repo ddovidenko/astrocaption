@@ -14,12 +14,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from .config import WATERMARK_CORNERS, Settings
-from .fonts import load_font
+from .config import DEFAULT_WATERMARK_FONT, WATERMARK_CORNERS, Settings
+from .fonts import load_font, resolve_font_file
 
 CORNERS = WATERMARK_CORNERS
-#: By file name, as every font in this project (CLAUDE.md).
-WATERMARK_FONT = "Inter-Regular.ttf"
 
 # The look (the design's "fixed for now"). A change here changes every stamped picture: bump
 # STAMP_VERSION with it, so that the sets made with the old look read as old.
@@ -36,18 +34,20 @@ EDGE_GAIN = 2.2  # one blurred pass is faint; this makes it carry on bright nebu
 class Watermark:
     text: str
     corner: str
+    #: A bundled font, by file name; the owner picks it as they pick a label's (#303).
+    font: str = DEFAULT_WATERMARK_FONT
 
 
 NOTHING_TO_DRAW = "the watermark has nothing to draw"
 
 
-def draws(text: str, fonts_dir: Path) -> bool:
+def draws(text: str, fonts_dir: Path, font: str = DEFAULT_WATERMARK_FONT) -> bool:
     """Whether ``text`` leaves a mark at all: some characters the settings allow have no ink
     (a variation selector, a joiner on its own), and a font that cannot be read draws none
     either. Asked before a text is saved, so that "watermarked" never means "clean"."""
     trial = Image.new("RGB", (400, 300), (0, 0, 0))
     try:
-        stamp(trial, Watermark(text, CORNERS[0]), fonts_dir)
+        stamp(trial, Watermark(text, CORNERS[0], font), fonts_dir)
     except Exception:  # noqa: BLE001 - whatever the reason (no ink, no font), nothing is drawn
         return False
     return trial.getbbox() is not None
@@ -63,21 +63,24 @@ def watermark_blocked(settings: Settings) -> bool:
 def active_watermark(settings: Settings) -> Watermark | None:
     """The mark visitor copies carry now, or None: there is one only while the setting is on
     and there is a text to draw (the API refuses to save "on" without one; a hand-edited file
-    can still say so, and then there is none)."""
+    can still say so, and then there is none). A saved font that is no longer bundled is
+    replaced by the default one, with a warning in the log: the mark matters more than its
+    typeface."""
     if not settings.watermark_enabled or not settings.watermark_text:
         return None
-    return Watermark(settings.watermark_text, settings.watermark_corner)
+    font = resolve_font_file(settings.fonts_dir, settings.watermark_font)
+    return Watermark(settings.watermark_text, settings.watermark_corner, font)
 
 
 def watermark_digest(settings: Settings) -> str:
     """What identifies the stamp in the name of everything made with it: empty without a
-    watermark, else twelve hex digits over the text, the corner and the look. It goes into
+    watermark, else twelve hex digits over the text, the corner, the font and the look. It goes into
     each stamped set's ``source`` and into the public URLs' ``?v=``; the text cannot be read
     back from it."""
     mark = active_watermark(settings)
     if mark is None:
         return ""
-    material = f"{STAMP_VERSION}\0{mark.corner}\0{mark.text}".encode()
+    material = f"{STAMP_VERSION}\0{mark.corner}\0{mark.font}\0{mark.text}".encode()
     return hashlib.sha256(material).hexdigest()[:12]
 
 
@@ -91,12 +94,12 @@ def stamp(img: Image.Image, mark: Watermark, fonts_dir: Path) -> None:
     if mark.corner not in CORNERS:
         raise ValueError("unknown corner")
     size = max(MIN_TEXT_PX, round(min(img.size) * TEXT_SIZE))
-    font = load_font(fonts_dir, WATERMARK_FONT, size)
+    font = load_font(fonts_dir, mark.font, size)
     width = font.getlength(mark.text)
     limit = img.width * MAX_WIDTH
     if width > limit:
         size = max(4, math.floor(size * limit / width))
-        font = load_font(fonts_dir, WATERMARK_FONT, size)
+        font = load_font(fonts_dir, mark.font, size)
     # Whole pixels from here on: getbbox answers in floats.
     left, top, right, bottom = (
         math.floor(v) if i < 2 else math.ceil(v) for i, v in enumerate(font.getbbox(mark.text))

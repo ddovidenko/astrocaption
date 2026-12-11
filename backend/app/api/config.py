@@ -10,9 +10,15 @@ from functools import partial
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from PIL import Image
 
-from ..config import Settings, SettingsSource, update_config, write_and_reload
+from ..config import (
+    DEFAULT_WATERMARK_FONT,
+    Settings,
+    SettingsSource,
+    update_config,
+    write_and_reload,
+)
 from ..db import Database
-from ..fonts import list_fonts
+from ..fonts import list_fonts, resolve_font_file
 from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults, WatermarkSample
 from ..tile_worker import TileWorker
 from ..watermark import Watermark, active_watermark, draws, stamp, watermark_digest
@@ -44,6 +50,7 @@ def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
         watermark_enabled=settings.watermark_enabled,
         watermark_text=settings.watermark_text,
         watermark_corner=settings.watermark_corner,
+        watermark_font=settings.watermark_font,
         catalogues_show_missing=settings.catalogues_show_missing,
         catalogues_show_completion=settings.catalogues_show_completion,
         nova_api_key_set=settings.nova_api_key_set,
@@ -71,6 +78,15 @@ WATERMARK_NEEDS_TEXT = "Enter the watermark text before switching the watermark 
 # Characters the settings allow and no font has ink for (a joiner, a variation selector), or a
 # font that cannot be read: saved, every picture would be "watermarked" and clean.
 WATERMARK_DRAWS_NOTHING = "The watermark text has nothing that can be drawn. Nothing was changed."
+WATERMARK_FONT_NOT_BUNDLED = "watermark_font is not a bundled font."
+
+
+def _bundled_font(settings: Settings, font: str) -> str:
+    """``font`` if the page could have offered it, else a plain 422: the same cached list,
+    so a font is savable iff it is selectable."""
+    if font not in {f.file for f in list_fonts(settings.fonts_dir)}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_FONT_NOT_BUNDLED)
+    return font
 
 
 def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | None]:
@@ -95,6 +111,8 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["watermark_text"] = body.watermark_text
     if body.watermark_corner is not None:
         updates["watermark_corner"] = body.watermark_corner
+    if body.watermark_font is not None:
+        updates["watermark_font"] = _bundled_font(settings, body.watermark_font)
     # As it would stand after this save: on, with nothing to draw, is not a state to be in.
     # Asked only of a save that touches the two (a hand-edited file may already be in that
     # state, and must not make every other setting unsavable).
@@ -103,7 +121,14 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         text = updates.get("watermark_text", settings.watermark_text)
         if enabled and not text:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_NEEDS_TEXT)
-        if enabled and isinstance(text, str) and not draws(text, settings.fonts_dir):
+    # Likewise of a save that changes the font: what one font draws, another may not.
+    if updates.keys() & {"watermark_enabled", "watermark_text", "watermark_font"}:
+        enabled = updates.get("watermark_enabled", settings.watermark_enabled)
+        text = updates.get("watermark_text", settings.watermark_text)
+        font = updates.get("watermark_font")
+        if not isinstance(font, str):
+            font = resolve_font_file(settings.fonts_dir, settings.watermark_font)
+        if enabled and isinstance(text, str) and text and not draws(text, settings.fonts_dir, font):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_DRAWS_NOTHING)
     if body.catalogues_show_missing is not None:
         updates["catalogues_show_missing"] = body.catalogues_show_missing
@@ -146,7 +171,7 @@ async def _follow_plain_zoom(tile_worker: TileWorker, on: bool) -> None:
 
 
 async def _follow_watermark(tile_worker: TileWorker, *, on: bool) -> None:
-    """The watermark changed (#303): switched on or off, or its text or corner. Every stamped
+    """The watermark changed (#303): switched on or off, or its text, corner or font. Every stamped
     copy and every tile set now reads as old, and is re-made in the background, previews
     first. Off: the gallery serves the clean files with this save, and the stamped ones go.
     Never raises, for the reason `_follow_plain_zoom` gives."""
@@ -166,9 +191,11 @@ async def _follow_watermark(tile_worker: TileWorker, *, on: bool) -> None:
 async def watermark_sample(body: WatermarkSample, settings: SettingsDep, db: DbDep) -> Response:
     """What the mark looks like, for the config page: the real stamp on the newest published
     picture's preview, or on a dark sky when there is none. Made in memory; nothing is kept."""
-    if not await asyncio.to_thread(draws, body.text, settings.fonts_dir):
+    font = _bundled_font(settings, body.font or DEFAULT_WATERMARK_FONT)
+    if not await asyncio.to_thread(draws, body.text, settings.fonts_dir, font):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_DRAWS_NOTHING)
-    jpeg = await asyncio.to_thread(_sample, settings, db, Watermark(body.text, body.corner))
+    mark = Watermark(body.text, body.corner, font)
+    jpeg = await asyncio.to_thread(_sample, settings, db, mark)
     return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 

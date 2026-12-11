@@ -280,12 +280,15 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   shows only the site title and a sign-in link. While it is on, a visitor's navigation is
   Gallery, Catalogues, Log in; while it is off, Log in alone.
 - **Watermark** (#303; config `watermark_enabled` default false, `watermark_text`,
-  `watermark_corner`; the config page's Watermark panel, with a "Use this site's address"
-  button for the text and a sample drawn by the server). While it is on and has a text, every
+  `watermark_corner`, `watermark_font`; the config page's Watermark panel, with a "Use this
+  site's address" button for the text, a font select offering the bundled fonts as the label
+  style's does, and a sample drawn by the server). While it is on and has a text, every
   picture a visitor gets at 2048 px or more carries that one line in the chosen corner: the
   two previews, both tile sets and the download. The 400 px thumbnails do not. The mark is a
   last step on visitor copies (`app/watermark.py`), outside both renderers: white at 70 %
-  opacity over a soft dark edge, in `Inter-Regular.ttf`, its size 2.2 % of the picture's
+  opacity over a soft dark edge, in the bundled font the owner picked (`Inter-Regular.ttf`
+  unless set; a saved font that is no longer bundled is replaced by it, with a warning in the
+  log), its size 2.2 % of the picture's
   shorter side, inset from the corner by that size, and set smaller if the line would exceed
   90 % of the width. The editor, the export, `annotated.jpg`, the previews the owner sees and
   the original are untouched, and the owner's routes serve them as before.
@@ -296,7 +299,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   files, neighbours, head tags) for the moments until they exist; without its stamped download
   it has no download link; tiles are served only when current. A copy stamped with an earlier
   text, or from an earlier export, is still stamped, and is served until its replacement is
-  swapped in. Saving a changed text or corner re-makes everything for every published image;
+  swapped in. Saving a changed text, corner or font re-makes everything for every published image;
   switching the watermark off serves the owner's files with that save, removes the stamped
   copies in the background and cuts the tiles again without the mark. A stamp that fails is
   logged and leaves the image without that copy, never with a clean one.
@@ -703,7 +706,7 @@ holds `preview.jpg` and `annotated_preview.jpg` with the mark, and `public/downl
 `annotated.jpg` with the mark (JPEG quality 92, the export's colour profile and chroma
 subsampling). Each directory is written under a temporary name and renamed into place, with a
 `meta.json` naming what it was made from; that, and every tile set's `source`, ends in
-` wm:<digest>` (twelve hex digits over the text, the corner and the look) while a watermark is
+` wm:<digest>` (twelve hex digits over the text, the corner, the font and the look) while a watermark is
 on, and is exactly what it was before watermarks when there is none. None of these exist
 while the watermark is off.
 
@@ -725,8 +728,9 @@ the tiles; deleting the image removes them.
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
 `site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
 (default false, § 5.5), `watermark_enabled` (default false), `watermark_text` (one line, at most
-80 characters) and `watermark_corner` (`top-left`, `top-right`, `bottom-left`, `bottom-right`;
-default `bottom-right`): the owner's mark on visitor copies (§ 5.5; no environment override),
+80 characters), `watermark_corner` (`top-left`, `top-right`, `bottom-left`, `bottom-right`;
+default `bottom-right`) and `watermark_font` (a bundled font's file name; default
+`Inter-Regular.ttf`): the owner's mark on visitor copies (§ 5.5; no environment override),
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
@@ -818,12 +822,13 @@ Owner (cookie session):
   null there.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
+  watermark_font,
   catalogues_show_missing, catalogues_show_completion,
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
   (env-only knobs). The two `catalogues_` fields, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
   before switching the watermark on.`).
-- `POST /config/watermark-sample` {text, corner} → `image/jpeg`, `no-store`: the mark as it
+- `POST /config/watermark-sample` {text, corner, font?} → `image/jpeg`, `no-store`: the mark as it
   would be stamped, on the newest published image's preview or on a stand-in; nothing is
   written. For the config page's sample. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
   `default_style` replaces the owner's whole override set — a save from the page therefore stores exactly the

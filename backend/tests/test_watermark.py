@@ -102,3 +102,21 @@ def test_draws_tells_a_drawable_text_from_one_that_is_not() -> None:
     assert draws("sky.example.test", FONTS_DIR) is True
     assert draws("\ufe0f", FONTS_DIR) is False
     assert draws("sky", FONTS_DIR / "no-such-dir") is False  # no font: nothing can be drawn
+
+
+def test_the_mark_is_set_in_the_font_it_names() -> None:
+    plain = stamped((1200, 800), "bottom-right")
+    serif = Image.new("RGB", (1200, 800), GREY)
+    stamp(serif, Watermark("sky.example.test", "bottom-right", "SourceSerif4-Bold.ttf"), FONTS_DIR)
+    assert ImageChops.difference(plain, serif).getbbox() is not None
+    # No font named is the default font.
+    named = Image.new("RGB", (1200, 800), GREY)
+    stamp(named, Watermark("sky.example.test", "bottom-right", "Inter-Regular.ttf"), FONTS_DIR)
+    assert ImageChops.difference(plain, named).getbbox() is None
+
+
+def test_draws_asks_the_font_it_is_given() -> None:
+    from app.watermark import draws
+
+    assert draws("sky", FONTS_DIR, "Ubuntu-Bold.ttf") is True
+    assert draws("sky", FONTS_DIR, "NoSuchFont-Regular.ttf") is False
