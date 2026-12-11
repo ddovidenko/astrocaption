@@ -441,9 +441,16 @@ export function isSessionLossError(err: unknown): boolean {
   return err instanceof ApiError && err.sessionLost
 }
 
+/** What a page prints when the request never got an answer (#336). */
+export const UNREACHABLE = 'Could not reach the server. Check your connection and try again.'
+
+/** The sentence a page may print for `err`. Only this app's own words get through: the API's
+ *  `detail` (ApiError) and the errors thrown here and in the editor, which are `Error` or a
+ *  subclass that keeps its name. Anything the browser made itself (a TypeError, a DOMException)
+ *  carries the browser's text, so it goes to the console and the page gets the plain sentence. */
 export function describeError(err: unknown): string {
-  if (err instanceof ApiError) return err.message
-  if (err instanceof Error) return err.message
+  if (err instanceof Error && err.name === 'Error') return err.message
+  console.error('Unexpected error:', err)
   return 'Something went wrong.'
 }
 
@@ -480,9 +487,24 @@ function settle<T>(
   return parseBody(status, status >= 200 && status < 300, text, lost, fallbacks) as T
 }
 
+/** `fetch`, with the browser's own failure ("Failed to fetch", "NetworkError when attempting to
+ *  fetch resource.") replaced by a plain sentence (#336): the raw error goes to the console and
+ *  rides along as `cause`. `read` takes the body inside the same guard, since a connection that
+ *  drops mid-body fails there and not in `fetch`. A caller's own abort is passed through. */
+async function send<B>(url: string, init: RequestInit | undefined, read: (res: Response) => Promise<B>): Promise<[Response, B]> {
+  try {
+    const res = await fetch(url, init)
+    return [res, await read(res)]
+  } catch (err) {
+    if (init?.signal?.aborted) throw err
+    console.error(`Request to ${url} got no answer:`, err)
+    throw new TransportError(UNREACHABLE, { cause: err })
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit, { sessionAware = true }: RequestOptions = {}): Promise<T> {
-  const res = await fetch(url, init)
-  return settle<T>(res.status, await res.text(), sessionAware)
+  const [res, text] = await send(url, init, (r) => r.text())
+  return settle<T>(res.status, text, sessionAware)
 }
 
 const json = (method: string, body?: unknown): RequestInit => ({
@@ -634,9 +656,11 @@ export const api = {
   updateConfig: (body: ConfigUpdate) => request<ConfigOut>('/api/config', json('PUT', body)),
   /** The watermark as the server would stamp it, on a sample picture (#303): a JPEG. */
   async watermarkSample(text: string, corner: WatermarkCorner, font: string): Promise<Blob> {
-    const res = await fetch('/api/config/watermark-sample', json('POST', { text, corner, font }))
-    if (!res.ok) return settle<never>(res.status, await res.text()) // throws, in the API's words
-    return res.blob()
+    const [res, body] = await send<Blob | string>('/api/config/watermark-sample', json('POST', { text, corner, font }), (r) =>
+      r.ok ? r.blob() : r.text(),
+    )
+    if (typeof body === 'string') return settle<never>(res.status, body) // throws, in the API's words
+    return body
   },
   listImages: (page: PageQuery = {}) => request<Page<ImageOut>>(paged('/api/images', page)),
   image: (id: string) => request<ImageOut>(`/api/images/${id}`),
