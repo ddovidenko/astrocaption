@@ -790,7 +790,9 @@ unpublished or not currently solved, its export files are missing, or the galler
   (#303), with the same visibility rule, cache header and `304` as the files. A tile outside
   the pyramid, any other set name, a malformed level or name, and an annotated set that is not
   cut from the current export are the same 404. So is every `plain` tile while
-  `public_plain_zoom` is off, from the save that switched it off.
+  `public_plain_zoom` is off, from the save that switched it off, and a tile asked for with a
+  `v` other than the one the item now names (#334): a viewer left open across a re-export
+  fails there, reads the item again and reopens on the new address. No `v` at all is served.
 - `GET /gallery/catalogues` → the four catalogues (#302), each `{key, title, photographed,
   total}`; `total` is null while `catalogues_show_completion` is off.
 - `GET /gallery/catalogues/{key}` → that summary plus `show_missing`, `show_completion` and

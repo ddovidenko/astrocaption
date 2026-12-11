@@ -582,7 +582,7 @@ def test_a_tile_is_served_to_a_visitor_with_the_gallery_cache_header(
     client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:
     image, meta = published_with_tiles(client, settings, sample_jpeg)
-    url = f"/api/gallery/{image['id']}/tiles/annotated/0/0_0?v=anything"
+    url = f"/api/gallery/{image['id']}/tiles/annotated/0/0_0?v={quote(image['exported_at'])}"
     resp = anon_client.get(url)
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/jpeg"
@@ -595,6 +595,33 @@ def test_a_tile_is_served_to_a_visitor_with_the_gallery_cache_header(
     assert head.status_code == 200 and head.content == b""
     again = anon_client.get(url, headers={"If-None-Match": resp.headers["etag"]})
     assert again.status_code == 304  # a kept tile is revalidated, not downloaded again
+
+
+def test_a_tile_asked_for_under_an_earlier_cut_is_404(
+    client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    """#334: a viewer left open across a re-export keeps the old address. It must fail there,
+    so the page reads the item again, and not be handed tiles of a picture it is not showing."""
+    image, _ = published_with_tiles(client, settings, sample_jpeg)
+    held = anon_client.get(f"/api/gallery/{image['id']}").json()["zoom"]["annotated"]["url"]
+    held_tile = held.format(level=0, col=0, row=0)
+    assert anon_client.get(held_tile).status_code == 200
+
+    # The stored time has one-second steps: the second export must not land in the first's.
+    time.sleep(1.1)
+    assert client.post(f"/api/images/{image['id']}/export", json={}).status_code == 200
+    wait_for_tiles(client, settings, image["id"])
+    now = anon_client.get(f"/api/gallery/{image['id']}").json()["zoom"]["annotated"]["url"]
+    assert now != held
+
+    stale = anon_client.get(held_tile)
+    assert stale.status_code == 404
+    assert stale.json() == {"detail": "Image not found."}
+    assert anon_client.head(held_tile).status_code == 404
+    assert anon_client.get(now.format(level=0, col=0, row=0)).status_code == 200
+    bare = f"/api/gallery/{image['id']}/tiles/annotated/0/0_0"
+    assert anon_client.get(bare).status_code == 200  # no `v`: served, as the file routes do
+    assert anon_client.get(f"{bare}?v=").status_code == 404  # an empty one names no cut
 
 
 def test_tiles_of_an_unpublished_image_are_404(
