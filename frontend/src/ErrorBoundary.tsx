@@ -8,7 +8,8 @@ interface State {
   error: Error | null
 }
 
-/** Last line of defence: a render error shows a message instead of an empty page. */
+/** Last line of defence: a render error shows a message instead of an empty page. The error's
+ *  own text is the browser's or a library's, so it goes to the console and not the page (#336). */
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null }
 
@@ -25,7 +26,8 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <main>
           <div className="notice error">
-            Something went wrong in the page: {this.state.error.message}.{' '}
+            Something went wrong in the page. Reload to carry on; if it happens again, the browser console has the
+            details.{' '}
             <button className="secondary" onClick={() => window.location.reload()}>
               Reload
             </button>

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ApiError,
   arcsecPerPixel,
+  describeError,
   errorMessage,
   formatBytes,
   hasLayout,
@@ -11,7 +12,9 @@ import {
   parseBody,
   setUnauthorizedHandler,
   statusLabel,
+  TransportError,
   type ImageOut,
+  UNREACHABLE,
   UPLOAD_TIMEOUT_MS,
   uploadChunked,
   uploadForm,
@@ -404,5 +407,81 @@ describe('catalogue calls (#302)', () => {
     expect(lost).not.toHaveBeenCalled()
     await expect(api.catalogues(true)).rejects.toBeInstanceOf(ApiError)
     expect(lost).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a request that gets no answer (#336)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('fails in plain words, with the browser\'s error in the console and as the cause', async () => {
+    const raw = new TypeError('Failed to fetch')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(raw))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const err: unknown = await api.health().catch((e: unknown) => e)
+
+    expect(err).toBeInstanceOf(TransportError)
+    expect(describeError(err)).toBe(UNREACHABLE)
+    expect((err as Error).cause).toBe(raw)
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('/api/health'), raw)
+  })
+
+  it('covers a connection that drops while the body is read', async () => {
+    const res = { status: 200, ok: true, text: () => Promise.reject(new TypeError('network error')) }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    await expect(api.config()).rejects.toThrow(UNREACHABLE)
+  })
+
+  it('covers the watermark sample, which reads a picture and not JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    await expect(api.watermarkSample('© me', 'bottom-right', 'Inter-Regular.ttf')).rejects.toThrow(UNREACHABLE)
+  })
+
+  it('still answers the watermark sample with the picture, or the API\'s own refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Blob(['jpeg']), { status: 200 })))
+    expect((await api.watermarkSample('© me', 'bottom-right', 'Inter-Regular.ttf')).size).toBe(4)
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: 'Too long.' }), { status: 422 })))
+    await expect(api.watermarkSample('x', 'bottom-right', 'Inter-Regular.ttf')).rejects.toThrow('Too long.')
+  })
+
+  it('passes the caller\'s own abort through untouched', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const aborted = new DOMException('The operation was aborted.', 'AbortError')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(aborted))
+    const file = new File([new Uint8Array(10)], 'a.png')
+
+    // uploadChunked turns its own abort into the cancelled sentence; it must still see it as one.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const run = uploadChunked(file, '', undefined, controller.signal, FakeXHR as unknown as typeof XMLHttpRequest)
+    await expect(run).rejects.toThrow('The upload was cancelled.')
+    expect(logged).not.toHaveBeenCalled()
+  })
+})
+
+describe('describeError (#336)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('prints this app\'s own sentences', () => {
+    expect(describeError(new ApiError(409, 'This image was changed elsewhere.'))).toBe('This image was changed elsewhere.')
+    expect(describeError(new Error('The upload was cancelled.'))).toBe('The upload was cancelled.')
+  })
+
+  it('never prints an error the browser made, and logs it', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const raw = new TypeError("Cannot read properties of undefined (reading 'x')")
+
+    expect(describeError(raw)).toBe('Something went wrong.')
+    expect(describeError(new DOMException('The operation is insecure.', 'SecurityError'))).toBe('Something went wrong.')
+    expect(describeError('boom')).toBe('Something went wrong.')
+    expect(logged).toHaveBeenCalledWith('Unexpected error:', raw)
   })
 })
