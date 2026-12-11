@@ -95,6 +95,9 @@ form.config { display: grid; gap: 1.5rem; max-width: 680px; margin: 0 auto; widt
 .field-note { color: var(--muted); font-size: 0.85rem; }
 .field input, .field select { width: 100%; }
 .field input[type='number']:invalid { border-color: var(--danger); } /* number fields are never empty-and-required on first paint */
+/* A short value under a long label and note: the words run the panel's width, the input keeps a .row2 column's. */
+.field.half-input input { max-width: calc(50% - 0.625rem); }
+.field + .preview { margin-top: 1.1rem; }
 .field.checkbox { margin-top: 1.1rem; }
 .panel h2 + .field.checkbox { margin-top: 0; } /* a panel that opens with a checkbox: the heading already gives the gap */
 .field.checkbox input[type='checkbox'] { width: auto; accent-color: var(--accent); margin-right: 0.4rem; }
@@ -136,6 +139,7 @@ form.config { display: grid; gap: 1.5rem; max-width: 680px; margin: 0 auto; widt
 .preview { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 0.75rem; }
 @media (max-width: 640px) {
   .row2, .row2-action { grid-template-columns: 1fr; }
+  .field.half-input input { max-width: none; }
   .grid3 { grid-template-columns: 1fr 1fr; }
 }
 /* Phones (#169): nothing may set a width the viewport cannot hold. The nav drops under the title,

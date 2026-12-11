@@ -357,31 +357,28 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
 
       <section className="panel">
         <h2>Default labels</h2>
-        <div className="row2">
-          <label className="field">
-            <span className="field-label">Label objects at least this large (% of image width)</span>
-            <input
-              type="number"
-              required
-              min={MIN_LABEL_RADIUS_PERCENT}
-              max={MAX_LABEL_RADIUS_PERCENT}
-              step="any"
-              value={labelRadiusPercent}
-              disabled={locked('min_label_radius_percent')}
-              onChange={(e) => edit(setLabelRadiusPercent, e.target.value)}
-            />
-            <span className="field-note">
-              An object whose radius is at least this share of the image width starts drawn; smaller ones are listed in the
-              Objects tab but off. 0 draws every object with a known size. Applies to new solves and re-solves, not to
-              layouts you already have.
-              {locked('min_label_radius_percent') && <> · {lockedNote('min_label_radius_percent')}</>}
-            </span>
-          </label>
-        </div>
+        <label className="field half-input">
+          <span className="field-label">Label objects at least this large (% of image width)</span>
+          <input
+            type="number"
+            required
+            min={MIN_LABEL_RADIUS_PERCENT}
+            max={MAX_LABEL_RADIUS_PERCENT}
+            step="any"
+            value={labelRadiusPercent}
+            disabled={locked('min_label_radius_percent')}
+            onChange={(e) => edit(setLabelRadiusPercent, e.target.value)}
+          />
+          <span className="field-note">
+            An object whose radius is at least this share of the image width starts drawn; smaller ones are listed in the
+            Objects tab but off. 0 draws every object with a known size. Applies to new solves and re-solves, not to
+            layouts you already have.
+            {locked('min_label_radius_percent') && <> · {lockedNote('min_label_radius_percent')}</>}
+          </span>
+        </label>
         <StyleForm mode="overrides" values={style} defaults={d} fonts={fonts} onChange={setField}>
           <p className="field-note">
             Applies to newly solved images. Blank fields keep the built-in defaults; the four sizes then scale with each image.
-            The preview draws the text near its real size, smaller when it would not fit, and every width in proportion to it.
           </p>
         </StyleForm>
       </section>
