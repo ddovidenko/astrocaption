@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useBlocker } from 'react-router'
 import {
   MAX_LABEL_RADIUS_PERCENT,
   MAX_UPLOAD_MB,
@@ -14,9 +15,13 @@ import {
 } from '../api'
 import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
-import { buildUpdate } from './configForm'
+import { buildUpdate, changedPanels, type ConfigForm } from './configForm'
+import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
 import { NOVA_COPIES_NOTE } from './novaNote'
+
+/** How long "Saved." stays in the bar before the bar leaves. */
+const SAVED_NOTICE_MS = 3000
 
 const HEADER_NOT_REFRESHED = 'Saved, but the page header could not be refreshed; reload to see the new title.'
 
@@ -46,6 +51,9 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  /** "Stay", as the blocker of the latest render offers it: for use after an await. */
+  const stay = useRef<() => void>(() => {})
   const novaNoteId = useId()
   const watermarkTextId = useId()
   const watermarkCornerId = useId()
@@ -86,50 +94,117 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     }
   }, [adopt])
 
+  const form: ConfigForm = {
+    siteTitle,
+    uploadMb,
+    labelRadiusPercent,
+    novaKey,
+    style,
+    publicGallery,
+    publicPlainZoom,
+    watermarkEnabled,
+    watermarkText,
+    watermarkCorner,
+    watermarkFont,
+    cataloguesShowMissing,
+    cataloguesShowCompletion,
+  }
+  // Unsaved means "Save would send something" (#348): the same list Save builds its request
+  // from, so the bar can never claim a change that Save would not make, nor miss one it would.
+  const panels = config ? changedPanels(buildUpdate(form, config)) : []
+  const dirty = panels.length > 0
+
+  // "Saved." is a passing notice: it leaves, and the bar with it, on its own.
+  useEffect(() => {
+    if (saved === null) return
+    const timer = window.setTimeout(() => setSaved(null), SAVED_NOTICE_MS)
+    return () => window.clearTimeout(timer)
+  }, [saved])
+
+  // Closing or reloading the tab with unsaved changes gets the browser's own question.
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = '' // what older browsers ask for instead of preventDefault
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
+  // A navigation inside the app (a header link, Back, Forward) that would drop unsaved changes
+  // is held until the owner answers. The way to the login page is never held: it is taken after
+  // signing out or when the session has ended, and by then nothing can be saved.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && nextLocation.pathname !== '/login' && nextLocation.pathname !== currentLocation.pathname,
+  )
+  useEffect(() => {
+    stay.current = () => blocker.reset?.()
+  }, [blocker])
+
+  // The question stands only while there is something to lose. Once a save has landed (the
+  // question's own "Save and leave", or one already running when the owner clicked away) nothing
+  // is unsaved, and the held navigation goes ahead. This is the one place that lets it through
+  // after a save, so a blocker captured before the request can never be the one that is used.
+  useEffect(() => {
+    if (blocker.state === 'blocked' && !dirty && !busy) blocker.proceed()
+  }, [blocker, dirty, busy])
+
   if (!config) return error ? <p className="error">{error}</p> : <p className="meta">Loading…</p>
 
   const locked = (field: string) => config.locked.includes(field)
   const lockedNote = (field: string) => `Set by ${config.locked_by[field] ?? 'the environment'}`
   const edit = <T,>(set: (value: T) => void, value: T) => {
-    setSaved(null) // any edit makes "Saved." stale
+    setSaved(null) // any edit makes "Saved." stale,
+    setError(null) // and the reason the last save was refused
     set(value)
   }
   const setField = <K extends keyof StyleFormValues>(key: K, value: StyleFormValues[K]) =>
     edit((v: StyleFormValues[K]) => setStyle((s) => ({ ...s, [key]: v })), value)
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault()
-    if (!config) return
+  /** Save what changed. Resolves true when it landed, false when it was refused (the reason
+   *  is then in the bar and the owner's edits are still on the page). */
+  async function saveNow(): Promise<boolean> {
+    if (!config) return false
     setBusy(true)
     setError(null)
     setSaved(null)
-    const body = buildUpdate(
-      {
-        siteTitle,
-        uploadMb,
-        labelRadiusPercent,
-        novaKey,
-        style,
-        publicGallery,
-        publicPlainZoom,
-        watermarkEnabled,
-        watermarkText,
-        watermarkCorner,
-        watermarkFont,
-        cataloguesShowMissing,
-        cataloguesShowCompletion,
-      },
-      config,
-    )
     try {
-      adopt(await api.updateConfig(body))
+      adopt(await api.updateConfig(buildUpdate(form, config)))
       const health = await refreshHealth() // the header title follows site_title
       setSaved(health ? 'Saved.' : HEADER_NOT_REFRESHED)
+      return true
     } catch (err) {
       setError(pageError(err))
+      return false
     } finally {
       setBusy(false)
     }
+  }
+
+  function save(e: React.FormEvent) {
+    e.preventDefault()
+    void saveNow()
+  }
+
+  /** The leave question's "Save and leave". A field the browser will not accept, or a save the
+   *  server refused, closes the question and keeps the owner here with the reason shown (by the
+   *  browser at the field, or in the bar). A save that lands leaves the form clean, and the
+   *  effect above lets the navigation through. */
+  async function saveAndLeave() {
+    if (!formRef.current?.reportValidity()) {
+      blocker.reset?.()
+      return
+    }
+    if (!(await saveNow())) stay.current()
+  }
+
+  /** Back to what is saved, at once: nothing is lost that Save had not been asked to keep. */
+  function discard() {
+    adopt(config!)
+    setError(null)
+    setSaved(null)
   }
 
   /** Removing the key is its own action, done at once: nothing to stage, nothing to explain.
@@ -152,7 +227,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const d = config.style_defaults
 
   return (
-    <form className="config" onSubmit={save}>
+    <form className="config" ref={formRef} onSubmit={save}>
       <section className="panel">
         <h2>Site</h2>
         <div className="row2">
@@ -383,13 +458,40 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         </StyleForm>
       </section>
 
-      <div className="actions">
-        <button type="submit" disabled={busy}>
-          {busy ? 'Saving…' : 'Save changes'}
-        </button>
-        {saved && <span className="meta">{saved}</span>}
-        {error && <span className="error">{error}</span>}
-      </div>
+      {/* Inside the form, so its Save is the form's submit button (Enter in a field still saves);
+          pinned to the window's foot, so it is in view wherever the page is scrolled (#348). */}
+      {(dirty || busy || saved !== null || error !== null) && (
+        <div className={`unsaved-bar${dirty ? ' pending' : ''}`} role="status" aria-live="polite">
+          <span className={`unsaved-text${error && !busy ? ' error' : ''}`}>
+            {busy ? 'Saving…' : (error ?? (dirty ? `Unsaved changes: ${panels.join(', ')}` : saved))}
+          </span>
+          {dirty && (
+            <>
+              <button type="button" className="secondary" disabled={busy} onClick={discard}>
+                Discard
+              </button>
+              <button type="submit" disabled={busy}>
+                Save changes
+              </button>
+            </>
+          )}
+          {!dirty && !busy && error !== null && (
+            <button type="button" className="secondary" onClick={() => setError(null)}>
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+      {/* Its three answers are plain buttons, so none of them submits the form it sits in. */}
+      {blocker.state === 'blocked' && (
+        <LeaveDialog
+          detail={busy ? 'Saving your changes…' : `Not saved yet: ${panels.join(', ')}.`}
+          busy={busy}
+          onSave={() => void saveAndLeave()}
+          onLeave={() => blocker.proceed()}
+          onStay={() => blocker.reset()}
+        />
+      )}
     </form>
   )
 }

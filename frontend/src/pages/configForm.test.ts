@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigOut } from '../api'
 import { normalizeHex, type StyleForm } from '../style/styleForm'
-import { buildUpdate, sameOverrides } from './configForm'
+import { buildUpdate, changedPanels, sameOverrides } from './configForm'
 
 const empty: StyleForm = {
   font_file: '',
@@ -20,6 +20,16 @@ const empty: StyleForm = {
 }
 
 describe('config form helpers', () => {
+  it('names the panels a pending update touches, in page order, each once', () => {
+    expect(changedPanels({})).toEqual([])
+    expect(changedPanels({ watermark_text: 'x', watermark_enabled: true, site_title: 'Sky' })).toEqual(['Site', 'Watermark'])
+    expect(changedPanels({ default_style: {}, nova_api_key: 'k', catalogues_show_missing: true })).toEqual([
+      'Catalogues',
+      'Solver',
+      'Default labels',
+    ])
+  })
+
   it('compares override sets regardless of key order', () => {
     expect(sameOverrides({ halo: false, font_size: 30 }, { font_size: 30, halo: false })).toBe(true)
     expect(sameOverrides({}, {})).toBe(true)

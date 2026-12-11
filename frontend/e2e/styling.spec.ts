@@ -149,3 +149,43 @@ test('Enter in a hex field on the config page takes the colour and saves nothing
   await expect(page.locator('.popover')).toHaveCount(0)
   expect(writes).toEqual([])
 })
+
+// #348: the config page never saves on its own. A change raises a bar that names its panel, and
+// a navigation that would drop it (a header link, Back) is held until the owner answers. Nothing
+// here is saved, so the shared data dir is untouched.
+test('leaving the config page with unsaved changes asks first', async ({ page }) => {
+  await ensureSetUpAndSignedIn(page)
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Config' }).click()
+  const save = page.getByRole('button', { name: 'Save changes' })
+  const missing = page.getByLabel(/Show missing entries to visitors/)
+  await expect(missing).not.toBeChecked()
+  await expect(save).toHaveCount(0)
+
+  await missing.check()
+  await expect(page.getByRole('status')).toContainText('Unsaved changes: Catalogues')
+  await expect(save).toBeVisible()
+
+  const dialog = page.getByRole('dialog', { name: 'You have unsaved changes' })
+  await page.getByRole('link', { name: 'Gallery' }).click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Stay' })).toBeFocused()
+  await dialog.getByRole('button', { name: 'Stay' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(/\/config$/)
+  await expect(missing).toBeChecked()
+
+  await page.goBack() // the browser's Back is held as a link is
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(/\/config$/)
+
+  await page.getByRole('link', { name: 'Gallery' }).click()
+  await dialog.getByRole('button', { name: 'Leave without saving' }).click()
+  await expect(page).toHaveURL(/\/gallery$/)
+
+  await page.getByRole('link', { name: 'Config' }).click()
+  await expect(missing).not.toBeChecked()
+  await expect(page.getByRole('status')).toHaveCount(0)
+})

@@ -830,6 +830,15 @@ Owner (cookie session):
   (env-only knobs). The two `catalogues_` fields, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
   before switching the watermark on.`).
+  The config page never saves on its own (#348). While its form differs from the saved config, a
+  bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
+  Site, Watermark`) and carries **Discard** and **Save changes**; it is absent while there is
+  nothing to save, and the form is unsaved exactly when a save would send something. Leaving
+  with unsaved changes asks first: a header link, Back or Forward opens an in-page question
+  (**Stay**, **Leave without saving**, **Save and leave**, which leaves only if the save
+  lands), and closing or reloading the tab gets the browser's own warning. The way to the login
+  page is not held (signing out, an ended session). "Remove key" and the password panel act on
+  their own and are not part of this.
 - `POST /config/watermark-sample` {text, corner, font?} → `image/jpeg`, `no-store`: the mark as it
   would be stamped, on the newest published image's preview or on a stand-in; nothing is
   written. For the config page's sample. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
