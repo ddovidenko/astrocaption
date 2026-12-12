@@ -12,6 +12,7 @@ import {
   statusLabel,
   type ConfigOut,
   type ExportOut,
+  type GalleryProblems,
   type HealthOut,
   type ImageOut,
   type Page,
@@ -20,6 +21,7 @@ import {
 import { dayLabel } from '../day'
 import { elapsed, exportOf, exportState, relativeTime } from '../exportStatus'
 import ConfirmInline from '../ConfirmInline'
+import { galleryLine, SERVER_LOG_HINT } from './galleryCopies'
 import ListFilters from './ListFilters'
 import { EMPTY_QUERY, isFiltered, toPageQuery } from './listQuery'
 import ShowMore from './ShowMore'
@@ -40,6 +42,10 @@ export default function ImagesPage({
   const [next, setNext] = useState<string | null>(null)
   const [config, setConfig] = useState<ConfigOut | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // How many published images' gallery copies are given up on (the notice) and being made
+  // (the poll's cue), wherever in the list they are (#333).
+  const [problems, setProblems] = useState<GalleryProblems | null>(null)
+  const [retrying, setRetrying] = useState(false)
   const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
   // When the list was last fetched: the clock the cards read the age of a solving row from
   // (#80), moved on by every refresh (every 3 s while a solve runs), never during a render.
@@ -50,13 +56,21 @@ export default function ImagesPage({
   // Show more takes a number too, so it and a refresh in flight cannot both apply.
   const seq = useRef(0)
   // How many cards are on screen, for a refresh to fetch the same number again rather than
-  // fold the list back to the first page; and which of them a solve is running on, for the poll.
+  // fold the list back to the first page; and which of them the poll follows: a solve is
+  // running on it, or its gallery copies are being made. `held` is the count as last read,
+  // for the poll to tell whether to read it again and whether it moved.
   const shown = useRef(0)
   const busyIds = useRef<string[]>([])
+  const held = useRef<GalleryProblems | null>(null)
+  const preparingShown = useRef(false)
   useEffect(() => {
     shown.current = images.length
-    busyIds.current = images.filter((img) => isBusy(img.solve_status)).map((img) => img.id)
+    busyIds.current = images.filter(followed).map((img) => img.id)
+    preparingShown.current = images.some((img) => img.gallery?.state === 'preparing')
   }, [images])
+  useEffect(() => {
+    held.current = problems
+  }, [problems])
 
   const applyPage = useCallback((page: Page<ImageOut>) => {
     setImages(page.items)
@@ -71,14 +85,16 @@ export default function ImagesPage({
     const mine = ++seq.current
     const where = current()
     try {
-      const [page, cfg] = await Promise.all([
+      const [page, cfg, count] = await Promise.all([
         listFirst(Math.max(PAGE_LIMIT, shown.current), where),
         api.config(),
+        api.galleryProblems(),
         refreshHealth(),
       ])
       if (mine !== seq.current) return
       applyPage(page)
       setConfig(cfg)
+      setProblems(count)
       setNow(Date.now())
       setError(null)
     } catch (err) {
@@ -93,14 +109,15 @@ export default function ImagesPage({
     }
   }, [applyPage, refreshHealth, current, dropStart])
 
-  // The config is fetched once; `refresh` and the poll keep it fresh after that. A search
-  // does not change it, so the list below does not wait on it.
+  // The config and the gallery count are fetched once; `refresh` and the poll keep them fresh
+  // after that. A search changes neither, so the list below does not wait on them.
   useEffect(() => {
     let cancelled = false
-    api
-      .config()
-      .then((cfg) => {
-        if (!cancelled) setConfig(cfg)
+    Promise.all([api.config(), api.galleryProblems()])
+      .then(([cfg, count]) => {
+        if (cancelled) return
+        setConfig(cfg)
+        setProblems(count)
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(pageError(err))
@@ -181,17 +198,29 @@ export default function ImagesPage({
     }
   }, [next, refresh, query])
 
-  // The poll re-fetches only the rows a solve is running on and merges each answer in place by
-  // id, so a long library (many Show more taps) costs one small request per busy row every
-  // 3 seconds, not the whole list again (#188). Health and config come along as before. A busy
-  // row that is gone (deleted in another tab) answers 404: the list changed under us, so the
-  // tick falls back to one full refresh.
+  // The poll re-fetches only the rows it follows (a solve running, gallery copies being made)
+  // and merges each answer in place by id, so a long library (many Show more taps) costs one
+  // small request per such row every 3 seconds, not the whole list again (#188). Health and
+  // config come along as before. A followed row that is gone (deleted in another tab) answers
+  // 404: the list changed under us, so the tick falls back to one full refresh.
+  //
+  // While any copies are being made, on screen (whatever the count held says: they may have
+  // been queued since it was read) or beyond Show more, the tick reads the gallery count too
+  // (#333). A changed number of failures means some card's line is out of date, and which one
+  // is not ours to guess (it may not be on screen): one full refresh. Under the "not ready"
+  // filter the last copies being made is one too: the cards on screen have left the list.
+  //
+  // A tick takes no number of its own: it must not throw away a card action's refresh that
+  // is still on its way (the poll now runs for as long as a re-make does, not just a solve).
+  // It applies only if nothing newer began meanwhile.
   const pollBusy = useCallback(async () => {
-    const mine = ++seq.current
+    const mine = seq.current
+    const before = held.current
     try {
-      const [rows, cfg] = await Promise.all([
+      const [rows, cfg, count] = await Promise.all([
         Promise.all(busyIds.current.map((id) => api.image(id))),
         api.config(),
+        preparingShown.current || (before?.preparing ?? 0) > 0 ? api.galleryProblems() : null,
         refreshHealth(),
       ])
       if (mine !== seq.current) return
@@ -200,6 +229,11 @@ export default function ImagesPage({
       setConfig(cfg)
       setNow(Date.now())
       setError(null)
+      if (count) {
+        setProblems(count)
+        const emptied = count.preparing === 0 && current().query.gallery !== null
+        if (count.failed !== before?.failed || emptied) void refresh()
+      }
     } catch (err) {
       if (mine !== seq.current) return
       if (err instanceof ApiError && err.status === 404) {
@@ -208,9 +242,25 @@ export default function ImagesPage({
       }
       setError(pageError(err))
     }
-  }, [refresh, refreshHealth])
+  }, [refresh, refreshHealth, current])
 
-  const busy = images.some((img) => isBusy(img.solve_status))
+  const busy = images.some(followed) || (problems?.preparing ?? 0) > 0
+
+  // Every image given up on is tried again (#333). The refresh comes either way: a refusal
+  // usually means the list already moved on. Its own failure is the page's to show, after the
+  // refresh, which clears the line when it succeeds.
+  const retryAll = useCallback(async () => {
+    setRetrying(true)
+    let failure: string | null = null
+    try {
+      await api.galleryRetryAll()
+    } catch (err) {
+      failure = pageError(err)
+    }
+    await refresh()
+    if (failure !== null) setError(failure)
+    setRetrying(false)
+  }, [refresh])
   useEffect(() => {
     if (!busy) return
     const timer = window.setInterval(() => void pollBusy(), POLL_MS)
@@ -236,6 +286,23 @@ export default function ImagesPage({
         maxUploadMb={config?.max_upload_mb ?? null}
         chunkMb={config?.upload_chunk_mb ?? null}
       />
+      {problems !== null && problems.failed > 0 && (
+        <div className="notice error gallery-notice" role="status">
+          <span>
+            {problems.failed === 1
+              ? '1 published image has a gallery problem.'
+              : `${problems.failed} published images have a gallery problem.`}
+          </span>
+          {query.gallery === null && (
+            <button type="button" className="secondary" onClick={() => changeQuery({ gallery: 'not_ready' })}>
+              Show them
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={() => void retryAll()} disabled={retrying}>
+            Retry all
+          </button>
+        </div>
+      )}
       <ListFilters query={query} onChange={changeQuery} owner label="Search images" />
       {error && <p className="error">{error}</p>}
       <section className="images">
@@ -255,6 +322,12 @@ export default function ImagesPage({
       <ShowMore next={next} busy={more.busy} error={more.error} onMore={() => void showMore()} query={query} />
     </>
   )
+}
+
+/** Whether the poll follows a card: a solve is running on it, or its gallery copies are being
+ *  made (#333). */
+function followed(image: ImageOut): boolean {
+  return isBusy(image.solve_status) || image.gallery?.state === 'preparing'
 }
 
 /** The first `count` images of `where` as one page, from the followed page it starts at:
@@ -509,6 +582,8 @@ export function ImageCard({
       setLastExport(await api.exportImage(image.id, quality, scale))
     })
   const setPublished = (published: boolean) => run(() => api.setPublished(image.id, published))
+  const retryCopies = () => run(() => api.galleryRetry(image.id))
+  const copies = image.published ? galleryLine(image.gallery) : null
   const remove = () => {
     setConfirming(false)
     return run(async () => {
@@ -624,6 +699,18 @@ export function ImageCard({
             </span>
           )}
         </div>
+        {copies && (
+          // Its own line, not one more item of the row above: a sentence wraps, a badge row
+          // should not. Being made is quiet; given up on is an error with a way to try again.
+          <p className={copies.failed ? 'gallery-copies error' : 'gallery-copies meta'} title={copies.failed ? SERVER_LOG_HINT : undefined}>
+            <span>{copies.text}</span>
+            {copies.failed && (
+              <button type="button" className="secondary" onClick={retryCopies} disabled={working}>
+                Retry
+              </button>
+            )}
+          </p>
+        )}
         {image.solve_error && <p className="error">{image.solve_error}</p>}
         {shownError && <p className="error">{shownError}</p>}
         {stuck && (

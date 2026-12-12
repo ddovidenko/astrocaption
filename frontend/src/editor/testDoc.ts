@@ -24,6 +24,7 @@ export function makeDoc(): LoadedDocument {
     nova_job_log_url: null,
     calibration: null,
     published: false,
+    gallery: null,
     object_count: 2,
     exported_at: null,
     annotations_hash: 'hash-1',

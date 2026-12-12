@@ -223,4 +223,20 @@ describe('ListFilters', () => {
     rerender(<ListFilters query={EMPTY_QUERY} onChange={onChange} label="Search the gallery" />)
     expect(screen.queryByRole('group', { name: 'Catalogue' })).toBeNull()
   })
+
+  it('shows the gallery-copies filter to the owner as a removable chip, only while it is set (#333)', () => {
+    const onChange = vi.fn()
+    const query: ListQuery = { ...EMPTY_QUERY, gallery: 'not_ready' }
+    const { rerender } = render(<ListFilters query={query} onChange={onChange} owner label="Search images" />)
+    expect(screen.getByRole('group', { name: 'Gallery' })).toBeTruthy()
+    expect(pressed('Gallery copies not ready ×')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Filters, 1 active' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Gallery copies not ready ×' }))
+    expect(onChange).toHaveBeenLastCalledWith({ gallery: null })
+
+    rerender(<ListFilters query={EMPTY_QUERY} onChange={onChange} owner label="Search images" />)
+    expect(screen.queryByRole('group', { name: 'Gallery' })).toBeNull()
+    rerender(<ListFilters query={query} onChange={onChange} label="Search gallery" />)
+    expect(screen.queryByRole('group', { name: 'Gallery' })).toBeNull()
+  })
 })
