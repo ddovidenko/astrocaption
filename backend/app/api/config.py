@@ -152,6 +152,22 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     return updates
 
 
+async def _follow_gallery(tile_worker: TileWorker, on: bool) -> None:
+    """The public gallery was switched (#341). Off: every route of it answers 404 with this
+    save, and the copies made for visitors (zoom tiles, stamped copies) go in the background,
+    between cuts. On: whatever is missing is made, in the background.
+    Never raises, for the reason `_follow_plain_zoom` gives."""
+    try:
+        if on:
+            queued = await tile_worker.queue_stale()
+            log.info("tiles: the public gallery is on; %d image(s) to make copies of", queued)
+        else:
+            tile_worker.remove_gallery_copies_soon()
+    except Exception:
+        what = "queue the gallery copies" if on else "start removing the gallery copies"
+        log.exception("tiles: could not %s; the next start does it", what)
+
+
 async def _follow_plain_zoom(tile_worker: TileWorker, on: bool) -> None:
     """The unlabelled-zoom switch was turned (#303). On: every published image gets its
     unlabelled set, in the background. Off: the gallery stops serving them with this save, and
@@ -246,6 +262,8 @@ async def put_config(
             )
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
     if fresh.config_error is None:
+        if fresh.public_gallery_enabled != was.public_gallery_enabled:
+            await _follow_gallery(tile_worker, fresh.public_gallery_enabled)
         if fresh.public_plain_zoom != was.public_plain_zoom:
             await _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
         if watermark_digest(fresh) != watermark_digest(was):

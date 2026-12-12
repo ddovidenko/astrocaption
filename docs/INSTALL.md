@@ -86,6 +86,14 @@ and shows only the site title and a plain sentence at `/` (the header's own "Log
 still there). An unrecognised value for `ASTROCAPTION_PUBLIC_GALLERY` is logged and leaves the
 gallery on.
 
+While the gallery is off the server does not make or keep the files it only makes for
+visitors (zoom tiles and watermarked copies, about half of each export's size on disk).
+Turning it off deletes the ones that exist, in the background; so does the first start of
+this version on an instance whose gallery is already off. Your originals, exports and previews
+are not touched. Turning it on again re-makes them in the background: the Images page shows
+"Preparing the gallery copies…" on each card until its are ready, and with a watermark on an
+image is out of the gallery until its watermarked preview exists.
+
 **Watermark.** Off unless you switch it on. On, the gallery's pictures, the zoom tiles and the
 download carry one line of text of your choosing (your name, or the site's address: the
 config page has a button for that) in the corner you pick. Your own files are never touched:

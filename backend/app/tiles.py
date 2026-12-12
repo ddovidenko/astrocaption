@@ -11,6 +11,7 @@ and a set without it does not exist as far as anything here is concerned.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import shutil
@@ -271,6 +272,20 @@ def remove_plain_sets(settings: Settings) -> int:
         for set_dir in settings.data_dir.glob("renders/*/tiles/plain")
         if set_dir.is_dir()
     )
+
+
+def remove_all_tile_sets(settings: Settings) -> int:
+    """Remove every image's tile sets, labelled and not (the public gallery was switched
+    off, #341); how many went. The ``tiles`` directory goes with its last set."""
+    removed = 0
+    for home in settings.data_dir.glob("renders/*/tiles"):
+        for set_dir in home.iterdir():
+            # A dot name is a set being cut or deleted: `clear_partial_sets` has those.
+            if set_dir.is_dir() and not set_dir.name.startswith("."):
+                removed += remove_set(set_dir)
+        with contextlib.suppress(OSError):  # not empty: something would not go, and is logged
+            home.rmdir()
+    return removed
 
 
 def remove_set(set_dir: Path) -> bool:

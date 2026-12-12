@@ -278,7 +278,16 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
 - `public_gallery_enabled` (config, default true; env `ASTROCAPTION_PUBLIC_GALLERY`) switches
   the whole public surface off: every `/api/gallery` route answers 404 and the logged-out `/`
   shows only the site title and a sign-in link. While it is on, a visitor's navigation is
-  Gallery, Catalogues, Log in; while it is off, Log in alone.
+  Gallery, Catalogues, Log in; while it is off, Log in alone. While it is off nothing reads
+  an image's gallery copies (its zoom tiles, labelled and not, and its stamped previews and
+  download), so none are kept (#341): the tile worker queues nothing (not at a publish, an
+  export, the owner's Retry or another setting's change) and drops a job that was waiting;
+  switching it off removes the copies that exist, in the background and never under a cut
+  (`renders/<id>/tiles` and `renders/<id>/public` only: never the original, the export or
+  the owner's previews); a start with it off does the same. Switching it on queues whatever
+  is missing, stamped previews first, and until an image's are made a watermarked gallery
+  leaves that image out, as after a watermark change. Switched on again before the removal
+  has begun, the copies are kept; switched on again while it runs, what went is queued.
 - **Watermark** (#303; config `watermark_enabled` default false, `watermark_text`,
   `watermark_corner`, `watermark_font`; the config page's Watermark panel, with a "Use this
   site's address" button for the text, a font select offering the bundled fonts as the label
