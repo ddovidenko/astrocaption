@@ -354,8 +354,26 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   A stamped set counts as present, for the gallery and for the worker, only with its picture
   files (`preview.jpg` and `annotated_preview.jpg`; `annotated.jpg`), not on its `meta.json`
   alone. An export that fails after its render queues a published image, since the file may
-  have been replaced with its stamp unwritten. The Images page shows all of this from the
-  next change on (card line, page notice, Retry).
+  have been replaced with its stamp unwritten. A visitor is offered the download only while
+  its stamped file is on disk.
+
+  **On the Images page.** A published image's card carries one line under its badges while
+  the state is not `ok`. Being made is quiet (muted): "Not in the gallery yet: its
+  watermarked copies are being made." for `hidden`, "Preparing the gallery copies…" for
+  every other effect. Given up on is in the error colour with a **Retry** button, one
+  sentence per effect: "Not in the gallery: its watermarked copies could not be made.",
+  "Visitors still see the previous version: its watermarked copies could not be re-made.",
+  "No zoom for visitors: its zoom tiles could not be made.", "No download for visitors: its
+  watermarked download could not be made.", "No zoom without labels for visitors: its tiles
+  could not be made."; its tooltip points at the server log. While any image is `failed`,
+  wherever it is in the list, a notice above the filters says "N published images have a
+  gallery problem." with **Show them** (sets the list's `gallery=not_ready` filter, shown as
+  a removable chip "Gallery copies not ready" and kept in the URL like the others; never
+  handed to the public viewer) and **Retry all**. The page's 3-second poll follows cards that
+  are `preparing` as it follows running solves, and re-reads the count on every tick while
+  its `preparing` is above zero, on screen or not; a changed `failed` number refreshes the
+  list. A first failure while the page sits open with nothing preparing is seen at the next
+  refresh.
 - Routes: signed out, `/` is the gallery; `/gallery` and `/gallery/:id` work signed in and out,
   so the owner sees exactly what visitors see; `/login` is unchanged.
 - Crawlers and link previews (#187): the server fills the shell's head for `/`, `/gallery` and
@@ -898,7 +916,9 @@ Owner (cookie session):
   `until` like the owner's list, and accepts and ignores `status` and `published`, so an owner
   filter can never widen what a visitor sees; the owner's list also takes `gallery=not_ready`
   (#333): the published images whose gallery copies are `failed` or `preparing` (both, so an
-  image stays listed while it is retried), an empty page when there are none;
+  image stays listed while it is retried), an empty page when there are none; that set is a
+  moment's answer, so under it `before` is not refused (410) for an image that has since left
+  the set, only for one that is no row of the other filters;
   `GET /images/{id}`, `DELETE /images/{id}`. Every `ImageOut` carries `gallery` (§ 5.5)
 - `GET /images/gallery-problems` → `{failed, preparing}`: how many published images are in
   each of those states (#333)

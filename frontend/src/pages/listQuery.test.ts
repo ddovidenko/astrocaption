@@ -4,7 +4,7 @@ import { EMPTY_QUERY, entryOf, isFiltered, pageHref, readListQuery, toPageQuery,
 describe('readListQuery', () => {
   it('reads every filter from the URL and trims the text', () => {
     const q = readListQuery(new URLSearchParams('q=%20veil%20&status=failed&published=true&kind=nebula&since=2026-10-01&until=2026-10-31'))
-    expect(q).toEqual({ q: 'veil', status: 'failed', published: true, kind: 'nebula', since: '2026-10-01', until: '2026-10-31', entry: null })
+    expect(q).toEqual({ q: 'veil', status: 'failed', published: true, kind: 'nebula', since: '2026-10-01', until: '2026-10-31', entry: null, gallery: null })
   })
 
   it('reads an empty URL as the empty query and ignores unknown values', () => {
@@ -39,7 +39,7 @@ describe('toPageQuery', () => {
   it('omits everything unset, including a blank q', () => {
     expect(toPageQuery(EMPTY_QUERY)).toEqual({})
     expect(toPageQuery({ ...EMPTY_QUERY, q: '  ' })).toEqual({})
-    expect(toPageQuery({ q: 'veil', status: 'solving', published: true, kind: 'star', since: '2026-10-01', until: null, entry: null })).toEqual({
+    expect(toPageQuery({ q: 'veil', status: 'solving', published: true, kind: 'star', since: '2026-10-01', until: null, entry: null, gallery: null })).toEqual({
       q: 'veil',
       status: 'solving',
       published: true,
@@ -64,7 +64,7 @@ describe('viewerSearch', () => {
   })
 
   it("carries the public filters and never the owner's", () => {
-    const search = viewerSearch({ q: ' M 42 ', status: 'failed', published: false, kind: 'galaxy', since: '2026-01-02', until: '2026-03-04', entry: 'messier:M 42' })
+    const search = viewerSearch({ q: ' M 42 ', status: 'failed', published: false, kind: 'galaxy', since: '2026-01-02', until: '2026-03-04', entry: 'messier:M 42', gallery: 'not_ready' })
     expect(search.startsWith('?')).toBe(true)
     expect([...new URLSearchParams(search)]).toEqual([
       ['q', 'M 42'],
@@ -108,5 +108,20 @@ describe('the entry filter (#302)', () => {
     const query = { ...EMPTY_QUERY, entry: 'messier:M 42' }
     expect(isFiltered(query)).toBe(true)
     expect(toPageQuery(query)).toEqual({ entry: 'messier:M 42' })
+  })
+})
+
+describe('the gallery-copies filter (#333)', () => {
+  it('is read from the URL, and anything but not_ready reads as unset', () => {
+    expect(readListQuery(new URLSearchParams('gallery=not_ready')).gallery).toBe('not_ready')
+    expect(readListQuery(new URLSearchParams('gallery=anything'))).toEqual(EMPTY_QUERY)
+  })
+
+  it('is written after published, drops the cursor, counts as a filter and reaches the API', () => {
+    const query = { ...EMPTY_QUERY, published: true, kind: 'galaxy' as const, gallery: 'not_ready' as const }
+    expect(writeListQuery(new URLSearchParams('before=img-7'), query).toString()).toBe('published=true&gallery=not_ready&kind=galaxy')
+    expect(isFiltered({ ...EMPTY_QUERY, gallery: 'not_ready' })).toBe(true)
+    expect(toPageQuery({ ...EMPTY_QUERY, gallery: 'not_ready' })).toEqual({ gallery: 'not_ready' })
+    expect(toPageQuery(EMPTY_QUERY)).toEqual({})
   })
 })

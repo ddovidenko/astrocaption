@@ -7,7 +7,7 @@ import { ImageCard, UploadPanel } from './ImagesPage'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, setPublished: vi.fn(), resolve: vi.fn(), upload: vi.fn() } }
+  return { ...real, api: { ...real.api, setPublished: vi.fn(), resolve: vi.fn(), upload: vi.fn(), galleryRetry: vi.fn() } }
 })
 
 afterEach(() => {
@@ -15,6 +15,7 @@ afterEach(() => {
   vi.mocked(api.setPublished).mockReset()
   vi.mocked(api.resolve).mockReset()
   vi.mocked(api.upload).mockReset()
+  vi.mocked(api.galleryRetry).mockReset()
 })
 
 function image(over: Partial<ImageOut> = {}): ImageOut {
@@ -35,6 +36,7 @@ function image(over: Partial<ImageOut> = {}): ImageOut {
     nova_job_log_url: null,
     calibration: null,
     published: false,
+    gallery: null,
     object_count: 12,
     exported_at: null,
     annotations_hash: 'h1',
@@ -258,6 +260,52 @@ describe('ImageCard edit and export availability', () => {
     renderCard(image({ solve_status }))
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+  })
+})
+
+describe('ImageCard gallery copies (#333)', () => {
+  const published = { ...exported, published: true }
+
+  it('says quietly that the copies are being made, with nothing to press', () => {
+    renderCard(image({ ...published, gallery: { state: 'preparing', effect: 'no_zoom' } }))
+    const line = screen.getByText('Preparing the gallery copies…')
+    expect(line.closest('p')?.className).toBe('gallery-copies meta')
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('says what visitors lack when the copies could not be made, and Retry asks again', async () => {
+    let done: (img: ImageOut) => void = () => {}
+    vi.mocked(api.galleryRetry).mockReturnValue(new Promise((resolve) => (done = resolve)))
+    const onChange = renderCard(image({ ...published, gallery: { state: 'failed', effect: 'hidden' } }))
+    const line = screen.getByText('Not in the gallery: its watermarked copies could not be made.').closest('p')
+    expect(line?.className).toBe('gallery-copies error')
+    expect(line?.getAttribute('title')).toBe('The server log has the details.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(api.galleryRetry).toHaveBeenCalledExactlyOnceWith('img-1')
+    expect((screen.getByRole('button', { name: 'Retry' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Unpublish' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+    done(image(published))
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Retry' }) as HTMLButtonElement).disabled).toBe(false))
+  })
+
+  it('shows the sentence of a refused retry on the card', async () => {
+    vi.mocked(api.galleryRetry).mockRejectedValue(new ApiError(409, 'Publish the image first.'))
+    renderCard(image({ ...published, gallery: { state: 'failed', effect: 'no_zoom' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Publish the image first.')).toBeTruthy()
+  })
+
+  it('shows no line when all is well, when nothing is public, or for an answer without the field', () => {
+    const older: Partial<ImageOut> = image(published) // as a build before #333 answered
+    delete older.gallery
+    for (const img of [image({ ...published, gallery: { state: 'ok', effect: null } }), image(published), older as ImageOut]) {
+      renderCard(img)
+      expect(document.querySelector('.gallery-copies')).toBeNull()
+      cleanup()
+    }
   })
 })
 

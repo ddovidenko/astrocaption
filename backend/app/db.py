@@ -42,6 +42,16 @@ log = logging.getLogger(__name__)
 PAGE_LIMIT = 24
 
 
+def _ids_condition(filter: ListFilter) -> tuple[list[str], list[object]]:
+    """`filter`'s id set as a WHERE fragment. Unlike the other filters the set is a moment's
+    answer (the images whose gallery copies are not ready, #333): a row can leave it between
+    two pages, so it narrows a page but never decides whether a cursor is a row of the list."""
+    if filter.ids is None:
+        return [], []
+    chosen = sorted(filter.ids)
+    return [f"id IN ({', '.join('?' * len(chosen))})" if chosen else "0"], list(chosen)
+
+
 class UnknownCursor(LookupError):
     """``before`` names no row of the list being paged: deleted after the caller saw it, outside
     the list's filters, or (for a visitor) unpublished."""
@@ -168,7 +178,8 @@ _KIND_CONDITION = "EXISTS (SELECT 1 FROM objects o WHERE o.image_id = images.id 
 
 
 def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
-    """The WHERE fragments and their parameters for `filter`, in a fixed order."""
+    """The WHERE fragments and their parameters for `filter`, in a fixed order. Not its id
+    set: that one is `_ids_condition`, which a list applies after its cursor check."""
     conds: list[str] = []
     values: list[object] = []
     if filter.status is not None:
@@ -178,10 +189,6 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     if filter.published is not None:
         conds.append("published = ?")
         values.append(1 if filter.published else 0)
-    if filter.ids is not None:
-        chosen = sorted(filter.ids)
-        conds.append(f"id IN ({', '.join('?' * len(chosen))})" if chosen else "0")
-        values.extend(chosen)
     if filter.kind is not None:
         conds.append(_KIND_CONDITION)
         values.append(filter.kind)
@@ -744,7 +751,12 @@ class Database:
         return _row_to_image(row) if row else None
 
     def _list_images(
-        self, limit: int, before: str | None, conds: list[str], values: list[object]
+        self,
+        limit: int,
+        before: str | None,
+        conds: list[str],
+        values: list[object],
+        narrow: tuple[list[str], list[object]] = ([], []),
     ) -> ImagePage:
         # "Newest first" is insertion order: rowid, not created_at. created_at is a wall-clock
         # stamp with whole-second resolution, so rows a moment apart tie there, and a host whose
@@ -767,6 +779,9 @@ class Database:
                     raise UnknownCursor(before)
                 conds.append("rowid < ?")
                 values.append(cursor[0])
+            # After the cursor check, not in it (`_ids_condition`).
+            conds = [*conds, *narrow[0]]
+            values = [*values, *narrow[1]]
             clause = f" WHERE {' AND '.join(conds)}" if conds else ""
             rows = conn.execute(
                 f"SELECT * FROM images{clause} ORDER BY rowid DESC LIMIT ?",
@@ -779,7 +794,7 @@ class Database:
         self, limit: int = PAGE_LIMIT, before: str | None = None, filter: ListFilter = NO_FILTER
     ) -> ImagePage:
         conds, values = _filter_conditions(filter)
-        return self._list_images(limit, before, conds, values)
+        return self._list_images(limit, before, conds, values, _ids_condition(filter))
 
     def list_published_images(
         self, limit: int = PAGE_LIMIT, before: str | None = None, filter: ListFilter = NO_FILTER

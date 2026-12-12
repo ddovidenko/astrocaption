@@ -199,3 +199,36 @@ def test_unpublishing_forgets_the_failure(
     worker = client.app.state.tile_worker  # type: ignore[attr-defined]
     assert image["id"] not in worker._failed
     assert set_published(client, image["id"], True).json()["gallery"] == PREPARING
+
+
+def two_failed_then_the_newer_mended(
+    client: TestClient, sample_jpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[str, str]:
+    """Two images given up on; the newer one's copies are then made. (older, newer)."""
+    older = failed_image(client, sample_jpeg, monkeypatch)["id"]
+    newer = failed_image(client, sample_jpeg, monkeypatch)["id"]
+    assert list_ids(client, "/api/images", gallery="not_ready") == [newer, older]
+    monkeypatch.undo()  # the disk has room again
+    assert client.post(f"/api/images/{newer}/gallery-retry").status_code == 200
+    assert wait_for_gallery(client, newer, "ok") == OK
+    return older, newer
+
+
+def test_show_more_under_not_ready_pages_on_after_its_cursor_image_is_mended(
+    client: TestClient, sample_jpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The card a page ended on left the set while the owner read it: the next page is still
+    # the images below it, not a 410 that folds the list back to the top.
+    older, newer = two_failed_then_the_newer_mended(client, sample_jpeg, monkeypatch)
+    page = client.get("/api/images", params={"gallery": "not_ready", "before": newer})
+    assert page.status_code == 200, page.text
+    assert [item["id"] for item in page.json()["items"]] == [older]
+
+
+def test_show_more_under_not_ready_is_gone_for_a_deleted_cursor(
+    client: TestClient, sample_jpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, newer = two_failed_then_the_newer_mended(client, sample_jpeg, monkeypatch)
+    assert client.delete(f"/api/images/{newer}").status_code == 204
+    page = client.get("/api/images", params={"gallery": "not_ready", "before": newer})
+    assert page.status_code == 410

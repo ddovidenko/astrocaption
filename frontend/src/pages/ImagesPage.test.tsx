@@ -10,11 +10,13 @@ import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn() } }
+  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn() } }
 })
 
 beforeEach(() => {
   vi.useFakeTimers()
+  // Nothing is wrong with the gallery copies unless a test says so (#333).
+  vi.mocked(api.galleryProblems).mockResolvedValue({ failed: 0, preparing: 0 })
 })
 
 afterEach(() => {
@@ -26,6 +28,9 @@ afterEach(() => {
   vi.mocked(api.setPublished).mockReset()
   vi.mocked(api.rename).mockReset()
   vi.mocked(api.upload).mockReset()
+  vi.mocked(api.galleryProblems).mockReset()
+  vi.mocked(api.galleryRetry).mockReset()
+  vi.mocked(api.galleryRetryAll).mockReset()
 })
 
 const health = healthFixture()
@@ -69,6 +74,7 @@ function image(id: string, over: Partial<ImageOut> = {}): ImageOut {
     nova_job_log_url: null,
     calibration: null,
     published: false,
+    gallery: null,
     object_count: 12,
     exported_at: null,
     annotations_hash: 'h1',
@@ -500,5 +506,210 @@ describe('ImageCard rename (#231)', () => {
     await tick(0)
     expect(screen.getByText('title: must not be blank')).toBeTruthy()
     expect(screen.getByRole('textbox', { name: 'New name' })).toBeTruthy()
+  })
+})
+
+describe('ImagesPage gallery copies (#333)', () => {
+  const published = {
+    published: true,
+    exported_at: '2026-09-22T10:05:00Z',
+    exported_hash: 'h1',
+    annotated_preview_url: '/api/images/x/files/annotated-preview?v=x',
+    export_url: '/api/images/x/export?v=x',
+  }
+  const preparing = (id: string) => image(id, { ...published, gallery: { state: 'preparing', effect: 'no_zoom' } })
+  const failed = (id: string) => image(id, { ...published, gallery: { state: 'failed', effect: 'no_zoom' } })
+  const fine = (id: string) => image(id, { ...published, gallery: { state: 'ok', effect: null } })
+  const notice = () => screen.queryByRole('status')?.textContent ?? null
+  const PREPARING = 'Preparing the gallery copies…'
+  const FAILED = 'No zoom for visitors: its zoom tiles could not be made.'
+
+  beforeEach(() => {
+    vi.mocked(api.config).mockResolvedValue(config)
+  })
+
+  it('shows the notice in the singular and the plural, and nothing at zero', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [fine('a')], next: null })
+    mount()
+    await tick(0)
+    expect(notice()).toBeNull()
+    cleanup()
+
+    vi.mocked(api.galleryProblems).mockResolvedValue({ failed: 1, preparing: 0 })
+    mount()
+    await tick(0)
+    expect(notice()).toContain('1 published image has a gallery problem.')
+    cleanup()
+
+    vi.mocked(api.galleryProblems).mockResolvedValue({ failed: 3, preparing: 0 })
+    mount()
+    await tick(0)
+    expect(notice()).toContain('3 published images have a gallery problem.')
+  })
+
+  it('Show them puts the filter in the URL, lists with it, and leaves the notice without that button', async () => {
+    vi.mocked(api.listImages).mockResolvedValueOnce({ items: [fine('a'), failed('b')], next: null }).mockResolvedValue({ items: [failed('b')], next: null })
+    vi.mocked(api.galleryProblems).mockResolvedValue({ failed: 1, preparing: 0 })
+    mountAt('/?q=orion')
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Show them' }))
+    await tick(0)
+    expect(screen.getByTestId('url').textContent).toBe('?q=orion&gallery=not_ready')
+    expect(api.listImages).toHaveBeenLastCalledWith({ q: 'orion', gallery: 'not_ready' })
+    expect(titles()).toEqual(['b'])
+    expect(screen.queryByRole('button', { name: 'Show them' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Retry all' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Gallery copies not ready ×' })).toBeTruthy()
+  })
+
+  it('Retry all asks the server, then refreshes the list and the count', async () => {
+    vi.mocked(api.listImages).mockResolvedValueOnce({ items: [failed('a')], next: null }).mockResolvedValue({ items: [preparing('a')], next: null })
+    vi.mocked(api.galleryProblems).mockResolvedValueOnce({ failed: 1, preparing: 0 }).mockResolvedValue({ failed: 0, preparing: 1 })
+    vi.mocked(api.galleryRetryAll).mockResolvedValue({ queued: 1 })
+    mount()
+    await tick(0)
+    expect(screen.getByText(FAILED)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry all' }))
+    await tick(0)
+    expect(api.galleryRetryAll).toHaveBeenCalledTimes(1)
+    expect(api.listImages).toHaveBeenCalledTimes(2)
+    expect(notice()).toBeNull()
+    expect(screen.getByText(PREPARING)).toBeTruthy()
+  })
+
+  it('a Retry all that is refused says so and still refreshes', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [failed('a')], next: null })
+    vi.mocked(api.galleryProblems).mockResolvedValue({ failed: 1, preparing: 0 })
+    vi.mocked(api.galleryRetryAll).mockRejectedValue(new ApiError(500, 'The server could not do that.'))
+    mount()
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry all' }))
+    await tick(0)
+    expect(screen.getByText('The server could not do that.')).toBeTruthy()
+    expect(api.listImages).toHaveBeenCalledTimes(2)
+    expect((screen.getByRole('button', { name: 'Retry all' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('a preparing row is re-fetched every 3 s, its line goes when it is made, and the poll then stops', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [fine('a'), preparing('b')], next: null })
+    vi.mocked(api.galleryProblems).mockResolvedValueOnce({ failed: 0, preparing: 1 }).mockResolvedValue({ failed: 0, preparing: 0 })
+    vi.mocked(api.image).mockResolvedValue(fine('b'))
+    mount()
+    await tick(0)
+    expect(screen.getByText(PREPARING)).toBeTruthy()
+
+    await tick(3000)
+    expect(api.image).toHaveBeenCalledExactlyOnceWith('b')
+    expect(screen.queryByText(PREPARING)).toBeNull()
+    expect(api.listImages).toHaveBeenCalledTimes(1) // the list itself was not fetched again
+    const asked = vi.mocked(api.galleryProblems).mock.calls.length
+
+    await tick(6000)
+    expect(api.image).toHaveBeenCalledTimes(1)
+    expect(api.galleryProblems).toHaveBeenCalledTimes(asked)
+  })
+
+  it('re-reads the count while anything is preparing, on screen or not, and a rise in failed refreshes the list', async () => {
+    // The image being made is beyond Show more: no card of it is on screen.
+    vi.mocked(api.listImages).mockImplementation(async (page) => (page?.before ? { items: [fine('z')], next: null } : { items: [fine('a')], next: 'a' }))
+    const fromTheTop = () => vi.mocked(api.listImages).mock.calls.filter(([page]) => !page?.before).length
+    vi.mocked(api.galleryProblems)
+      .mockResolvedValueOnce({ failed: 0, preparing: 1 })
+      .mockResolvedValueOnce({ failed: 0, preparing: 1 })
+      .mockResolvedValue({ failed: 1, preparing: 0 })
+    mount()
+    await tick(0)
+    expect(notice()).toBeNull()
+
+    await tick(3000)
+    expect(api.image).not.toHaveBeenCalled()
+    expect(fromTheTop()).toBe(1)
+    expect(notice()).toBeNull()
+
+    await tick(3000)
+    expect(notice()).toContain('1 published image has a gallery problem.')
+    expect(fromTheTop()).toBe(2)
+
+    // Nothing is preparing any more: the poll stops.
+    const asked = vi.mocked(api.galleryProblems).mock.calls.length
+    await tick(6000)
+    expect(api.galleryProblems).toHaveBeenCalledTimes(asked)
+  })
+
+  it('a retried card that fails again turns failed without a reload', async () => {
+    vi.mocked(api.listImages)
+      .mockResolvedValueOnce({ items: [failed('a')], next: null })
+      .mockResolvedValueOnce({ items: [preparing('a')], next: null })
+      .mockResolvedValue({ items: [failed('a')], next: null })
+    vi.mocked(api.galleryProblems)
+      .mockResolvedValueOnce({ failed: 1, preparing: 0 })
+      .mockResolvedValueOnce({ failed: 0, preparing: 1 })
+      .mockResolvedValue({ failed: 1, preparing: 0 })
+    vi.mocked(api.galleryRetry).mockResolvedValue(preparing('a'))
+    vi.mocked(api.image).mockResolvedValue(failed('a'))
+    mount()
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await tick(0)
+    expect(screen.getByText(PREPARING)).toBeTruthy()
+    expect(notice()).toBeNull()
+
+    await tick(3000)
+    expect(screen.getByText(FAILED)).toBeTruthy()
+    expect(notice()).toContain('1 published image has a gallery problem.')
+  })
+
+  it('reads the count while a preparing card is on screen, though the count it holds says nothing is', async () => {
+    // The copies were queued after the count was read (another tab's export): the card is
+    // followed, so its failure must reach the notice too.
+    vi.mocked(api.listImages).mockResolvedValueOnce({ items: [preparing('b')], next: null }).mockResolvedValue({ items: [failed('b')], next: null })
+    vi.mocked(api.galleryProblems).mockResolvedValueOnce({ failed: 0, preparing: 0 }).mockResolvedValue({ failed: 1, preparing: 0 })
+    vi.mocked(api.image).mockResolvedValue(failed('b'))
+    mount()
+    await tick(0)
+    expect(notice()).toBeNull()
+    await tick(3000)
+    expect(screen.getByText(FAILED)).toBeTruthy()
+    expect(notice()).toContain('1 published image has a gallery problem.')
+  })
+
+  it('a poll tick does not throw away a card action\'s refresh that is still on its way', async () => {
+    // Copies are being made somewhere off screen, so the poll runs; the list after Unpublish
+    // answers slowly and a tick lands in between.
+    let answer: (page: { items: ImageOut[]; next: null }) => void = () => {}
+    vi.mocked(api.listImages)
+      .mockResolvedValueOnce({ items: [fine('a'), fine('b')], next: null })
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    vi.mocked(api.galleryProblems).mockResolvedValue({ failed: 0, preparing: 1 })
+    vi.mocked(api.setPublished).mockResolvedValue(image('a'))
+    mount()
+    await tick(0)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Unpublish' })[0]!)
+    await tick(3000)
+    answer({ items: [fine('b')], next: null })
+    await tick(0)
+    expect(titles()).toEqual(['b'])
+  })
+
+  it('under the filter, the list is fetched again when the last copies are made', async () => {
+    vi.mocked(api.listImages).mockResolvedValueOnce({ items: [preparing('a')], next: null }).mockResolvedValue({ items: [], next: null })
+    vi.mocked(api.galleryProblems).mockResolvedValueOnce({ failed: 0, preparing: 1 }).mockResolvedValue({ failed: 0, preparing: 0 })
+    vi.mocked(api.image).mockResolvedValue(fine('a'))
+    mountAt('/?gallery=not_ready')
+    await tick(0)
+    expect(titles()).toEqual(['a'])
+    await tick(3000)
+    expect(screen.getByText('No images match.')).toBeTruthy()
+  })
+
+  it('a poll for a running solve alone leaves the gallery count alone', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('s', { solve_status: 'solving' })], next: null })
+    vi.mocked(api.image).mockResolvedValue(image('s', { solve_status: 'solving' }))
+    mount()
+    await tick(0)
+    const asked = vi.mocked(api.galleryProblems).mock.calls.length
+    await tick(6000)
+    expect(api.image).toHaveBeenCalledTimes(2)
+    expect(api.galleryProblems).toHaveBeenCalledTimes(asked)
   })
 })

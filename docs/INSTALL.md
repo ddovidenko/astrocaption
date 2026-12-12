@@ -423,7 +423,13 @@ download) are made in the background after a publish or an export. If one cannot
 image stays published but visitors get less: no zoom, or, with a watermark on, the image is
 left out of the gallery until its watermarked copy exists (never shown without the mark).
 
-The server tries once more after a minute and then stops. Look in the log:
+The server tries once more after a minute and then stops. The Images page then says so: the
+image's card reads, for example, "Not in the gallery: its watermarked copies could not be
+made." with a **Retry** button, and a line at the top of the page counts the images affected,
+with **Show them** and **Retry all**. While copies are still being made the card says
+"Preparing the gallery copies…" and clears by itself.
+
+The page never shows the reason. That is in the log:
 
 ```
 docker compose logs app | grep "tiles:"
@@ -431,9 +437,10 @@ docker compose logs app | grep "tiles:"
 
 `tiles: cutting <id> failed` and `tiles: stamping <id> failed` carry the reason; `tiles: giving
 up on <id>` means the retry failed too. The usual causes are a full disk and a `data/renders`
-directory the container's user cannot write to. Once that is fixed, any of these tries again:
-exporting the image, unpublishing and publishing it, or restarting the container (which looks
-for everything that is missing).
+directory the container's user cannot write to. Once that is fixed, press **Retry** on the
+card or **Retry all** at the top of the Images page. Exporting the image, unpublishing and
+publishing it, or restarting the container (which looks for everything that is missing) try
+again too.
 
 ## Getting help
 

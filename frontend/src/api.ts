@@ -11,6 +11,21 @@ export interface Calibration {
   parity: number
 }
 
+/** A published image's gallery copies (#333, SPEC § 5.5): its zoom tiles and, by the settings,
+ *  its watermarked previews and download and its unlabelled tiles. `effect` is what visitors
+ *  lack while the state is not `ok`. */
+export type GalleryState = 'ok' | 'preparing' | 'failed'
+export type GalleryEffect = 'hidden' | 'outdated' | 'no_zoom' | 'no_download' | 'no_plain_zoom'
+export interface GalleryCopies {
+  state: GalleryState
+  effect: GalleryEffect | null
+}
+/** How many published images are in each of the two not-ok states. */
+export interface GalleryProblems {
+  failed: number
+  preparing: number
+}
+
 export interface ImageOut {
   id: string
   title: string
@@ -29,6 +44,8 @@ export interface ImageOut {
   nova_job_log_url: string | null
   calibration: Calibration | null
   published: boolean
+  /** Null when nothing of the image is public (not published, the gallery off…). */
+  gallery: GalleryCopies | null
   object_count: number
   exported_at: string | null
   /** The stored document's content hash (null until a solve stores one) and the hash of the
@@ -260,6 +277,8 @@ export interface PageQuery {
   q?: string
   status?: ListStatus
   published?: boolean
+  /** The owner's list narrowed to images whose gallery copies are being made or failed (#333). */
+  gallery?: 'not_ready'
   /** An image with at least one object of this kind (SPEC § 8). */
   kind?: ObjectKind
   /** Upload days in UTC, `YYYY-MM-DD`, both inclusive. */
@@ -269,12 +288,13 @@ export interface PageQuery {
   entry?: string
 }
 
-function paged(path: string, { limit, before, q, status, published, kind, since, until, entry }: PageQuery): string {
+function paged(path: string, { limit, before, q, status, published, gallery, kind, since, until, entry }: PageQuery): string {
   const params = new URLSearchParams()
   if (limit !== undefined) params.set('limit', String(limit))
   if (q) params.set('q', q)
   if (status) params.set('status', status)
   if (published !== undefined) params.set('published', String(published))
+  if (gallery) params.set('gallery', gallery)
   if (kind) params.set('kind', kind)
   if (since) params.set('since', since)
   if (until) params.set('until', until)
@@ -707,6 +727,11 @@ export const api = {
   setPublished: (id: string, published: boolean) =>
     request<ImageOut>(`/api/images/${id}/published`, json('PUT', { published })),
   /** 422 (ApiError.status) = empty or over 200 characters; show err.message. */
+  /** The gallery copies (#333): the count behind the Images page's notice, and the retries.
+   *  One image's retry answers 409 when it is not published; show err.message. */
+  galleryProblems: () => request<GalleryProblems>('/api/images/gallery-problems'),
+  galleryRetry: (id: string) => request<ImageOut>(`/api/images/${id}/gallery-retry`, json('POST')),
+  galleryRetryAll: () => request<{ queued: number }>('/api/images/gallery-retry', json('POST')),
   rename: (id: string, title: string) => request<ImageOut>(`/api/images/${id}/title`, json('PUT', { title })),
   // Public: no session. A 404 means unpublished, unknown, or the gallery is switched off.
   gallery: (page: PageQuery = {}) =>
