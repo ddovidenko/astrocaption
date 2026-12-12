@@ -35,6 +35,9 @@ from ..models import (
     AutoarrangeRequest,
     ExportOut,
     ExportRequest,
+    GalleryCopies,
+    GalleryProblems,
+    GalleryRetryOut,
     ImageOut,
     ImageRecord,
     NamePreference,
@@ -64,6 +67,7 @@ from ..storage import (
     render_dir,
     slug_of,
 )
+from ..tile_worker import TileWorker
 from ..worker import SolveWorker
 from .deps import (
     DbDep,
@@ -163,7 +167,11 @@ def _copy_limited(src: BinaryIO, dest: Path, limit: int) -> int:
 
 
 def image_out(
-    rec: ImageRecord, settings: Settings, object_count: int, annotations_hash: str | None
+    rec: ImageRecord,
+    settings: Settings,
+    object_count: int,
+    annotations_hash: str | None,
+    gallery: GalleryCopies | None = None,
 ) -> ImageOut:
     base = f"/api/images/{rec.id}"
     exported = quote(rec.exported_at) if rec.exported_at else None
@@ -202,12 +210,23 @@ def image_out(
         original_url=f"{base}/files/original",
         annotated_preview_url=f"{base}/files/annotated-preview?v={exported}" if exported else None,
         export_url=f"{base}/export?v={exported}" if exported else None,
+        gallery=gallery,
     )
 
 
-def _image_out_for(db: Database, settings: Settings, rec: ImageRecord) -> ImageOut:
-    """``image_out`` for one stored record."""
-    return image_out(rec, settings, db.count_objects(rec.id), db.annotations_hash(rec.id))
+def _image_out_for(
+    db: Database, settings: Settings, rec: ImageRecord, gallery: GalleryCopies | None = None
+) -> ImageOut:
+    """``image_out`` for one stored record. ``gallery`` stays None for a row just handed to
+    the solver: until it is solved again nothing of it is public."""
+    return image_out(rec, settings, db.count_objects(rec.id), db.annotations_hash(rec.id), gallery)
+
+
+async def _image_with_gallery(
+    db: Database, settings: Settings, tile_worker: TileWorker, rec: ImageRecord
+) -> ImageOut:
+    """``_image_out_for`` with the state of the record's gallery copies (#333)."""
+    return _image_out_for(db, settings, rec, await tile_worker.gallery_one(rec))
 
 
 def _get_or_404(db: Database, image_id: str) -> ImageRecord:
@@ -374,12 +393,16 @@ def parse_entry(entry: Annotated[str | None, Query()] = None) -> Entry | None:
 
 #: Public filter: one catalogue entry, ``messier:M 42``, already resolved for the handler.
 EntryParam = Annotated[Entry | None, Depends(parse_entry)]
+#: Owner's filter (#333): the published images whose gallery copies are given up on or being
+#: made. Both, so that an image stays listed while it is retried and if that fails again.
+GalleryParam = Annotated[Literal["not_ready"] | None, Query()]
 
 
 @router.get("")
 async def list_images(
     settings: SettingsDep,
     db: DbDep,
+    tile_worker: TileWorkerDep,
     limit: LimitParam = PAGE_LIMIT,
     before: BeforeParam = None,
     q: QParam = "",
@@ -389,7 +412,12 @@ async def list_images(
     since: DateParam = None,
     until: DateParam = None,
     entry: EntryParam = None,
+    gallery: GalleryParam = None,
 ) -> Page[ImageOut]:
+    ids: frozenset[str] | None = None
+    if gallery == "not_ready":
+        failed, preparing = await tile_worker.not_ready()
+        ids = frozenset(failed) | frozenset(preparing)
     try:
         page = db.list_images(
             limit,
@@ -402,29 +430,70 @@ async def list_images(
                 since=since,
                 until=until,
                 entry=entry,
+                ids=ids,
             ),
         )
     except UnknownCursor:
         raise HTTPException(status.HTTP_410_GONE, PAGE_GONE) from None
     decorations = db.page_decorations([rec.id for rec in page.items])
+    states = await tile_worker.gallery_of(page.items)
     return Page(
         items=[
-            image_out(rec, settings, *decorations.get(rec.id, PageDecoration(0, None)))
+            image_out(
+                rec, settings, *decorations.get(rec.id, PageDecoration(0, None)), states[rec.id]
+            )
             for rec in page.items
         ],
         next=page.next,
     )
 
 
+# The two fixed paths come before the ``/{image_id}`` routes of their method, so that neither
+# is taken for an image's id.
+@router.get("/gallery-problems")
+async def gallery_problems(tile_worker: TileWorkerDep) -> GalleryProblems:
+    """How many published images' gallery copies are given up on, and how many are being
+    made (#333): the Images page's notice, and its reason to keep asking."""
+    failed, preparing = await tile_worker.not_ready()
+    return GalleryProblems(failed=len(failed), preparing=len(preparing))
+
+
+@router.post("/gallery-retry")
+async def retry_gallery_copies(tile_worker: TileWorkerDep) -> GalleryRetryOut:
+    """Try again for every image given up on."""
+    return GalleryRetryOut(queued=await tile_worker.retry_failed())
+
+
+RETRY_NEEDS_PUBLISH = "Publish the image first."
+
+
+@router.post("/{image_id}/gallery-retry")
+async def retry_gallery_copy(
+    image_id: str, settings: SettingsDep, db: DbDep, tile_worker: TileWorkerDep
+) -> ImageOut:
+    """Try again for one image: what is remembered of its failures goes and its work is
+    queued. Harmless for an image that lacks nothing (a current set is kept)."""
+    rec = _get_or_404(db, image_id)
+    if not rec.published:
+        raise HTTPException(status.HTTP_409_CONFLICT, RETRY_NEEDS_PUBLISH)
+    tile_worker.enqueue(image_id)
+    return await _image_with_gallery(db, settings, tile_worker, rec)
+
+
 @router.get("/{image_id}")
-async def get_image(image_id: str, settings: SettingsDep, db: DbDep) -> ImageOut:
-    return _image_out_for(db, settings, _get_or_404(db, image_id))
+async def get_image(
+    image_id: str, settings: SettingsDep, db: DbDep, tile_worker: TileWorkerDep
+) -> ImageOut:
+    return await _image_with_gallery(db, settings, tile_worker, _get_or_404(db, image_id))
 
 
 @router.delete("/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_image(image_id: str, settings: SettingsDep, db: DbDep) -> None:
+async def delete_image(
+    image_id: str, settings: SettingsDep, db: DbDep, tile_worker: TileWorkerDep
+) -> None:
     if not db.delete_image(image_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Image not found.")
+    tile_worker.forget(image_id)
     await asyncio.to_thread(delete_image_files, settings, image_id)
 
 
@@ -447,12 +516,18 @@ async def set_published(
         rec = _get_or_404(db, image_id)
         if rec.published:
             tile_worker.enqueue(image_id)  # the viewer's tiles (#303); a current set is kept
-    return _image_out_for(db, settings, rec)
+        else:
+            tile_worker.forget(image_id)  # nothing of it is public: no failure to remember
+    return await _image_with_gallery(db, settings, tile_worker, rec)
 
 
 @router.put("/{image_id}/title")
 async def rename_image(
-    image_id: str, body: RenameRequest, settings: SettingsDep, db: DbDep
+    image_id: str,
+    body: RenameRequest,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
 ) -> ImageOut:
     """Everything that shows the title reads the row (cards, editor header, gallery and its
     served head tags, the search, the export's download name), so a rename touches nothing
@@ -464,7 +539,7 @@ async def rename_image(
         # end stamps the row. A rename right after an upload is the common case.
         db.update_image(image_id, {"title": body.title}, stamp=not rec.busy)
         rec = _get_or_404(db, image_id)
-    return _image_out_for(db, settings, rec)
+    return await _image_with_gallery(db, settings, tile_worker, rec)
 
 
 @router.post("/{image_id}/solve")
@@ -725,15 +800,26 @@ async def export_image(
     req = body or ExportRequest()
     objects = db.get_objects(image_id)
     # One whole picture in memory at a time: waits for a tile cut in progress (#303).
-    async with tile_worker.lock:
-        width, height, size, encoding = await asyncio.to_thread(
-            _render_export, settings, rec, objects, ann, req.quality, req.scale
-        )
-        # The document rendered, not the one stored now (#91; the pages compare the hashes).
-        assert ann.content_hash is not None  # every read fills it
-        exported_at = utcnow_iso()
-        # Stamped before the lock is let go, so a cut never reads this file under the old stamp.
-        db.update_image(image_id, {"exported_at": exported_at, "exported_hash": ann.content_hash})
+    try:
+        async with tile_worker.lock:
+            width, height, size, encoding = await asyncio.to_thread(
+                _render_export, settings, rec, objects, ann, req.quality, req.scale
+            )
+            # The document rendered, not the one stored now (#91; the pages compare the hashes).
+            assert ann.content_hash is not None  # every read fills it
+            exported_at = utcnow_iso()
+            # Stamped before the lock is let go, so a cut never reads this file under the old
+            # stamp.
+            db.update_image(
+                image_id, {"exported_at": exported_at, "exported_hash": ann.content_hash}
+            )
+    except Exception:
+        # The file may have been replaced with its stamp never written (#343): the sets on
+        # disk are then old with nothing to queue them. Queued here, a set that is in fact
+        # current is kept; the owner still gets this export's own error.
+        if rec.published:
+            tile_worker.enqueue(image_id)
+        raise
     after = _get_or_404(db, image_id)
     if after.published:
         tile_worker.enqueue(image_id)  # the viewer's tiles follow the export (#303)

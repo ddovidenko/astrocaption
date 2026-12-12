@@ -117,6 +117,9 @@ class ListFilter:
     until: date | None = None
     #: One catalogue entry (#302): only images whose index holds it.
     entry: Entry | None = None
+    #: Only these images (#333: the ones the tile worker names). None narrows nothing; an
+    #: empty set matches no row.
+    ids: frozenset[str] | None = None
 
 
 #: The whole list, unfiltered (the frozen dataclass makes one shared instance safe).
@@ -175,6 +178,10 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     if filter.published is not None:
         conds.append("published = ?")
         values.append(1 if filter.published else 0)
+    if filter.ids is not None:
+        chosen = sorted(filter.ids)
+        conds.append(f"id IN ({', '.join('?' * len(chosen))})" if chosen else "0")
+        values.extend(chosen)
     if filter.kind is not None:
         conds.append(_KIND_CONDITION)
         values.append(filter.kind)
