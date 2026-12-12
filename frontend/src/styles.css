@@ -90,6 +90,33 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
 a { color: var(--accent); }
 /* Config page: one reading column, a steady vertical rhythm, and the label preview as the one loud element. */
 form.config { display: grid; gap: 1.5rem; max-width: 680px; margin: 0 auto; width: 100%; }
+/* Unsaved changes (#348): a bar pinned to the window's foot for as long as the form differs from
+   what is saved, as wide as the reading column. Its arrival is the signal, so it is absent, not
+   greyed, while there is nothing to save. `main` grows by the bar's height so neither the form's
+   last field nor the password panel below it can end up underneath. */
+.unsaved-bar { position: fixed; z-index: 20; left: 50%; bottom: max(0.75rem, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(680px, calc(100% - 2rem)); display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; padding: 0.6rem 0.75rem 0.6rem 1rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); animation: unsaved-bar-in 150ms ease-out; }
+.unsaved-bar.pending { border-color: var(--accent); }
+.unsaved-text { flex: 1 1 12rem; min-width: 0; font-size: 0.95rem; }
+.unsaved-text.error { color: var(--danger); }
+.unsaved-bar.pending .unsaved-text:not(.error)::before { content: ''; display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.55rem; border-radius: 50%; background: var(--accent); }
+main:has(.unsaved-bar) { padding-bottom: 6rem; }
+@keyframes unsaved-bar-in { from { opacity: 0; transform: translate(-50%, 0.6rem); } }
+/* Leaving with unsaved changes: the question, in the page (never a browser dialog), over a dimmed
+   window and above the bar. */
+.leave-backdrop { position: fixed; z-index: 30; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgba(4, 7, 12, 0.7); }
+.leave-dialog { width: 100%; max-width: 27rem; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
+.leave-dialog h2 { border-bottom: 0; padding-bottom: 0; margin-bottom: 0.4rem; }
+.leave-dialog p { margin: 0 0 1.1rem; color: var(--muted); }
+.leave-dialog .actions { justify-content: flex-end; margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .unsaved-bar { animation: none; } }
+@media (max-width: 640px) {
+  .unsaved-bar button { min-height: 44px; }
+  .unsaved-text { flex-basis: 100%; } /* the words on a row of their own, the two buttons side by side below */
+  .unsaved-bar.pending button { flex: 1 1 0; }
+  main:has(.unsaved-bar) { padding-bottom: 8.5rem; }
+  .leave-dialog .actions { display: grid; justify-content: stretch; }
+  .leave-dialog .actions button { min-height: 44px; }
+}
 .field { display: grid; gap: 0.35rem; align-content: start; min-width: 0; }
 .field-label { color: var(--muted); font-size: 0.9rem; }
 .field-note { color: var(--muted); font-size: 0.85rem; }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { RouterProvider, createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, type ConfigOut, type FontOut } from '../api'
 import ConfigPage from './ConfigPage'
@@ -49,6 +50,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.mocked(api.config).mockReset()
   vi.mocked(api.fonts).mockReset()
   vi.mocked(api.updateConfig).mockReset()
@@ -56,9 +58,18 @@ afterEach(() => {
 
 async function mount() {
   const refreshHealth = vi.fn().mockResolvedValue({})
-  render(<ConfigPage refreshHealth={refreshHealth} />)
+  // Under a data router, as in the app: the page asks before a navigation drops unsaved changes.
+  const router = createMemoryRouter(
+    [
+      { path: '/config', element: <ConfigPage refreshHealth={refreshHealth} /> },
+      { path: '/login', element: <p>login page</p> },
+      { path: '*', element: <p>elsewhere</p> },
+    ],
+    { initialEntries: ['/config'] },
+  )
+  render(<RouterProvider router={router} />)
   const title = (await screen.findByLabelText('Site title')) as HTMLInputElement
-  return { title, refreshHealth }
+  return { title, refreshHealth, router }
 }
 
 describe('ConfigPage', () => {
@@ -259,5 +270,231 @@ describe('ConfigPage', () => {
     // The boxes follow what the server answered, not what was clicked.
     expect(missing.checked).toBe(true)
     expect(completion.checked).toBe(false)
+  })
+
+  // #348: the page never saves on its own, so what is not saved yet is always in view.
+  describe('unsaved changes', () => {
+    const bar = () => screen.queryByRole('status')
+    const missing = () => screen.getByLabelText(/^\s*Show missing entries to visitors/)
+
+    it('no bar and no Save button while the page matches what is saved', async () => {
+      await mount()
+      expect(bar()).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+    })
+
+    it('an edit raises the bar and names its panel; editing back lowers it', async () => {
+      const { title } = await mount()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      expect(bar()!.textContent).toContain('Unsaved changes: Site')
+      fireEvent.click(missing())
+      expect(bar()!.textContent).toContain('Unsaved changes: Site, Catalogues')
+      fireEvent.click(missing())
+      fireEvent.change(title, { target: { value: 'Sky' } })
+      expect(bar()).toBeNull()
+    })
+
+    it('Discard puts every field back and sends nothing', async () => {
+      const { title } = await mount()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(missing())
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+      expect(title.value).toBe('Sky')
+      expect((missing() as HTMLInputElement).checked).toBe(false)
+      expect(bar()).toBeNull()
+      expect(api.updateConfig).not.toHaveBeenCalled()
+    })
+
+    it('"Saved." leaves with the bar after three seconds', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { title } = await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_title: 'New sky' })
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(2900))
+      expect(bar()).not.toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(bar()).toBeNull()
+    })
+
+    it('a refused save keeps the bar, its buttons and the reason; the next edit clears the reason', async () => {
+      const { title } = await mount()
+      vi.mocked(api.updateConfig).mockRejectedValue(new ApiError(500, 'The settings could not be saved: the disk holding ./data is full.'))
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('The settings could not be saved: the disk holding ./data is full.')
+      expect(bar()!.textContent).toContain('the disk holding ./data is full')
+      expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy()
+      fireEvent.change(title, { target: { value: 'Newer sky' } })
+      expect(bar()!.textContent).toContain('Unsaved changes: Site')
+      expect(bar()!.textContent).not.toContain('disk')
+    })
+
+    it('a key typed and cleared, or only spaces, is not a change', async () => {
+      await mount()
+      const key = screen.getByLabelText('Key')
+      fireEvent.change(key, { target: { value: 'abc' } })
+      expect(bar()!.textContent).toContain('Unsaved changes: Solver')
+      fireEvent.change(key, { target: { value: '   ' } })
+      expect(bar()).toBeNull()
+    })
+
+    it('Remove key keeps unsaved edits elsewhere and the bar that names them', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
+      const { title } = await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, nova_api_key_set: false })
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Remove key' }))
+      await screen.findByText(/nova\.astrometry\.net key not set/)
+      expect(vi.mocked(api.updateConfig)).toHaveBeenCalledWith({ nova_api_key: null })
+      expect(title.value).toBe('New sky')
+      expect(bar()!.textContent).toContain('Unsaved changes: Site')
+    })
+
+    it('a failed Remove key on a clean page shows the reason, which can be dismissed', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
+      await mount()
+      vi.mocked(api.updateConfig).mockRejectedValue(new ApiError(500, 'The settings could not be saved.'))
+      fireEvent.click(screen.getByRole('button', { name: 'Remove key' }))
+      await screen.findByText('The settings could not be saved.')
+      expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+      expect(bar()).toBeNull()
+    })
+
+    it('warns on closing the tab only while unsaved', async () => {
+      const { title } = await mount()
+      const closing = () => {
+        const e = new Event('beforeunload', { cancelable: true })
+        window.dispatchEvent(e)
+        return e.defaultPrevented
+      }
+      expect(closing()).toBe(false)
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      expect(closing()).toBe(true)
+      fireEvent.change(title, { target: { value: 'Sky' } })
+      expect(closing()).toBe(false)
+    })
+  })
+
+  // #348: a navigation that would drop unsaved changes is a decision, not an accident.
+  describe('leaving with unsaved changes', () => {
+    const REFUSED = 'The settings could not be saved: the disk holding ./data is full.'
+    type Mounted = Awaited<ReturnType<typeof mount>>
+    const leave = (router: Mounted['router'], to = '/gallery') => act(() => router.navigate(to))
+    const dialog = () => screen.getByRole('dialog', { name: 'You have unsaved changes' })
+    const answer = (name: string) => fireEvent.click(within(dialog()).getByRole('button', { name }))
+    /** An edited page, a navigation away, and the question on screen. */
+    async function asked(value = 'New sky') {
+      const mounted = await mount()
+      fireEvent.change(mounted.title, { target: { value } })
+      await leave(mounted.router)
+      return mounted
+    }
+
+    it('a clean page is left without a question', async () => {
+      const { router } = await mount()
+      await leave(router)
+      expect(screen.getByText('elsewhere')).toBeTruthy()
+    })
+
+    it('asks, and Stay keeps the page and the edit', async () => {
+      const { title, router } = await asked()
+      expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Stay' }))
+      answer('Stay')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(title.value).toBe('New sky')
+      expect(router.state.location.pathname).toBe('/config')
+    })
+
+    it('Escape is Stay', async () => {
+      const { router } = await asked()
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(router.state.location.pathname).toBe('/config')
+      expect(screen.getByRole('status').textContent).toContain('Unsaved changes: Site')
+    })
+
+    it('Leave without saving goes, sending nothing', async () => {
+      await asked()
+      answer('Leave without saving')
+      expect(await screen.findByText('elsewhere')).toBeTruthy()
+      expect(api.updateConfig).not.toHaveBeenCalled()
+    })
+
+    it('Save and leave saves, then goes', async () => {
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_title: 'New sky' })
+      await asked()
+      answer('Save and leave')
+      expect(await screen.findByText('elsewhere')).toBeTruthy()
+      expect(vi.mocked(api.updateConfig).mock.calls).toEqual([[{ site_title: 'New sky' }]])
+    })
+
+    it('Save and leave stays when the save is refused, with the reason in the bar', async () => {
+      vi.mocked(api.updateConfig).mockRejectedValue(new ApiError(500, REFUSED))
+      const { title, router } = await asked()
+      answer('Save and leave')
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(screen.getByRole('status').textContent).toContain(REFUSED)
+      expect(router.state.location.pathname).toBe('/config')
+      expect(title.value).toBe('New sky')
+    })
+
+    it('Save and leave with an invalid field stays and sends nothing', async () => {
+      const { router } = await asked('') // the title is required
+      answer('Save and leave')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(router.state.location.pathname).toBe('/config')
+      expect(api.updateConfig).not.toHaveBeenCalled()
+    })
+
+    it('a save already running when the owner clicks away is waited for, then the page is left', async () => {
+      const { title, router } = await mount()
+      let land!: (fresh: ConfigOut) => void
+      vi.mocked(api.updateConfig).mockReturnValue(new Promise((resolve) => (land = resolve)))
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await leave(router) // still unsaved as far as the page knows: held
+      expect(within(dialog()).getByText('Saving your changes…')).toBeTruthy()
+      await act(async () => land({ ...config, site_title: 'New sky' }))
+      // Nothing is unsaved any more, so there is nothing left to ask: no stale question, no second save.
+      expect(await screen.findByText('elsewhere')).toBeTruthy()
+      expect(vi.mocked(api.updateConfig).mock.calls).toEqual([[{ site_title: 'New sky' }]])
+    })
+
+    it('a save already running that is refused leaves the question, answerable, with the reason in the bar', async () => {
+      const { title, router } = await mount()
+      let refuse!: (reason: Error) => void
+      vi.mocked(api.updateConfig).mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await leave(router)
+      await act(async () => refuse(new ApiError(500, REFUSED)))
+      expect(within(dialog()).getByText('Not saved yet: Site.')).toBeTruthy()
+      expect(screen.getByRole('status').textContent).toContain(REFUSED)
+      answer('Stay')
+      expect(router.state.location.pathname).toBe('/config')
+    })
+
+    it('never blocks the way to the login page', async () => {
+      const { title, router } = await mount()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      await leave(router, '/login') // signed out or the session ended: nothing can be saved any more
+      expect(screen.getByText('login page')).toBeTruthy()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('keeps Tab inside the question', async () => {
+      await asked()
+      const buttons = within(dialog()).getAllByRole('button')
+      expect(buttons.map((b) => b.textContent)).toEqual(['Stay', 'Leave without saving', 'Save and leave'])
+      buttons.at(-1)!.focus()
+      fireEvent.keyDown(buttons.at(-1)!, { key: 'Tab' })
+      expect(document.activeElement).toBe(buttons[0])
+      fireEvent.keyDown(buttons[0]!, { key: 'Tab', shiftKey: true })
+      expect(document.activeElement).toBe(buttons.at(-1))
+    })
   })
 })

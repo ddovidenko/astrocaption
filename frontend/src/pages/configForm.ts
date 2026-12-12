@@ -70,3 +70,31 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   if (!locked('nova_api_key') && form.novaKey.trim()) body.nova_api_key = form.novaKey.trim()
   return body
 }
+
+/** The config page's panels, in page order. */
+export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'Solver', 'Default labels'] as const
+export type ConfigPanel = (typeof CONFIG_PANELS)[number]
+
+/** Which panel shows each field of an update. A field added to `ConfigUpdate` fails the type
+ *  check here until it is placed, so the unsaved-changes bar (#348) can always name it. */
+const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
+  site_title: 'Site',
+  max_upload_mb: 'Site',
+  public_gallery_enabled: 'Site',
+  public_plain_zoom: 'Site',
+  watermark_enabled: 'Watermark',
+  watermark_text: 'Watermark',
+  watermark_corner: 'Watermark',
+  watermark_font: 'Watermark',
+  catalogues_show_missing: 'Catalogues',
+  catalogues_show_completion: 'Catalogues',
+  nova_api_key: 'Solver',
+  min_label_radius_percent: 'Default labels',
+  default_style: 'Default labels',
+}
+
+/** The panels a pending update touches, in page order, each once. */
+export function changedPanels(update: ConfigUpdate): ConfigPanel[] {
+  const touched = new Set((Object.keys(update) as (keyof ConfigUpdate)[]).map((field) => FIELD_PANEL[field]))
+  return CONFIG_PANELS.filter((panel) => touched.has(panel))
+}
