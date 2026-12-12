@@ -52,6 +52,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  /** The field last edited, where the focus last was in the form outside the bar, and whether it
+   *  has since moved into the bar: for handing it back when the bar's buttons leave (#351). */
+  const lastEdited = useRef<HTMLElement | null>(null)
+  const cameFrom = useRef<HTMLElement | null>(null)
+  const focusInBar = useRef(false)
   /** "Stay", as the blocker of the latest render offers it: for use after an await. */
   const stay = useRef<() => void>(() => {})
   const novaNoteId = useId()
@@ -151,6 +156,20 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     if (blocker.state === 'blocked' && !dirty && !busy) blocker.proceed()
   }, [blocker, dirty, busy])
 
+  // Save changes and Discard leave once they have been used, and Dismiss with its message. The
+  // focus would fall to the page body with them; it goes back to the field the owner was
+  // editing. Not simply the one the focus was on last: reaching the bar by Tab passes every field
+  // after the edited one. That one is the fallback, for an edit made in something that has since
+  // gone (a colour picker).
+  useEffect(() => {
+    if (dirty || !focusInBar.current) return
+    const at = document.activeElement
+    if (at && at !== document.body) return // still on a button that stayed, or already elsewhere
+    focusInBar.current = false
+    const back = [lastEdited.current, cameFrom.current].find((el) => el?.isConnected)
+    back?.focus()
+  }, [dirty, error])
+
   if (!config) return error ? <p className="error">{error}</p> : <p className="meta">Loading…</p>
 
   const locked = (field: string) => config.locked.includes(field)
@@ -225,9 +244,21 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   }
 
   const d = config.style_defaults
+  const barShown = dirty || busy || saved !== null || error !== null
 
   return (
-    <form className="config" ref={formRef} onSubmit={save}>
+    <form
+      className="config"
+      ref={formRef}
+      onSubmit={save}
+      onChange={(e) => {
+        if (e.target instanceof HTMLElement) lastEdited.current = e.target
+      }}
+      onFocus={(e) => {
+        focusInBar.current = e.target.closest('.unsaved-bar') !== null
+        if (!e.target.closest('.unsaved-bar, .leave-backdrop')) cameFrom.current = e.target
+      }}
+    >
       <section className="panel">
         <h2>Site</h2>
         <div className="row2">
@@ -459,29 +490,30 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
       </section>
 
       {/* Inside the form, so its Save is the form's submit button (Enter in a field still saves);
-          pinned to the window's foot, so it is in view wherever the page is scrolled (#348). */}
-      {(dirty || busy || saved !== null || error !== null) && (
-        <div className={`unsaved-bar${dirty ? ' pending' : ''}`} role="status" aria-live="polite">
-          <span className={`unsaved-text${error && !busy ? ' error' : ''}`}>
-            {busy ? 'Saving…' : (error ?? (dirty ? `Unsaved changes: ${panels.join(', ')}` : saved))}
-          </span>
-          {dirty && (
-            <>
-              <button type="button" className="secondary" disabled={busy} onClick={discard}>
-                Discard
-              </button>
-              <button type="submit" disabled={busy}>
-                Save changes
-              </button>
-            </>
-          )}
-          {!dirty && !busy && error !== null && (
-            <button type="button" className="secondary" onClick={() => setError(null)}>
-              Dismiss
+          pinned to the window's foot, so it is in view wherever the page is scrolled (#348).
+          Always in the page, out of sight while it has nothing to say: a screen reader announces
+          words put into a status region it already knows, not a region that arrives full (#351).
+          The words alone are the region, so the buttons are not read out with them. */}
+      <div className={`unsaved-bar${barShown ? ' shown' : ''}${dirty ? ' pending' : ''}`}>
+        <span className={`unsaved-text${error && !busy ? ' error' : ''}`} role="status">
+          {busy ? 'Saving…' : (error ?? (dirty ? `Unsaved changes: ${panels.join(', ')}` : saved))}
+        </span>
+        {dirty && (
+          <>
+            <button type="button" className="secondary" disabled={busy} onClick={discard}>
+              Discard
             </button>
-          )}
-        </div>
-      )}
+            <button type="submit" disabled={busy}>
+              Save changes
+            </button>
+          </>
+        )}
+        {!dirty && !busy && error !== null && (
+          <button type="button" className="secondary" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        )}
+      </div>
       {/* Its three answers are plain buttons, so none of them submits the form it sits in. */}
       {blocker.state === 'blocked' && (
         <LeaveDialog

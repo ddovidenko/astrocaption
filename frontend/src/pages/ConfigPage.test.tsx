@@ -274,7 +274,11 @@ describe('ConfigPage', () => {
 
   // #348: the page never saves on its own, so what is not saved yet is always in view.
   describe('unsaved changes', () => {
-    const bar = () => screen.queryByRole('status')
+    /** The bar's words, or null while it has none: the status region itself never leaves the page (#351). */
+    const bar = () => {
+      const region = screen.getByRole('status')
+      return region.textContent ? region : null
+    }
     const missing = () => screen.getByLabelText(/^\s*Show missing entries to visitors/)
 
     it('no bar and no Save button while the page matches what is saved', async () => {
@@ -292,6 +296,62 @@ describe('ConfigPage', () => {
       fireEvent.click(missing())
       fireEvent.change(title, { target: { value: 'Sky' } })
       expect(bar()).toBeNull()
+    })
+
+    it('the status region is in the page before it has anything to say, and is the one that speaks (#351)', async () => {
+      const { title } = await mount()
+      const region = screen.getByRole('status')
+      expect(region.textContent).toBe('')
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      expect(screen.getByRole('status')).toBe(region)
+      expect(region.textContent).toBe('Unsaved changes: Site') // the words alone, not the buttons
+    })
+
+    it('a saved title with spaces around it is not an unsaved change (#351)', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, site_title: ' Sky ', watermark_text: ' me ' })
+      await mount()
+      expect(bar()).toBeNull()
+    })
+
+    it('the focus goes back to the field that was edited, not the last one passed on the way to the bar (#351)', async () => {
+      const { title } = await mount()
+      title.focus()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      screen.getByLabelText('Key').focus() // Tab passes the fields after the edited one
+      const discard = screen.getByRole('button', { name: 'Discard' })
+      discard.focus()
+      fireEvent.click(discard)
+      expect(document.activeElement).toBe(title)
+    })
+
+    it('Discard and a save that landed hand the focus back to the field the owner came from (#351)', async () => {
+      const { title } = await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_title: 'Newer sky' })
+      const use = (name: string) => {
+        const button = screen.getByRole('button', { name })
+        button.focus()
+        fireEvent.click(button)
+      }
+      title.focus()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      use('Discard')
+      expect(document.activeElement).toBe(title)
+      fireEvent.change(title, { target: { value: 'Newer sky' } })
+      use('Save changes')
+      await screen.findByText('Saved.')
+      expect(document.activeElement).toBe(title)
+    })
+
+    it('a refused save leaves the focus on Save changes', async () => {
+      const { title } = await mount()
+      vi.mocked(api.updateConfig).mockRejectedValue(new ApiError(500, 'The settings could not be saved.'))
+      title.focus()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      const save = screen.getByRole('button', { name: 'Save changes' })
+      save.focus()
+      fireEvent.click(save)
+      await screen.findByText('The settings could not be saved.')
+      expect(document.activeElement).toBe(save)
     })
 
     it('Discard puts every field back and sends nothing', async () => {
@@ -362,6 +422,7 @@ describe('ConfigPage', () => {
       expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
       expect(bar()).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
     })
 
     it('warns on closing the tab only while unsaved', async () => {
@@ -415,6 +476,52 @@ describe('ConfigPage', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(router.state.location.pathname).toBe('/config')
       expect(screen.getByRole('status').textContent).toContain('Unsaved changes: Site')
+    })
+
+    it('Stay and Escape hand the focus back to where it was when the question opened (#351)', async () => {
+      const { title, router } = await mount()
+      title.focus()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      await leave(router)
+      answer('Stay')
+      expect(document.activeElement).toBe(title)
+      await leave(router)
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      expect(document.activeElement).toBe(title)
+    })
+
+    it('a field the browser will not accept keeps the focus the browser gave it (#351)', async () => {
+      const { title, router } = await mount()
+      const key = screen.getByLabelText('Key') // any field but the one the focus came from
+      title.focus()
+      fireEvent.change(title, { target: { value: '' } })
+      await leave(router)
+      // jsdom's reportValidity does not move the focus as a browser does; stand in for it.
+      const report = vi.spyOn(HTMLFormElement.prototype, 'reportValidity').mockImplementation(() => {
+        key.focus()
+        return false
+      })
+      try {
+        answer('Save and leave')
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(document.activeElement).toBe(key)
+      } finally {
+        report.mockRestore()
+      }
+    })
+
+    it('during a save the question holds the focus and Tab goes nowhere; a refusal gives it back to Stay (#351)', async () => {
+      let refuse!: (reason: Error) => void
+      vi.mocked(api.updateConfig).mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+      const { title, router } = await mount()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await leave(router) // the save is still running: the three answers are disabled
+      expect(document.activeElement).toBe(dialog())
+      expect(fireEvent.keyDown(dialog(), { key: 'Tab' })).toBe(false) // the key was spent
+      expect(fireEvent.keyDown(dialog(), { key: 'Tab', shiftKey: true })).toBe(false)
+      await act(async () => refuse(new ApiError(500, REFUSED)))
+      expect(document.activeElement).toBe(within(dialog()).getByRole('button', { name: 'Stay' }))
     })
 
     it('Leave without saving goes, sending nothing', async () => {

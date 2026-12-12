@@ -322,6 +322,16 @@ describe('ColorField placement', () => {
     expect(screen.getByRole('dialog').className).toBe('popover popover-up')
   })
 
+  it('opens upwards when the room below is past the foot of the window (#351)', () => {
+    // A tall config-page panel: 600 px of it below the swatch row, but the window ends 100 px
+    // under the row, so a picker opened downwards would be out of sight until the page is scrolled.
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(700)
+    mockRects({ left: 10, bottom: 600 }, { right: 1000, bottom: 1200 })
+    const f = mount()
+    f.open()
+    expect(screen.getByRole('dialog').className).toBe('popover popover-up')
+  })
+
   it('the Escape that closes the picker goes no further (#104)', () => {
     const f = mount()
     f.open()

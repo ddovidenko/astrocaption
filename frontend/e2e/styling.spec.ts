@@ -161,6 +161,10 @@ test('leaving the config page with unsaved changes asks first', async ({ page })
   const missing = page.getByLabel(/Show missing entries to visitors/)
   await expect(missing).not.toBeChecked()
   await expect(save).toHaveCount(0)
+  // #351: the status region is in the page, empty, before there is anything to say, so that a
+  // screen reader announces the words when they come; the bar around it is out of sight.
+  await expect(page.getByRole('status')).toHaveText('')
+  await expect(page.locator('.unsaved-bar.shown')).toHaveCount(0)
 
   await missing.check()
   await expect(page.getByRole('status')).toContainText('Unsaved changes: Catalogues')
@@ -174,6 +178,7 @@ test('leaving the config page with unsaved changes asks first', async ({ page })
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(/\/config$/)
   await expect(missing).toBeChecked()
+  await expect(page.getByRole('link', { name: 'Gallery' })).toBeFocused() // back where it came from (#351)
 
   await page.goBack() // the browser's Back is held as a link is
   await expect(dialog).toBeVisible()
@@ -187,5 +192,42 @@ test('leaving the config page with unsaved changes asks first', async ({ page })
 
   await page.getByRole('link', { name: 'Config' }).click()
   await expect(missing).not.toBeChecked()
-  await expect(page.getByRole('status')).toHaveCount(0)
+  await expect(page.getByRole('status')).toHaveText('')
+})
+
+// #351: with the unsaved-changes bar up, a colour picker opened low in the window used to have
+// its hex row under the bar. Wherever it opens, every control in it must be the thing under the
+// pointer. Nothing here is saved.
+test('a colour picker opened next to the unsaved-changes bar is not covered by it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 })
+  await ensureSetUpAndSignedIn(page)
+  await page.goto('/config')
+  await page.getByLabel(/Show missing entries to visitors/).check()
+  const bar = page.locator('.unsaved-bar.shown')
+  await expect(bar).toBeVisible()
+  const swatches = page.locator('form.config .swatch')
+  const count = await swatches.count()
+  expect(count).toBeGreaterThan(0)
+  for (let i = 0; i < count; i++) {
+    const swatch = swatches.nth(i)
+    // The swatch just above the bar: the place where a picker opened downwards meets it.
+    await swatch.evaluate((el, barTop) => {
+      el.scrollIntoView({ block: 'end' })
+      window.scrollBy(0, el.getBoundingClientRect().bottom - barTop + 8)
+    }, (await bar.boundingBox())!.y)
+    await swatch.click()
+    const popover = page.locator('.popover')
+    await expect(popover).toBeVisible()
+    const onTop = await popover.evaluate((el) =>
+      [...el.querySelectorAll('input, button')].map((control) => {
+        const r = control.getBoundingClientRect()
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return hit !== null && control.contains(hit)
+      }),
+    )
+    expect(onTop.length).toBeGreaterThan(0)
+    expect(onTop, `picker ${i}`).not.toContain(false)
+    await page.keyboard.press('Escape')
+    await expect(popover).toHaveCount(0)
+  }
 })

@@ -43,7 +43,9 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   const next = overridesFromStyleForm(form.style)
   if (!sameOverrides(next, config.default_style)) body.default_style = next
   const title = form.siteTitle.trim()
-  if (!locked('site_title') && title !== config.site_title) body.site_title = title
+  // Against the saved value trimmed too: a hand-edited config.json with spaces around the title
+  // is not a change the owner made (#351).
+  if (!locked('site_title') && title !== config.site_title.trim()) body.site_title = title
   const mb = form.uploadMb.trim()
   if (!locked('max_upload_mb') && mb !== '' && mb !== String(config.max_upload_mb)) {
     body.max_upload_mb = Number(mb)
@@ -60,7 +62,7 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   }
   if (form.watermarkEnabled !== config.watermark_enabled) body.watermark_enabled = form.watermarkEnabled
   const mark = form.watermarkText.trim()
-  if (mark !== config.watermark_text) body.watermark_text = mark
+  if (mark !== config.watermark_text.trim()) body.watermark_text = mark
   if (form.watermarkCorner !== config.watermark_corner) body.watermark_corner = form.watermarkCorner
   if (form.watermarkFont !== config.watermark_font) body.watermark_font = form.watermarkFont
   if (form.cataloguesShowMissing !== config.catalogues_show_missing) body.catalogues_show_missing = form.cataloguesShowMissing
