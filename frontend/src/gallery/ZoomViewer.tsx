@@ -1,5 +1,5 @@
 import OpenSeadragon from 'openseadragon'
-import { useEffect, useEffectEvent, useImperativeHandle, useRef, type Ref } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react'
 import { layers, zoomLabel, type Picture } from './tileSource'
 
 export interface ZoomState {
@@ -60,11 +60,16 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   // What the page was last told. OpenSeadragon animates on every frame of a pan as well as of
   // a zoom; the page hears only when what it shows would change.
   const told = useRef('')
+  // Whether what the viewer holds is the picture the page asks for. Not so from the moment
+  // other addresses arrive until they have opened, a frame or more later (and the previews'
+  // download on top): meanwhile the viewer still holds the previous picture, whose zoom is
+  // not the new one's to show and which no command may move.
+  const current = useRef(false)
 
   const report = useEffectEvent(() => {
     const v = viewer.current
     const count = v?.world.getItemCount() ?? 0
-    if (!v || count === 0) return
+    if (!v || count === 0 || !current.current) return
     const top = v.world.getItemAt(count - 1)
     const zoom = v.viewport.getZoom()
     const state: ZoomState = {
@@ -129,6 +134,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     })
     viewer.current = v
     v.addHandler('open', () => {
+      current.current = true
       v.viewport.goHome(true)
       settle()
     })
@@ -160,6 +166,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       cancelAnimationFrame(fade.current)
       viewer.current = null
       opened.current = null
+      current.current = false
       v.destroy()
     }
   }, [])
@@ -187,6 +194,20 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     )
   })
 
+  const awaitPictures = useEffectEvent(() => {
+    const was = opened.current
+    if (was && sameAddress(was.plain, plain) && sameAddress(was.annotated, annotated)) return
+    current.current = false
+    told.current = ''
+    onZoom(null)
+  })
+  // Before the browser paints the page that asks for them, not at the open a frame later: the
+  // page never shows the previous picture's zoom beside the next picture's name, and a key
+  // pressed in between does nothing (a `1` there zoomed the picture about to be replaced).
+  useLayoutEffect(() => {
+    awaitPictures()
+  }, [plain, annotated])
+
   useEffect(() => {
     // One frame late, and cancelled if the component goes first: OpenSeadragon cannot call an
     // open back, and one that finishes on a destroyed viewer logs an assertion per layer. That
@@ -201,20 +222,23 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   }, [labels])
 
   useImperativeHandle(ref, () => {
+    // Nothing to command until the picture asked for is the one held (see `current`).
+    const held = () => (current.current ? viewer.current?.viewport : undefined)
     const zoomBy = (factor: number) => {
-      viewer.current?.viewport.zoomBy(factor)
-      viewer.current?.viewport.applyConstraints()
+      const viewport = held()
+      viewport?.zoomBy(factor)
+      viewport?.applyConstraints()
     }
     return {
       zoomIn: () => zoomBy(STEP),
       zoomOut: () => zoomBy(1 / STEP),
-      fit: () => void viewer.current?.viewport.goHome(),
+      fit: () => void held()?.goHome(),
       actual: () => {
-        const viewport = viewer.current?.viewport
+        const viewport = held()
         viewport?.zoomTo(viewport.getMaxZoom())
       },
       pan: (dx, dy) => {
-        const viewport = viewer.current?.viewport
+        const viewport = held()
         if (!viewport) return
         const view = viewport.getBounds()
         viewport.panBy(new OpenSeadragon.Point((dx * view.width) / 4, (dy * view.height) / 4))

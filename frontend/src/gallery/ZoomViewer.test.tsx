@@ -26,7 +26,7 @@ interface FakeViewer {
   panned: { x: number; y: number }[]
   /** Where the zoom stands, between the fake's whole picture (1) and its own pixels (2). */
   zoom: number
-  viewport: { goHome: ReturnType<typeof vi.fn>; zoomTo: ReturnType<typeof vi.fn> }
+  viewport: { goHome: ReturnType<typeof vi.fn>; zoomTo: ReturnType<typeof vi.fn>; zoomBy: ReturnType<typeof vi.fn> }
   fire(name: string, event?: object): void
   /** What OpenSeadragon does once the sources have loaded; `failing` is one that did not. */
   finish(failing?: number): void
@@ -191,6 +191,53 @@ describe('ZoomViewer', () => {
     rerender(<ZoomViewer {...props} labels={false} />)
     made[0]!.finish()
     expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 0, 0])
+  })
+
+  // The open itself waits a frame (see the component), and a frame can be long. Until the new
+  // picture is in, the viewer still holds the previous one: its zoom must not be shown as the
+  // new picture's, and a key must not zoom or pan it (the new picture then opens fitted, and
+  // the visitor's `1` is lost). On a slow CI runner the browser test pressed `1` in that gap.
+  it('from the moment another picture is asked for, its zoom is unknown and the commands wait', async () => {
+    const handle = { current: null as import('./ZoomViewer').ZoomViewerHandle | null }
+    const { props, rerender } = await show({ ref: handle })
+    const { viewport } = made[0]!
+    expect(props.onZoom).toHaveBeenLastCalledWith({ share: 0.5, atMin: true, atMax: false })
+    viewport.goHome.mockClear() // opening fits the picture
+    made.hold = true
+    const next = { preview: '/b', tiles: { ...tiles, url: '/u/{level}/{col}_{row}?v=1' } }
+    rerender(<ZoomViewer {...props} ref={handle} annotated={next} />)
+    // At once: no frame has passed and nothing has been opened yet.
+    expect(made[0]!.opened).toHaveLength(1)
+    expect(props.onZoom).toHaveBeenLastCalledWith(null)
+    const commands = () => {
+      handle.current!.actual()
+      handle.current!.zoomIn()
+      handle.current!.zoomOut()
+      handle.current!.fit()
+      handle.current!.pan(1, 0)
+    }
+    commands()
+    made[0]!.fire('animation') // the previous picture, still moving
+    await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(2))
+    commands() // opening: the previews are still on their way
+    expect(viewport.zoomTo).not.toHaveBeenCalled()
+    expect(viewport.zoomBy).not.toHaveBeenCalled()
+    expect(viewport.goHome).not.toHaveBeenCalled()
+    expect(made[0]!.panned).toEqual([])
+    expect(props.onZoom).toHaveBeenLastCalledWith(null)
+    made[0]!.finish()
+    expect(props.onZoom).toHaveBeenLastCalledWith({ share: 0.5, atMin: true, atMax: false })
+    handle.current!.actual()
+    expect(viewport.zoomTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the zoom it reported when the same pictures are handed over again', async () => {
+    const onZoom = vi.fn()
+    const { props, rerender } = await show({ onZoom })
+    onZoom.mockClear()
+    rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: { ...tiles } }} />)
+    await frame()
+    expect(onZoom).not.toHaveBeenCalled()
   })
 
   it('says the zoom is unknown while a picture is opening', async () => {
