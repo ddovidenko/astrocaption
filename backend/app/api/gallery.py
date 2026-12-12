@@ -159,7 +159,9 @@ def gallery_item(
     v = quote(rec.exported_at)
     if settings is not None and active_watermark(settings) is not None:
         shown = public_version(previews_dir(settings, rec.id)) or v
-        download = public_version(download_dir(settings, rec.id))
+        # Its meta.json alone would offer a link that answers 404 (#333).
+        there = download_exists(settings, rec.id)
+        download = public_version(download_dir(settings, rec.id)) if there else None
         return GalleryItem(
             id=rec.id,
             title=rec.title,

@@ -1250,3 +1250,19 @@ def test_a_watermark_that_is_on_but_unusable_shows_nothing_rather_than_clean_pic
         ):
             resp = visitor.get(url)
             assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, url
+
+
+def test_no_download_link_while_the_stamped_download_file_is_missing(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    # #333: the set's meta.json alone would have offered a link that answers 404.
+    from app.public_files import download_dir
+
+    with marked_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        with make_client(on, lambda: fake_solver) as visitor:
+            assert visitor.get(f"/api/gallery/{image['id']}").json()["export_url"]
+            (download_dir(on, image["id"]) / "annotated.jpg").unlink()
+            assert visitor.get(f"/api/gallery/{image['id']}").json()["export_url"] is None
+            assert visitor.get("/api/gallery").json()["items"][0]["export_url"] is None
