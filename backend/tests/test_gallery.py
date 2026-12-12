@@ -1127,6 +1127,20 @@ def test_copies_stamped_with_the_old_text_are_served_until_the_new_ones_are_in(
         assert fresh["zoom"]["annotated"] is not None
 
 
+def test_an_image_whose_stamped_preview_was_deleted_is_not_in_the_gallery(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    # #343: its meta.json alone no longer makes a stamped set; the picture would have been a 404.
+    with marked_app(settings, fake_solver) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        with make_client(on, lambda: fake_solver) as visitor:
+            assert [i["id"] for i in visitor.get("/api/gallery").json()["items"]] == [image["id"]]
+            (on.renders_dir / image["id"] / "public" / "previews" / "preview.jpg").unlink()
+            assert visitor.get("/api/gallery").json()["items"] == []
+            assert visitor.get(f"/api/gallery/{image['id']}").status_code == 404
+
+
 def test_without_a_watermark_the_gallery_serves_the_owners_files_as_before(
     client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:

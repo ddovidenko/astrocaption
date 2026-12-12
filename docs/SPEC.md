@@ -326,6 +326,36 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the preview is (a 16-bit or float picture is scaled from its full range), and is not cut
   after an annotated cut that failed. A value changed by a hand edit of `config.json` is
   honoured for serving at once and for cutting and removing at the next start.
+- **Gallery copies and what the owner is told (#333).** A published image's *gallery copies*
+  are what the tile worker makes of it: its annotated tiles; with a watermark, its stamped
+  previews and stamped download; with unlabelled zoom, its plain tiles. The owner's `ImageOut`
+  carries `gallery`: null when nothing of the image is public (not published, no export files,
+  the public gallery off, a watermark on with no text), else `{state, effect}`:
+  - `state`: `ok` (every copy the settings ask for is current), `preparing` (something is not
+    current and the image is queued, being worked on, or waiting for its retry), `failed`
+    (something is not current and the worker has given up on it).
+  - `effect`: what visitors lack meanwhile, the first that applies, null when `ok`: `hidden`
+    (a watermark is on and there are no stamped previews, so the image is not in the
+    gallery); `outdated` (the stamped previews are an earlier export's or an earlier mark's,
+    and are what visitors see); `no_zoom` (the annotated tiles are not current; the viewer
+    shows the 2048 px preview); `no_download` (the stamped download is not current);
+    `no_plain_zoom` (the unlabelled tiles are not current).
+  The response never carries the reason: the traceback is in the server log at each failed
+  attempt (`tiles: cutting … failed`, `tiles: stamping … failed`), and `tiles: giving up on …`
+  marks the point of giving up. A failed attempt is tried **once** more on its own after 60
+  seconds (`tile_worker.RETRY_DELAY_SECONDS`); both of an image's queue stages failing in one
+  pass are one attempt. After a second failure the image is `failed` until it is queued
+  again: by the owner's retry, a publish, an export, a watermark or unlabelled-zoom change, or
+  a restart. Failures are kept in memory only (a restart queues everything missing anyway),
+  together with what the settings asked for at the time, so a failure to stamp is not held
+  against an image once the watermark is off. An image that lacks something while nothing is
+  queued for it and no failure is remembered (a stamped file deleted by hand) is queued when
+  its state is read, and reads as `preparing`: this is the one owner GET with a side effect.
+  A stamped set counts as present, for the gallery and for the worker, only with its picture
+  files (`preview.jpg` and `annotated_preview.jpg`; `annotated.jpg`), not on its `meta.json`
+  alone. An export that fails after its render queues a published image, since the file may
+  have been replaced with its stamp unwritten. The Images page shows all of this from the
+  next change on (card line, page notice, Retry).
 - Routes: signed out, `/` is the gallery; `/gallery` and `/gallery/:id` work signed in and out,
   so the owner sees exactly what visitors see; `/login` is unchanged.
 - Crawlers and link previews (#187): the server fills the shell's head for `/`, `/gallery` and
@@ -866,8 +896,15 @@ Owner (cookie session):
   `{items: ImageOut[], next}`, paged and searched exactly like `GET /gallery`; `status=solving`
   is every row the page polls (`pending` too); the gallery takes `q`, `kind`, `since` and
   `until` like the owner's list, and accepts and ignores `status` and `published`, so an owner
-  filter can never widen what a visitor sees;
-  `GET /images/{id}`, `DELETE /images/{id}`
+  filter can never widen what a visitor sees; the owner's list also takes `gallery=not_ready`
+  (#333): the published images whose gallery copies are `failed` or `preparing` (both, so an
+  image stays listed while it is retried), an empty page when there are none;
+  `GET /images/{id}`, `DELETE /images/{id}`. Every `ImageOut` carries `gallery` (§ 5.5)
+- `GET /images/gallery-problems` → `{failed, preparing}`: how many published images are in
+  each of those states (#333)
+- `POST /images/{id}/gallery-retry` → the image, its failure forgotten and its copies queued;
+  409 `Publish the image first.` for an unpublished one. `POST /images/gallery-retry` →
+  `{queued}`: the same for every `failed` image
 - `PUT /images/{id}/published` {published} → the updated image; 409 when publishing without an export (§ 5.5)
 - `PUT /images/{id}/title` {title} → the updated image; trimmed, 1–200 characters, else 422; the same
   name again does not stamp `updated_at`, nor does a rename while a solve is queued or running (#231)

@@ -525,6 +525,32 @@ def is_one_line(text: str) -> bool:
 MAX_UPLOAD_MB = 1024  # the bounds config.json is clamped to and PUT /api/config validates
 
 
+#: Whether a published image's gallery copies (its zoom tiles and, with a watermark, its stamped
+#: previews and download) are all made, being made, or could not be made (#333).
+GalleryState = Literal["ok", "preparing", "failed"]
+#: What visitors lack meanwhile, the gravest first: the image is not in the gallery at all;
+#: they see the previous export or the previous mark; no zoom; no download; no zoom with the
+#: labels off.
+GalleryEffect = Literal["hidden", "outdated", "no_zoom", "no_download", "no_plain_zoom"]
+
+
+class GalleryCopies(BaseModel):
+    state: GalleryState
+    #: None exactly when the state is ``ok``. Never the reason: that is in the server log.
+    effect: GalleryEffect | None
+
+
+class GalleryProblems(BaseModel):
+    """How many published images are in each state that is not ``ok``."""
+
+    failed: int
+    preparing: int
+
+
+class GalleryRetryOut(BaseModel):
+    queued: int
+
+
 class ImageOut(BaseModel):
     id: str
     title: str
@@ -556,6 +582,9 @@ class ImageOut(BaseModel):
     original_url: str
     annotated_preview_url: str | None
     export_url: str | None
+    #: The state of its gallery copies; None when nothing of it is public (not published, no
+    #: export files, the public gallery off, a watermark switched on with no text).
+    gallery: GalleryCopies | None = None
 
 
 class ObjectOut(BaseModel):

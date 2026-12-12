@@ -14,11 +14,12 @@ import asyncio
 import logging
 import shutil
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 
 from .config import Settings, SettingsSource
 from .db import Database
-from .models import ImageRecord
+from .gallery_copies import applies, effect_of
+from .models import GalleryCopies, GalleryEffect, ImageRecord
 from .public_files import (
     download_is_current,
     jpeg_subsampling,
@@ -40,15 +41,28 @@ from .tiles import (
     remove_set,
     tiles_dir,
 )
-from .watermark import active_watermark, stamp, watermark_blocked
+from .watermark import active_watermark, stamp, watermark_blocked, watermark_digest
 
 log = logging.getLogger(__name__)
+
+
+class _NoState:
+    """Nothing of the image is public, so its copies have no state (not "lacks nothing")."""
+
+
+_NO_STATE = _NoState()
 
 # What is queued for an image, in the order it is worked through: every waiting image's
 # stamped previews (small pictures, moments each) before anyone's full-size work, so that
 # switching the watermark on empties the gallery for seconds and not for the whole re-cut.
 PREVIEWS, FULL = "previews", "full"
 _STAGE_ORDER = {PREVIEWS: 0, FULL: 1}
+
+#: How long after an image's failed attempt it is tried once more on its own (#333). Long
+#: enough for a moment's disk pressure to pass; one retry only, because each attempt at a
+#: full-size set decodes a whole picture and a damaged file will never cut. Read when the
+#: retry is scheduled.
+RETRY_DELAY_SECONDS: float = 60
 
 
 class TileWorker:
@@ -67,6 +81,17 @@ class TileWorker:
         self._task: asyncio.Task[None] | None = None
         #: Removals under way. Held here because the loop keeps only a weak reference to a task.
         self._removals: set[asyncio.Task[None]] = set()
+        # What the owner is told (#333). In memory only: a restart queues everything that is
+        # missing again, so a failure never needs to outlive the process.
+        #: The image off the queue and being worked on now.
+        self._active: str | None = None
+        #: Images whose automatic retry is waiting, with the timer that will queue them.
+        self._retries: dict[str, asyncio.TimerHandle] = {}
+        #: Images that have had their automatic retry since they were last queued from outside.
+        self._retried: set[str] = set()
+        #: Images given up on, each with what the settings asked for when it failed: a failure
+        #: to stamp says nothing once the watermark is off.
+        self._failed: dict[str, tuple[str, bool]] = {}
 
     @property
     def settings(self) -> Settings:
@@ -129,10 +154,30 @@ class TileWorker:
             self._task = None
         for removal in list(self._removals):
             removal.cancel()
+        for retry in self._retries.values():
+            retry.cancel()
+        self._retries.clear()
 
     def enqueue(self, image_id: str) -> None:
         """Queue an image's work: its stamped previews first when there is a watermark, then
-        its full-size sets. A stage already waiting for that image is not queued twice."""
+        its full-size sets. A stage already waiting for that image is not queued twice.
+
+        Every caller of this means "start over" (a publish, an export, a changed setting, the
+        owner's Retry): what is remembered of earlier failures goes, so the image gets its
+        automatic retry again."""
+        self.forget(image_id)
+        self._queue_stages(image_id)
+
+    def forget(self, image_id: str) -> None:
+        """Drop what is remembered of an image's failures and call off its waiting retry,
+        without queueing anything: for an image unpublished or deleted."""
+        self._failed.pop(image_id, None)
+        self._retried.discard(image_id)
+        retry = self._retries.pop(image_id, None)
+        if retry is not None:
+            retry.cancel()
+
+    def _queue_stages(self, image_id: str) -> None:
         stages = (PREVIEWS, FULL) if active_watermark(self.settings) else (FULL,)
         for stage in stages:
             if (stage, image_id) not in self._queued:
@@ -184,17 +229,126 @@ class TileWorker:
         while True:
             _, _, stage, image_id = await self._queue.get()
             self._queued.discard((stage, image_id))
+            self._active = image_id
             try:
                 if stage == PREVIEWS:
                     await self._previews(image_id)
                 else:
                     await self.process(image_id)
+                await self._settle(image_id)
             except asyncio.CancelledError:
                 raise
             except Exception:  # pragma: no cover - last-resort guard
                 log.exception("tile worker crashed on image %s", image_id)
+                self._failed_attempt(image_id)
             finally:
+                self._active = None
                 self._queue.task_done()
+
+    # -- what the owner is told (#333) --------------------------------------------------
+
+    def _wanted(self) -> tuple[str, bool]:
+        """What the settings ask for beyond the annotated set: a failure is remembered with
+        it, and counts only while it is still what is asked for."""
+        settings = self.settings
+        return (watermark_digest(settings), settings.public_plain_zoom)
+
+    def _failed_attempt(self, image_id: str) -> None:
+        """An attempt at an image's copies failed. The first time since it was queued from
+        outside it is tried once more, after a wait; the second time it is given up on and
+        remembered. Both of an image's stages failing in one pass are one attempt: the second
+        finds the retry already waiting."""
+        if image_id in self._retries or image_id in self._failed:
+            return
+        if image_id not in self._retried:
+            self._retried.add(image_id)
+            self._retries[image_id] = asyncio.get_running_loop().call_later(
+                RETRY_DELAY_SECONDS, self._retry, image_id
+            )
+            return
+        self._failed[image_id] = self._wanted()
+        log.error(
+            "tiles: giving up on %s; retry it from the Images page, or it is tried again at "
+            "the next export or start",
+            image_id,
+        )
+
+    def _retry(self, image_id: str) -> None:
+        """The automatic retry: the image's stages again, with what is remembered kept. An
+        image no longer a visitor's to see is skipped when its turn comes, as any other."""
+        self._retries.pop(image_id, None)
+        if self._task is not None:
+            self._queue_stages(image_id)
+
+    async def _settle(self, image_id: str) -> None:
+        """After a stage that did not crash: if something is remembered of the image and it
+        now lacks nothing, or is no longer anyone's to see, forget it."""
+        if not (image_id in self._failed or image_id in self._retried or image_id in self._retries):
+            return
+        rec = self.db.get_image(image_id)
+        if rec is None or await asyncio.to_thread(self._lacks, rec) in (_NO_STATE, None):
+            self.forget(image_id)
+
+    def _lacks(self, rec: ImageRecord) -> GalleryEffect | _NoState | None:
+        settings = self.settings
+        return effect_of(settings, rec) if applies(settings, rec) else _NO_STATE
+
+    def is_preparing(self, image_id: str) -> bool:
+        """A stage of the image is queued, it is the one being worked on, or its automatic
+        retry is waiting."""
+        return (
+            self._active == image_id
+            or image_id in self._retries
+            or any((stage, image_id) in self._queued for stage in _STAGE_ORDER)
+        )
+
+    async def gallery_of(self, recs: Sequence[ImageRecord]) -> dict[str, GalleryCopies | None]:
+        """The state of each record's gallery copies, by id: None where nothing of it is
+        public, else whether its copies are all made, being made or given up on, with what
+        visitors lack meanwhile. The disk is read in one thread hop.
+
+        A record that lacks something while nothing is queued for it and no failure is
+        remembered (a stamped file deleted by hand, a set that went old with nothing to queue
+        it) is queued here and reported as being made: looking is what mends it. A remembered
+        failure is never queued this way."""
+
+        def read() -> list[GalleryEffect | _NoState | None]:
+            return [self._lacks(rec) for rec in recs]
+
+        lacking = await asyncio.to_thread(read)
+        wanted = self._wanted()
+        out: dict[str, GalleryCopies | None] = {}
+        for rec, effect in zip(recs, lacking, strict=True):
+            if isinstance(effect, _NoState):
+                out[rec.id] = None
+            elif effect is None:
+                out[rec.id] = GalleryCopies(state="ok", effect=None)
+            elif self.is_preparing(rec.id):
+                out[rec.id] = GalleryCopies(state="preparing", effect=effect)
+            elif self._failed.get(rec.id) == wanted:
+                out[rec.id] = GalleryCopies(state="failed", effect=effect)
+            else:
+                self.enqueue(rec.id)
+                out[rec.id] = GalleryCopies(state="preparing", effect=effect)
+        return out
+
+    async def gallery_one(self, rec: ImageRecord) -> GalleryCopies | None:
+        return (await self.gallery_of([rec]))[rec.id]
+
+    async def not_ready(self) -> tuple[list[str], list[str]]:
+        """The published images whose copies are given up on, and those being made."""
+        recs = await asyncio.to_thread(self.db.published_images)
+        states = await self.gallery_of(recs)
+        failed = [i for i, s in states.items() if s is not None and s.state == "failed"]
+        preparing = [i for i, s in states.items() if s is not None and s.state == "preparing"]
+        return failed, preparing
+
+    async def retry_failed(self) -> int:
+        """Queue every image given up on; how many that was."""
+        failed, _ = await self.not_ready()
+        for image_id in failed:
+            self.enqueue(image_id)
+        return len(failed)
 
     # -- one image --------------------------------------------------------------------
 
@@ -236,8 +390,10 @@ class TileWorker:
                     await self._drop_deleted(image_id)
                 else:
                     # Without stamped previews the image is not in the gallery: never a clean
-                    # picture in their place. Tried again at the next start or export.
+                    # picture in their place. Tried once more after a wait, then left for the
+                    # owner's Retry, the next export or the next start.
                     log.exception("tiles: stamping %s failed", image_id)
+                    self._failed_attempt(image_id)
                 return False
             return True
 
@@ -270,9 +426,10 @@ class TileWorker:
                 if self.db.get_image(image_id) is None:
                     await self._drop_deleted(image_id)  # which may be all that made it fail
                     return False
-                # Left without that set; the viewer falls back to the preview. Tried again at
-                # the next start or export.
+                # Left without that set; the viewer falls back to the preview. Tried once more
+                # after a wait, then left for the owner's Retry, the next export or the next start.
                 log.exception("tiles: cutting %s failed", what)
+                self._failed_attempt(image_id)
                 return False
             after = self.db.get_image(image_id)
             if after is None:
@@ -344,6 +501,7 @@ class TileWorker:
     async def _drop_deleted(self, image_id: str) -> None:
         """The image was deleted while its cut ran. The delete stays the last word: whatever
         the cut wrote goes, and only that (the upload's directory is the delete route's)."""
+        self.forget(image_id)
         await asyncio.to_thread(shutil.rmtree, render_dir(self.settings, image_id), True)
         log.info("tiles: %s was deleted during its cut", image_id)
 

@@ -416,6 +416,25 @@ Other setups (a Cloudflare Tunnel, Tailscale, a reverse proxy on another machine
 two rules: the proxy terminates https and sends the two forwarded headers, and nothing but the
 proxy can reach the app's port.
 
+## A published image is missing from the gallery, or has no zoom
+
+The pictures visitors get (the zoom tiles and, with a watermark, the watermarked previews and
+download) are made in the background after a publish or an export. If one cannot be made, the
+image stays published but visitors get less: no zoom, or, with a watermark on, the image is
+left out of the gallery until its watermarked copy exists (never shown without the mark).
+
+The server tries once more after a minute and then stops. Look in the log:
+
+```
+docker compose logs app | grep "tiles:"
+```
+
+`tiles: cutting <id> failed` and `tiles: stamping <id> failed` carry the reason; `tiles: giving
+up on <id>` means the retry failed too. The usual causes are a full disk and a `data/renders`
+directory the container's user cannot write to. Once that is fixed, any of these tries again:
+exporting the image, unpublishing and publishing it, or restarting the container (which looks
+for everything that is missing).
+
 ## Getting help
 
 - Questions about installing or running it (Docker, a reverse proxy, the nova key, a lockout) go to
