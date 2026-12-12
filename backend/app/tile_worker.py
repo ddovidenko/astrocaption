@@ -164,7 +164,10 @@ class TileWorker:
 
         Every caller of this means "start over" (a publish, an export, a changed setting, the
         owner's Retry): what is remembered of earlier failures goes, so the image gets its
-        automatic retry again."""
+        automatic retry again.
+
+        While the public gallery is off nothing is queued (#341): nothing serves the copies,
+        so none are made. Switching it on queues what is missing (``queue_stale``)."""
         self.forget(image_id)
         self._queue_stages(image_id)
 
@@ -178,6 +181,8 @@ class TileWorker:
             retry.cancel()
 
     def _queue_stages(self, image_id: str) -> None:
+        if not self.settings.public_gallery_enabled:
+            return
         stages = (PREVIEWS, FULL) if active_watermark(self.settings) else (FULL,)
         for stage in stages:
             if (stage, image_id) not in self._queued:
@@ -195,6 +200,8 @@ class TileWorker:
 
     def _stale(self) -> list[str]:
         settings = self.settings
+        if not settings.public_gallery_enabled:
+            return []  # nothing is anyone's to see (#341)
         return [
             rec.id
             for rec in self.db.published_images()
@@ -354,7 +361,10 @@ class TileWorker:
 
     def _visible(self, image_id: str) -> ImageRecord | None:
         # The gallery's rule (api.gallery.visible_image), repeated here because the API
-        # modules import this one.
+        # modules import this one. With the gallery off nothing is visible, so a job that was
+        # queued before the switch went off is dropped when it is reached (#341).
+        if not self.settings.public_gallery_enabled:
+            return None
         rec = self.db.get_image(image_id)
         if rec is None or not rec.published or not export_exists(self.settings, rec):
             return None
