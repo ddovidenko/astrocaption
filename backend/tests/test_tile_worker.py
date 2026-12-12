@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
+import shutil
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -10,9 +12,11 @@ import pytest
 from PIL import Image
 
 from app import tile_worker
-from app.config import Settings
+from app.config import Settings, SettingsSource
 from app.db import Database
+from app.models import GalleryCopies
 from app.storage import delete_image_files, image_dir, render_dir
+from app.tile_worker import TileWorker
 from app.tiles import annotated_is_current, cut_tiles, export_source, read_meta, tiles_dir
 from tests.conftest import make_tile_worker, publish_exported, seed_image
 
@@ -675,3 +679,336 @@ def test_a_failed_removal_under_public_names_the_image(
         _log_rm_error(None, str(path), PermissionError(13, "Permission denied"))
     assert "img-9/.public-abc-old/previews/preview.jpg: Permission denied" in caplog.text
     assert str(settings.data_dir) not in caplog.text
+
+
+# -- telling the owner, and trying again (#333) ---------------------------------------------
+
+
+class Switchable(SettingsSource):
+    """A settings source a test can change under a running worker."""
+
+    def __init__(self, first: Settings) -> None:
+        super().__init__(first)
+        self.now = first
+
+    def current(self) -> Settings:
+        return self.now
+
+
+def always_failing(monkeypatch: pytest.MonkeyPatch, name: str = "cut_tiles") -> list[int]:
+    """Make the worker's ``name`` fail every time; the returned list grows by one per call."""
+    calls: list[int] = []
+
+    def fail(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        raise OSError(28, "No space left on device", "/srv/data/renders/x")
+
+    monkeypatch.setattr(tile_worker, name, fail)
+    return calls
+
+
+async def settled(worker: TileWorker, pause: float = 0.05) -> None:
+    """Past the first attempt, the (shortened) wait and the automatic retry."""
+    await worker.drain()
+    await asyncio.sleep(pause)
+    await worker.drain()
+
+
+FAILED_NO_ZOOM = GalleryCopies(state="failed", effect="no_zoom")
+PREPARING_NO_ZOOM = GalleryCopies(state="preparing", effect="no_zoom")
+OK = GalleryCopies(state="ok", effect=None)
+
+
+def test_a_failed_cut_is_retried_once_and_then_remembered(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rec = publish_exported(settings, db)
+    calls = always_failing(monkeypatch)
+    monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.01)
+    seen: list[GalleryCopies | None] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await settled(worker)
+        seen.append(await worker.gallery_one(rec))
+        await asyncio.sleep(0.05)  # and no third attempt after that
+        await worker.drain()
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        asyncio.run(run())
+    assert len(calls) == 2
+    assert seen == [FAILED_NO_ZOOM]
+    assert caplog.text.count("giving up on img-1") == 1
+
+
+def test_an_image_waiting_for_its_retry_is_preparing(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    calls = always_failing(monkeypatch)  # the wait is left at a minute
+    seen: list[Any] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await worker.drain()
+        seen.append(await worker.gallery_one(rec))
+        seen.append(worker.is_preparing(rec.id))
+        await worker.stop()
+        await asyncio.sleep(0.02)
+
+    asyncio.run(run())
+    assert seen == [PREPARING_NO_ZOOM, True]
+    assert len(calls) == 1  # stopping called the retry off
+
+
+def test_a_retry_that_succeeds_leaves_nothing_remembered(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    real = cut_tiles
+    fail_next = [True]
+    calls: list[int] = []
+
+    def flaky(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        if fail_next[0]:
+            fail_next[0] = False
+            raise OSError(28, "No space left on device")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", flaky)
+    monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.01)
+    seen: list[Any] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await settled(worker)
+        seen.append(await worker.gallery_one(rec))
+        # A later failure is a first failure again: it gets its own automatic retry.
+        shutil.rmtree(tiles_dir(settings, rec.id, "annotated"))
+        fail_next[0] = True
+        before = len(calls)
+        worker.enqueue(rec.id)
+        await settled(worker)
+        seen.append(len(calls) - before)
+        seen.append(await worker.gallery_one(rec))
+        await worker.stop()
+
+    asyncio.run(run())
+    assert seen == [OK, 2, OK]
+
+
+def test_previews_and_full_size_failing_in_one_pass_is_one_attempt(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    calls = always_failing(monkeypatch, "make_previews")
+    seen: list[Any] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(on, db)
+        await worker.start()
+        await worker.drain()
+        # Both of its stages ran and failed, and it is still only waiting for its one retry.
+        seen.append((len(calls), await worker.gallery_one(rec)))
+        await worker.stop()
+
+    asyncio.run(run())
+    assert seen == [(2, GalleryCopies(state="preparing", effect="hidden"))]
+
+    monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.01)
+    del calls[:]
+
+    async def run_through() -> None:
+        worker = make_tile_worker(on, db)
+        await worker.start()
+        await settled(worker, 0.1)
+        seen.append((len(calls) > 2, await worker.gallery_one(rec)))
+        await worker.stop()
+
+    asyncio.run(run_through())
+    assert seen[1] == (True, GalleryCopies(state="failed", effect="hidden"))
+
+
+def test_enqueue_from_outside_starts_over(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    calls = always_failing(monkeypatch)
+    monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.01)
+    seen: list[Any] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await settled(worker)
+        assert await worker.gallery_one(rec) == FAILED_NO_ZOOM
+        worker.enqueue(rec.id)
+        seen.append(await worker.gallery_one(rec))
+        await settled(worker)
+        seen.append(len(calls))  # two before, and two again
+        seen.append(await worker.gallery_one(rec))
+        await worker.stop()
+
+    asyncio.run(run())
+    assert seen == [PREPARING_NO_ZOOM, 4, FAILED_NO_ZOOM]
+
+
+def test_a_queued_or_running_image_is_preparing(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    real = cut_tiles
+    seen: list[Any] = []
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        cutting, go_on = asyncio.Event(), threading.Event()
+
+        def held(*args: Any, **kwargs: Any) -> Any:
+            loop.call_soon_threadsafe(cutting.set)
+            go_on.wait(5)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(tile_worker, "cut_tiles", held)
+        worker = make_tile_worker(settings, db)
+        worker.enqueue(rec.id)  # queued, the worker not yet running
+        seen.append(await worker.gallery_one(rec))
+        await worker.start()
+        await cutting.wait()  # off the queue and in the middle of its cut
+        seen.append(await worker.gallery_one(rec))
+        go_on.set()
+        await worker.drain()
+        seen.append(await worker.gallery_one(rec))
+        await worker.stop()
+
+    asyncio.run(run())
+    assert seen == [PREPARING_NO_ZOOM, PREPARING_NO_ZOOM, OK]
+
+
+def test_reading_the_state_queues_what_nothing_else_would(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rec = publish_exported(settings, db)
+    seen: list[Any] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await worker.drain()
+        shutil.rmtree(tiles_dir(settings, rec.id, "annotated"))  # by hand; nothing queues it
+        seen.append(await worker.gallery_one(rec))
+        await worker.drain()
+        seen.append(await worker.gallery_one(rec))
+        # A remembered failure is never re-queued by a look: that is what Retry is for.
+        shutil.rmtree(tiles_dir(settings, rec.id, "annotated"))
+        calls = always_failing(monkeypatch)
+        monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.01)
+        assert await worker.gallery_one(rec) == PREPARING_NO_ZOOM
+        await settled(worker)
+        before = len(calls)
+        seen.append(await worker.gallery_one(rec))
+        seen.append(await worker.gallery_one(rec))
+        await settled(worker)
+        seen.append(len(calls) - before)
+        await worker.stop()
+
+    asyncio.run(run())
+    assert seen == [PREPARING_NO_ZOOM, OK, FAILED_NO_ZOOM, FAILED_NO_ZOOM, 0]
+
+
+def test_the_state_follows_todays_settings(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on = marked(settings)
+    rec = publish_exported(on, db)
+    always_failing(monkeypatch, "make_previews")
+    monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.01)
+    source = Switchable(on)
+    seen: list[Any] = []
+
+    async def run() -> None:
+        worker = TileWorker(db, source, asyncio.Lock())
+        await worker.start()
+        await settled(worker, 0.1)
+        seen.append(await worker.gallery_one(rec))
+        # The watermark goes off: what failed was stamping, and nothing asks for that now.
+        source.now = settings
+        seen.append(await worker.gallery_one(rec))
+        await worker.drain()
+        seen.append(await worker.gallery_one(rec))
+        # No state at all for what no visitor can see.
+        source.now = dataclasses.replace(settings, public_gallery_enabled=False)
+        seen.append(await worker.gallery_one(rec))
+        await worker.stop()
+
+    asyncio.run(run())
+    assert seen == [GalleryCopies(state="failed", effect="hidden"), PREPARING_NO_ZOOM, OK, None]
+
+
+def test_forget_and_stop_silence_a_waiting_retry(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    publish_exported(settings, db, "img-1")
+    publish_exported(settings, db, "img-2")
+    calls = always_failing(monkeypatch)
+    monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.03)
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await worker.drain()
+        assert len(calls) == 2  # one attempt each, both waiting
+        worker.forget("img-1")  # as unpublishing or deleting does
+        db.update_image("img-2", {"published": False})  # behind the worker's back
+        await asyncio.sleep(0.1)
+        await worker.drain()
+        assert not worker.is_preparing("img-1") and not worker.is_preparing("img-2")
+        await worker.stop()
+
+    with caplog.at_level(logging.ERROR, logger="app.tile_worker"):
+        caplog.clear()
+        asyncio.run(run())
+    assert len(calls) == 2  # neither retry cut anything
+    assert "giving up" not in caplog.text and "crashed" not in caplog.text
+
+
+def test_not_ready_and_retry_failed(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    publish_exported(settings, db, "img-1")
+    publish_exported(settings, db, "img-2")
+    real = cut_tiles
+
+    def full_disk(img: Image.Image, set_dir: Path, source: str, **kwargs: Any) -> Any:
+        if "img-1" in set_dir.parts:
+            raise OSError(28, "No space left on device")
+        return real(img, set_dir, source, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", full_disk)
+    monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 0.01)
+    seen: list[Any] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        await worker.start()
+        await settled(worker)
+        seen.append(await worker.not_ready())
+        monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 60)
+        seen.append(await worker.retry_failed())
+        seen.append(await worker.not_ready())
+        await worker.stop()
+
+    asyncio.run(run())
+    assert seen == [(["img-1"], []), 1, ([], ["img-1"])]
