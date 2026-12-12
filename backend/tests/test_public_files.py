@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import hashlib
 from pathlib import Path
@@ -10,6 +11,7 @@ from PIL import Image, ImageChops
 
 from app.config import Settings
 from app.db import Database
+from app.models import ImageRecord
 from app.public_files import (
     download_dir,
     download_exists,
@@ -24,7 +26,7 @@ from app.public_files import (
 from app.storage import render_dir
 from app.tiles import clear_partial_sets, export_source, plain_source, tile_encoding
 from app.watermark import active_watermark, watermark_digest
-from tests.conftest import publish_exported
+from tests.conftest import make_tile_worker, publish_exported
 
 
 def marked(settings: Settings, text: str = "sky.example.test", **more: object) -> Settings:
@@ -116,3 +118,38 @@ def test_removing_the_public_sets_takes_them_all_and_leaves_the_rest(settings: S
         assert not (render_dir(on, image_id) / "public").exists()
         assert (render_dir(on, image_id) / "annotated.jpg").is_file()
     assert clear_partial_sets(on) == 0  # and nothing was left half-removed
+
+
+def stamped_image(settings: Settings) -> tuple[Settings, ImageRecord]:
+    """A published image whose stamped previews and download the worker has made."""
+    db = Database(settings.db_path)
+    rec = publish_exported(settings, db)
+    on = marked(settings)
+
+    async def run() -> None:
+        worker = make_tile_worker(on, db)
+        await worker.start()
+        await worker.drain()
+        await worker.stop()
+
+    asyncio.run(run())
+    assert previews_are_current(on, rec) and download_is_current(on, rec)
+    return on, rec
+
+
+def test_previews_missing_a_picture_are_neither_there_nor_current(settings: Settings) -> None:
+    # #343: a meta.json that outlived its pictures named a set the gallery then could not serve.
+    on, rec = stamped_image(settings)
+    for name in ("annotated_preview.jpg", "preview.jpg"):
+        picture = previews_dir(on, rec.id) / name
+        kept = picture.read_bytes()
+        picture.unlink()
+        assert not previews_exist(on, rec.id) and not previews_are_current(on, rec), name
+        picture.write_bytes(kept)
+        assert previews_exist(on, rec.id) and previews_are_current(on, rec), name
+
+
+def test_a_download_missing_its_picture_is_neither_there_nor_current(settings: Settings) -> None:
+    on, rec = stamped_image(settings)
+    (download_dir(on, rec.id) / "annotated.jpg").unlink()
+    assert not download_exists(on, rec.id) and not download_is_current(on, rec)

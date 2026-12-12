@@ -66,26 +66,43 @@ def _source(set_dir: Path) -> str | None:
     return source if isinstance(source, str) and source else None
 
 
+#: The pictures each set holds. A set is whole only with them: a ``meta.json`` that outlived
+#: its pictures (deleted by hand, a restore that missed them) names nothing a visitor can be
+#: given, so it is neither "there" for the gallery nor "current" for the worker (#343).
+PREVIEW_FILES = ("preview.jpg", "annotated_preview.jpg")
+DOWNLOAD_FILES = ("annotated.jpg",)
+
+
+def _whole_source(set_dir: Path, files: tuple[str, ...]) -> str | None:
+    """What the set at ``set_dir`` was made from; None unless it and its pictures are there."""
+    source = _source(set_dir)
+    if source is None or not all((set_dir / name).is_file() for name in files):
+        return None
+    return source
+
+
 def previews_exist(settings: Settings, image_id: str) -> bool:
-    return _source(previews_dir(settings, image_id)) is not None
+    return _whole_source(previews_dir(settings, image_id), PREVIEW_FILES) is not None
 
 
 def download_exists(settings: Settings, image_id: str) -> bool:
-    return _source(download_dir(settings, image_id)) is not None
+    return _whole_source(download_dir(settings, image_id), DOWNLOAD_FILES) is not None
 
 
-def _is_current(set_dir: Path, settings: Settings, rec: ImageRecord) -> bool:
-    source = _source(set_dir)
+def _is_current(
+    set_dir: Path, files: tuple[str, ...], settings: Settings, rec: ImageRecord
+) -> bool:
+    source = _whole_source(set_dir, files)
     return source is not None and source == export_source(settings, rec)
 
 
 def previews_are_current(settings: Settings, rec: ImageRecord) -> bool:
-    """Made from the export now on disk with the watermark now set."""
-    return _is_current(previews_dir(settings, rec.id), settings, rec)
+    """Made from the export now on disk with the watermark now set, and all there."""
+    return _is_current(previews_dir(settings, rec.id), PREVIEW_FILES, settings, rec)
 
 
 def download_is_current(settings: Settings, rec: ImageRecord) -> bool:
-    return _is_current(download_dir(settings, rec.id), settings, rec)
+    return _is_current(download_dir(settings, rec.id), DOWNLOAD_FILES, settings, rec)
 
 
 def public_version(set_dir: Path) -> str | None:
