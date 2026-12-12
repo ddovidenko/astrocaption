@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -12,10 +13,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app import tile_worker
 from app.config import Settings, SettingsSource
 from app.db import Database
 from app.storage import render_dir
+from app.tile_worker import TileWorker
+from app.tiles import remove_all_tile_sets, tiles_dir
 from tests.conftest import FakeSolver, login, make_client, make_tile_worker, publish_exported
+from tests.test_config_api import owner_client, read_config
 from tests.test_gallery import published_image, wait_idle
 
 
@@ -88,3 +93,171 @@ def test_a_job_queued_before_the_gallery_went_off_is_dropped(
     asyncio.run(run())
     assert copies(settings, rec.id) == []
     assert not worker._failed and not worker._retries
+
+
+# -- the switch itself ------------------------------------------------------------------
+
+
+def seeded(settings: Settings) -> tuple[Database, str]:
+    """A published, exported image on ``settings``' data directory; its database and id."""
+    db = Database(settings.db_path)
+    settings.ensure_dirs()
+    db.init()
+    return db, publish_exported(settings, db).id
+
+
+def with_copies(settings: Settings, **more: Any) -> tuple[Database, str, Settings]:
+    """The same with every gallery copy made, under a watermark; the settings it was made under."""
+    on = dataclasses.replace(
+        settings, watermark_enabled=True, watermark_text="sky.example.test", **more
+    )
+    db, image_id = seeded(on)
+    asyncio.run(make_tile_worker(on, db).process(image_id))
+    assert copies(on, image_id) == ["tiles", "public"]
+    return db, image_id, on
+
+
+def off(settings: Settings) -> SettingsSource:
+    return SettingsSource(dataclasses.replace(settings, public_gallery_enabled=False))
+
+
+def wait_for(done: Any, what: str, timeout: float = 10.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not done():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"never happened: {what}")
+        time.sleep(0.02)
+
+
+def test_switching_the_gallery_off_removes_the_copies_and_on_makes_them_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        settings = client.app.state.settings_source.current()  # type: ignore[attr-defined]
+        _, image_id = seeded(settings)
+
+        def put(**body: object) -> None:
+            saved = client.put("/api/config", json=body)
+            assert saved.status_code == 200, saved.text
+
+        put(watermark_enabled=True, watermark_text="sky.example.test")  # queues what is missing
+        wait_idle(client)
+        assert copies(settings, image_id) == ["tiles", "public"]
+        home = render_dir(settings, image_id)
+        kept = sorted(p.name for p in home.iterdir() if p.name not in ("tiles", "public"))
+
+        put(public_gallery_enabled=False)
+        wait_for(lambda: copies(settings, image_id) == [], "the copies going")
+        assert sorted(p.name for p in home.iterdir()) == kept  # the owner's files, untouched
+        assert "annotated.jpg" in kept
+        assert client.get(f"/api/gallery/{image_id}").status_code == 404
+
+        put(public_gallery_enabled=True)
+        wait_idle(client)
+        assert copies(settings, image_id) == ["tiles", "public"]
+        item = client.get(f"/api/gallery/{image_id}")
+        assert item.status_code == 200 and item.json()["zoom"]["annotated"]
+
+
+def test_other_switches_queue_nothing_while_the_gallery_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        settings = client.app.state.settings_source.current()  # type: ignore[attr-defined]
+        assert client.put("/api/config", json={"public_gallery_enabled": False}).status_code == 200
+        _, image_id = seeded(settings)
+        for body in (
+            {"watermark_enabled": True, "watermark_text": "sky.example.test"},
+            {"public_plain_zoom": True},
+            {"watermark_enabled": False},
+        ):
+            assert client.put("/api/config", json=body).status_code == 200
+            wait_idle(client)
+            assert copies(settings, image_id) == []
+
+
+def test_a_follow_up_that_fails_does_not_fail_the_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        worker = client.app.state.tile_worker  # type: ignore[attr-defined]
+
+        def no_loop() -> None:
+            raise RuntimeError("no running event loop")
+
+        async def locked_database() -> int:
+            raise RuntimeError("database is locked")
+
+        monkeypatch.setattr(worker, "remove_gallery_copies_soon", no_loop)
+        monkeypatch.setattr(worker, "queue_stale", locked_database)
+        for value in (False, True):
+            saved = client.put("/api/config", json={"public_gallery_enabled": value})
+            assert saved.status_code == 200, saved.text
+            assert read_config(tmp_path)["public_gallery_enabled"] is value
+        assert "tiles: could not start removing the gallery copies" in caplog.text
+        assert "tiles: could not queue the gallery copies" in caplog.text
+
+
+def test_a_start_with_the_gallery_off_removes_the_copies_and_queues_nothing(
+    settings: Settings,
+) -> None:
+    db, image_id, on = with_copies(settings, public_plain_zoom=True)
+    worker = TileWorker(db, off(on), asyncio.Lock())
+
+    async def run() -> None:
+        await worker.start()
+        assert worker._queue.empty() and not worker._queued
+        await worker.stop()
+
+    asyncio.run(run())
+    assert copies(on, image_id) == []
+    assert (render_dir(on, image_id) / "annotated.jpg").is_file()
+    asyncio.run(run())  # nothing left to do, and nothing to trip over
+
+
+def test_the_removal_waits_for_a_cut_and_on_again_meanwhile_keeps_the_copies(
+    settings: Settings,
+) -> None:
+    db, image_id, on = with_copies(settings)
+    meta = tiles_dir(on, image_id, "annotated") / "meta.json"
+    stamp = meta.stat().st_mtime_ns
+
+    async def run(back_on: bool) -> None:
+        worker = TileWorker(db, off(on), asyncio.Lock())
+        async with worker.lock:  # a cut, or an export, is under way
+            worker.remove_gallery_copies_soon()
+            await asyncio.sleep(0.05)
+            assert copies(on, image_id) == ["tiles", "public"]
+            if back_on:
+                worker._source = SettingsSource(on)
+        await asyncio.gather(*worker._removals)
+
+    asyncio.run(run(back_on=True))
+    assert copies(on, image_id) == ["tiles", "public"] and meta.stat().st_mtime_ns == stamp
+    asyncio.run(run(back_on=False))
+    assert copies(on, image_id) == []
+
+
+def test_on_again_during_the_removal_queues_what_went(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, image_id, on = with_copies(settings)
+    worker = TileWorker(db, off(on), asyncio.Lock())
+
+    def and_on_again(current: Settings) -> int:
+        removed = remove_all_tile_sets(current)
+        worker._source = SettingsSource(on)  # the owner changed their mind mid-removal
+        return removed
+
+    monkeypatch.setattr(tile_worker, "remove_all_tile_sets", and_on_again)
+    asyncio.run(worker.remove_gallery_copies())
+    assert {image for _, image in worker._queued} == {image_id}
+
+
+def test_switching_off_forgets_every_failure(settings: Settings) -> None:
+    db, image_id, on = with_copies(settings)
+    worker = TileWorker(db, off(on), asyncio.Lock())
+    worker._failed[image_id] = ("digest", False)
+    worker._retried.add(image_id)
+    asyncio.run(worker.remove_gallery_copies())
+    assert not worker._failed and not worker._retried and not worker._retries

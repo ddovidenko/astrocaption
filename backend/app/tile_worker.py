@@ -37,6 +37,7 @@ from .tiles import (
     open_for_tiles,
     plain_is_current,
     plain_source,
+    remove_all_tile_sets,
     remove_plain_sets,
     remove_set,
     tiles_dir,
@@ -108,6 +109,13 @@ class TileWorker:
                 log.info("tiles: removed %d leftover set(s) of an interrupted cut", cleared)
         except Exception:
             log.exception("tiles: could not clear what an interrupted cut left behind")
+        if not self.settings.public_gallery_enabled:
+            # Off, perhaps since the last run (the environment can switch it): nothing serves
+            # an image's copies, so none are kept and, below, none are queued (#341).
+            try:
+                await self.remove_gallery_copies()
+            except Exception:
+                log.exception("tiles: could not remove the gallery copies; nothing serves them")
         if not self.settings.public_plain_zoom:
             # Switched off between two runs (the environment can do that): what was cut while
             # it was on must not lie about. Its failure is its own: nothing serves those sets,
@@ -487,6 +495,37 @@ class TileWorker:
             # them still there and queued nothing. Without this they would stay missing, and
             # their images out of the gallery, until the next start.
             await self.queue_stale()
+
+    async def remove_gallery_copies(self) -> None:
+        """Remove every image's gallery copies, between cuts: its tile sets and its stamped
+        copies. For the public gallery going off (#341): nothing serves them from that moment,
+        this gives the disk back. Never the owner's files (the original, the export, the
+        previews the Images page shows). What was remembered of failed attempts goes too:
+        with the gallery off no image has a state."""
+        async with self.lock:
+            if self.settings.public_gallery_enabled:
+                # Switched on again while this waited for a cut to finish.
+                log.info("tiles: the public gallery is on again; its copies are kept")
+                return
+            sets = await asyncio.to_thread(remove_all_tile_sets, self.settings)
+            stamped = await asyncio.to_thread(remove_public_sets, self.settings)
+        for image_id in [*self._failed, *self._retried, *self._retries]:
+            self.forget(image_id)
+        if sets or stamped:
+            log.info(
+                "tiles: the public gallery is off; removed %d tile set(s) and the stamped "
+                "copies of %d image(s)",
+                sets,
+                stamped,
+            )
+        if self.settings.public_gallery_enabled:
+            # On again while the copies were being deleted: the save's own look for missing
+            # copies saw them still there and queued nothing.
+            await self.queue_stale()
+
+    def remove_gallery_copies_soon(self) -> None:
+        """``remove_gallery_copies`` in the background, for a caller that must not wait."""
+        self._soon(self.remove_gallery_copies, "the gallery copies")
 
     def remove_plain_soon(self) -> None:
         """``remove_plain`` in the background, for a caller that must not wait for a cut."""
