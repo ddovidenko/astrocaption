@@ -5,7 +5,12 @@ import { useEffect, useId, useRef } from 'react'
  *
  *  Stay comes first and takes the focus, so an Enter by habit neither leaves nor saves; Escape
  *  and a click outside are Stay too. Tab stays inside the three answers. While a save runs the
- *  answers are disabled and the question cannot be dismissed from under it.
+ *  answers are disabled and the question cannot be dismissed from under it: the focus waits on
+ *  the question itself, and Tab goes nowhere.
+ *
+ *  When the question closes, the focus goes back to where it was when the question opened (the
+ *  header link that was followed, or the field being edited), unless something else has taken
+ *  it meanwhile, as the browser does for a field it will not accept (#351).
  */
 export default function LeaveDialog({
   detail,
@@ -26,7 +31,24 @@ export default function LeaveDialog({
   const dialogRef = useRef<HTMLDivElement>(null)
   const stayRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => stayRef.current?.focus(), [])
+  // Declared before the effect that moves the focus in, so it sees where the focus was.
+  useEffect(() => {
+    const from = document.activeElement
+    const dialog = dialogRef.current
+    return () => {
+      const at = document.activeElement
+      const lost = !at || at === document.body || !!dialog?.contains(at)
+      if (lost && from instanceof HTMLElement && from.isConnected) from.focus()
+    }
+  }, [])
+
+  // On opening, and again when a save that was refused hands the answers back, Stay has the
+  // focus. During the save no answer can hold it, so the question does.
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (busy) dialog?.focus()
+    else if (document.activeElement === dialog || !dialog?.contains(document.activeElement)) stayRef.current?.focus()
+  }, [busy])
 
   // The latest answers and busy flag for the one document-level listener (callers pass fresh
   // arrows each render).
@@ -44,7 +66,10 @@ export default function LeaveDialog({
       const buttons = [...(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
       const first = buttons[0]
       const last = buttons.at(-1)
-      if (!first || !last) return
+      if (!first || !last) {
+        e.preventDefault() // a save is running: nothing to move to, and the page behind is not on offer
+        return
+      }
       const at = document.activeElement
       const inside = at instanceof HTMLButtonElement && buttons.includes(at)
       if (e.shiftKey ? at === first || !inside : at === last || !inside) {
@@ -68,6 +93,7 @@ export default function LeaveDialog({
         className="panel leave-dialog"
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={headingId}
         aria-describedby={detailId}
       >

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
-import { RouterProvider, createMemoryRouter } from 'react-router'
+import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ErrorBoundary } from './ErrorBoundary'
-import { RethrowRouteError } from './routeError'
+import { appRoutes } from './router'
 
 afterEach(() => {
   cleanup()
@@ -19,7 +19,9 @@ it('a render error under the data router reaches the app ErrorBoundary', () => {
   const Boom = () => {
     throw new Error('secret internals')
   }
-  const router = createMemoryRouter([{ path: '*', element: <Boom />, ErrorBoundary: RethrowRouteError }])
+  // The app's own route table with the page swapped for one that throws, so the test fails if
+  // the table loses its ErrorBoundary (#351).
+  const router = createMemoryRouter(appRoutes.map((route) => ({ ...route, element: <Boom /> }) as RouteObject))
   render(
     <ErrorBoundary>
       <RouterProvider router={router} />

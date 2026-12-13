@@ -138,7 +138,9 @@ export default function ColorField({
   // browser paints it (#100, #104): its width differs by mode (the "Use default" button) and its
   // height by stylesheet, and neither is mirrored here by hand. `.editor-canvas` is a bound as
   // much as a panel is: it clips its overflow, so a popover reaching past its edges is invisible,
-  // not merely awkward. When neither below nor above fits, the side with more room wins.
+  // not merely awkward. The window is a bound too: on the config page a panel can run well past
+  // its foot, and room there is room out of sight (#351). When neither below nor above fits, the
+  // side with more room wins.
   useLayoutEffect(() => {
     const wrapEl = wrap.current
     const popEl = popover.current
@@ -147,8 +149,8 @@ export default function ColorField({
     const bound = (wrapEl.closest('.editor-canvas, .side-panel-body, .panel') ?? document.documentElement).getBoundingClientRect()
     const { width, height } = popEl.getBoundingClientRect()
     setAlignRight(wrapRect.left + width > bound.right)
-    const below = bound.bottom - wrapRect.bottom
-    const above = wrapRect.top - bound.top
+    const below = Math.min(bound.bottom, window.innerHeight) - wrapRect.bottom
+    const above = wrapRect.top - Math.max(bound.top, 0)
     setAlignUp(below < height && (above >= height || above > below))
   }, [open, asSheet])
   /** Every way out of the picker: exactly one terminal callback per close, whichever event gets
