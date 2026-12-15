@@ -421,7 +421,9 @@ describe('ConfigPage', () => {
       remove.focus()
       fireEvent.click(remove)
       await screen.findByText('Key removed.')
-      expect(document.activeElement).toBe(screen.getByLabelText('Key'))
+      // The focus is handed on in an effect, which can run a moment after the words are in the
+      // page: on a busy CI runner the assertion once got there first.
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Key')))
     })
 
     it('Remove key pressed without taking the focus (a touch, Safari) does not move it (#360)', async () => {
@@ -430,6 +432,7 @@ describe('ConfigPage', () => {
       vi.mocked(api.updateConfig).mockResolvedValue({ ...config, nova_api_key_set: false })
       fireEvent.click(screen.getByRole('button', { name: 'Remove key' }))
       await screen.findByText('Key removed.')
+      await act(async () => {}) // let the effect that would move it run
       expect(document.activeElement).toBe(document.body)
     })
 
@@ -442,6 +445,7 @@ describe('ConfigPage', () => {
       fireEvent.click(remove)
       title.focus()
       await screen.findByText('Key removed.')
+      await act(async () => {}) // let the effect that would move it run
       expect(document.activeElement).toBe(title)
     })
 
