@@ -385,6 +385,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
           <Suspense fallback={null}>
             <ZoomViewer
               ref={viewer}
+              of={item.id}
               plain={pictures.plain}
               annotated={pictures.annotated}
               width={item.width}

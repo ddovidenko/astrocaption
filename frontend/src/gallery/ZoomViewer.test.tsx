@@ -7,6 +7,8 @@ import ZoomViewer from './ZoomViewer'
 /** What the wrapper asks of OpenSeadragon, recorded. The real viewer needs a canvas, which
  *  jsdom has not got; the browser suite (e2e/viewer.spec.ts) runs the real one. */
 interface FakeItem {
+  /** What it was asked for with. */
+  source: Source
   opacity: number
   touched: boolean
   getOpacity(): number
@@ -22,6 +24,12 @@ interface Source {
 interface FakeViewer {
   opened: Source[][]
   items: FakeItem[]
+  /** Layers asked for over an open picture, and those of them not on the stage yet. */
+  added: Source[]
+  pending: Source[]
+  /** The layers asked for over an open picture arrive, in the order asked. */
+  arrive(): void
+  constrained: number
   destroyed: boolean
   panned: { x: number; y: number }[]
   /** Where the zoom stands, between the fake's whole picture (1) and its own pixels (2). */
@@ -40,6 +48,9 @@ vi.mock('openseadragon', () => {
     const viewer = {
       opened: [] as Source[][],
       items: [] as FakeItem[],
+      added: [] as Source[],
+      pending: [] as Source[],
+      constrained: 0,
       destroyed: false,
       panned: [] as { x: number; y: number }[],
       zoom: 1,
@@ -51,31 +62,47 @@ vi.mock('openseadragon', () => {
         viewer.items = []
         if (!made.hold) viewer.finish()
       },
+      place(source: Source) {
+        const item: FakeItem = {
+          source,
+          opacity: source.opacity,
+          touched: false,
+          getOpacity: () => item.opacity,
+          setOpacity: (o) => {
+            item.opacity = o
+            item.touched = true
+          },
+          viewportToImageZoom: (z) => z / 2,
+          getContentSize: () => ({ x: 3000, y: 2250 }),
+        }
+        viewer.items.push(item)
+        source.success?.({ item })
+      },
       finish(failing?: number) {
         viewer.opened.at(-1)!.forEach((source, i) => {
           if (i === failing) return viewer.fire('add-item-failed')
-          const item: FakeItem = {
-            opacity: source.opacity,
-            touched: false,
-            getOpacity: () => item.opacity,
-            setOpacity: (o) => {
-              item.opacity = o
-              item.touched = true
-            },
-            viewportToImageZoom: (z) => z / 2,
-            getContentSize: () => ({ x: 3000, y: 2250 }),
-          }
-          viewer.items.push(item)
-          source.success?.({ item })
+          viewer.place(source)
         })
         viewer.fire('open')
       },
-      world: { getItemCount: () => viewer.items.length, getItemAt: (i: number) => viewer.items[i]! },
+      addTiledImage(source: Source) {
+        viewer.added.push(source)
+        viewer.pending.push(source)
+        if (!made.hold) viewer.arrive()
+      },
+      arrive() {
+        viewer.pending.splice(0).forEach((source) => viewer.place(source))
+      },
+      world: {
+        getItemCount: () => viewer.items.length,
+        getItemAt: (i: number) => viewer.items[i]!,
+        removeItem: (item: FakeItem) => void (viewer.items = viewer.items.filter((other) => other !== item)),
+      },
       viewport: {
         goHome: vi.fn(),
         zoomBy: vi.fn(),
         zoomTo: vi.fn(),
-        applyConstraints: vi.fn(),
+        applyConstraints: () => void viewer.constrained++,
         panBy: (delta: { x: number; y: number }) => void viewer.panned.push(delta),
         getBounds: () => ({ width: 0.4, height: 0.2 }),
         getZoom: () => viewer.zoom,
@@ -102,6 +129,7 @@ const plain = { preview: '/p', tiles: null }
 const annotated = { preview: '/a', tiles }
 
 const base = () => ({
+  of: 'one',
   plain,
   annotated,
   width: 3000,
@@ -160,14 +188,97 @@ describe('ZoomViewer', () => {
     expect(props.onTileError).toHaveBeenCalledTimes(1)
   })
 
-  it('reopens when the tile address changes, and only then', async () => {
+  it('does nothing when the same addresses are handed over again', async () => {
     const { props, rerender } = await show()
     rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: { ...tiles } }} />)
     await frame()
     expect(made[0]!.opened).toHaveLength(1)
-    rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' } }} />)
-    await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(2))
-    expect(made).toHaveLength(1)
+    expect(made[0]!.added).toHaveLength(0)
+  })
+
+  // #342: the tiles arriving under an open picture, or a re-export, used to open it again,
+  // fitted to the window. The visitor keeps the place: nothing is opened and nothing is fitted.
+  describe('the same picture under new addresses', () => {
+    const newer = { preview: '/a', tiles: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' } }
+
+    it('lays the new layers over the old ones, then takes the old ones away, and never fits or reopens', async () => {
+      const handle = { current: null as import('./ZoomViewer').ZoomViewerHandle | null }
+      const onZoom = vi.fn()
+      const { props, rerender } = await show({ ref: handle, onZoom })
+      const viewer = made[0]!
+      const old = [...viewer.items]
+      viewer.viewport.goHome.mockClear() // opening fits the picture
+      onZoom.mockClear()
+      made.hold = true
+      rerender(<ZoomViewer {...props} ref={handle} annotated={newer} />)
+      await vi.waitFor(() => expect(viewer.added).toHaveLength(3))
+      expect(viewer.added.map((s) => s.tileSource)).toMatchObject([
+        { type: 'image', url: '/p' },
+        { type: 'image', url: '/a' },
+        { maxLevel: 3 },
+      ])
+      // Still loading: the old layers are what is on the stage, and the picture still answers.
+      expect(viewer.items).toEqual(old)
+      handle.current!.zoomIn()
+      expect(viewer.viewport.zoomBy).toHaveBeenCalledTimes(1)
+      viewer.arrive()
+      expect(viewer.items).toHaveLength(3)
+      expect(viewer.items.some((item) => old.includes(item))).toBe(false)
+      expect(viewer.opened).toHaveLength(1)
+      expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+      expect(onZoom).not.toHaveBeenCalledWith(null)
+      expect(made).toHaveLength(1)
+    })
+
+    it('brings a zoom further in than the new layers go back inside them', async () => {
+      const { props, rerender } = await show()
+      const before = made[0]!.constrained
+      rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: null }} />)
+      await vi.waitFor(() => expect(made[0]!.items).toHaveLength(2))
+      expect(made[0]!.constrained).toBe(before + 1)
+    })
+
+    it('the Labels switch turned meanwhile is what the new layers show, and it goes on working', { timeout: 30_000 }, async () => {
+      const { props, rerender } = await show()
+      made.hold = true
+      rerender(<ZoomViewer {...props} annotated={newer} />)
+      await vi.waitFor(() => expect(made[0]!.added).toHaveLength(3))
+      rerender(<ZoomViewer {...props} annotated={newer} labels={false} />)
+      made[0]!.arrive()
+      expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 0, 0])
+      rerender(<ZoomViewer {...props} annotated={newer} labels />)
+      await vi.waitFor(() => expect(made[0]!.items.map((i) => i.opacity)).toEqual([1, 1, 1]), { timeout: 10_000 })
+    })
+
+    it('addresses that change again before the first have loaded: the last ones are what stays', async () => {
+      const { props, rerender } = await show()
+      const viewer = made[0]!
+      made.hold = true
+      rerender(<ZoomViewer {...props} annotated={{ preview: '/a', tiles: null }} />)
+      await vi.waitFor(() => expect(viewer.added).toHaveLength(2))
+      rerender(<ZoomViewer {...props} annotated={newer} />)
+      await vi.waitFor(() => expect(viewer.added).toHaveLength(5))
+      viewer.arrive()
+      // The stage holds the last three asked for, bottom to top, and nothing else.
+      expect(viewer.items.map((item) => item.source)).toEqual(viewer.added.slice(2))
+      expect(viewer.opened).toHaveLength(1)
+    })
+
+    it('a layer that will not load is reported, as when opening', async () => {
+      const { props, rerender } = await show()
+      made.hold = true
+      rerender(<ZoomViewer {...props} annotated={newer} />)
+      await vi.waitFor(() => expect(made[0]!.added).toHaveLength(3))
+      made[0]!.fire('add-item-failed')
+      expect(props.onOpenError).toHaveBeenCalledTimes(1)
+    })
+
+    it('another picture opens afresh, fitted, even at addresses that look alike', async () => {
+      const { props, rerender } = await show()
+      rerender(<ZoomViewer {...props} of="two" annotated={newer} />)
+      await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(2))
+      expect(made[0]!.added).toHaveLength(0)
+    })
   })
 
   it('opens nothing on a viewer that is gone before its first frame', async () => {
@@ -205,7 +316,7 @@ describe('ZoomViewer', () => {
     viewport.goHome.mockClear() // opening fits the picture
     made.hold = true
     const next = { preview: '/b', tiles: { ...tiles, url: '/u/{level}/{col}_{row}?v=1' } }
-    rerender(<ZoomViewer {...props} ref={handle} annotated={next} />)
+    rerender(<ZoomViewer {...props} ref={handle} of="two" annotated={next} />)
     // At once: no frame has passed and nothing has been opened yet.
     expect(made[0]!.opened).toHaveLength(1)
     expect(props.onZoom).toHaveBeenLastCalledWith(null)
