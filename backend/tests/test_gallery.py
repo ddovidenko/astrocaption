@@ -705,6 +705,27 @@ def test_a_gallery_file_the_browser_still_has_is_not_sent_again(
     assert gone.status_code == 404  # a kept copy is refused once the image is unpublished
 
 
+@pytest.mark.parametrize("kind", ["thumb", "preview", "annotated-preview", "export"])
+def test_a_head_or_a_range_for_a_file_the_browser_still_has_is_a_304_too(
+    client: TestClient, anon_client: TestClient, sample_jpeg: Path, kind: str
+) -> None:
+    # #343, left over from #332. If-None-Match is settled before Range (RFC 9110 § 13.2.2): a
+    # browser resuming or probing a file it already holds is told so, with no body and no 206.
+    image = published_image(client, sample_jpeg)
+    url = f"/api/gallery/{image['id']}/files/{kind}"
+    first = anon_client.get(url)
+    etag = first.headers["etag"]
+    head = anon_client.head(url, headers={"If-None-Match": etag})
+    assert head.status_code == 304 and head.headers["etag"] == etag
+    ranged = anon_client.get(url, headers={"If-None-Match": etag, "Range": "bytes=0-9"})
+    assert ranged.status_code == 304 and ranged.content == b""
+    assert "content-range" not in ranged.headers
+    # Without a copy to match, each is what it would be anyway.
+    assert anon_client.head(url, headers={"If-None-Match": '"an-older-file"'}).status_code == 200
+    part = anon_client.get(url, headers={"If-None-Match": '"an-older-file"', "Range": "bytes=0-9"})
+    assert part.status_code == 206 and part.content == first.content[:10]
+
+
 def test_a_tile_that_vanished_from_disk_is_the_plain_404(
     client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:
