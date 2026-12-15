@@ -318,7 +318,10 @@ test('the unlabelled photo zooms sharp only while the owner allows it', async ({
       expect(plainPreviews).toBe(0)
       expect(plain).toEqual([])
       // The pointer reaching the switch is the head start: fetched now, the labels still on.
-      await pub.getByRole('button', { name: 'Labels' }).hover()
+      // A move first: the controls of a viewer left alone fade and take no pointer, and a hover
+      // on a faded switch waits for ever (a slow runner gets there; see the red main after #364).
+      await pub.mouse.move(640, 400)
+      await pub.getByRole('button', { name: 'Labels' }).hover({ timeout: 15_000 })
       await expect.poll(() => plainPreviews).toBe(1)
       await expect(pub.getByRole('button', { name: 'Labels' })).toHaveAttribute('aria-pressed', 'true')
       await expect(pub.getByTestId('zoom-readout')).toHaveText('100%') // and the visitor not moved
