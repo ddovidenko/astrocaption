@@ -20,6 +20,10 @@ export interface ZoomViewerHandle {
 }
 
 export interface ZoomViewerProps {
+  /** Which picture this is (its id). The same picture under new addresses (its tiles arrived,
+   *  or it was exported again) is brought in where the visitor is looking; another picture
+   *  opens fitted to the window. */
+  of: string
   plain: Picture
   annotated: Picture
   /** Width of the full-size picture, the yardstick for `ZoomState.share`. */
@@ -49,13 +53,16 @@ const sameAddress = (a: Picture, b: Picture) =>
  *  the Labels switch only changes the upper one's opacity, which is why switching keeps the
  *  zoom and the position. Loaded lazily by the page: the list pages never carry the library. */
 export default function ZoomViewer(props: ZoomViewerProps) {
-  const { plain, annotated, width, labels, onZoom, onTileError, onOpenError, ref } = props
+  const { of, plain, annotated, width, labels, onZoom, onTileError, onOpenError, ref } = props
   const host = useRef<HTMLDivElement>(null)
   const viewer = useRef<OpenSeadragon.Viewer | null>(null)
   // The annotated layers as OpenSeadragon made them. Not found by position in its world: a
   // layer that failed to load is simply absent there, and the ones above it move down.
   const annotatedItems = useRef<OpenSeadragon.TiledImage[]>([])
-  const opened = useRef<{ plain: Picture; annotated: Picture } | null>(null)
+  const opened = useRef<{ of: string; plain: Picture; annotated: Picture } | null>(null)
+  // Counts the times a picture's new addresses were brought in over the old ones: an answer
+  // to an earlier time than the latest leaves the stage to the latest.
+  const turn = useRef(0)
   const fade = useRef(0)
   // What the page was last told. OpenSeadragon animates on every frame of a pan as well as of
   // a zoom; the page hears only when what it shows would change.
@@ -93,6 +100,22 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     cancelAnimationFrame(fade.current)
     annotatedItems.current.forEach((item) => item.setOpacity(labels ? 1 : 0))
     report()
+  })
+
+  /** The same picture's new layers are all on the stage, over the old ones: the old ones go.
+   *  The viewport is not touched until then, so the visitor keeps the place and the zoom; only
+   *  a zoom further in than the new layers go (tiles gave way to previews) is brought back. */
+  const replaced = useEffectEvent((v: OpenSeadragon.Viewer, added: { item: OpenSeadragon.TiledImage; annotated: boolean }[]) => {
+    const fresh = new Set(added.map((layer) => layer.item))
+    const old: OpenSeadragon.TiledImage[] = []
+    for (let i = 0; i < v.world.getItemCount(); i++) {
+      const item = v.world.getItemAt(i)
+      if (!fresh.has(item)) old.push(item)
+    }
+    old.forEach((item) => v.world.removeItem(item))
+    annotatedItems.current = added.filter((layer) => layer.annotated).map((layer) => layer.item)
+    v.viewport.applyConstraints()
+    settle()
   })
 
   /** Each annotated layer to `target`, over a short fade unless the visitor asked for none. */
@@ -178,7 +201,28 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     // is a reason to throw the loaded tiles away.
     const was = opened.current
     if (was && sameAddress(was.plain, plain) && sameAddress(was.annotated, annotated)) return
-    opened.current = { plain, annotated }
+    opened.current = { of, plain, annotated }
+    const mine = ++turn.current
+    if (was?.of === of && current.current) {
+      // The picture on the stage, under new addresses. Opening would empty the stage and fit
+      // the picture to the window again; its new layers are laid over the old ones instead, in
+      // order (OpenSeadragon adds them in the order asked, however they load).
+      const stack = layers(plain, annotated)
+      const added: { item: OpenSeadragon.TiledImage; annotated: boolean }[] = []
+      for (const layer of stack) {
+        v.addTiledImage({
+          tileSource: layer.source,
+          opacity: layer.annotated && !labels ? 0 : 1,
+          success: (event: object) => {
+            added.push({ item: (event as { item: OpenSeadragon.TiledImage }).item, annotated: layer.annotated })
+            // A later turn clears every layer but its own, these included; a viewer that has
+            // gone has nothing left to clear.
+            if (added.length === stack.length && mine === turn.current && viewer.current === v) replaced(v, added)
+          },
+        })
+      }
+      return
+    }
     cancelAnimationFrame(fade.current)
     annotatedItems.current = []
     told.current = ''
@@ -197,6 +241,8 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   const awaitPictures = useEffectEvent(() => {
     const was = opened.current
     if (was && sameAddress(was.plain, plain) && sameAddress(was.annotated, annotated)) return
+    // The same picture, held: it stays, zoom and commands with it, while its new layers load.
+    if (was?.of === of && current.current) return
     current.current = false
     told.current = ''
     onZoom(null)
@@ -206,7 +252,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   // pressed in between does nothing (a `1` there zoomed the picture about to be replaced).
   useLayoutEffect(() => {
     awaitPictures()
-  }, [plain, annotated])
+  }, [of, plain, annotated])
 
   useEffect(() => {
     // One frame late, and cancelled if the component goes first: OpenSeadragon cannot call an
@@ -215,7 +261,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     // still downloading gets the same console lines, and nothing else.
     const frame = requestAnimationFrame(() => openPictures())
     return () => cancelAnimationFrame(frame)
-  }, [plain, annotated])
+  }, [of, plain, annotated])
 
   useEffect(() => {
     setAnnotated(labels ? 1 : 0)

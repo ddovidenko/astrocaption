@@ -126,6 +126,78 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
   }
 })
 
+// #342: tiles that arrive under an open picture (just published, or exported again) used to
+// open it again, fitted to the window. The visitor keeps the zoom and the place, the picture
+// never gives way to the still fallback, and the new tiles let the zoom go further in. The
+// item is answered without its tiles at first, as the server does while they are being cut.
+test('tiles arriving under an open picture leave the visitor where they were', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  const card = await ensureSolvedImage(page, 'Orion')
+  await ensureExported(card, 'Orion')
+  const [image] = await imagesTitled(page.request, 'Orion')
+  expect(image).toBeTruthy()
+
+  try {
+    await card.getByRole('button', { name: 'Publish' }).click()
+    await expect(card.getByRole('button', { name: 'Unpublish' })).toBeVisible()
+    await expect
+      .poll(async () => (await (await page.request.get(`/api/gallery/${image!.id}`)).json()).zoom?.annotated?.levels, {
+        timeout: 30_000,
+      })
+      .toBeGreaterThan(1)
+
+    const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const pub = await visitor.newPage()
+    let cut = false
+    let tiles = 0
+    pub.on('response', (res) => {
+      if (/\/tiles\/annotated\//.test(res.url()) && res.status() === 200) tiles++
+    })
+    await pub.route(`**/api/gallery/${image!.id}`, async (route) => {
+      const response = await route.fetch()
+      const item = await response.json()
+      await route.fulfill({ response, json: cut ? item : { ...item, zoom: { ...item.zoom, plain: null, annotated: null } } })
+    })
+    try {
+      await pub.goto(`/gallery/${image!.id}`)
+      const readout = pub.getByTestId('zoom-readout')
+      await expect(readout).toHaveText(/^\d+(\.\d)?%$/)
+      const fitted = (await readout.textContent())!
+      // On the previews alone: as far in as they go, which is short of the picture's own pixels.
+      await pub.keyboard.press('1')
+      await expect(pub.getByRole('button', { name: 'Zoom in' })).toBeDisabled()
+      // The fixture is 3000 px wide and its preview 2048 (the zoom is animated: wait for it).
+      const zoomed = '68%'
+      expect(fitted).not.toBe(zoomed)
+      await expect(readout).toHaveText(zoomed)
+      await pub.keyboard.press('ArrowRight')
+      expect(tiles).toBe(0)
+      // The still picture under the viewer is for a stage with nothing on it. It must not come
+      // back while the tiles are brought in: it shows the whole picture, fitted.
+      await pub.evaluate(() => {
+        const seen = { fallback: false }
+        new MutationObserver(() => {
+          if (document.querySelector('.viewer-fallback')) seen.fallback = true
+        }).observe(document.body, { childList: true, subtree: true })
+        Object.assign(window, { __seen: seen })
+      })
+
+      cut = true // the page looks again within 5 s
+      await expect.poll(() => tiles, { timeout: 20_000 }).toBeGreaterThan(0)
+      // The new tiles go further in, and the visitor has not been moved.
+      await expect(pub.getByRole('button', { name: 'Zoom in' })).toBeEnabled()
+      await expect(readout).toHaveText(zoomed)
+      expect(await pub.evaluate(() => (window as unknown as { __seen: { fallback: boolean } }).__seen.fallback)).toBe(false)
+      await pub.keyboard.press('1')
+      await expect(readout).toHaveText('100%')
+    } finally {
+      await visitor.close()
+    }
+  } finally {
+    await page.request.put(`/api/images/${image!.id}/published`, { data: { published: false } })
+  }
+})
+
 // Previous and Next (#303): they walk the list the visitor came from, here a search both
 // pictures answer to, and the way back is to that list.
 test('Previous and Next walk the list the visitor came from', async ({ page, browser }) => {

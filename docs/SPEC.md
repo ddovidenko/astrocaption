@@ -249,7 +249,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   zoom tiles (§ 7) over the 2048 px preview, which stands in wherever tiles are missing. A
   picture whose tiles are not cut yet (just published, or exported again) opens on the previews
   alone and zooms as far as they go; the page looks for the tiles again every 5 s, up to twelve
-  times, and reopens on them. A double-click or double-tap goes round three stops, towards the
+  times, and brings them in under the visitor, who keeps the zoom and the place (#342): the new
+  layers are laid over the ones on the stage, which then go. A double-click or double-tap goes round three stops, towards the
   point pressed: from the whole picture halfway in (the geometric mean of fitted and 100%),
   from anywhere in between to 100%, and from 100% back to the whole picture. `0` or Fit returns to the whole picture, `1` or 100% goes as far
   in as the picture gets, its own pixels once tiled; the zoom is always shown as a percentage of
@@ -268,7 +269,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   them back does not also activate the control under it. Ctrl/Cmd key combinations stay the
   browser's. A zoom control that has run out is `aria-disabled`, so it keeps the focus. A
   viewer left open across a re-export reads the item again when a tile fails (at most every
-  5 s) and follows it: to the previews while the new tiles are cut, then to the tiles.
+  5 s) and follows it the same way, zoom and place kept: to the previews while the new tiles are
+  cut (a zoom further in than they go comes back to their limit), then to the tiles.
   Failures are said in the page's words: "This image is not published." when it was
   unpublished meanwhile, "The picture could not be loaded. Check your connection and reload the
   page." when a preview will not load, and "The zoom viewer could not be loaded." with a Reload
