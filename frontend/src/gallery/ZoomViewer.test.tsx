@@ -18,7 +18,10 @@ interface FakeItem {
 }
 interface Source {
   tileSource: unknown
-  opacity: number
+  /** Left out for a layer slid in under the others: it shows in full. */
+  opacity?: number
+  /** Where in the stack, counted from the bottom; on top when left out. */
+  index?: number
   success?: (event: { item: FakeItem }) => void
 }
 interface FakeViewer {
@@ -65,7 +68,7 @@ vi.mock('openseadragon', () => {
       place(source: Source) {
         const item: FakeItem = {
           source,
-          opacity: source.opacity,
+          opacity: source.opacity ?? 1,
           touched: false,
           getOpacity: () => item.opacity,
           setOpacity: (o) => {
@@ -75,7 +78,8 @@ vi.mock('openseadragon', () => {
           viewportToImageZoom: (z) => z / 2,
           getContentSize: () => ({ x: 3000, y: 2250 }),
         }
-        viewer.items.push(item)
+        if (source.index === undefined) viewer.items.push(item)
+        else viewer.items.splice(source.index, 0, item)
         source.success?.({ item })
       },
       finish(failing?: number) {
@@ -278,6 +282,82 @@ describe('ZoomViewer', () => {
       rerender(<ZoomViewer {...props} of="two" annotated={newer} />)
       await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(2))
       expect(made[0]!.added).toHaveLength(0)
+    })
+  })
+
+  // #342: the unlabelled picture lies wholly under the annotated one, so it is not fetched until
+  // it is wanted. Then it is slid in underneath, and the labels leave once it is there.
+  describe('without the unlabelled picture', () => {
+    const wanted = { preview: '/p', tiles: { ...tiles, url: '/t/plain/{level}/{col}_{row}?v=1' } }
+
+    it('opens the annotated layers alone', async () => {
+      await show({ plain: null })
+      expect(made[0]!.opened[0]?.map((s) => s.tileSource)).toMatchObject([{ type: 'image', url: '/a' }, { maxLevel: 3 }])
+    })
+
+    it('slides it in underneath when it is handed over, leaving the annotated layers alone', async () => {
+      const onZoom = vi.fn()
+      const { props, rerender } = await show({ plain: null, onZoom })
+      const viewer = made[0]!
+      const annotatedItems = [...viewer.items]
+      viewer.viewport.goHome.mockClear()
+      onZoom.mockClear()
+      rerender(<ZoomViewer {...props} plain={wanted} />)
+      await vi.waitFor(() => expect(viewer.items).toHaveLength(4))
+      expect(viewer.items.slice(2)).toEqual(annotatedItems)
+      expect(viewer.items.slice(0, 2).map((item) => item.source.tileSource)).toMatchObject([
+        { type: 'image', url: '/p' },
+        { maxLevel: 3 },
+      ])
+      expect(viewer.items.map((item) => item.opacity)).toEqual([1, 1, 1, 1])
+      expect(viewer.opened).toHaveLength(1)
+      expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+      expect(onZoom).not.toHaveBeenCalledWith(null)
+    })
+
+    it('keeps the labels until the picture under them is there, then fades them', { timeout: 30_000 }, async () => {
+      const { props, rerender } = await show({ plain: null })
+      const viewer = made[0]!
+      made.hold = true
+      rerender(<ZoomViewer {...props} plain={wanted} labels={false} />)
+      await vi.waitFor(() => expect(viewer.added).toHaveLength(2))
+      await frame()
+      await frame()
+      expect(viewer.items.map((item) => item.opacity)).toEqual([1, 1]) // nothing under them yet
+      viewer.arrive()
+      await vi.waitFor(() => expect(viewer.items.map((item) => item.opacity)).toEqual([1, 1, 0, 0]), { timeout: 10_000 })
+    })
+
+    it('labels turned on again before it arrived stay on', async () => {
+      const { props, rerender } = await show({ plain: null })
+      const viewer = made[0]!
+      made.hold = true
+      rerender(<ZoomViewer {...props} plain={wanted} labels={false} />)
+      await vi.waitFor(() => expect(viewer.added).toHaveLength(2))
+      rerender(<ZoomViewer {...props} plain={wanted} labels />)
+      viewer.arrive()
+      await frame()
+      expect(viewer.items.map((item) => item.opacity)).toEqual([1, 1, 1, 1])
+    })
+
+    it('never hides the labels over nothing, whatever the switch says', async () => {
+      await show({ plain: null, labels: false })
+      expect(made[0]!.opened[0]?.map((s) => s.opacity)).toEqual([1, 1])
+      expect(made[0]!.items.map((item) => item.opacity)).toEqual([1, 1])
+    })
+
+    it('new annotated addresses arriving while it loads: one stack, the unlabelled picture at the bottom', async () => {
+      const { props, rerender } = await show({ plain: null })
+      const viewer = made[0]!
+      made.hold = true
+      rerender(<ZoomViewer {...props} plain={wanted} labels={false} />)
+      await vi.waitFor(() => expect(viewer.added).toHaveLength(2))
+      const newer = { preview: '/a', tiles: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' } }
+      rerender(<ZoomViewer {...props} plain={wanted} labels={false} annotated={newer} />)
+      await vi.waitFor(() => expect(viewer.added).toHaveLength(6))
+      viewer.arrive()
+      expect(viewer.items.map((item) => item.source)).toEqual(viewer.added.slice(2))
+      expect(viewer.items.map((item) => item.opacity)).toEqual([1, 1, 0, 0])
     })
   })
 
