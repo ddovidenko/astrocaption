@@ -175,6 +175,43 @@ def test_the_lock_is_held_while_cutting(
     assert seen == [True] and not worker.lock.locked()
 
 
+def test_an_export_waiting_for_the_lock_goes_in_before_the_next_image_in_the_queue(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #343, left over from #332: the lock is let go between cuts, and whoever has waited for
+    # it (an export, in the app) is served before the queue's next image, not after its last.
+    publish_exported(settings, db, "img-1")
+    publish_exported(settings, db, "img-2")
+    real = cut_tiles
+    order: list[str] = []
+
+    async def run() -> None:
+        worker = make_tile_worker(settings, db)
+        loop = asyncio.get_running_loop()
+        cutting = asyncio.Event()
+
+        def noting(img: Image.Image, set_dir: Path, source: str, **kwargs: Any) -> Any:
+            order.append("cut")
+            loop.call_soon_threadsafe(cutting.set)
+            return real(img, set_dir, source, **kwargs)
+
+        monkeypatch.setattr(tile_worker, "cut_tiles", noting)
+
+        async def export() -> None:
+            await cutting.wait()  # the first cut holds the lock: this waits behind it
+            async with worker.lock:
+                order.append("export")
+
+        waiting = asyncio.create_task(export())
+        await worker.start()
+        await worker.drain()
+        await waiting
+        await worker.stop()
+
+    asyncio.run(run())
+    assert order == ["cut", "export", "cut"]
+
+
 def test_an_image_deleted_during_its_cut_leaves_no_files(
     settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:

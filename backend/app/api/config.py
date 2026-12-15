@@ -254,6 +254,10 @@ async def put_config(
         # As it stands now, not as it stood when this request arrived: another save may have
         # turned the switch while this one waited for the lock.
         was = source.current()
+        # And the checks asked again of that: two saves, each fine against what it first saw
+        # (one takes the watermark text away, one switches the watermark on), must not
+        # together leave a state neither would have been allowed alone (#343).
+        updates = _updates_for(body, was)
         with config_write_guard("Settings", "config.json could not be written"):
             _, fresh = await asyncio.to_thread(
                 write_and_reload,

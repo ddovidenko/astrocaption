@@ -607,6 +607,26 @@ def test_the_watermark_cannot_be_on_without_a_text(
         assert both.status_code == 200 and both.json()["watermark_enabled"] is False
 
 
+def test_a_save_is_checked_against_the_settings_as_they_stand_under_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#343: a save that waited for the lock behind another is checked against what that one
+    left, not against what it saw on arrival. The stale snapshot stands in for the wait."""
+    from app.api.deps import get_settings
+
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert client.put("/api/config", json={"watermark_text": "sky"}).status_code == 200
+        stale = client.app.state.settings_source.current()  # type: ignore[attr-defined]
+        assert client.put("/api/config", json={"watermark_text": ""}).status_code == 200
+        client.app.dependency_overrides[get_settings] = lambda: stale  # type: ignore[attr-defined]
+        try:
+            resp = client.put("/api/config", json={"watermark_enabled": True})
+        finally:
+            client.app.dependency_overrides.pop(get_settings)  # type: ignore[attr-defined]
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_TEXT}
+        assert "watermark_enabled" not in read_config(tmp_path)  # nothing was written
+
+
 def test_watermark_values_are_validated_without_echoing_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
