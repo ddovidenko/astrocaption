@@ -893,14 +893,15 @@ Owner (cookie session):
   nothing to save, and the form is unsaved exactly when a save would send something. Its words
   are a status region that stays in the page, empty, so a screen reader announces them when they
   come (#351); when its buttons leave after use, the focus goes back to the field the owner was
-  editing. A colour picker draws over the bar, never under it. Leaving
+  editing, or to the swatch when the edit was made in a colour picker (#360). A colour picker draws over the bar, never under it. Leaving
   with unsaved changes asks first: a header link, Back or Forward opens an in-page question
   (**Stay**, **Leave without saving**, **Save and leave**, which leaves only if the save
   lands), and closing or reloading the tab gets the browser's own warning. When the question
   closes with the owner still on the page, the focus returns to where it was when it opened;
   while a save runs under it, Tab stays on the question. The way to the login
   page is not held (signing out, an ended session). "Remove key" and the password panel act on
-  their own and are not part of this.
+  their own and are not part of this; "Remove key" leaves once the key is gone, and a keyboard
+  focus it held goes to the Key field (#360).
 - `POST /config/watermark-sample` {text, corner, font?} → `image/jpeg`, `no-store`: the mark as it
   would be stamped, on the newest published image's preview or on a stand-in; nothing is
   written. For the config page's sample. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and

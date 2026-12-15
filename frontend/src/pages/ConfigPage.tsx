@@ -32,6 +32,12 @@ const CORNER_LABELS: Record<WatermarkCorner, string> = {
   'bottom-right': 'Bottom right',
 }
 
+/** The control to hand the focus back to for an edit made, or a focus held, at `el`. A colour
+ *  picker's own controls go when it closes; its swatch stays (#360). */
+function standIn(el: HTMLElement): HTMLElement {
+  return el.closest('.color-field')?.querySelector<HTMLElement>('.swatch') ?? el
+}
+
 export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Promise<HealthOut | null> }) {
   const [config, setConfig] = useState<ConfigOut | null>(null)
   const [fonts, setFonts] = useState<FontOut[] | null>(null) // null: the font list did not load
@@ -57,6 +63,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const lastEdited = useRef<HTMLElement | null>(null)
   const cameFrom = useRef<HTMLElement | null>(null)
   const focusInBar = useRef(false)
+  /** The Key field and the Remove key button, and whether the button held the focus when it was
+   *  pressed: it leaves once the key is gone, and the focus must not fall with it (#360). */
+  const keyField = useRef<HTMLInputElement>(null)
+  const removeButton = useRef<HTMLButtonElement>(null)
+  const removeHadFocus = useRef(false)
   /** "Stay", as the blocker of the latest render offers it: for use after an await. */
   const stay = useRef<() => void>(() => {})
   const novaNoteId = useId()
@@ -170,6 +181,20 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     back?.focus()
   }, [dirty, error])
 
+  // Remove key leaves once the key is gone, and a browser that takes the focus off a button as it
+  // is disabled has dropped it before that. It goes to the Key field, or back to the button when
+  // the removal was refused. Only a focus the button really held is handed on (a touch, or a
+  // click in Safari, gives it none: moving it would raise a phone's keyboard for nothing), and
+  // only if the owner has not put it somewhere else meanwhile.
+  const keySet = config?.nova_api_key_set
+  useEffect(() => {
+    if (busy || !removeHadFocus.current) return
+    removeHadFocus.current = false
+    const at = document.activeElement
+    if (at && at !== document.body) return
+    ;(removeButton.current ?? keyField.current)?.focus()
+  }, [busy, keySet])
+
   if (!config) return error ? <p className="error">{error}</p> : <p className="meta">Loading…</p>
 
   const locked = (field: string) => config.locked.includes(field)
@@ -179,8 +204,13 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setError(null) // and the reason the last save was refused
     set(value)
   }
-  const setField = <K extends keyof StyleFormValues>(key: K, value: StyleFormValues[K]) =>
+  const setField = <K extends keyof StyleFormValues>(key: K, value: StyleFormValues[K]) => {
+    // A colour picked on the picker's surface is an edit with no change event for the form to
+    // see: the focus is in the picker then, and says which swatch it belongs to (#360).
+    const at = document.activeElement
+    if (at instanceof HTMLElement && at.closest('.color-field')) lastEdited.current = standIn(at)
     edit((v: StyleFormValues[K]) => setStyle((s) => ({ ...s, [key]: v })), value)
+  }
 
   /** Save what changed. Resolves true when it landed, false when it was refused (the reason
    *  is then in the bar and the owner's edits are still on the page). */
@@ -229,6 +259,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   /** Removing the key is its own action, done at once: nothing to stage, nothing to explain.
    *  Only the key changes, so the owner's unsaved edits elsewhere on the page stay put. */
   async function removeKey() {
+    removeHadFocus.current = document.activeElement === removeButton.current
     setBusy(true)
     setError(null)
     setSaved(null)
@@ -252,11 +283,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
       ref={formRef}
       onSubmit={save}
       onChange={(e) => {
-        if (e.target instanceof HTMLElement) lastEdited.current = e.target
+        if (e.target instanceof HTMLElement) lastEdited.current = standIn(e.target)
       }}
       onFocus={(e) => {
         focusInBar.current = e.target.closest('.unsaved-bar') !== null
-        if (!e.target.closest('.unsaved-bar, .leave-backdrop')) cameFrom.current = e.target
+        if (!e.target.closest('.unsaved-bar, .leave-backdrop')) cameFrom.current = standIn(e.target)
       }}
     >
       <section className="panel">
@@ -446,11 +477,18 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
                 autoComplete="off"
                 placeholder="Paste the key from your nova profile"
                 aria-describedby={novaNoteId}
+                ref={keyField}
                 onChange={(e) => edit(setNovaKey, e.target.value)}
               />
             </label>
             {config.nova_api_key_set && (
-              <button type="button" className="secondary" disabled={busy} onClick={() => void removeKey()}>
+              <button
+                type="button"
+                className="secondary"
+                ref={removeButton}
+                disabled={busy}
+                onClick={() => void removeKey()}
+              >
                 Remove key
               </button>
             )}

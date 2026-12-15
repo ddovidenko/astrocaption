@@ -413,6 +413,75 @@ describe('ConfigPage', () => {
       expect(bar()!.textContent).toContain('Unsaved changes: Site')
     })
 
+    it('Remove key hands the focus to the Key field when the button leaves (#360)', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
+      await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, nova_api_key_set: false })
+      const remove = screen.getByRole('button', { name: 'Remove key' })
+      remove.focus()
+      fireEvent.click(remove)
+      await screen.findByText('Key removed.')
+      expect(document.activeElement).toBe(screen.getByLabelText('Key'))
+    })
+
+    it('Remove key pressed without taking the focus (a touch, Safari) does not move it (#360)', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
+      await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, nova_api_key_set: false })
+      fireEvent.click(screen.getByRole('button', { name: 'Remove key' }))
+      await screen.findByText('Key removed.')
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    it('Remove key leaves the focus where the owner has moved it meanwhile (#360)', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
+      const { title } = await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, nova_api_key_set: false })
+      const remove = screen.getByRole('button', { name: 'Remove key' })
+      remove.focus()
+      fireEvent.click(remove)
+      title.focus()
+      await screen.findByText('Key removed.')
+      expect(document.activeElement).toBe(title)
+    })
+
+    describe('an edit made in a colour picker (#360)', () => {
+      const swatch = () => screen.getByRole('button', { name: /^Text colour/ })
+      const discardFromBar = () => {
+        screen.getByLabelText('Key').focus() // Tab passes the fields after the picker, which closes
+        const discard = screen.getByRole('button', { name: 'Discard' })
+        discard.focus()
+        fireEvent.click(discard)
+      }
+
+      it('a typed hex: the focus goes back to the swatch, the picker\'s own field being gone', async () => {
+        const { title } = await mount()
+        title.focus()
+        fireEvent.change(title, { target: { value: 'New sky' } }) // an earlier edit, not the last
+        fireEvent.click(swatch())
+        const hex = within(screen.getByRole('dialog')).getByRole('textbox')
+        hex.focus()
+        fireEvent.change(hex, { target: { value: '#ff8800' } })
+        expect(bar()!.textContent).toContain('Default labels')
+        discardFromBar()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(document.activeElement).toBe(swatch())
+      })
+
+      it('a colour picked on the surface, which is no form field: the swatch again', async () => {
+        const { title } = await mount()
+        title.focus()
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        fireEvent.click(swatch())
+        const surface = within(screen.getByRole('dialog')).getByRole('slider', { name: 'Color' })
+        surface.focus()
+        fireEvent.keyDown(surface, { key: 'ArrowDown', keyCode: 40 })
+        expect(bar()!.textContent).toContain('Default labels')
+        discardFromBar()
+        expect(document.activeElement).toBe(swatch())
+      })
+    })
+
     it('a failed Remove key on a clean page shows the reason, which can be dismissed', async () => {
       vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
       await mount()

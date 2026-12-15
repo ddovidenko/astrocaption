@@ -231,3 +231,60 @@ test('a colour picker opened next to the unsaved-changes bar is not covered by i
     await expect(popover).toHaveCount(0)
   }
 })
+
+// #360: a colour picked in a picker is an edit whose own controls are gone by the time Discard is
+// used, so the focus goes back to the swatch, not to the last field passed on the way to the bar.
+// Keyboard only, as the owner this is for would do it. Nothing here is saved.
+test('Discard after a colour picked by keyboard hands the focus back to the swatch', async ({ page }) => {
+  await ensureSetUpAndSignedIn(page)
+  await page.goto('/config')
+  const swatch = page.getByRole('button', { name: /Text colour/ })
+  const before = await swatch.textContent()
+  await swatch.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.popover')).toBeVisible()
+  await page.keyboard.press('Tab') // onto the picker's surface
+  await expect(page.locator('.popover [role="slider"]').first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(swatch).not.toHaveText(before!)
+  const discard = page.getByRole('button', { name: 'Discard' })
+  // Tab on from the picker until the bar's first button: every field after the picker is passed.
+  for (let i = 0; i < 60 && !(await discard.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab')
+  }
+  await expect(discard).toBeFocused()
+  await expect(page.locator('.popover')).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.unsaved-bar.shown')).toHaveCount(0)
+  await expect(swatch).toHaveText(before!)
+  await expect(swatch).toBeFocused()
+})
+
+// #360: Remove key leaves once the key is gone, and Chromium takes the focus off it as soon as it
+// is disabled for the request. The suite's key comes from the environment, which locks the field
+// and hides the button, so the config is answered here as if the key had been saved on the page;
+// the removal itself never reaches the server.
+test('Remove key hands the focus to the Key field', async ({ page }) => {
+  await ensureSetUpAndSignedIn(page)
+  await page.route('**/api/config', async (route) => {
+    const response = await route.fetch({ method: 'GET' })
+    const config = await response.json()
+    const removing = route.request().method() === 'PUT'
+    if (removing) await new Promise((done) => setTimeout(done, 300)) // long enough to be seen disabled
+    await route.fulfill({
+      response,
+      json: {
+        ...config,
+        nova_api_key_set: !removing,
+        locked: config.locked.filter((field: string) => field !== 'nova_api_key'),
+      },
+    })
+  })
+  await page.goto('/config')
+  const remove = page.getByRole('button', { name: 'Remove key' })
+  await remove.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Key removed.')).toBeVisible()
+  await expect(remove).toHaveCount(0)
+  await expect(page.getByLabel('Key', { exact: true })).toBeFocused()
+})
