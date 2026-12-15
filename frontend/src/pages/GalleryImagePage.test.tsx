@@ -112,13 +112,44 @@ describe('GalleryImagePage', () => {
     expect(screen.getByRole('link', { name: 'Back to the gallery' })).toBeTruthy()
   })
 
-  it('hands the viewer both pictures: the previews, and the tiles there are', async () => {
+  it('hands the viewer the annotated picture alone at first: its preview, and the tiles there are (#342)', async () => {
     await open()
     expect(seen.props).toMatchObject({
-      plain: { preview: item.preview_url, tiles: null },
+      of: item.id,
+      plain: null,
       annotated: { preview: item.annotated_preview_url, tiles },
       width: 3000,
       labels: true,
+    })
+  })
+
+  describe('the unlabelled picture (#342)', () => {
+    const unlabelled = { preview: item.preview_url, tiles: null }
+
+    it('is handed over when Labels is turned off, and stays once it is on again', async () => {
+      await open()
+      key('l')
+      expect(seen.props).toMatchObject({ labels: false, plain: unlabelled })
+      key('l')
+      expect(seen.props).toMatchObject({ labels: true, plain: unlabelled })
+    })
+
+    it('gets a head start when the pointer reaches the switch, with the labels still on', async () => {
+      await open()
+      fireEvent.pointerEnter(labels(), { pointerType: 'mouse' })
+      expect(seen.props).toMatchObject({ labels: true, plain: unlabelled })
+    })
+
+    it('gets one when the keyboard reaches the switch', async () => {
+      await open()
+      fireEvent.focus(labels())
+      expect(seen.props).toMatchObject({ labels: true, plain: unlabelled })
+    })
+
+    it('gets none from a finger, which arrives with the press itself', async () => {
+      await open()
+      fireEvent.pointerEnter(labels(), { pointerType: 'touch' })
+      expect(seen.props!.plain).toBeNull()
     })
   })
 
@@ -131,12 +162,13 @@ describe('GalleryImagePage', () => {
   it('hands the viewer the unlabelled tiles when the item has them', async () => {
     const plain: TileSet = { ...tiles, url: '/t/plain/{level}/{col}_{row}?v=jpeg-90-444' }
     await open({ ...item, zoom: { annotated: tiles, plain } })
+    key('l')
     expect(seen.props!.plain).toEqual({ preview: item.preview_url, tiles: plain })
   })
 
   it('opens on the previews alone while no tiles have been cut', async () => {
     await open(galleryItem)
-    expect(seen.props).toMatchObject({ plain: { tiles: null }, annotated: { tiles: null } })
+    expect(seen.props).toMatchObject({ plain: null, annotated: { tiles: null } })
     expect(labels().getAttribute('aria-pressed')).toBe('true')
   })
 
@@ -504,6 +536,19 @@ describe('GalleryImagePage', () => {
       fireEvent.click(screen.getByRole('link', { name: 'Previous image' }))
       expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
       expect(seen.props!.labels).toBe(false)
+      // With the labels off the unlabelled picture is what there is to see, here too.
+      expect(seen.props!.plain).toMatchObject({ preview: '/p/b' })
+    })
+
+    it('a picture stepped to with the labels on is handed over without its unlabelled version (#342)', async () => {
+      gallery(MIDDLE)
+      renderAt('/gallery/b')
+      await screen.findByRole('heading', { name: 'Picture b' })
+      fireEvent.pointerEnter(labels(), { pointerType: 'mouse' })
+      expect(seen.props!.plain).toMatchObject({ preview: '/p/b' })
+      fireEvent.click(await screen.findByRole('link', { name: 'Next image' }))
+      expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+      expect(seen.props!.plain).toBeNull()
     })
 
     it("does not show one picture's neighbours on the next", async () => {
@@ -643,7 +688,7 @@ describe('GalleryImagePage', () => {
       expect(api.galleryNeighbours).toHaveBeenCalledWith('b', {})
     })
 
-    it("fetches the next picture's previews ahead, and not the previous one's", async () => {
+    it("fetches the next picture's annotated preview ahead, and not the previous one's", async () => {
       const fetched: string[] = []
       vi.stubGlobal(
         'Image',
@@ -655,8 +700,28 @@ describe('GalleryImagePage', () => {
       )
       gallery(MIDDLE)
       renderAt('/gallery/b')
-      await vi.waitFor(() => expect(fetched).toEqual(['/p/a', '/a/a']))
+      await vi.waitFor(() => expect(fetched).toEqual(['/a/a']))
       expect(api.galleryImage).not.toHaveBeenCalledWith('c')
+    })
+
+    it("fetches the next picture's unlabelled preview ahead as well while the labels are off (#342)", async () => {
+      const fetched: string[] = []
+      vi.stubGlobal(
+        'Image',
+        class {
+          set src(address: string) {
+            fetched.push(address)
+          }
+        },
+      )
+      gallery(MIDDLE)
+      renderAt('/gallery/b')
+      await vi.waitFor(() => expect(fetched).toEqual(['/a/a']))
+      key('l')
+      fireEvent.click(screen.getByRole('link', { name: 'Next image' }))
+      expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+      fireEvent.click(screen.getByRole('link', { name: 'Previous image' }))
+      await vi.waitFor(() => expect(fetched.slice(-2)).toEqual(['/p/a', '/a/a']))
     })
   })
 })

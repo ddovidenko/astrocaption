@@ -43,13 +43,14 @@ export function pyramidSource(set: TileSet): PyramidSource {
 
 /** Bottom to top. Each picture's preview lies under its own tiles, so something is on screen
  *  before the first tile arrives and wherever a tile fails; every unlabelled layer lies under
- *  every annotated one, so hiding the annotated layers reveals the picture without labels. */
-export function layers(plain: Picture, annotated: Picture): Layer[] {
+ *  every annotated one, so hiding the annotated layers reveals the picture without labels.
+ *  Without `plain` (nobody has asked to see it yet) the annotated layers are the whole stack. */
+export function layers(plain: Picture | null, annotated: Picture): Layer[] {
   const stack = (picture: Picture, isAnnotated: boolean): Layer[] => [
     { source: { type: 'image', url: picture.preview }, annotated: isAnnotated },
     ...(picture.tiles ? [{ source: pyramidSource(picture.tiles), annotated: isAnnotated }] : []),
   ]
-  return [...stack(plain, false), ...stack(annotated, true)]
+  return [...(plain ? stack(plain, false) : []), ...stack(annotated, true)]
 }
 
 /** The zoom as a share of the picture's own pixels. A large mosaic fitted to a window is a few

@@ -92,6 +92,10 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const [error, setError] = useState<string | null>(null)
   // Above the per-image part on purpose: the choice outlives a change of picture.
   const [labels, setLabels] = useState(true)
+  // The picture whose unlabelled version has been asked for: by turning Labels off, or by the
+  // pointer or the keyboard reaching the switch, which is the head start that hides most of the
+  // download. It lies wholly under the annotated one, so until then nobody need fetch it (#342).
+  const [plainFor, setPlainFor] = useState<string | null>(null)
   const [zoom, setZoom] = useState<ZoomState | null>(null)
   const [note, setNote] = useState({ text: '', shown: false })
   const [focused, setFocused] = useState(false)
@@ -126,6 +130,14 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const faded = useIdle() && !focused && !hovered
 
   usePageTitle(item?.title, siteTitle)
+
+  /** The next picture's previews, as the viewer would open them now: the unlabelled one only
+   *  while Labels is off. */
+  const headStart = useEffectEvent((ahead: GalleryItem) => {
+    for (const address of labels ? [ahead.annotated_preview_url] : [ahead.preview_url, ahead.annotated_preview_url]) {
+      new Image().src = address
+    }
+  })
 
   useEffect(() => {
     route.current = id
@@ -169,7 +181,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
             .galleryImage(found.next)
             .then((ahead) => {
               if (cancelled) return
-              for (const address of [ahead.preview_url, ahead.annotated_preview_url]) new Image().src = address
+              headStart(ahead)
             })
             .catch(() => {})
         })
@@ -253,6 +265,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   function toggleLabels() {
     const next = !labels
     setLabels(next)
+    // Off: wanted now. On again: it is on the stage, and stays there for this picture.
+    if (item) setPlainFor(item.id)
     setNote({ text: next ? 'Labels on' : 'Labels off', shown: true })
     window.clearTimeout(noteTimer.current)
     noteTimer.current = window.setTimeout(() => setNote((n) => ({ ...n, shown: false })), NOTE_MS)
@@ -322,13 +336,16 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     e.stopPropagation()
   }
 
+  // With Labels off the unlabelled picture is what there is to see, on whichever picture a step
+  // leads to.
+  const wantPlain = !labels || (item !== null && plainFor === item.id)
   const pictures = useMemo(
     () =>
       item && {
-        plain: { preview: item.preview_url, tiles: item.zoom.plain },
+        plain: wantPlain ? { preview: item.preview_url, tiles: item.zoom.plain } : null,
         annotated: { preview: item.annotated_preview_url, tiles: item.zoom.annotated },
       },
-    [item],
+    [item, wantPlain],
   )
 
   if (error) {
@@ -418,6 +435,11 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
             aria-pressed={labels}
             title="Show or hide the labels (L)"
             onClick={toggleLabels}
+            onPointerEnter={(e) => {
+              // A finger arrives with the press itself: no head start to be had from it.
+              if (e.pointerType !== 'touch') setPlainFor(item.id)
+            }}
+            onFocus={() => setPlainFor(item.id)}
           >
             <span className="track" aria-hidden="true" />
             Labels

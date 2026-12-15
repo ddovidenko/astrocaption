@@ -257,7 +257,11 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the full-size picture's pixels. The arrow keys pan by a quarter of what is in view;
   `←` and `→` do so only once the picture is zoomed in (see Previous and Next below). Annotations are a **Labels** switch
   (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,
-  and the switch fades it, so the zoom and the position stay. By default the unannotated picture is served
+  and the switch fades it, so the zoom and the position stay. The unannotated picture lies wholly
+  under the annotated one, so it is not fetched until it is wanted (#342): when Labels is first
+  turned off, or a moment earlier, when a mouse pointer or the keyboard's focus reaches the
+  switch. It is slid in underneath, the labels leave once it is there, and it stays for that
+  picture. With Labels off, a picture stepped to opens with both. By default the unannotated picture is served
   at preview size only (the original is not public), so with Labels off a deep zoom is soft.
   The owner can change that with `public_plain_zoom` (below): the photo without labels then has
   its own tile set, cut from the original upload, and is as sharp as the annotated one.
@@ -419,7 +423,8 @@ photographed and which are still missing.
   `←` and `→` step while the picture is fitted to the window (or cannot be zoomed) and pan
   once it is zoomed in; `↑` and `↓` always pan. A step replaces the history entry, so the
   browser's Back leaves the viewer for the list. The Labels choice is kept across steps, and
-  the next picture's two previews are fetched ahead. While a step's neighbours are being read
+  the next picture's annotated preview is fetched ahead, with its unannotated one while Labels
+  is off. While a step's neighbours are being read
   the arrows stay in place and lead nowhere. A read that fails for want of a connection or
   with a server error is tried twice more, 2 s apart; after that, or when the server refuses
   the filter, the picture is shown without arrows and the visitor is told nothing.

@@ -24,7 +24,10 @@ export interface ZoomViewerProps {
    *  or it was exported again) is brought in where the visitor is looking; another picture
    *  opens fitted to the window. */
   of: string
-  plain: Picture
+  /** The picture without labels, or null until it is wanted: it lies wholly under the annotated
+   *  one, so a visitor who never turns Labels off need not download it (#342). Handed over
+   *  later, it is slid in underneath; the labels then leave only once it is there to be seen. */
+  plain: Picture | null
   annotated: Picture
   /** Width of the full-size picture, the yardstick for `ZoomState.share`. */
   width: number
@@ -41,7 +44,9 @@ export interface ZoomViewerProps {
 const STEP = 1.6
 const FADE_MS = 160
 
-const sameAddress = (a: Picture, b: Picture) =>
+const sameAddress = (a: Picture | null, b: Picture | null) =>
+  a === null || b === null ? a === b : samePicture(a, b)
+const samePicture = (a: Picture, b: Picture) =>
   a.preview === b.preview &&
   a.tiles?.url === b.tiles?.url &&
   a.tiles?.width === b.tiles?.width &&
@@ -59,7 +64,10 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   // The annotated layers as OpenSeadragon made them. Not found by position in its world: a
   // layer that failed to load is simply absent there, and the ones above it move down.
   const annotatedItems = useRef<OpenSeadragon.TiledImage[]>([])
-  const opened = useRef<{ of: string; plain: Picture; annotated: Picture } | null>(null)
+  const opened = useRef<{ of: string; plain: Picture | null; annotated: Picture } | null>(null)
+  // Whether the picture without labels is on the stage. Until it is, the annotated layers are
+  // all there is to see, and stay whatever the switch says.
+  const plainHeld = useRef(false)
   // Counts the times a picture's new addresses were brought in over the old ones: an answer
   // to an earlier time than the latest leaves the stage to the latest.
   const turn = useRef(0)
@@ -96,9 +104,10 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   })
   /** The pictures are on the stage: whatever the switch said when they were asked for, they
    *  show what it says now (it may have been turned while the previews were downloading). */
-  const settle = useEffectEvent(() => {
+  const settle = useEffectEvent((withPlain: boolean) => {
     cancelAnimationFrame(fade.current)
-    annotatedItems.current.forEach((item) => item.setOpacity(labels ? 1 : 0))
+    plainHeld.current = withPlain
+    annotatedItems.current.forEach((item) => item.setOpacity(labels || !withPlain ? 1 : 0))
     report()
   })
 
@@ -106,6 +115,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
    *  The viewport is not touched until then, so the visitor keeps the place and the zoom; only
    *  a zoom further in than the new layers go (tiles gave way to previews) is brought back. */
   const replaced = useEffectEvent((v: OpenSeadragon.Viewer, added: { item: OpenSeadragon.TiledImage; annotated: boolean }[]) => {
+    const withPlain = added.some((layer) => !layer.annotated)
     const fresh = new Set(added.map((layer) => layer.item))
     const old: OpenSeadragon.TiledImage[] = []
     for (let i = 0; i < v.world.getItemCount(); i++) {
@@ -115,7 +125,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     old.forEach((item) => v.world.removeItem(item))
     annotatedItems.current = added.filter((layer) => layer.annotated).map((layer) => layer.item)
     v.viewport.applyConstraints()
-    settle()
+    settle(withPlain)
   })
 
   /** Each annotated layer to `target`, over a short fade unless the visitor asked for none. */
@@ -124,6 +134,8 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     const items = annotatedItems.current
     const first = items[0]
     if (!first) return // still opening: `settle` applies the switch when the pictures arrive
+    // Nothing lies under the labels yet: they stay until `plainArrived`.
+    if (target === 0 && !plainHeld.current) return
     const from = first.getOpacity()
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     if (still || from === target) {
@@ -137,6 +149,13 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       if (k < 1) fade.current = requestAnimationFrame(step)
     }
     fade.current = requestAnimationFrame(step)
+  })
+
+  /** The picture without labels has been slid in under the annotated one: the switch, which may
+   *  have been waiting for it, now takes effect. */
+  const plainArrived = useEffectEvent(() => {
+    plainHeld.current = true
+    setAnnotated(labels ? 1 : 0)
   })
 
   useEffect(() => {
@@ -159,7 +178,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     v.addHandler('open', () => {
       current.current = true
       v.viewport.goHome(true)
-      settle()
+      settle(opened.current?.plain != null)
     })
     v.addHandler('open-failed', () => openFailed())
     v.addHandler('add-item-failed', () => openFailed())
@@ -202,6 +221,23 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     const was = opened.current
     if (was && sameAddress(was.plain, plain) && sameAddress(was.annotated, annotated)) return
     opened.current = { of, plain, annotated }
+    if (was?.of === of && current.current && was.plain === null && plain !== null && sameAddress(was.annotated, annotated)) {
+      // Only the picture without labels is new: it goes underneath, preview then tiles, and
+      // the annotated layers stay as they are, tiles and all. Should the annotated addresses
+      // change meanwhile, that turn clears these layers with the rest and lays its own.
+      const under = layers(plain, annotated).filter((layer) => !layer.annotated)
+      let arrived = 0
+      under.forEach((layer, index) => {
+        v.addTiledImage({
+          tileSource: layer.source,
+          index,
+          success: () => {
+            if (++arrived === under.length && viewer.current === v && opened.current?.plain === plain) plainArrived()
+          },
+        })
+      })
+      return
+    }
     const mine = ++turn.current
     if (was?.of === of && current.current) {
       // The picture on the stage, under new addresses. Opening would empty the stage and fit
@@ -212,7 +248,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       for (const layer of stack) {
         v.addTiledImage({
           tileSource: layer.source,
-          opacity: layer.annotated && !labels ? 0 : 1,
+          opacity: layer.annotated && !labels && plain ? 0 : 1,
           success: (event: object) => {
             added.push({ item: (event as { item: OpenSeadragon.TiledImage }).item, annotated: layer.annotated })
             // A later turn clears every layer but its own, these included; a viewer that has
@@ -230,7 +266,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     v.open(
       layers(plain, annotated).map((layer) => ({
         tileSource: layer.source,
-        opacity: layer.annotated && !labels ? 0 : 1,
+        opacity: layer.annotated && !labels && plain ? 0 : 1,
         success: (event: object) => {
           if (layer.annotated) annotatedItems.current.push((event as { item: OpenSeadragon.TiledImage }).item)
         },

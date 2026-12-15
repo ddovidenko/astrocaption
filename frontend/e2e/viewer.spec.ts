@@ -110,7 +110,7 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
 
       // A preview that will not load: plain words, not OpenSeadragon's own message and address.
       const broken = await visitor.newPage()
-      await broken.route('**/files/preview*', (route) => route.abort())
+      await broken.route('**/files/annotated-preview*', (route) => route.abort())
       await broken.goto(`/gallery/${image!.id}`)
       await expect(
         broken.getByText('The picture could not be loaded. Check your connection and reload the page.'),
@@ -300,16 +300,29 @@ test('the unlabelled photo zooms sharp only while the owner allows it', async ({
     const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     const pub = await visitor.newPage()
     const plain: string[] = []
+    let plainPreviews = 0
     pub.on('response', (res) => {
       const at = res.url().match(/\/tiles\/plain\/(\d+)\//)
       if (at && res.status() === 200) plain.push(at[1]!)
+      if (/\/files\/preview(\?|$)/.test(res.url())) plainPreviews++
     })
     try {
       await pub.goto(`/gallery/${image!.id}`)
       await expect(pub.getByTestId('zoom-readout')).toHaveText(/^\d+(\.\d)?%$/)
-      await pub.keyboard.press('l')
+      // #342: with the labels on, the unlabelled picture lies wholly under the annotated one, and
+      // nothing of it is fetched, however far in the visitor goes.
+      const annotatedTiles = pub.waitForResponse((res) => /\/tiles\/annotated\/0\//.test(res.url()))
       await pub.keyboard.press('1')
       await expect(pub.getByTestId('zoom-readout')).toHaveText('100%')
+      await annotatedTiles
+      expect(plainPreviews).toBe(0)
+      expect(plain).toEqual([])
+      // The pointer reaching the switch is the head start: fetched now, the labels still on.
+      await pub.getByRole('button', { name: 'Labels' }).hover()
+      await expect.poll(() => plainPreviews).toBe(1)
+      await expect(pub.getByRole('button', { name: 'Labels' })).toHaveAttribute('aria-pressed', 'true')
+      await expect(pub.getByTestId('zoom-readout')).toHaveText('100%') // and the visitor not moved
+      await pub.keyboard.press('l')
       // Its own pixels, from its own tiles: level 0 of the unlabelled set.
       await expect.poll(() => plain.includes('0')).toBe(true)
     } finally {

@@ -38,6 +38,14 @@ describe('layers', () => {
   })
 })
 
+describe('layers without the unlabelled picture (#342)', () => {
+  it('are the annotated layers alone', () => {
+    const got = layers(null, { ...annotated, tiles: set })
+    expect(got.map((l) => l.annotated)).toEqual([true, true])
+    expect(got[0]?.source).toEqual({ type: 'image', url: '/a' })
+  })
+})
+
 describe('zoomLabel', () => {
   it('gives one decimal below 10 % and whole numbers from there', () => {
     expect(zoomLabel(0.0704)).toBe('7.0%')
