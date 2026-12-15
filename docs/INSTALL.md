@@ -232,6 +232,12 @@ nothing to install or configure. Its licence text is served by your site at
 The container runs as uid 1000. If `./data` is owned by another user you will see
 `cannot write to /data` on start; fix it with `chown -R 1000:1000 data`.
 
+Run one AstroCaption per data directory. Two running at once on the same `./data` (a second
+`docker compose up` from a copy of the stack, or a container beside a checkout started with
+`make dev`) is not supported and nothing stops it: each start clears what it takes for
+unfinished tile cuts, the other's included, so a published picture can lose its zoom. A
+second site needs its own directory.
+
 ## Releases, tags and upgrades
 
 Images are published to `ghcr.io/ddovidenko/astrocaption` by the release workflow when a
