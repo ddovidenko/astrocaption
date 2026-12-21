@@ -279,7 +279,18 @@ def remove_all_tile_sets(settings: Settings) -> int:
     off, #341); how many went. The ``tiles`` directory goes with its last set."""
     removed = 0
     for home in settings.data_dir.glob("renders/*/tiles"):
-        for set_dir in home.iterdir():
+        try:
+            sets = list(home.iterdir())
+        except OSError as exc:
+            # A plain file where the directory should be, or one that cannot be read: that
+            # image's is left, and the images after it still have theirs removed (#355).
+            log.warning(
+                "tiles: could not look through the tiles of %s: %s",
+                home.parent.name,
+                exc.strerror or type(exc).__name__,
+            )
+            continue
+        for set_dir in sets:
             # A dot name is a set being cut or deleted: `clear_partial_sets` has those.
             if set_dir.is_dir() and not set_dir.name.startswith("."):
                 removed += remove_set(set_dir)

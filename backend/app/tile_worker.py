@@ -508,20 +508,31 @@ class TileWorker:
                 log.info("tiles: the public gallery is on again; its copies are kept")
                 return
             sets = await asyncio.to_thread(remove_all_tile_sets, self.settings)
-            stamped = await asyncio.to_thread(remove_public_sets, self.settings)
+            # Looked at again: on again while the tile sets went, the stamped copies are
+            # wanted, and deleting them would only have them made afresh, previews first (#355).
+            on_again = self.settings.public_gallery_enabled
+            stamped = 0 if on_again else await asyncio.to_thread(remove_public_sets, self.settings)
         for image_id in [*self._failed, *self._retried, *self._retries]:
             self.forget(image_id)
         if sets or stamped:
             log.info(
-                "tiles: the public gallery is off; removed %d tile set(s) and the stamped "
-                "copies of %d image(s)",
+                "tiles: the public gallery was switched off; removed %d tile set(s) and the "
+                "stamped copies of %d image(s)",
                 sets,
                 stamped,
             )
         if self.settings.public_gallery_enabled:
             # On again while the copies were being deleted: the save's own look for missing
             # copies saw them still there and queued nothing.
-            await self.queue_stale()
+            try:
+                await self.queue_stale()
+            except Exception:
+                # Its own words: the removal above went through, and `_soon` would say it had
+                # not. What is missing is queued at the next start, or by Retry all.
+                log.exception(
+                    "tiles: the public gallery is on again, but the copies that were removed "
+                    "could not be queued to be made again"
+                )
 
     def remove_gallery_copies_soon(self) -> None:
         """``remove_gallery_copies`` in the background, for a caller that must not wait."""
