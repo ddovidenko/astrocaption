@@ -3,8 +3,9 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COMPACT_QUERY, useCompactEditor } from './compact'
 
-// jsdom has no matchMedia, which is the first case; the others install a stand-in for one media
-// query list whose `matches` the test flips, as a browser does when a window is resized.
+// The first case takes matchMedia away (jsdom had none before 31.2 and has one since); the others
+// install a stand-in for one media query list whose `matches` the test flips, as a browser does
+// when a window is resized.
 function stubMatchMedia(matches: boolean) {
   const listeners = new Set<() => void>()
   const list = {
@@ -31,7 +32,7 @@ afterEach(() => {
 
 describe('useCompactEditor', () => {
   it('is false where matchMedia does not exist', () => {
-    expect(typeof window.matchMedia).not.toBe('function')
+    vi.stubGlobal('matchMedia', undefined)
     expect(renderHook(() => useCompactEditor()).result.current).toBe(false)
   })
 
