@@ -355,19 +355,77 @@ describe('GalleryImagePage', () => {
     const recut = { ...item, zoom: { annotated: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' }, plain: null } }
     vi.mocked(api.galleryImage).mockResolvedValue(recut)
     await act(async () => {
-      seen.props!.onTileError()
-      seen.props!.onTileError()
+      seen.props!.onTileError(false)
+      seen.props!.onTileError(false)
       await Promise.resolve()
     })
     expect(api.galleryImage).toHaveBeenCalledTimes(2)
     expect(seen.props!.annotated.tiles?.url).toBe('/t/{level}/{col}_{row}?v=2')
   })
 
+  describe('a tile given up on (#342)', () => {
+    const PATCHY = 'Part of the picture could not be loaded. Reload the page to try again.'
+    const giveUp = () =>
+      act(async () => {
+        seen.props!.onTileError(true)
+        seen.props!.onTileError(true)
+        await Promise.resolve()
+      })
+
+    it('under the same addresses is a soft patch that stays: the visitor is told, once for a handful', async () => {
+      await open()
+      await giveUp()
+      expect(screen.getByRole('status').textContent).toBe(PATCHY)
+      expect(screen.getByRole('status').classList.contains('shown')).toBe(true)
+      expect(api.galleryImage).toHaveBeenCalledTimes(2)
+      expect(screen.getByTestId('zoom-stage')).toBeTruthy()
+    })
+
+    it('under addresses that have changed is the old tiles going: the viewer follows, and nothing is said', async () => {
+      await open()
+      const recut = { ...item, zoom: { annotated: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' }, plain: null } }
+      vi.mocked(api.galleryImage).mockResolvedValue(recut)
+      await giveUp()
+      expect(seen.props!.annotated.tiles?.url).toBe('/t/{level}/{col}_{row}?v=2')
+      expect(screen.getByRole('status').textContent).toBe('')
+    })
+
+    it('is said as well when the item cannot be read again (a dropped connection)', async () => {
+      await open()
+      vi.mocked(api.galleryImage).mockRejectedValue(new TypeError('Failed to fetch'))
+      await giveUp()
+      expect(await screen.findByText(PATCHY)).toBeTruthy()
+    })
+
+    it('on the next picture is said again, however soon after the last', async () => {
+      await open()
+      await giveUp()
+      vi.mocked(api.galleryImage).mockResolvedValue({ ...item, id: 'img-2', title: 'Pleiades' })
+      fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+      expect(await screen.findByRole('heading', { name: 'Pleiades' })).toBeTruthy()
+      const before = vi.mocked(api.galleryImage).mock.calls.length
+      await giveUp()
+      expect(api.galleryImage).toHaveBeenCalledTimes(before + 1)
+      expect(screen.getByRole('status').textContent).toBe(PATCHY)
+    })
+
+    it('is looked into even just after a failure that will be tried again', async () => {
+      await open()
+      await act(async () => {
+        seen.props!.onTileError(false)
+        seen.props!.onTileError(true)
+        await Promise.resolve()
+      })
+      expect(api.galleryImage).toHaveBeenCalledTimes(3)
+      expect(screen.getByRole('status').textContent).toBe(PATCHY)
+    })
+  })
+
   it('says so when the image was unpublished under an open viewer', async () => {
     await open()
     vi.mocked(api.galleryImage).mockRejectedValue(new ApiError(404, 'Image not found.'))
     await act(async () => {
-      seen.props!.onTileError()
+      seen.props!.onTileError(false)
       await Promise.resolve()
     })
     expect(await screen.findByText('This image is not published.')).toBeTruthy()
@@ -461,7 +519,7 @@ describe('GalleryImagePage', () => {
     await open()
     let fail: (err: unknown) => void = () => {}
     vi.mocked(api.galleryImage).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
-    act(() => seen.props!.onTileError())
+    act(() => seen.props!.onTileError(false))
     vi.mocked(api.galleryImage).mockResolvedValue({ ...item, id: 'img-2', title: 'Pleiades' })
     fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
     expect(await screen.findByRole('heading', { name: 'Pleiades' })).toBeTruthy()

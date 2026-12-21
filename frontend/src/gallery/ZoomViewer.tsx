@@ -34,7 +34,9 @@ export interface ZoomViewerProps {
   labels: boolean
   /** Null while a picture is opening: nothing is on the stage to zoom yet. */
   onZoom(state: ZoomState | null): void
-  onTileError(): void
+  /** A tile would not load. `final`: it has been asked for as often as it will be, and the
+   *  preview stays in its place; otherwise it is asked for again shortly. */
+  onTileError(final: boolean): void
   /** A preview would not load, so the picture is missing or incomplete. OpenSeadragon cannot
    *  say which layer, and shows layers in order: one that fails can hold the rest back. */
   onOpenError(): void
@@ -46,6 +48,10 @@ export interface ZoomViewerProps {
 
 const STEP = 1.6
 const FADE_MS = 160
+/** A tile that fails is asked for twice more, a moment apart: a hiccup on the way heals itself,
+ *  and a tile that is really gone (the picture was exported again) costs two small requests. */
+const TILE_RETRIES = 2
+const TILE_RETRY_MS = 2000
 
 const sameAddress = (a: Picture | null, b: Picture | null) =>
   a === null || b === null ? a === b : samePicture(a, b)
@@ -105,7 +111,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     told.current = telling
     onZoom(state)
   })
-  const tileFailed = useEffectEvent(() => onTileError())
+  const tileFailed = useEffectEvent((final: boolean) => onTileError(final))
   const openFailed = useEffectEvent(() => {
     opened.current = null // the same addresses may be opened again once the page has looked
     onOpenError()
@@ -187,6 +193,8 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       gestureSettingsTouch: { dblClickToZoom: true, flickEnabled: true },
       // Same-origin tiles drawn to a canvas nobody reads back: no CORS request needed.
       crossOriginPolicy: false,
+      tileRetryMax: TILE_RETRIES,
+      tileRetryDelay: TILE_RETRY_MS,
     })
     viewer.current = v
     v.addHandler('open', () => {
@@ -201,7 +209,15 @@ export default function ZoomViewer(props: ZoomViewerProps) {
     })
     v.addHandler('animation', () => report())
     v.addHandler('resize', () => report())
-    v.addHandler('tile-load-failed', () => tileFailed())
+    // Counted here: OpenSeadragon's own `maxReached` comes one try early (it is set at the last
+    // retry's number, and the tile is then asked for once more).
+    v.addHandler('tile-load-failed', (event) => {
+      const { tiledImage, tries = Infinity } = event as { tiledImage?: OpenSeadragon.TiledImage; tries?: number }
+      // A layer taken off the stage (new addresses were followed, or another picture opened)
+      // still has its retries running: what they find is no longer the picture's concern.
+      if (tiledImage && v.world.getIndexOfItem(tiledImage) === -1) return
+      tileFailed(tries > TILE_RETRIES)
+    })
     // A double-click or double-tap goes round three stops, towards the point pressed: the whole
     // picture, halfway in (as a ratio, so a large mosaic and a small frame both get a real
     // step), the picture's own pixels, and back out. Decided by where the zoom stands, so the

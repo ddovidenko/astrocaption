@@ -117,6 +117,27 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
       ).toBeVisible()
       await expect(broken.getByRole('link', { name: 'Back to the gallery' })).toBeVisible()
       await broken.close()
+
+      // #342: a tile that will not load is asked for again, twice; given up on, it leaves the
+      // preview showing through, and the visitor is told so. The picture and the zoom stay.
+      const patchy = await visitor.newPage()
+      const asked = new Map<string, number>()
+      await patchy.route(/\/tiles\/annotated\/0\//, (route) => {
+        const url = route.request().url()
+        asked.set(url, (asked.get(url) ?? 0) + 1)
+        return route.abort()
+      })
+      await patchy.goto(`/gallery/${image!.id}`)
+      await expect(patchy.getByTestId('zoom-readout')).toHaveText(/^\d+(\.\d)?%$/)
+      await patchy.keyboard.press('1')
+      await expect(patchy.getByRole('status')).toHaveText(
+        'Part of the picture could not be loaded. Reload the page to try again.',
+        { timeout: 30_000 },
+      )
+      expect(Math.max(...asked.values())).toBe(3)
+      await expect(patchy.getByTestId('zoom-readout')).toHaveText('100%')
+      await expect(patchy.getByText(/The picture could not be loaded/)).toHaveCount(0)
+      await patchy.close()
     } finally {
       await visitor.close()
     }
