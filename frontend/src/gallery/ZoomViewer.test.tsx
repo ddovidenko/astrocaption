@@ -111,6 +111,7 @@ vi.mock('openseadragon', () => {
       world: {
         getItemCount: () => viewer.items.length,
         getItemAt: (i: number) => viewer.items[i]!,
+        getIndexOfItem: (item: FakeItem) => viewer.items.indexOf(item),
         removeItem: (item: FakeItem) => void (viewer.items = viewer.items.filter((other) => other !== item)),
       },
       viewport: {
@@ -198,10 +199,31 @@ describe('ZoomViewer', () => {
     expect(props.onZoom).toHaveBeenLastCalledWith({ share: 0.25, atMin: true, atMax: false })
   })
 
-  it('reports a failed tile', async () => {
+  it('reports a failed tile, and whether it will be asked for again', async () => {
     const { props } = await show()
-    made[0]!.fire('tile-load-failed')
+    made[0]!.fire('tile-load-failed', { tries: 1, maxReached: false })
+    expect(props.onTileError).toHaveBeenLastCalledWith(false)
+    // OpenSeadragon says the limit is reached here, and then asks once more.
+    made[0]!.fire('tile-load-failed', { tries: 2, maxReached: true })
+    expect(props.onTileError).toHaveBeenLastCalledWith(false)
+    made[0]!.fire('tile-load-failed', { tries: 3, maxReached: true })
+    expect(props.onTileError).toHaveBeenLastCalledWith(true)
+    expect(props.onTileError).toHaveBeenCalledTimes(3)
+  })
+
+  it('says nothing of a tile whose layer has left the stage (its retries outlive it)', async () => {
+    const { props, rerender } = await show()
+    const viewer = made[0]!
+    const old = viewer.items[1]!
+    viewer.fire('tile-load-failed', { tiledImage: old, tries: 1 })
     expect(props.onTileError).toHaveBeenCalledTimes(1)
+    const newer = { preview: '/a', tiles: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' } }
+    rerender(<ZoomViewer {...props} annotated={newer} />)
+    await vi.waitFor(() => expect(viewer.items).not.toContain(old))
+    viewer.fire('tile-load-failed', { tiledImage: old, tries: 3 })
+    expect(props.onTileError).toHaveBeenCalledTimes(1)
+    viewer.fire('tile-load-failed', { tiledImage: viewer.items[1], tries: 3 })
+    expect(props.onTileError).toHaveBeenLastCalledWith(true)
   })
 
   it('does nothing when the same addresses are handed over again', async () => {

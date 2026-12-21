@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours } from '../api'
+import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours, type TileSet } from '../api'
 import { dayLabel } from '../day'
 import { zoomLabel } from '../gallery/tileSource'
 import { useIdle } from '../gallery/useIdle'
@@ -30,6 +30,7 @@ const NOTE_MS = 1600
 // Long enough to read a sentence, not a word.
 const FAILURE_NOTE_MS = 5000
 const PLAIN_NOT_LOADED = 'The picture without labels could not be loaded.'
+const PATCHY = 'Part of the picture could not be loaded. Reload the page to try again.'
 /** A viewer left open across a re-export asks for tiles that are gone. One look at the item is
  *  enough to learn the new address; a tile that keeps failing must not turn into a request loop. */
 const REREAD_MS = 5000
@@ -123,6 +124,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const viewer = useRef<ZoomViewerHandle>(null)
   const noteTimer = useRef(0)
   const lastReread = useRef(0)
+  const lastPatchy = useRef(0)
   const wakingPress = useRef(false)
   // An arrow removed while the pointer rests on it (the list ended there) is never left by the
   // pointer, so nothing else would stop it holding the controls.
@@ -201,6 +203,9 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
 
   useEffect(() => {
     route.current = id
+    // Another picture: what was looked into, or said, a moment ago was about the last one.
+    lastReread.current = 0
+    lastPatchy.current = 0
     // No reset of item/error at the top: react-hooks/set-state-in-effect forbids calling
     // setState synchronously in the effect body. A param change shows the previous picture
     // until the next one arrives.
@@ -310,9 +315,31 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     return () => window.clearTimeout(timer)
   }, [awaitedId, looked])
 
-  function rereadAfterTileError() {
+  /** A tile would not load. The likeliest reason is that the picture was exported again and
+   *  its tiles are at new addresses, so the item is read again (at most every REREAD_MS) and
+   *  the viewer follows it. A tile given up on (`final`) under addresses that have not changed
+   *  is a soft patch that stays, the preview showing through, and the visitor is told (#342). */
+  function tileFailed(final: boolean) {
+    if (!item) return
     const now = Date.now()
-    if (!item || now - lastReread.current < REREAD_MS) return
+    if (final && now - lastPatchy.current >= REREAD_MS) {
+      // Tiles fail in handfuls: one look and one note for all of them.
+      lastPatchy.current = now
+      lastReread.current = now
+      const was = item
+      const patchy = () => say(PATCHY, FAILURE_NOTE_MS)
+      readAgain(
+        was.id,
+        (got) => {
+          setItem(got)
+          const same = (a: TileSet | null, b: TileSet | null) => a?.url === b?.url
+          if (same(got.zoom.annotated, was.zoom.annotated) && same(got.zoom.plain, was.zoom.plain)) patchy()
+        },
+        patchy,
+      )
+      return
+    }
+    if (now - lastReread.current < REREAD_MS) return
     lastReread.current = now
     // A dropped connection leaves the picture as it is, with the preview where the tile is
     // missing; the next failed tile after REREAD_MS asks again.
@@ -499,7 +526,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
               width={item.width}
               labels={labels}
               onZoom={setZoom}
-              onTileError={rereadAfterTileError}
+              onTileError={tileFailed}
               onOpenError={explainOpenError}
               onPlainError={plainFailed}
             />

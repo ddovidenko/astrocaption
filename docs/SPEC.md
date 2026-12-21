@@ -277,7 +277,10 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   browser's. A zoom control that has run out is `aria-disabled`, so it keeps the focus. A
   viewer left open across a re-export reads the item again when a tile fails (at most every
   5 s) and follows it the same way, zoom and place kept: to the previews while the new tiles are
-  cut (a zoom further in than they go comes back to their limit), then to the tiles.
+  cut (a zoom further in than they go comes back to their limit), then to the tiles. A tile that
+  fails for any other reason is asked for twice more, 2 s apart; given up on, it leaves the
+  preview showing through, and the visitor is told once for a handful: "Part of the picture
+  could not be loaded. Reload the page to try again." (#342).
   Failures are said in the page's words: "This image is not published." when it was
   unpublished meanwhile, "The picture could not be loaded. Check your connection and reload the
   page." when a preview the picture opens with will not load, and "The zoom viewer could not be loaded." with a Reload
