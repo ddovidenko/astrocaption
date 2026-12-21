@@ -562,6 +562,33 @@ describe('ImagesPage gallery copies (#333)', () => {
     expect(screen.getByRole('button', { name: 'Gallery copies not ready ×' })).toBeTruthy()
   })
 
+  it('a slow first count does not put itself back over a newer one (#355)', async () => {
+    let first: (count: { failed: number; preparing: number }) => void = () => {}
+    vi.mocked(api.listImages).mockResolvedValue({ items: [preparing('a')], next: null })
+    vi.mocked(api.image).mockResolvedValue(preparing('a'))
+    vi.mocked(api.galleryProblems)
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockResolvedValue({ failed: 2, preparing: 1 })
+    mount()
+    await tick(0)
+    expect(notice()).toBeNull()
+    await tick(3000) // the poll, which reads the count while copies are being made
+    expect(notice()).toContain('2 published images have a gallery problem.')
+    first({ failed: 0, preparing: 0 })
+    await tick(0)
+    expect(notice()).toContain('2 published images have a gallery problem.')
+  })
+
+  it('lists without the notice on a server that has no count to give (#355)', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [failed('a')], next: null })
+    vi.mocked(api.galleryProblems).mockRejectedValue(new ApiError(404, 'Not Found'))
+    mount()
+    await tick(0)
+    expect(screen.getByText(FAILED)).toBeTruthy()
+    expect(notice()).toBeNull()
+    expect(screen.queryByText('Not Found')).toBeNull()
+  })
+
   it('Retry all asks the server, then refreshes the list and the count', async () => {
     vi.mocked(api.listImages).mockResolvedValueOnce({ items: [failed('a')], next: null }).mockResolvedValue({ items: [preparing('a')], next: null })
     vi.mocked(api.galleryProblems).mockResolvedValueOnce({ failed: 1, preparing: 0 }).mockResolvedValue({ failed: 0, preparing: 1 })

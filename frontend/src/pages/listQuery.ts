@@ -115,12 +115,19 @@ export function pageHref(query: ListQuery, before: string): string {
   return `?${params}`
 }
 
+/** The query as the public gallery reads it: without the owner's filters, which it has no
+ *  control for and the public API does not take. A hand-typed `?status=` or `?gallery=` is then
+ *  no filter at all there, and "Nothing published yet." is not "Nothing matches." (#355). */
+export function publicQuery(query: ListQuery): ListQuery {
+  return { ...query, status: null, published: null, gallery: null }
+}
+
 /** What a gallery link hands the viewer (`/gallery/:id`, SPEC § 5.5): the list's public
  *  filters, so that Previous, Next and Back stay inside the list the visitor came from. Empty
  *  or `?…`. Never the owner's filters, which the gallery does not read, nor the cursor:
  *  a position in the list is not part of which list it is. */
 export function viewerSearch(query: ListQuery): string {
-  const params = writeListQuery(new URLSearchParams(), { ...query, status: null, published: null, gallery: null })
+  const params = writeListQuery(new URLSearchParams(), publicQuery(query))
   return params.size ? `?${params}` : ''
 }
 
