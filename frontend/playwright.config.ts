@@ -69,7 +69,11 @@ export default defineConfig({
   // could hide a real flake. Retries stay 0 so a failure is reported, not buried.
   retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
-  use: { trace: 'retain-on-failure' },
+  // Without this an action has no limit of its own: a click or hover on an element that never
+  // becomes actionable waits out the whole test timeout and fails with only "Test timeout
+  // exceeded" (#368). It also bounds waitForFunction and waitForResponse; the slow steps (solve,
+  // export, tiles) wait through `expect` with a timeout of their own.
+  use: { trace: 'retain-on-failure', actionTimeout: 15_000 },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], baseURL }, testIgnore: /\.dev\.spec\.ts$/ },
     // #52: the Vite dev server with its /api proxy, against the same app. Guards the blank-page
