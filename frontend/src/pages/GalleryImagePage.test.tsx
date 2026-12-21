@@ -157,7 +157,10 @@ describe('GalleryImagePage', () => {
     it('that will not load after Labels was turned off: the labelled picture stays, the switch goes back on and says why', async () => {
       await open()
       key('l')
-      act(() => seen.props!.onPlainError())
+      await act(async () => {
+        seen.props!.onPlainError()
+        await Promise.resolve()
+      })
       expect(seen.props).toMatchObject({ labels: true, plain: null })
       expect(labels().getAttribute('aria-pressed')).toBe('true')
       expect(screen.getByRole('status').textContent).toBe(NOT_LOADED)
@@ -173,6 +176,41 @@ describe('GalleryImagePage', () => {
       expect(seen.props).toMatchObject({ labels: true, plain: null })
       expect(screen.getByRole('status').textContent).toBe('')
       expect(screen.queryByText(COULD_NOT_LOAD)).toBeNull()
+    })
+
+    it('says the same when the item cannot be read again either (a dropped connection)', async () => {
+      await open()
+      key('l')
+      vi.mocked(api.galleryImage).mockRejectedValue(new Error('offline'))
+      await act(async () => {
+        seen.props!.onPlainError()
+        await Promise.resolve()
+      })
+      expect(await screen.findByText(NOT_LOADED)).toBeTruthy()
+      expect(seen.props).toMatchObject({ labels: true, plain: null })
+    })
+
+    it('says the image is not published when that is why it will not load', async () => {
+      await open()
+      key('l')
+      vi.mocked(api.galleryImage).mockRejectedValue(new ApiError(404, 'Image not found.'))
+      await act(async () => {
+        seen.props!.onPlainError()
+        await Promise.resolve()
+      })
+      expect(await screen.findByText('This image is not published.')).toBeTruthy()
+    })
+
+    it('a turn of the switch as a failed head start lands still asks again: the viewer gets a new object', async () => {
+      await open()
+      fireEvent.pointerEnter(labels(), { pointerType: 'mouse' })
+      const first = seen.props!.plain
+      act(() => {
+        seen.props!.onPlainError()
+        key('l')
+      })
+      expect(seen.props).toMatchObject({ labels: false, plain: unlabelled })
+      expect(seen.props!.plain).not.toBe(first)
     })
 
     it('is asked for again at the next turn of the switch', async () => {

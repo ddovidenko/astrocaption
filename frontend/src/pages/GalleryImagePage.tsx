@@ -99,6 +99,10 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   // pointer or the keyboard reaching the switch, which is the head start that hides most of the
   // download. It lies wholly under the annotated one, so until then nobody need fetch it (#342).
   const [plainFor, setPlainFor] = useState<string | null>(null)
+  // How often it would not load. Each time the viewer forgets it, and must be handed a new
+  // object to ask again: wanted again in the same breath (a press as the failure lands), the
+  // want alone never changes.
+  const [plainTries, setPlainTries] = useState(0)
   const [zoom, setZoom] = useState<ZoomState | null>(null)
   const [note, setNote] = useState({ text: '', shown: false })
   const [focused, setFocused] = useState(false)
@@ -283,12 +287,16 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   /** The unlabelled picture, fetched on demand, would not load. The labelled one is on the
    *  stage, whole, and stays (#342). Wanted no longer, so the next reach for the switch asks
    *  again. Only a visitor who turned Labels off is told: the switch goes back to what is
-   *  shown. A head start that failed was never asked for by anyone. */
+   *  shown, and the item is read again first, since unpublished meanwhile is the likeliest
+   *  reason and has its own words. A head start that failed was never asked for by anyone. */
   function plainFailed() {
+    if (!item) return
     setPlainFor(null)
+    setPlainTries((n) => n + 1)
     if (labels) return
     setLabels(true)
-    say(PLAIN_NOT_LOADED, FAILURE_NOTE_MS)
+    const tell = () => say(PLAIN_NOT_LOADED, FAILURE_NOTE_MS)
+    readAgain(item.id, tell, tell)
   }
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -364,7 +372,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         plain: wantPlain ? { preview: item.preview_url, tiles: item.zoom.plain } : null,
         annotated: { preview: item.annotated_preview_url, tiles: item.zoom.annotated },
       },
-    [item, wantPlain],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object after each failure, see plainTries
+    [item, wantPlain, plainTries],
   )
 
   if (error) {

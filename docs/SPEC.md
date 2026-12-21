@@ -263,8 +263,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   switch. It is slid in underneath, the labels leave once it is there, and it stays for that
   picture. If it will not load, the annotated picture stays as it is, zoom and place kept: a
   visitor who turned Labels off sees the switch go back on with "The picture without labels
-  could not be loaded.", one who only reached the switch is told nothing, and the next reach or
-  turn asks for it again. With Labels off, a picture stepped to opens with both. By default the unannotated picture is served
+  could not be loaded." (or "This image is not published." when that is why), one who only
+  reached the switch is told nothing, and the next reach or turn asks for it again. With Labels off, a picture stepped to opens with both. By default the unannotated picture is served
   at preview size only (the original is not public), so with Labels off a deep zoom is soft.
   The owner can change that with `public_plain_zoom` (below): the photo without labels then has
   its own tile set, cut from the original upload, and is as sharp as the annotated one.

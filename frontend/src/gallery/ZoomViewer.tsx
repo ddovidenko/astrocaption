@@ -244,9 +244,12 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       // change meanwhile, that turn clears these layers with the rest and lays its own.
       const under = layers(plain, annotated).filter((layer) => !layer.annotated)
       const slid: OpenSeadragon.TiledImage[] = []
+      const picture = of
       let failed = false
-      // Still the viewer, and still the picture, these layers were asked for.
-      const wanted = () => viewer.current === v && opened.current?.plain === plain
+      const asOf = turn.current
+      // Still the viewer, and still the picture, these layers were asked for, and no new
+      // addresses since: a turn lays the whole picture again, this one included.
+      const wanted = () => viewer.current === v && opened.current?.plain === plain && turn.current === asOf
       under.forEach((layer, index) => {
         const asked = {
           tileSource: layer.source,
@@ -264,6 +267,10 @@ export default function ZoomViewer(props: ZoomViewerProps) {
             if (viewer.current !== v) return
             slid.forEach((item) => v.world.removeItem(item))
             if (wanted()) plainFailed()
+            // The same picture, under addresses that changed while this was loading: their
+            // layers wait in OpenSeadragon's queue behind this one, and a failure does not let
+            // them through. As before #342's on-demand fetch, the page looks and says.
+            else if (opened.current?.of === picture) openFailed()
           },
         }
         sliding.current.add(layer.source)

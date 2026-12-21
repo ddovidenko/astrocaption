@@ -407,6 +407,17 @@ describe('ZoomViewer', () => {
         expect(props.onOpenError).not.toHaveBeenCalled()
       })
 
+      it('under addresses that changed meanwhile is the picture failing, as it was before', async () => {
+        const { props, rerender } = await asked()
+        const viewer = made[0]!
+        const newer = { preview: '/a', tiles: { ...tiles, url: '/t/{level}/{col}_{row}?v=2' } }
+        rerender(<ZoomViewer {...props} plain={wanted} labels={false} annotated={newer} />)
+        await vi.waitFor(() => expect(viewer.added).toHaveLength(6))
+        viewer.refuse()
+        expect(props.onPlainError).not.toHaveBeenCalled()
+        expect(props.onOpenError).toHaveBeenCalledTimes(1)
+      })
+
       it('says nothing once another picture has been asked for', async () => {
         const { props, rerender } = await asked()
         const viewer = made[0]!
