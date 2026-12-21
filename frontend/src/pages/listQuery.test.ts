@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_QUERY, entryOf, isFiltered, pageHref, readListQuery, toPageQuery, viewerSearch, writeListQuery } from './listQuery'
+import { EMPTY_QUERY, entryOf, isFiltered, pageHref, publicQuery, readListQuery, toPageQuery, viewerSearch, writeListQuery } from './listQuery'
 
 describe('readListQuery', () => {
   it('reads every filter from the URL and trims the text', () => {
@@ -55,6 +55,14 @@ describe('isFiltered', () => {
     expect(isFiltered({ ...EMPTY_QUERY, q: ' ' })).toBe(false)
     expect(isFiltered({ ...EMPTY_QUERY, published: false })).toBe(true)
     expect(isFiltered({ ...EMPTY_QUERY, until: '2026-10-31' })).toBe(true)
+  })
+})
+
+describe('publicQuery', () => {
+  it("drops the owner's filters and keeps the rest", () => {
+    const query = readListQuery(new URLSearchParams('q=veil&status=failed&published=true&gallery=not_ready&kind=nebula'))
+    expect(publicQuery(query)).toEqual({ ...query, status: null, published: null, gallery: null })
+    expect(isFiltered(publicQuery(readListQuery(new URLSearchParams('status=failed&gallery=not_ready'))))).toBe(false)
   })
 })
 

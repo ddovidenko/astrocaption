@@ -29,6 +29,17 @@ import { useListQuery, type ListLocation } from './useListQuery'
 
 const POLL_MS = 3000
 
+/** The gallery count behind the notice, or null from a server that has no such route (one
+ *  older than #352, after a downgrade): the page then shows no notice, and still lists. */
+async function countProblems(): Promise<GalleryProblems | null> {
+  try {
+    return await api.galleryProblems()
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null
+    throw err
+  }
+}
+
 export default function ImagesPage({
   health,
   refreshHealth,
@@ -88,7 +99,7 @@ export default function ImagesPage({
       const [page, cfg, count] = await Promise.all([
         listFirst(Math.max(PAGE_LIMIT, shown.current), where),
         api.config(),
-        api.galleryProblems(),
+        countProblems(),
         refreshHealth(),
       ])
       if (mine !== seq.current) return
@@ -113,11 +124,13 @@ export default function ImagesPage({
   // after that. A search changes neither, so the list below does not wait on them.
   useEffect(() => {
     let cancelled = false
-    Promise.all([api.config(), api.galleryProblems()])
+    Promise.all([api.config(), countProblems()])
       .then(([cfg, count]) => {
         if (cancelled) return
-        setConfig(cfg)
-        setProblems(count)
+        // Only where nothing is held yet: a refresh or a tick that began after this and
+        // answered first has the newer reading, and this slow one must not put its own back.
+        setConfig((held) => held ?? cfg)
+        setProblems((held) => held ?? count)
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(pageError(err))
@@ -220,7 +233,7 @@ export default function ImagesPage({
       const [rows, cfg, count] = await Promise.all([
         Promise.all(busyIds.current.map((id) => api.image(id))),
         api.config(),
-        preparingShown.current || (before?.preparing ?? 0) > 0 ? api.galleryProblems() : null,
+        preparingShown.current || (before?.preparing ?? 0) > 0 ? countProblems() : null,
         refreshHealth(),
       ])
       if (mine !== seq.current) return

@@ -266,6 +266,12 @@ describe('ImageCard edit and export availability', () => {
 describe('ImageCard gallery copies (#333)', () => {
   const published = { ...exported, published: true }
 
+  it('says nothing of the copies of an image that is not published, whatever state it carries (#355)', () => {
+    renderCard(image({ ...exported, published: false, gallery: { state: 'failed', effect: 'hidden' } }))
+    expect(document.querySelector('.gallery-copies')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
   it('says quietly that the copies are being made, with nothing to press', () => {
     renderCard(image({ ...published, gallery: { state: 'preparing', effect: 'no_zoom' } }))
     const line = screen.getByText('Preparing the gallery copies…')

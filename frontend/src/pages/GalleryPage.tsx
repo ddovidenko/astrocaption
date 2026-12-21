@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, describeError, isPageGone, type GalleryItem, type HealthOut, type PageQuery } from '../api'
 import { dayLabel } from '../day'
 import GalleryCard from './GalleryCard'
 import ListFilters from './ListFilters'
-import { isFiltered, toPageQuery, viewerSearch } from './listQuery'
+import { isFiltered, publicQuery, toPageQuery, viewerSearch } from './listQuery'
 import ShowMore from './ShowMore'
 import { useListQuery } from './useListQuery'
 
@@ -20,7 +20,10 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
   const [error, setError] = useState<string | null>(null)
   const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
 
-  const page = useCallback((before: string | null): PageQuery => ({ ...toPageQuery(query), before }), [query])
+  // What this page filters by. `query` itself stays the URL's, for telling one URL from the next.
+  const filter = useMemo(() => publicQuery(query), [query])
+
+  const page = useCallback((before: string | null): PageQuery => ({ ...toPageQuery(filter), before }), [filter])
 
   useEffect(() => {
     if (!enabled) return
@@ -108,7 +111,7 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
     if (error) return <p className="error">{error}</p>
     if (items === null) return <p className="meta">Loading…</p>
     if (items.length === 0) {
-      return <p className="gallery-empty">{isFiltered(query) ? 'Nothing matches.' : 'Nothing published yet.'}</p>
+      return <p className="gallery-empty">{isFiltered(filter) ? 'Nothing matches.' : 'Nothing published yet.'}</p>
     }
     return (
       <section className="gallery" aria-label="Gallery">
@@ -132,9 +135,9 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
   }
   return (
     <>
-      <ListFilters query={query} onChange={changeQuery} label="Search the gallery" />
+      <ListFilters query={filter} onChange={changeQuery} label="Search the gallery" />
       {body()}
-      <ShowMore next={next} busy={more.busy} error={more.error} onMore={() => void showMore()} query={query} />
+      <ShowMore next={next} busy={more.busy} error={more.error} onMore={() => void showMore()} query={filter} />
     </>
   )
 }

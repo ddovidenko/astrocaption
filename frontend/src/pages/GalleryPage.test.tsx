@@ -173,6 +173,18 @@ describe('GalleryPage', () => {
     expect(await screen.findByText('Nothing published yet.')).toBeTruthy()
   })
 
+  it("does not read the owner's filters: typed into the address, they are no filter here (#355)", async () => {
+    vi.mocked(api.gallery).mockResolvedValue({ items: [], next: null })
+    render(
+      <MemoryRouter initialEntries={['/gallery?gallery=not_ready&status=failed&published=false']}>
+        <GalleryPage health={health()} />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Nothing published yet.')).toBeTruthy()
+    expect(api.gallery).toHaveBeenCalledWith({ before: null })
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull()
+  })
+
   it('searches from the URL and shows the no-match sentence with a way out', async () => {
     vi.mocked(api.gallery).mockResolvedValue({ items: [], next: null })
     render(
