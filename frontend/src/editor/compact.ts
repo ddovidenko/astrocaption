@@ -13,7 +13,7 @@ let cached: { from: typeof window.matchMedia; list: MediaQueryList } | null = nu
 
 function query(): MediaQueryList | null {
   const from = window.matchMedia
-  // jsdom has no matchMedia: component tests see the desktop layout.
+  // No matchMedia (jsdom before 31.2): the desktop layout.
   if (typeof from !== 'function') return null
   if (cached?.from !== from) cached = { from, list: window.matchMedia(COMPACT_QUERY) }
   return cached.list
