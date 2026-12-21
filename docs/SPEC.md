@@ -425,7 +425,10 @@ photographed and which are still missing.
   place in the list (not shown for a list of one, nor for a picture the filter leaves out).
   `←` and `→` step while the picture is fitted to the window (or cannot be zoomed) and pan
   once it is zoomed in; `↑` and `↓` always pan. A step replaces the history entry, so the
-  browser's Back leaves the viewer for the list. The Labels choice is kept across steps, and
+  browser's Back leaves the viewer for the list. A neighbour unpublished after the arrows
+  were drawn is passed over (#342): the step asks the list again from the picture the visitor
+  came from and lands on what is there now, or stays on that picture, which then has no arrow
+  that way, where the list has ended. The Labels choice is kept across steps, and
   the next picture's annotated preview is fetched ahead, with its unannotated one while Labels
   is off. While a step's neighbours are being read
   the arrows stay in place and lead nowhere. A read that fails for want of a connection or

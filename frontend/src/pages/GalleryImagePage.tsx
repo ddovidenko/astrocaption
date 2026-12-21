@@ -88,9 +88,20 @@ function ZoomButton(props: { off: boolean; onPress(): void; label?: string; titl
  *  is put away on this route (styles.css, `main.viewer-main`), the controls float over the
  *  picture and fade while the visitor only looks. The document title names the image while the
  *  page is open, matching the title the server fills into the shell for a direct load (#187). */
+/** A step by Previous or Next that has not landed yet: to which picture, from which, and which
+ *  way, so that a picture that turns out to be gone can be passed over. */
+interface Step {
+  to: string
+  from: string
+  side: 'previous' | 'next'
+}
+
 export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  // Kept here and not in the history entry: only the step just taken is passed over. A reload,
+  // or Back to a picture unpublished since, says that it is not published.
+  const stepping = useRef<Step | null>(null)
   const [item, setItem] = useState<GalleryItem | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Above the per-image part on purpose: the choice outlives a change of picture.
@@ -146,6 +157,48 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     }
   })
 
+  /** The picture stepped to is gone: unpublished after its neighbour was opened (#342). The
+   *  list is asked again from the picture the visitor came from, and the step lands on what is
+   *  there now. Where the list has ended meanwhile, the visitor is back on that picture, which
+   *  then shows no arrow that way. */
+  const stepPast = useEffectEvent((step: Step) => {
+    const here = () => route.current === step.to
+    const land = (to: string | null) => {
+      stepping.current = to === null ? null : { ...step, to }
+      void navigate(pictureAt(to ?? step.from), { replace: true })
+    }
+    api
+      .galleryNeighbours(step.from, toPageQuery(readListQuery(new URLSearchParams(search))))
+      .then((found) => {
+        if (!here()) return
+        const other = found[step.side]
+        if (other !== step.to) return land(other)
+        // Still named: gone for another reason than the list knows, and asking again would
+        // only come back here.
+        stepping.current = null
+        setError(NOT_PUBLISHED)
+      })
+      .catch((err: unknown) => {
+        if (!here()) return
+        if (err instanceof ApiError && err.status === 404) {
+          // The picture come from is gone as well: the gallery switched off, say.
+          stepping.current = null
+          setError(NOT_PUBLISHED)
+          return
+        }
+        // The list is out of reach just now. The picture come from is still on the screen:
+        // the visitor is back on it, and may press again.
+        console.warn('gallery viewer: could not step past an unpublished picture', err)
+        land(null)
+      })
+  })
+  const passOver = useEffectEvent((gone: string) => {
+    const step = stepping.current
+    if (step?.to !== gone) return false
+    stepPast(step)
+    return true
+  })
+
   useEffect(() => {
     route.current = id
     // No reset of item/error at the top: react-hooks/set-state-in-effect forbids calling
@@ -156,14 +209,17 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       .galleryImage(id)
       .then((got) => {
         if (!cancelled) {
+          stepping.current = null // landed
           setItem(got)
           setError(null)
         }
       })
       .catch((err: unknown) => {
         if (cancelled) return
+        const gone = err instanceof ApiError && err.status === 404
+        if (gone && passOver(id)) return
         // One 404 covers unpublished, unknown and "gallery off"; the visitor only needs the first.
-        setError(err instanceof ApiError && err.status === 404 ? NOT_PUBLISHED : describeError(err))
+        setError(gone ? NOT_PUBLISHED : describeError(err))
       })
     return () => {
       cancelled = true
@@ -199,6 +255,9 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
             timer = window.setTimeout(() => look(left - 1), NEIGHBOURS_RETRY_MS)
             return
           }
+          // A step onto a picture that is gone is being passed over: the arrows stay where they
+          // are, unusable, as during any step, and the keyboard's focus with them.
+          if (stepping.current?.to === id) return
           // The picture is whole without its arrows, and the visitor is told nothing. A 404 is
           // the picture itself being gone, which the page says in its own words.
           setAround(null)
@@ -307,7 +366,10 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     const whole = zoom === null || zoom.atMin || viewerFailed
     if (whole && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const other = e.key === 'ArrowLeft' ? neighbours?.previous : neighbours?.next
-      if (other) void navigate(pictureAt(other), { replace: true })
+      if (other) {
+        stepping.current = { to: other, from: id, side: e.key === 'ArrowLeft' ? 'previous' : 'next' }
+        void navigate(pictureAt(other), { replace: true })
+      }
       e.preventDefault()
       return
     }
@@ -404,6 +466,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         title={hint}
         onClick={(e) => {
           if (!settled) e.preventDefault()
+          else stepping.current = { to: other, from: id, side }
         }}
         {...hold}
       >

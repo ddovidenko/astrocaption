@@ -565,6 +565,129 @@ describe('GalleryImagePage', () => {
       expect(seen.handle.pan).toHaveBeenCalledOnce()
     })
 
+    describe('a neighbour unpublished since the arrows were drawn (#342)', () => {
+      /** `gone` answers 404 as an unpublished picture does; the list is `now` once asked again. */
+      function unpublish(gone: string, now: Partial<Record<string, GalleryNeighbours>>) {
+        vi.mocked(api.galleryImage).mockImplementation((id) =>
+          id === gone
+            ? Promise.reject(new ApiError(404, 'Image not found.'))
+            : Promise.resolve({ ...item, id, title: `Picture ${id}`, preview_url: `/p/${id}`, annotated_preview_url: `/a/${id}` }),
+        )
+        vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+          id === gone ? Promise.reject(new ApiError(404, 'Image not found.')) : Promise.resolve(now[id] ?? ALONE),
+        )
+      }
+      const FOUR = { c: { previous: 'd', next: 'b', position: 2, total: 4 } }
+
+      it('Next passes over it to the picture after', async () => {
+        gallery(FOUR)
+        renderAt('/gallery/c?q=orion')
+        await screen.findByRole('link', { name: 'Next image' })
+        unpublish('b', { c: { previous: 'd', next: 'a', position: 2, total: 3 }, a: { previous: 'c', next: null, position: 3, total: 3 } })
+        fitted()
+        key('ArrowRight')
+        expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+        expect(where()).toBe('/gallery/a?q=orion')
+        expect(screen.queryByText('This image is not published.')).toBeNull()
+        expect(api.galleryNeighbours).toHaveBeenCalledWith('c', { q: 'orion' })
+      })
+
+      it('so does the arrow, and Previous the other way', async () => {
+        gallery({ b: { previous: 'c', next: 'a', position: 3, total: 4 } })
+        renderAt('/gallery/b')
+        const previous = await screen.findByRole('link', { name: 'Previous image' })
+        unpublish('c', { b: { previous: 'd', next: 'a', position: 2, total: 3 } })
+        fireEvent.click(previous)
+        expect(await screen.findByRole('heading', { name: 'Picture d' })).toBeTruthy()
+        expect(where()).toBe('/gallery/d')
+      })
+
+      it('where the list now ends, the visitor stays on the picture, which loses that arrow', async () => {
+        gallery(FOUR)
+        renderAt('/gallery/c')
+        await screen.findByRole('link', { name: 'Next image' })
+        unpublish('b', { c: { previous: 'd', next: null, position: 2, total: 2 } })
+        fitted()
+        key('ArrowRight')
+        await vi.waitFor(() => expect(where()).toBe('/gallery/c'))
+        await vi.waitFor(() => expect(step('Next image')).toBeNull())
+        expect(screen.getByRole('heading', { name: 'Picture c' })).toBeTruthy()
+        expect(screen.getByRole('link', { name: 'Previous image' })).toBeTruthy()
+        expect(screen.queryByText('This image is not published.')).toBeNull()
+      })
+
+      it('a picture the list still names is said to be unpublished, not asked for again', async () => {
+        gallery(FOUR)
+        renderAt('/gallery/c')
+        await screen.findByRole('link', { name: 'Next image' })
+        unpublish('b', FOUR)
+        fitted()
+        key('ArrowRight')
+        expect(await screen.findByText('This image is not published.')).toBeTruthy()
+        expect(where()).toBe('/gallery/b')
+      })
+
+      it('with the list out of reach, the visitor is back on the picture they were on, and not told it is unpublished', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        gallery(FOUR)
+        renderAt('/gallery/c')
+        await screen.findByRole('link', { name: 'Next image' })
+        unpublish('b', FOUR)
+        vi.mocked(api.galleryNeighbours).mockImplementationOnce(() => Promise.reject(new ApiError(404, 'Image not found.'))) // b's own
+        vi.mocked(api.galleryNeighbours).mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+        fitted()
+        key('ArrowRight')
+        await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+        await vi.waitFor(() => expect(where()).toBe('/gallery/c'))
+        expect(screen.getByRole('heading', { name: 'Picture c' })).toBeTruthy()
+        expect(screen.queryByText('This image is not published.')).toBeNull()
+        warn.mockRestore()
+      })
+
+      it('keeps the arrows where they are while it looks, so the keyboard keeps its place', async () => {
+        gallery(FOUR)
+        renderAt('/gallery/c')
+        const next = await screen.findByRole('link', { name: 'Next image' })
+        unpublish('b', {})
+        let answer: (found: GalleryNeighbours) => void = () => {}
+        vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+          id === 'b' ? Promise.reject(new ApiError(404, 'Image not found.')) : new Promise((resolve) => (answer = resolve)),
+        )
+        fireEvent.click(next)
+        await vi.waitFor(() => expect(api.galleryNeighbours).toHaveBeenCalledTimes(3))
+        await act(async () => {})
+        expect(step('Next image')).toBe(next)
+        expect(next.getAttribute('aria-disabled')).toBe('true')
+        vi.mocked(api.galleryNeighbours).mockImplementation(() => Promise.resolve({ previous: 'c', next: null, position: 3, total: 3 }))
+        await act(async () => answer({ previous: 'd', next: 'a', position: 2, total: 3 }))
+        expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+      })
+
+      it('only the step just taken is passed over: a gone picture reached another way is said to be unpublished', async () => {
+        gallery(FOUR)
+        renderAt('/gallery/c')
+        await screen.findByRole('link', { name: 'Next image' })
+        fitted()
+        key('ArrowRight')
+        expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
+        unpublish('img-2', FOUR)
+        fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+        expect(await screen.findByText('This image is not published.')).toBeTruthy()
+        expect(where()).toBe('/gallery/img-2')
+      })
+
+      it('says so when the picture come from is gone as well', async () => {
+        gallery(FOUR)
+        renderAt('/gallery/c')
+        await screen.findByRole('link', { name: 'Next image' })
+        unpublish('b', {})
+        vi.mocked(api.galleryNeighbours).mockRejectedValue(new ApiError(404, 'Image not found.'))
+        fitted()
+        key('ArrowRight')
+        expect(await screen.findByText('This image is not published.')).toBeTruthy()
+      })
+    })
+
     it('up and down pan even a fitted picture, and a step at the end of the list does nothing', async () => {
       gallery(MIDDLE)
       renderAt('/gallery/a')

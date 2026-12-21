@@ -267,6 +267,19 @@ test('Previous and Next walk the list the visitor came from', async ({ page, bro
       await expect(count).toHaveText('2 of 2')
       await pub.keyboard.press('Escape')
       await expect(pub).toHaveURL(/\/gallery\?q=M\+42$/)
+
+      // #342: a neighbour unpublished after the arrows were drawn is passed over. Here the list
+      // ends with it, so Next leaves the visitor on the picture, which then has no Next.
+      await pub.locator('.gallery-card', { hasText: SECOND }).click()
+      await expect(count).toHaveText('1 of 2')
+      await expect(readout).toHaveText(/^\d+(\.\d)?%$/)
+      await expect(pub.getByRole('link', { name: 'Next image' })).toHaveCount(1)
+      await publish(older!.id, false)
+      await pub.keyboard.press('ArrowRight')
+      await expect(pub.getByRole('link', { name: 'Next image' })).toHaveCount(0)
+      await expect(pub).toHaveURL(at(newer!.id))
+      await expect(pub.getByRole('heading', { name: SECOND })).toBeVisible()
+      await expect(pub.getByText('This image is not published.')).toHaveCount(0)
     } finally {
       await visitor.close()
     }
