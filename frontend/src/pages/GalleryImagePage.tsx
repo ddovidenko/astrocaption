@@ -27,6 +27,9 @@ const ZoomViewer = lazy(() => import('../gallery/ZoomViewer'))
 const NOT_PUBLISHED = 'This image is not published.'
 const COULD_NOT_LOAD = 'The picture could not be loaded. Check your connection and reload the page.'
 const NOTE_MS = 1600
+// Long enough to read a sentence, not a word.
+const FAILURE_NOTE_MS = 5000
+const PLAIN_NOT_LOADED = 'The picture without labels could not be loaded.'
 /** A viewer left open across a re-export asks for tiles that are gone. One look at the item is
  *  enough to learn the new address; a tile that keeps failing must not turn into a request loop. */
 const REREAD_MS = 5000
@@ -96,6 +99,10 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   // pointer or the keyboard reaching the switch, which is the head start that hides most of the
   // download. It lies wholly under the annotated one, so until then nobody need fetch it (#342).
   const [plainFor, setPlainFor] = useState<string | null>(null)
+  // How often it would not load. Each time the viewer forgets it, and must be handed a new
+  // object to ask again: wanted again in the same breath (a press as the failure lands), the
+  // want alone never changes.
+  const [plainTries, setPlainTries] = useState(0)
   const [zoom, setZoom] = useState<ZoomState | null>(null)
   const [note, setNote] = useState({ text: '', shown: false })
   const [focused, setFocused] = useState(false)
@@ -262,14 +269,34 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     readAgain(item.id, couldNotLoad, couldNotLoad)
   }
 
+  /** A few words over the picture, gone again after `ms`. */
+  function say(text: string, ms: number = NOTE_MS) {
+    setNote({ text, shown: true })
+    window.clearTimeout(noteTimer.current)
+    noteTimer.current = window.setTimeout(() => setNote((n) => ({ ...n, shown: false })), ms)
+  }
+
   function toggleLabels() {
     const next = !labels
     setLabels(next)
     // Off: wanted now. On again: it is on the stage, and stays there for this picture.
     if (item) setPlainFor(item.id)
-    setNote({ text: next ? 'Labels on' : 'Labels off', shown: true })
-    window.clearTimeout(noteTimer.current)
-    noteTimer.current = window.setTimeout(() => setNote((n) => ({ ...n, shown: false })), NOTE_MS)
+    say(next ? 'Labels on' : 'Labels off')
+  }
+
+  /** The unlabelled picture, fetched on demand, would not load. The labelled one is on the
+   *  stage, whole, and stays (#342). Wanted no longer, so the next reach for the switch asks
+   *  again. Only a visitor who turned Labels off is told: the switch goes back to what is
+   *  shown, and the item is read again first, since unpublished meanwhile is the likeliest
+   *  reason and has its own words. A head start that failed was never asked for by anyone. */
+  function plainFailed() {
+    if (!item) return
+    setPlainFor(null)
+    setPlainTries((n) => n + 1)
+    if (labels) return
+    setLabels(true)
+    const tell = () => say(PLAIN_NOT_LOADED, FAILURE_NOTE_MS)
+    readAgain(item.id, tell, tell)
   }
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -345,7 +372,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         plain: wantPlain ? { preview: item.preview_url, tiles: item.zoom.plain } : null,
         annotated: { preview: item.annotated_preview_url, tiles: item.zoom.annotated },
       },
-    [item, wantPlain],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new object after each failure, see plainTries
+    [item, wantPlain, plainTries],
   )
 
   if (error) {
@@ -410,6 +438,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
               onZoom={setZoom}
               onTileError={rereadAfterTileError}
               onOpenError={explainOpenError}
+              onPlainError={plainFailed}
             />
           </Suspense>
         </ViewerBoundary>
