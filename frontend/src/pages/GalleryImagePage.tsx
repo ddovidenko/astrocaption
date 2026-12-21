@@ -27,6 +27,9 @@ const ZoomViewer = lazy(() => import('../gallery/ZoomViewer'))
 const NOT_PUBLISHED = 'This image is not published.'
 const COULD_NOT_LOAD = 'The picture could not be loaded. Check your connection and reload the page.'
 const NOTE_MS = 1600
+// Long enough to read a sentence, not a word.
+const FAILURE_NOTE_MS = 5000
+const PLAIN_NOT_LOADED = 'The picture without labels could not be loaded.'
 /** A viewer left open across a re-export asks for tiles that are gone. One look at the item is
  *  enough to learn the new address; a tile that keeps failing must not turn into a request loop. */
 const REREAD_MS = 5000
@@ -262,14 +265,30 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     readAgain(item.id, couldNotLoad, couldNotLoad)
   }
 
+  /** A few words over the picture, gone again after `ms`. */
+  function say(text: string, ms: number = NOTE_MS) {
+    setNote({ text, shown: true })
+    window.clearTimeout(noteTimer.current)
+    noteTimer.current = window.setTimeout(() => setNote((n) => ({ ...n, shown: false })), ms)
+  }
+
   function toggleLabels() {
     const next = !labels
     setLabels(next)
     // Off: wanted now. On again: it is on the stage, and stays there for this picture.
     if (item) setPlainFor(item.id)
-    setNote({ text: next ? 'Labels on' : 'Labels off', shown: true })
-    window.clearTimeout(noteTimer.current)
-    noteTimer.current = window.setTimeout(() => setNote((n) => ({ ...n, shown: false })), NOTE_MS)
+    say(next ? 'Labels on' : 'Labels off')
+  }
+
+  /** The unlabelled picture, fetched on demand, would not load. The labelled one is on the
+   *  stage, whole, and stays (#342). Wanted no longer, so the next reach for the switch asks
+   *  again. Only a visitor who turned Labels off is told: the switch goes back to what is
+   *  shown. A head start that failed was never asked for by anyone. */
+  function plainFailed() {
+    setPlainFor(null)
+    if (labels) return
+    setLabels(true)
+    say(PLAIN_NOT_LOADED, FAILURE_NOTE_MS)
   }
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -410,6 +429,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
               onZoom={setZoom}
               onTileError={rereadAfterTileError}
               onOpenError={explainOpenError}
+              onPlainError={plainFailed}
             />
           </Suspense>
         </ViewerBoundary>

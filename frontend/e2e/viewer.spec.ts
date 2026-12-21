@@ -317,6 +317,20 @@ test('the unlabelled photo zooms sharp only while the owner allows it', async ({
       await annotatedTiles
       expect(plainPreviews).toBe(0)
       expect(plain).toEqual([])
+      // An unlabelled preview that will not load costs the visitor nothing they had (#342): the
+      // labelled picture stays where it is, a failed head start is not mentioned, and Labels
+      // turned off goes back on with a line that says why.
+      const labelsSwitch = pub.getByRole('button', { name: 'Labels' })
+      await pub.route(/\/files\/preview(\?|$)/, (route) => route.abort())
+      await pub.mouse.move(640, 400)
+      await labelsSwitch.hover()
+      await pub.keyboard.press('l')
+      await expect(pub.getByRole('status')).toHaveText('The picture without labels could not be loaded.')
+      await expect(labelsSwitch).toHaveAttribute('aria-pressed', 'true')
+      await expect(pub.getByTestId('zoom-readout')).toHaveText('100%')
+      await expect(pub.getByText(/The picture could not be loaded/)).toHaveCount(0)
+      expect(plainPreviews).toBe(0)
+      await pub.unroute(/\/files\/preview(\?|$)/)
       // The pointer reaching the switch is the head start: fetched now, the labels still on.
       // A move first: the controls of a viewer left alone fade and take no pointer, and a hover
       // on a faded switch waits for ever (a slow runner gets there; see the red main after #364).

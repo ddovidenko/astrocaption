@@ -261,7 +261,10 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   under the annotated one, so it is not fetched until it is wanted (#342): when Labels is first
   turned off, or a moment earlier, when a mouse pointer or the keyboard's focus reaches the
   switch. It is slid in underneath, the labels leave once it is there, and it stays for that
-  picture. With Labels off, a picture stepped to opens with both. By default the unannotated picture is served
+  picture. If it will not load, the annotated picture stays as it is, zoom and place kept: a
+  visitor who turned Labels off sees the switch go back on with "The picture without labels
+  could not be loaded.", one who only reached the switch is told nothing, and the next reach or
+  turn asks for it again. With Labels off, a picture stepped to opens with both. By default the unannotated picture is served
   at preview size only (the original is not public), so with Labels off a deep zoom is soft.
   The owner can change that with `public_plain_zoom` (below): the photo without labels then has
   its own tile set, cut from the original upload, and is as sharp as the annotated one.
@@ -277,7 +280,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   cut (a zoom further in than they go comes back to their limit), then to the tiles.
   Failures are said in the page's words: "This image is not published." when it was
   unpublished meanwhile, "The picture could not be loaded. Check your connection and reload the
-  page." when a preview will not load, and "The zoom viewer could not be loaded." with a Reload
+  page." when a preview the picture opens with will not load, and "The zoom viewer could not be loaded." with a Reload
   button over the still picture when the viewer's own code does not arrive.
   The viewer is OpenSeadragon (BSD-3-Clause), fetched only when a picture is opened; its
   licence text is served at `/licenses/openseadragon.txt`.

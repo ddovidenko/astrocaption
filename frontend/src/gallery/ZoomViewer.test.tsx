@@ -23,6 +23,7 @@ interface Source {
   /** Where in the stack, counted from the bottom; on top when left out. */
   index?: number
   success?: (event: { item: FakeItem }) => void
+  error?: (event: object) => void
 }
 interface FakeViewer {
   opened: Source[][]
@@ -32,6 +33,10 @@ interface FakeViewer {
   pending: Source[]
   /** The layers asked for over an open picture arrive, in the order asked. */
   arrive(): void
+  /** One layer comes onto the stage. */
+  place(source: Source): void
+  /** The first of them will not load: the whole viewer hears of it, then the one who asked. */
+  refuse(): void
   constrained: number
   destroyed: boolean
   panned: { x: number; y: number }[]
@@ -97,6 +102,12 @@ vi.mock('openseadragon', () => {
       arrive() {
         viewer.pending.splice(0).forEach((source) => viewer.place(source))
       },
+      refuse() {
+        const source = viewer.pending.shift()!
+        const event = { message: 'Unable to load', source: source.tileSource }
+        viewer.fire('add-item-failed', event)
+        source.error?.(event)
+      },
       world: {
         getItemCount: () => viewer.items.length,
         getItemAt: (i: number) => viewer.items[i]!,
@@ -141,6 +152,7 @@ const base = () => ({
   onZoom: vi.fn(),
   onTileError: vi.fn(),
   onOpenError: vi.fn(),
+  onPlainError: vi.fn(),
 })
 
 /** Rendered and opened: the wrapper opens its pictures one frame after it mounts. */
@@ -344,6 +356,66 @@ describe('ZoomViewer', () => {
       await show({ plain: null, labels: false })
       expect(made[0]!.opened[0]?.map((s) => s.opacity)).toEqual([1, 1])
       expect(made[0]!.items.map((item) => item.opacity)).toEqual([1, 1])
+    })
+
+    describe('that will not load', () => {
+      /** Asked for under an open picture, with Labels off, and not yet arrived. */
+      async function asked() {
+        const shown = await show({ plain: null })
+        made.hold = true
+        shown.rerender(<ZoomViewer {...shown.props} plain={wanted} labels={false} />)
+        await vi.waitFor(() => expect(made[0]!.added).toHaveLength(2))
+        return shown
+      }
+
+      it('is its own failure, not the picture failing to open, and the labels stay', async () => {
+        const { props } = await asked()
+        const viewer = made[0]!
+        viewer.refuse()
+        viewer.arrive()
+        expect(props.onPlainError).toHaveBeenCalledTimes(1)
+        expect(props.onOpenError).not.toHaveBeenCalled()
+        await frame()
+        await frame()
+        expect(viewer.items.map((item) => item.source)).toEqual(viewer.opened[0]) // the half that came is gone
+        expect(viewer.items.map((item) => item.opacity)).toEqual([1, 1])
+      })
+
+      it('takes away a layer that had arrived before the other failed, and says so once', async () => {
+        const { props } = await asked()
+        const viewer = made[0]!
+        const [preview, pyramid] = viewer.pending
+        viewer.pending = [pyramid!, preview!]
+        viewer.pending.splice(0, 1).forEach((source) => viewer.place(source))
+        expect(viewer.items).toHaveLength(3)
+        viewer.refuse()
+        expect(viewer.items.map((item) => item.source)).toEqual(viewer.opened[0])
+        expect(props.onPlainError).toHaveBeenCalledTimes(1)
+      })
+
+      it('is asked for again when it is handed over again', async () => {
+        const { props, rerender } = await asked()
+        const viewer = made[0]!
+        viewer.refuse()
+        viewer.arrive()
+        made.hold = false
+        rerender(<ZoomViewer {...props} plain={null} labels />)
+        rerender(<ZoomViewer {...props} plain={{ ...wanted }} labels={false} />)
+        await vi.waitFor(() => expect(viewer.added).toHaveLength(4))
+        await vi.waitFor(() => expect(viewer.items.map((item) => item.opacity)).toEqual([1, 1, 0, 0]), { timeout: 10_000 })
+        expect(viewer.opened).toHaveLength(1)
+        expect(props.onOpenError).not.toHaveBeenCalled()
+      })
+
+      it('says nothing once another picture has been asked for', async () => {
+        const { props, rerender } = await asked()
+        const viewer = made[0]!
+        rerender(<ZoomViewer {...props} of="two" plain={null} labels={false} />)
+        await vi.waitFor(() => expect(viewer.opened).toHaveLength(2))
+        viewer.refuse()
+        expect(props.onPlainError).not.toHaveBeenCalled()
+        expect(props.onOpenError).not.toHaveBeenCalled()
+      })
     })
 
     it('new annotated addresses arriving while it loads: one stack, the unlabelled picture at the bottom', async () => {

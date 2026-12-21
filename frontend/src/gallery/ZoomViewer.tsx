@@ -38,6 +38,9 @@ export interface ZoomViewerProps {
   /** A preview would not load, so the picture is missing or incomplete. OpenSeadragon cannot
    *  say which layer, and shows layers in order: one that fails can hold the rest back. */
   onOpenError(): void
+  /** The picture without labels, asked for under a picture already open, would not load. The
+   *  annotated picture is untouched and still whole; handed over again, it is asked for again. */
+  onPlainError(): void
   ref?: Ref<ZoomViewerHandle>
 }
 
@@ -58,7 +61,7 @@ const samePicture = (a: Picture, b: Picture) =>
  *  the Labels switch only changes the upper one's opacity, which is why switching keeps the
  *  zoom and the position. Loaded lazily by the page: the list pages never carry the library. */
 export default function ZoomViewer(props: ZoomViewerProps) {
-  const { of, plain, annotated, width, labels, onZoom, onTileError, onOpenError, ref } = props
+  const { of, plain, annotated, width, labels, onZoom, onTileError, onOpenError, onPlainError, ref } = props
   const host = useRef<HTMLDivElement>(null)
   const viewer = useRef<OpenSeadragon.Viewer | null>(null)
   // The annotated layers as OpenSeadragon made them. Not found by position in its world: a
@@ -68,6 +71,11 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   // Whether the picture without labels is on the stage. Until it is, the annotated layers are
   // all there is to see, and stay whatever the switch says.
   const plainHeld = useRef(false)
+  // The sources of the picture without labels, as asked for when it was slid in under an open
+  // picture. OpenSeadragon tells the whole viewer of every layer that fails, naming the source
+  // it was given; these have an answer of their own (`plainFailed`), and are not the picture
+  // failing to open.
+  const sliding = useRef(new WeakSet<object>())
   // Counts the times a picture's new addresses were brought in over the old ones: an answer
   // to an earlier time than the latest leaves the stage to the latest.
   const turn = useRef(0)
@@ -101,6 +109,12 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   const openFailed = useEffectEvent(() => {
     opened.current = null // the same addresses may be opened again once the page has looked
     onOpenError()
+  })
+  /** The picture without labels would not slide in. It is forgotten, so that the page may hand
+   *  it over again; the annotated layers were never touched. */
+  const plainFailed = useEffectEvent(() => {
+    if (opened.current) opened.current = { ...opened.current, plain: null }
+    onPlainError()
   })
   /** The pictures are on the stage: whatever the switch said when they were asked for, they
    *  show what it says now (it may have been turned while the previews were downloading). */
@@ -181,7 +195,10 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       settle(opened.current?.plain != null)
     })
     v.addHandler('open-failed', () => openFailed())
-    v.addHandler('add-item-failed', () => openFailed())
+    v.addHandler('add-item-failed', (event) => {
+      const source: unknown = (event as { source?: unknown }).source
+      if (!(typeof source === 'object' && source !== null && sliding.current.has(source))) openFailed()
+    })
     v.addHandler('animation', () => report())
     v.addHandler('resize', () => report())
     v.addHandler('tile-load-failed', () => tileFailed())
@@ -226,15 +243,31 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       // the annotated layers stay as they are, tiles and all. Should the annotated addresses
       // change meanwhile, that turn clears these layers with the rest and lays its own.
       const under = layers(plain, annotated).filter((layer) => !layer.annotated)
-      let arrived = 0
+      const slid: OpenSeadragon.TiledImage[] = []
+      let failed = false
+      // Still the viewer, and still the picture, these layers were asked for.
+      const wanted = () => viewer.current === v && opened.current?.plain === plain
       under.forEach((layer, index) => {
-        v.addTiledImage({
+        const asked = {
           tileSource: layer.source,
           index,
-          success: () => {
-            if (++arrived === under.length && viewer.current === v && opened.current?.plain === plain) plainArrived()
+          success: (event: object) => {
+            const { item } = event as { item: OpenSeadragon.TiledImage }
+            // Half of it is not the picture: a layer that arrives after another failed goes.
+            if (failed) return void (viewer.current === v && v.world.removeItem(item))
+            slid.push(item)
+            if (slid.length === under.length && wanted()) plainArrived()
           },
-        })
+          error: () => {
+            if (failed) return
+            failed = true
+            if (viewer.current !== v) return
+            slid.forEach((item) => v.world.removeItem(item))
+            if (wanted()) plainFailed()
+          },
+        }
+        sliding.current.add(layer.source)
+        v.addTiledImage(asked)
       })
       return
     }
