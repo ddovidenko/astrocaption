@@ -223,4 +223,5 @@ def test_the_prompt_names_the_search_rule_only_when_search_is_on() -> None:
     )
     assert "cannot look anything up" in system_prompt(False)
     assert "350 to 600" in system_prompt(False) and "trust the list" in system_prompt(True)
-    assert len(TRUSTED_SITES) == 10 and "wikipedia.org" in TRUSTED_SITES and MAX_SEARCHES == 4
+    assert len(TRUSTED_SITES) == 10 and TRUSTED_SITES.count("wikipedia.org") == 1
+    assert MAX_SEARCHES == 4
