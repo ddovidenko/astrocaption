@@ -54,6 +54,7 @@ const config: ConfigOut = {
   min_label_radius_percent: 0.4,
   catalogues_show_missing: false,
   catalogues_show_completion: true,
+  show_version: true,
 }
 
 function image(id: string, over: Partial<ImageOut> = {}): ImageOut {

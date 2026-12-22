@@ -12,11 +12,14 @@ router = APIRouter(prefix="/api", tags=["health"])
 @router.get("/health")
 @router.head("/health", include_in_schema=False)  # uptime monitors probe with HEAD (#233)
 async def health(request: Request, settings: SettingsDep) -> HealthOut:
+    authenticated = is_authenticated(request, settings)
     return HealthOut(
-        version=__version__,
+        # A visitor is told the version only while the owner lets it show (#384): the header's
+        # link reads it from here, so hiding it there alone would hide nothing.
+        version=__version__ if settings.show_version or authenticated else None,
         site_title=settings.site_title,
         setup_required=settings.setup_required,
-        authenticated=is_authenticated(request, settings),
+        authenticated=authenticated,
         public_gallery_enabled=settings.public_gallery_enabled,
         config_error=settings.config_error,
         locked=sorted(settings.locked_by),

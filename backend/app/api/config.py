@@ -52,6 +52,7 @@ def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
         watermark_corner=settings.watermark_corner,
         watermark_font=settings.watermark_font,
         catalogues_show_missing=settings.catalogues_show_missing,
+        show_version=settings.show_version,
         catalogues_show_completion=settings.catalogues_show_completion,
         nova_api_key_set=settings.nova_api_key_set,
         default_style=dict(settings.default_style),
@@ -134,6 +135,8 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["catalogues_show_missing"] = body.catalogues_show_missing
     if body.catalogues_show_completion is not None:
         updates["catalogues_show_completion"] = body.catalogues_show_completion
+    if body.show_version is not None:
+        updates["show_version"] = body.show_version
     if body.min_label_radius_percent is not None:
         updates["min_label_radius_percent"] = body.min_label_radius_percent
     if "nova_api_key" in body.model_fields_set:  # only here does an explicit null mean something

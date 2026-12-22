@@ -11,6 +11,9 @@ import LoginPage from './pages/LoginPage'
 import PasswordPanel from './pages/PasswordPanel'
 import SetupPage from './pages/SetupPage'
 
+/** Where the header's version leads (#384). */
+const PROJECT_URL = 'https://github.com/ddovidenko/astrocaption'
+
 /** The two full-window pages lay `<main>` out themselves, and styles.css puts the site header
  *  away around them (always for the gallery viewer, on a compact screen for the editor). */
 function mainClass(pathname: string): string | undefined {
@@ -100,7 +103,11 @@ export default function App() {
         <h1>
           <Link to="/">{health?.site_title ?? 'AstroCaption'}</Link>
         </h1>
-        {health && <span className="version">v{health.version}</span>}
+        {health?.version && (
+          <a className="version" href={PROJECT_URL} target="_blank" rel="noopener noreferrer">
+            v{health.version}
+          </a>
+        )}
         {health && !health.setup_required && (
           <nav>
             {health.authenticated ? (

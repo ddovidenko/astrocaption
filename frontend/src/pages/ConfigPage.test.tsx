@@ -42,6 +42,7 @@ const config: ConfigOut = {
   min_label_radius_percent: 0.4,
   catalogues_show_missing: false,
   catalogues_show_completion: true,
+  show_version: true,
 }
 
 beforeEach(() => {
@@ -270,6 +271,19 @@ describe('ConfigPage', () => {
     // The boxes follow what the server answered, not what was clicked.
     expect(missing.checked).toBe(true)
     expect(completion.checked).toBe(false)
+  })
+
+  it('the Site panel has the version switch, on by default, and saves it switched off (#384)', async () => {
+    await mount()
+    const box = screen.getByLabelText(/^Show the version to visitors/) as HTMLInputElement
+    expect(screen.getByRole('heading', { name: 'Site' }).closest('section')!.contains(box)).toBe(true)
+    expect(box.checked).toBe(true)
+    vi.mocked(api.updateConfig).mockResolvedValue({ ...config, show_version: false })
+    fireEvent.click(box)
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('Saved.')
+    expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ show_version: false })
+    expect(box.checked).toBe(false)
   })
 
   // #348: the page never saves on its own, so what is not saved yet is always in view.

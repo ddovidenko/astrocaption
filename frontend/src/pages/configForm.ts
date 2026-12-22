@@ -30,6 +30,8 @@ export interface ConfigForm {
   /** What a visitor's Catalogues pages show (#302); neither has an environment override. */
   cataloguesShowMissing: boolean
   cataloguesShowCompletion: boolean
+  /** Visitors see the app's version (#384); no environment override. */
+  showVersion: boolean
 }
 
 /** The partial update for a save: only what changed, never a locked field, and
@@ -69,6 +71,7 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   if (form.cataloguesShowCompletion !== config.catalogues_show_completion) {
     body.catalogues_show_completion = form.cataloguesShowCompletion
   }
+  if (form.showVersion !== config.show_version) body.show_version = form.showVersion
   if (!locked('nova_api_key') && form.novaKey.trim()) body.nova_api_key = form.novaKey.trim()
   return body
 }
@@ -84,6 +87,7 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   max_upload_mb: 'Site',
   public_gallery_enabled: 'Site',
   public_plain_zoom: 'Site',
+  show_version: 'Site',
   watermark_enabled: 'Watermark',
   watermark_text: 'Watermark',
   watermark_corner: 'Watermark',

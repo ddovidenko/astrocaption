@@ -116,3 +116,33 @@ test('publish, gallery hover, full view download, unpublish', async ({ page, bro
     await page.request.put(`/api/images/${image!.id}/published`, { data: { published: false } })
   }
 })
+
+// #384: the header's version is a link to the project, and the owner can keep it from visitors,
+// on the page and in the health answer it is read from.
+test('the header version links to the project, and can be hidden from visitors', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  await page.goto('/')
+  const version = page.locator('header a.version')
+  await expect(version).toHaveText(/^v\d+\.\d+\.\d+/)
+  await expect(version).toHaveAttribute('href', 'https://github.com/ddovidenko/astrocaption')
+  await expect(version).toHaveAttribute('target', '_blank')
+
+  const visitor = await browser.newContext()
+  try {
+    const pub = await visitor.newPage()
+    await pub.goto('/')
+    await expect(pub.locator('header a.version')).toBeVisible()
+
+    expect((await page.request.put('/api/config', { data: { show_version: false } })).status()).toBe(200)
+    await pub.reload()
+    await expect(pub.getByRole('link', { name: 'Log in' })).toBeVisible()
+    await expect(pub.locator('header .version')).toHaveCount(0)
+    expect((await (await pub.request.get('/api/health')).json()).version).toBeNull()
+    // The owner still sees which version runs.
+    await page.reload()
+    await expect(version).toBeVisible()
+  } finally {
+    await visitor.close()
+    await page.request.put('/api/config', { data: { show_version: true } })
+  }
+})

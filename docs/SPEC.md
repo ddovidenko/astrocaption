@@ -808,6 +808,12 @@ default `bottom-right`) and `watermark_font` (a bundled font's file name; defaul
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
+`show_version` (default true; the same rules as the last two) decides whether visitors are told
+the app's version (#384). The site header shows it as `v0.4.1`, a link to the project on GitHub
+that opens in a new tab. Off, a signed-out page has no version and no link, and `GET /health`
+answers a signed-out request with `version: null`, since the header reads it from there and a
+version hidden on the page alone would still be one request away. The owner, signed in, always
+sees it.
 
 ## 8. API (all JSON, `/api/...`)
 
@@ -899,9 +905,9 @@ Owner (cookie session):
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
   watermark_font,
-  catalogues_show_missing, catalogues_show_completion,
+  catalogues_show_missing, catalogues_show_completion, show_version,
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
-  (env-only knobs). The two `catalogues_` fields, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
+  (env-only knobs). The two `catalogues_` fields, `show_version`, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
   before switching the watermark on.`).
   The config page never saves on its own (#348). While its form differs from the saved config, a
@@ -992,7 +998,8 @@ Owner (cookie session):
   every allowed size (index `size − 6`, sizes 6–500), which the editor adds to a label's `y` to draw on the
   canvas baseline where the export draws (§ 9). The files are served at `/fonts/<file>`
 - `GET /health` (public, used by the Docker healthcheck) → {status, version, site_title, setup_required,
-  authenticated, config_error, locked, public_gallery_enabled}; `config_error` is a fixed plain sentence about an unreadable
+  authenticated, config_error, locked, public_gallery_enabled}; `version` is null for a signed-out
+  request while `show_version` is off (#384); `config_error` is a fixed plain sentence about an unreadable
   `config.json` (details in the server log) and `locked` lists the field names pinned by environment
   variables, never their values, so the setup page can disable those inputs. Everything owner-facing
   (`nova_api_key_set`) lives in `GET /config`. Image payloads carry `original_format` (JPEG/PNG/TIFF) and the

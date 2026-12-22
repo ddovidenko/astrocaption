@@ -53,6 +53,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [watermarkFont, setWatermarkFont] = useState('')
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
+  const [showVersion, setShowVersion] = useState(true)
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -89,6 +90,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setWatermarkFont(fresh.watermark_font)
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
+    setShowVersion(fresh.show_version)
     setStyle(styleFormFromOverrides(fresh.default_style))
     setNovaKey('')
   }, [])
@@ -124,6 +126,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     watermarkFont,
     cataloguesShowMissing,
     cataloguesShowCompletion,
+    showVersion,
   }
   // Unsaved means "Save would send something" (#348): the same list Save builds its request
   // from, so the bar can never claim a change that Save would not make, nor miss one it would.
@@ -348,6 +351,16 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           <span className="field-note">
             Let visitors zoom the unlabelled photo at full resolution. Anyone can then copy it.
             {locked('public_plain_zoom') && <> · {lockedNote('public_plain_zoom')}</>}
+          </span>
+        </label>
+        <label className="field checkbox">
+          <span>
+            <input type="checkbox" checked={showVersion} onChange={(e) => edit(setShowVersion, e.target.checked)} /> Show
+            the version to visitors
+          </span>
+          <span className="field-note">
+            The version in the header, which links to AstroCaption on GitHub. Off, visitors are not told which version
+            runs here, on the page or by the server; you still see it while signed in.
           </span>
         </label>
       </section>

@@ -56,6 +56,7 @@ describe('config form helpers', () => {
       min_label_radius_percent: 0.4,
       catalogues_show_missing: false,
       catalogues_show_completion: true,
+      show_version: true,
       default_style: { font_file: 'Roboto-Bold.ttf' },
       style_defaults: {
         font_file: 'Inter-Regular.ttf',
@@ -85,6 +86,7 @@ describe('config form helpers', () => {
       watermarkFont: 'Inter-Regular.ttf',
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
+      showVersion: true,
     }
 
     it('sends nothing when nothing changed', () => {
@@ -155,6 +157,7 @@ describe('config form helpers', () => {
       min_label_radius_percent: 0.4,
       catalogues_show_missing: false,
       catalogues_show_completion: true,
+      show_version: true,
       default_style: { font_file: 'Roboto-Bold.ttf' },
       style_defaults: {
         font_file: 'Inter-Regular.ttf',
@@ -184,6 +187,7 @@ describe('config form helpers', () => {
       watermarkFont: 'Inter-Regular.ttf',
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
+      showVersion: true,
     }
 
     it('sends the flag only when it changed', () => {
@@ -195,6 +199,13 @@ describe('config form helpers', () => {
       expect(buildUpdate(form, config)).toEqual({})
       expect(buildUpdate({ ...form, cataloguesShowMissing: true }, config)).toEqual({ catalogues_show_missing: true })
       expect(buildUpdate({ ...form, cataloguesShowCompletion: false }, config)).toEqual({ catalogues_show_completion: false })
+    })
+
+    it('sends the version switch only when it changed, and files it under Site (#384)', () => {
+      expect(buildUpdate(form, config)).not.toHaveProperty('show_version')
+      const update = buildUpdate({ ...form, showVersion: false }, config)
+      expect(update).toEqual({ show_version: false })
+      expect(changedPanels(update)).toEqual(['Site'])
     })
 
     it('sends the unlabelled-zoom switch only when it changed, and never when the environment sets it (#303)', () => {
