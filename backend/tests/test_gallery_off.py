@@ -254,6 +254,73 @@ def test_on_again_during_the_removal_queues_what_went(
     assert {image for _, image in worker._queued} == {image_id}
 
 
+def test_on_again_between_the_two_steps_keeps_the_stamped_copies(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, image_id, on = with_copies(settings)
+    worker = TileWorker(db, off(on), asyncio.Lock())
+    stamped = render_dir(on, image_id) / "public"
+    before = sorted((path.name, path.stat().st_mtime_ns) for path in stamped.iterdir())
+
+    def and_on_again(current: Settings) -> int:
+        removed = remove_all_tile_sets(current)
+        worker._source = SettingsSource(on)
+        return removed
+
+    monkeypatch.setattr(tile_worker, "remove_all_tile_sets", and_on_again)
+    asyncio.run(worker.remove_gallery_copies())
+    # The tile sets went and are queued again; the stamped copies were never touched.
+    assert copies(on, image_id) == ["public"]
+    assert sorted((path.name, path.stat().st_mtime_ns) for path in stamped.iterdir()) == before
+
+
+def test_an_odd_tiles_entry_does_not_stop_the_removal_for_the_other_images(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    db, image_id, on = with_copies(settings)
+    # A plain file where an image's tiles directory should be, on either side of the real
+    # image in whatever order the directory is listed.
+    for name in ("00000000-odd", "zzzzzzzz-odd"):
+        odd = on.data_dir / "renders" / name
+        odd.mkdir(parents=True)
+        (odd / "tiles").write_bytes(b"not a directory")
+    worker = TileWorker(db, off(on), asyncio.Lock())
+    with caplog.at_level("WARNING"):
+        asyncio.run(worker.remove_gallery_copies())
+    assert copies(on, image_id) == []
+    assert "tiles: could not look through the tiles of 00000000-odd" in caplog.text
+    assert "tiles: could not look through the tiles of zzzzzzzz-odd" in caplog.text
+    assert str(on.data_dir) not in caplog.text  # no server path in a log line either
+
+
+def test_a_failed_requeue_after_the_removal_is_said_in_its_own_words(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    db, _, on = with_copies(settings)
+    worker = TileWorker(db, off(on), asyncio.Lock())
+
+    def and_on_again(current: Settings) -> int:
+        removed = remove_all_tile_sets(current)
+        worker._source = SettingsSource(on)
+        return removed
+
+    async def broken() -> int:
+        raise RuntimeError("the database is locked")
+
+    monkeypatch.setattr(tile_worker, "remove_all_tile_sets", and_on_again)
+    monkeypatch.setattr(worker, "queue_stale", broken)
+
+    async def run() -> None:
+        worker.remove_gallery_copies_soon()
+        await asyncio.gather(*worker._removals)
+
+    with caplog.at_level("INFO"):
+        asyncio.run(run())
+    assert "could not be queued to be made again" in caplog.text
+    assert "tiles: could not remove the gallery copies" not in caplog.text
+    assert "removed 1 tile set(s)" in caplog.text
+
+
 def test_switching_off_forgets_every_failure(settings: Settings) -> None:
     db, image_id, on = with_copies(settings)
     worker = TileWorker(db, off(on), asyncio.Lock())
