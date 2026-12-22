@@ -5,23 +5,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import GalleryCard from './GalleryCard'
 import { galleryItem as item } from './galleryTestItem'
 
-function coarse(is: boolean) {
-  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
-    matches: is && q === '(pointer: coarse)',
-    media: q,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  })) as unknown as typeof window.matchMedia
-}
-
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 const overlay = () => screen.getByAltText('Orion, annotated') as HTMLImageElement
 const revealed = () => overlay().classList.contains('revealed')
 
 describe('GalleryCard', () => {
   it('reveals the annotated preview while hovered with a mouse', () => {
-    coarse(false)
     render(
       <MemoryRouter>
         <GalleryCard item={item} plain={item.thumb_url} annotated={item.annotated_preview_url} to="/gallery/img-1" />
@@ -34,12 +27,12 @@ describe('GalleryCard', () => {
     expect(revealed()).toBe(false)
   })
 
-  it('on a touch screen the first tap reveals and the second follows the link', () => {
-    // react-router's Link always calls preventDefault() itself to do client-side navigation
-    // (confirmed against a bare <Link> with no custom onClick), so fireEvent.click's return
-    // value can't distinguish "we blocked it" from "Link handled it internally" — whether the
-    // second tap actually navigated is asserted via the rendered route instead.
-    coarse(true)
+  it('a tap goes straight to the viewer, with no annotated preview on the way (#386)', () => {
+    // A finger's events, in the order a browser sends them: the pointer enters as a touch, then
+    // the click. Whether the click navigated is asserted on the rendered route: react-router's
+    // Link calls preventDefault() itself, so the event's return value says nothing. The page is
+    // told it is on a touch-first device, which is what used to make the first tap a reveal.
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)', media: q }))
     render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
@@ -54,33 +47,27 @@ describe('GalleryCard', () => {
       </MemoryRouter>,
     )
     const link = screen.getByRole('link')
-    fireEvent.click(link)
-    expect(revealed()).toBe(true)
-    expect(screen.queryByText('Landed')).toBeNull()
+    fireEvent.pointerEnter(link, { pointerType: 'touch' })
+    expect(revealed()).toBe(false)
     fireEvent.click(link)
     expect(screen.getByText('Landed')).toBeTruthy()
   })
 
-  it('without a link, a tap toggles the overlay', () => {
-    coarse(true)
-    render(<GalleryCard item={item} plain={item.preview_url} annotated={item.annotated_preview_url} />)
-    const figure = screen.getByRole('figure')
-    fireEvent.click(figure)
-    expect(revealed()).toBe(true)
-    fireEvent.click(figure)
-    expect(revealed()).toBe(false)
-  })
-
   it('frame="uniform" drops the inline aspect ratio; the default keeps the item\'s own', () => {
-    coarse(false)
     const { container, unmount } = render(
-      <GalleryCard item={item} plain={item.preview_url} annotated={item.annotated_preview_url} frame="uniform" />,
+      <MemoryRouter>
+        <GalleryCard item={item} plain={item.preview_url} annotated={item.annotated_preview_url} to="/gallery/img-1" frame="uniform" />
+      </MemoryRouter>,
     )
     const uniformFrame = container.querySelector('.gallery-frame') as HTMLElement
     expect(uniformFrame.style.aspectRatio).toBe('')
     unmount()
 
-    render(<GalleryCard item={item} plain={item.preview_url} annotated={item.annotated_preview_url} />)
+    render(
+      <MemoryRouter>
+        <GalleryCard item={item} plain={item.preview_url} annotated={item.annotated_preview_url} to="/gallery/img-1" />
+      </MemoryRouter>,
+    )
     const imageFrame = screen.getByRole('figure').querySelector('.gallery-frame') as HTMLElement
     expect(imageFrame.style.aspectRatio).toBe('3000 / 2000')
   })

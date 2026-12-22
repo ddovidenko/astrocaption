@@ -237,8 +237,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   Visibility) and the Uploaded range, two native date inputs joined into one control. On a phone
   (≤ 640 px) the groups collapse behind a Filters button that counts what is set (the search box
   stays), so the first card's buttons stay above the fold; the collapse does not open by itself.
-  Hover (or tap on touch) swaps the preview
-  to the annotated preview. Click opens the viewer (below). Every card, on both lists, names its upload
+  Hovering with a mouse swaps the preview
+  to the annotated preview. A click or a tap opens the viewer (below); a finger cannot hover, so on
+  a touch screen the list shows the plain pictures and the labels are the viewer's switch (#386). Every card, on both lists, names its upload
   day (UTC, the day the From/To range selects on), and so does the viewer. Every grid card shares one 3:2 box (a portrait image is letterboxed
   on black) and long titles wrap inside their card; only the viewer uses the image's own
   proportions.
