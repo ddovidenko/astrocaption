@@ -895,10 +895,18 @@ caller of the writer. No public route queues anything: a visitor can never start
 - *What is charged.* Every response's usage goes into `ai_usage` as it is reported, whatever
   became of the run. A response that was cut off (the deadline, a dropped connection, a
   shutdown) reported only a floor: it is charged the greater of that floor's price and the
-  dearest response on the books that did report in full ($1 when there is none) and marked
+  dearest response on the books that did report in full ($1 when there is none), and never
+  less than an overview's usual cost for the model and search setting, and marked
   `estimated`. A row found `writing` at start belongs to a process that died mid-run: it is
   charged such an estimate and keeps its attempt, so a crash loop cannot spend without bound.
   A clean shutdown gives the attempt back.
+- *When the database will not take a write* (a full disk, an I/O error). A charge that could
+  not be recorded and a run's outcome that could not be stored are kept in memory and written
+  on a later pass; until then no new run starts, and `GET /ai/status` says `AI overviews are
+  paused: what they cost could not be recorded.` A text already paid for is not lost, and a
+  row does not stay `writing`. A row that cannot even be read before its run is given up
+  (`failed`), so it does not hold up those behind it. A publish or an export never fails
+  because its overview could not be queued.
 - *What a reader is told.* A visitor's state is `ready` when there is a text (even while a
   newer job waits or has failed), `writing` only while a first text is really being written,
   else `none`; always `none` while the feature is off, or signed-in only and the reader is
@@ -1026,8 +1034,8 @@ Owner (cookie session):
   for Sonnet 5.6 scaled by the chosen model's output price). `POST /ai/missing` → `{queued}`:
   queues them oldest first; the budget still decides for each as its turn comes. 409 `AI
   overviews are switched off.`
-- `GET /ai/status` (owner) → `{notice}`: the account problem the whole queue waits on, as its
-  sentence, or null.
+- `GET /ai/status` (owner) → `{notice}`: what the whole queue waits on that the owner has to
+  know of (an account problem, or costs that could not be recorded), as its sentence, or null.
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is

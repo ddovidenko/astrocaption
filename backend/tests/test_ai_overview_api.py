@@ -506,3 +506,17 @@ def test_the_owner_routes_need_a_session(
     with make_client(settings, lambda: fake_solver, overview_writer=writer) as anon:
         assert getattr(anon, method)(path).status_code == 401
     assert db.get_overview("img-1") is None
+
+
+def test_a_publish_or_an_export_still_succeeds_when_queueing_the_overview_breaks(
+    settings: Settings, db: Database, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed(settings, db, published=False)
+    worker = client.app.state.ai_worker  # type: ignore[attr-defined]
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("disk I/O error")
+
+    monkeypatch.setattr(worker.db, "queue_overview", broken)
+    resp = client.put("/api/images/img-1/published", json={"published": True})
+    assert resp.status_code == 200 and resp.json()["published"] is True

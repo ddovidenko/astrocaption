@@ -679,3 +679,17 @@ def test_a_finished_answer_that_reports_no_usage_is_logged(
 ) -> None:
     write(FakeSender(message("M 45 and Merope.", usage=(0, 0))))
     assert "no usage" in caplog.text
+
+
+def test_a_request_never_prints_its_key() -> None:
+    from app.ai.writer import WriteRequest
+
+    request = WriteRequest(
+        api_key="sk-ant-secret",
+        model="m",
+        web_search=False,
+        picture=b"",
+        facts=[],
+        calibration=None,
+    )
+    assert "sk-ant-secret" not in repr(request)

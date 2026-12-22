@@ -352,6 +352,10 @@ page's one Save like everything else:
 - **The estimate for a cut-off response** is the dearest single *response* on the books that
   reported in full, or $1. Usage is recorded per response and a cut-off is one response.
   Estimates are left out of that maximum, so one never raises the next.
+- **An estimate is never less than an overview's usual cost** (the trial's figure for the
+  model and search setting), so one cheap response on the books cannot pass for the dearest.
+- **A write the database refuses is kept and retried** (a charge, a run's outcome), and holds
+  the queue until it is written: the budget is never blind and no row stays `writing`.
 - **A crash and a clean shutdown are both charged**; the crash keeps its attempt (which
   bounds what a crash loop can spend), the shutdown gives it back.
 - **A visitor's `writing`** means a first text is really being written. A photo that only

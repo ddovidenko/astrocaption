@@ -16,6 +16,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from ..config import Settings, SettingsSource
 from ..db import Database
@@ -55,6 +56,7 @@ SENTENCES: dict[str, str] = {
 #: Why nothing is being written at the moment, when it is not the account's doing.
 HELD_SENTENCES: dict[str, str] = {
     "off": "AI overviews are switched off.",
+    "books": "AI overviews are paused: what they cost could not be recorded.",
     "gallery_off": "Waiting for the public gallery to be switched on.",
     "budget": "Waiting for next month's budget.",
 }
@@ -105,6 +107,13 @@ class OverviewWorker:
         #: The account failure the queue is paused for. In memory: a restart tries again.
         self._paused: FailureCode | None = None
         self._task: asyncio.Task[None] | None = None
+        # What a failing database (a full disk, an I/O error) kept this process from
+        # writing down. Held here and written on a later pass, and until then no new run
+        # starts: the budget must not be blind, and a row must not stay ``writing``.
+        #: Charges not yet on the books, each a call that records one.
+        self._unbooked: list[Callable[[], object]] = []
+        #: Per image, the outcome of its run that is not yet stored (it is still ``writing``).
+        self._unsettled: dict[str, Callable[[], object]] = {}
         self._wake = asyncio.Event()
 
     @property
@@ -154,9 +163,9 @@ class OverviewWorker:
                 exact=False,
             )
             if row.attempts >= MAX_ATTEMPTS:
-                self.db.fail_overview(row.image_id, "other")
+                self._settle(row.image_id, partial(self.db.fail_overview, row.image_id, "other"))
             else:
-                self.db.retry_overview(row.image_id, None)
+                self._settle(row.image_id, partial(self.db.retry_overview, row.image_id, None))
 
     async def _run(self) -> None:
         while True:
@@ -192,23 +201,65 @@ class OverviewWorker:
     async def step(self) -> bool:
         """One pass: write the oldest due overview. False when the queue is held, nothing is
         due, or the row did not move (so the loop naps and never spins on it)."""
+        if self._unbooked or self._unsettled:
+            # First what an earlier pass could not write down; whether that moved anything.
+            return self._catch_up()
         if self.held() is not None:
             return False
         image_id = self.db.next_overview(_stamp(self._now()))
         if image_id is None:
             return False
-        return await self.process(image_id)
+        try:
+            return await self.process(image_id)
+        except Exception:
+            # Before its run started (after that, ``process`` keeps its own house). Given
+            # up, so that one row that cannot be read does not hold up all those behind it.
+            log.exception("AI overview of %s: could not be started", image_id)
+            return self.db.fail_overview(image_id, "other")
+
+    def _catch_up(self) -> bool:
+        """Write down what earlier passes could not. Whether anything got written."""
+        moved = False
+        for book in list(self._unbooked):
+            try:
+                book()
+            except Exception:
+                log.exception("AI overviews: a charge still cannot be recorded")
+                break
+            self._unbooked.remove(book)
+            moved = True
+        for image_id, settle in list(self._unsettled.items()):
+            try:
+                settle()
+            except Exception:
+                log.exception("AI overview of %s: its outcome still cannot be stored", image_id)
+                break
+            del self._unsettled[image_id]
+            moved = True
+        return moved
+
+    def _settle(self, image_id: str, settle: Callable[[], object]) -> None:
+        """Store a run's outcome. If the database will not take it the row would stay
+        ``writing`` for as long as this process lives, with a text already paid for lost:
+        the outcome is kept and stored on a later pass instead."""
+        try:
+            settle()
+        except Exception:
+            log.exception("AI overview of %s: its outcome could not be stored; kept", image_id)
+            self._unsettled[image_id] = settle
 
     # -- what holds the queue ---------------------------------------------------------
 
     def held(self) -> str | None:
-        """Why no run may start now, or None: ``off``, ``gallery_off``, an account failure's
-        code, or ``budget``."""
+        """Why no run may start now, or None: ``off``, ``gallery_off``, ``books`` (something
+        could not be written to the database yet), an account failure's code, or ``budget``."""
         settings = self.settings
         if not settings.ai_overview_on:
             return "off"
         if not settings.public_gallery_enabled:
             return "gallery_off"  # nobody could read it (as with gallery copies, #341)
+        if self._unbooked or self._unsettled:
+            return "books"
         if self._paused is not None:
             return self._paused
         if not budget.under_budget(settings, self.db, self._now()):
@@ -217,7 +268,10 @@ class OverviewWorker:
 
     @property
     def notice(self) -> str | None:
-        """The account failure the whole queue waits on, as its sentence."""
+        """What the whole queue waits on that the owner has to know of, as its sentence: an
+        account failure, or costs that could not be recorded."""
+        if self._unbooked or self._unsettled:
+            return HELD_SENTENCES["books"]
         return None if self._paused is None else FAILURE_SENTENCES[self._paused]
 
     # -- what queues an overview ----------------------------------------------------
@@ -227,6 +281,14 @@ class OverviewWorker:
         very labels already have a text or a failed attempt (so that toggling Published
         never pays twice for the same failure; the owner's Retry does that). Whether it was
         queued. Never while the feature is off: switching it on writes nothing by itself."""
+        try:
+            return self._on_published(rec)
+        except Exception:
+            # The publish or the export this follows has succeeded and must say so.
+            log.exception("AI overview of %s: could not be queued after its publish", rec.id)
+            return False
+
+    def _on_published(self, rec: ImageRecord) -> bool:
         if not self.settings.ai_overview_on or not rec.published:
             return False
         facts = drawn_facts(self.db, rec)
@@ -243,10 +305,12 @@ class OverviewWorker:
                 row.state == "failed" and row.job_key == key
             )
             wanted = not covered
-        if not wanted or not self.db.queue_overview(rec.id, _stamp(self._now())):
-            return False
-        self.wake(clear_pause=False)
-        return True
+        queued = wanted and self.db.queue_overview(rec.id, _stamp(self._now()))
+        if queued or (row is not None and row.state == "queued"):
+            # Also for a row that was queued before and has only now become due again (it
+            # waited while the image was unpublished).
+            self.wake(clear_pause=False)
+        return queued
 
     def request(self, image_id: str) -> None:
         """The owner asks for this image's overview (Write, Retry, Regenerate). Raises
@@ -316,38 +380,69 @@ class OverviewWorker:
         )
 
         def on_usage(used_model: str, usage: Usage, completed: bool, exact: bool) -> None:
-            self._charge(image_id, used_model, usage, completed=completed, exact=exact)
+            self._charge(
+                image_id, used_model, usage, completed=completed, exact=exact, search=web_search
+            )
 
         log.info("AI overview of %s: writing with %s", image_id, model)
         try:
             written = await self._writer.write(request, on_usage)
         except asyncio.CancelledError:
             # Shutting down. The writer has reported what the response used; the photo is
-            # not to blame, so it keeps its attempt.
-            self.db.release_overview(image_id)
+            # not to blame, so it keeps its attempt. Nothing here may stand in the way of
+            # the cancellation: a row left ``writing`` is settled at the next start.
+            try:
+                self.db.release_overview(image_id)
+            except Exception:
+                log.exception("AI overview of %s: not released at shutdown", image_id)
             raise
         except OverviewFailure as failure:
-            self._failed(image_id, model, failure)
+            self._failed(image_id, model, web_search, failure)
         except Exception:
             # The writer promises fixed failures only; this is a mistake of ours.
             log.exception("AI overview of %s: the run broke", image_id)
-            self._failed(image_id, model, OverviewFailure("other"))
+            self._failed(image_id, model, web_search, OverviewFailure("other"))
         else:
-            self._landed(image_id, key, written, web_search)
+            self._settle(image_id, partial(self._landed, image_id, key, written, web_search))
         return True
 
     def _charge(
-        self, image_id: str, model: str, usage: Usage, *, completed: bool, exact: bool
+        self,
+        image_id: str,
+        model: str,
+        usage: Usage,
+        *,
+        completed: bool,
+        exact: bool,
+        search: bool | None = None,
     ) -> None:
-        budget.record(
+        """Put one response on the books. Never raises: a charge the database will not take
+        is kept and recorded on a later pass, and holds the queue until then."""
+        if search is None:
+            search = self.settings.ai_overview_web_search
+        book = partial(
+            budget.record,
             self.db,
             image_id=image_id,
             model=model,
             usage=usage,
             completed=completed,
             exact=exact,
+            # What a cut-off response is charged at the least: an overview's usual cost.
+            at_least=0.0 if exact else budget.trial_cost_usd(model, search),
             now=self._now(),
         )
+        try:
+            book()
+        except Exception:
+            log.exception(
+                "AI overview of %s: its cost could not be recorded; kept (%s, %s, exact=%s)",
+                image_id,
+                model,
+                usage,
+                exact,
+            )
+            self._unbooked.append(book)
 
     def _landed(self, image_id: str, key: str, written: Written, web_search: bool) -> None:
         stored = self.db.finish_overview(
@@ -371,36 +466,37 @@ class OverviewWorker:
             if facts and labels_key(facts) != key:
                 self.db.queue_overview(image_id, _stamp(self._now()))
 
-    def _failed(self, image_id: str, model: str, failure: OverviewFailure) -> None:
+    def _failed(
+        self, image_id: str, model: str, web_search: bool, failure: OverviewFailure
+    ) -> None:
         if failure.partial is not None:
             # A response that was under way when the run died and was never reported.
-            try:
-                self._charge(
-                    image_id, model, failure.partial, completed=False, exact=failure.partial_exact
-                )
-            except Exception:
-                log.exception(
-                    "AI overview of %s: the usage of its last response could not be recorded"
-                    " (%s, exact=%s)",
-                    image_id,
-                    failure.partial,
-                    failure.partial_exact,
-                )
+            self._charge(
+                image_id,
+                model,
+                failure.partial,
+                completed=False,
+                exact=failure.partial_exact,
+                search=web_search,
+            )
         if failure.account:
             # The next photo would fail the same way: the queue waits, and this photo has
             # not used up an attempt.
             log.warning("AI overviews paused: %s", failure.code)
             self._paused = failure.code
-            self.db.release_overview(image_id)
+            self._settle(image_id, partial(self.db.release_overview, image_id))
             return
+        self._settle(image_id, partial(self._store_failure, image_id, failure.code))
+
+    def _store_failure(self, image_id: str, code: str) -> None:
         row = self.db.get_overview(image_id)
         if row is None:
             return  # deleted during the run
         # A run that timed out is not tried again by itself: the slow ones are the dear ones.
-        if failure.code == "timed_out" or row.attempts >= MAX_ATTEMPTS:
-            log.warning("AI overview of %s: given up (%s)", image_id, failure.code)
-            self.db.fail_overview(image_id, failure.code)
+        if code == "timed_out" or row.attempts >= MAX_ATTEMPTS:
+            log.warning("AI overview of %s: given up (%s)", image_id, code)
+            self.db.fail_overview(image_id, code)
         else:
             later = self._now() + timedelta(seconds=RETRY_DELAY_SECONDS)
-            log.info("AI overview of %s: failed (%s); one more try later", image_id, failure.code)
+            log.info("AI overview of %s: failed (%s); one more try later", image_id, code)
             self.db.retry_overview(image_id, _stamp(later))

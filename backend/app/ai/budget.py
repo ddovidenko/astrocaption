@@ -65,6 +65,7 @@ def record(
     completed: bool,
     now: datetime,
     exact: bool = True,
+    at_least: float = 0.0,
 ) -> float:
     """Price one response's usage, put it on the books, and return what it cost.
 
@@ -72,10 +73,11 @@ def record(
     API sends the output tokens, the searches and what the search results weighed with its
     last event. It is charged the greater of that floor's price and the dearest response
     that did report in full, and the row is marked as an estimate (which never feeds the
-    next one)."""
+    next one). ``at_least`` is what the caller knows such a response to cost: without it one
+    cheap response on the books (a pause, a refusal) would pass for the dearest."""
     cost = TABLE.cost_usd(model, usage)
     if not exact:
-        cost = max(cost, db.dearest_ai_usage() or ESTIMATE_FALLBACK_USD)
+        cost = max(cost, at_least, db.dearest_ai_usage() or ESTIMATE_FALLBACK_USD)
     db.add_ai_usage(
         at=_stamp(now),
         image_id=image_id,
@@ -88,13 +90,17 @@ def record(
     return cost
 
 
+def trial_cost_usd(model: str, web_search: bool) -> float:
+    """What the trial found one overview to cost, scaled to this model's output rate."""
+    chosen, _ = TABLE.price_of(model)
+    trial, _ = TABLE.price_of(TRIAL_MODEL)
+    return TRIAL_SONNET_USD[web_search] * chosen.rates.output / trial.rates.output
+
+
 def likely_cost_usd(settings: Settings, db: Database, now: datetime) -> float:
     """What one more overview will probably cost: this month's average, or with nothing
     bought yet the trial's figure for these settings."""
     average = month_usage(db, now).average_usd
     if average is not None:
         return average
-    chosen, _ = TABLE.price_of(settings.ai_overview_model)
-    trial, _ = TABLE.price_of(TRIAL_MODEL)
-    scale = chosen.rates.output / trial.rates.output
-    return TRIAL_SONNET_USD[settings.ai_overview_web_search] * scale
+    return trial_cost_usd(settings.ai_overview_model, settings.ai_overview_web_search)

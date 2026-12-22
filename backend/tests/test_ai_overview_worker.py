@@ -6,6 +6,7 @@ import asyncio
 import dataclasses
 import json
 import logging
+import sqlite3
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,7 @@ import pytest
 
 from app.ai import overview_worker
 from app.ai.budget import month_usage
-from app.ai.facts import LabelFact, facts_json, labels_key
+from app.ai.facts import LabelFact, drawn_facts, facts_json, labels_key
 from app.ai.overview_worker import OverviewWorker
 from app.ai.prices import Usage
 from app.ai.writer import FAILURE_SENTENCES, OverviewFailure
@@ -195,7 +196,7 @@ def test_a_cancelled_run_goes_back_to_the_queue_with_its_attempt(
     async def cancelled() -> None:
         writer = FakeWriter(gate=asyncio.Event())
         task = asyncio.create_task(worker_for(settings, db, writer).process("img-1"))
-        await writer.entered.wait()
+        await asyncio.wait_for(writer.entered.wait(), 5)
         assert row_of(db).state == "writing"
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -212,7 +213,7 @@ async def _mid_run(
     """Run ``img-1`` with ``change`` applied while the writer is at work."""
     assert writer.gate is not None
     task = asyncio.create_task(worker_for(settings, db, writer).process("img-1"))
-    await writer.entered.wait()
+    await asyncio.wait_for(writer.entered.wait(), 5)
     change()
     writer.gate.set()
     return await task
@@ -451,7 +452,7 @@ def test_a_row_left_writing_by_a_killed_process_is_charged_and_queued_again(
 
     async def restart() -> None:
         await worker.start()
-        await writer.entered.wait()
+        await asyncio.wait_for(writer.entered.wait(), 5)
         await worker.stop()
 
     run(restart)
@@ -502,7 +503,7 @@ def test_a_start_that_cannot_settle_what_was_left_still_runs(
     async def go() -> None:
         with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
             await worker.start()
-        await writer.entered.wait()
+        await asyncio.wait_for(writer.entered.wait(), 5)
         await asyncio.sleep(0.01)
         await worker.stop()
 
@@ -543,28 +544,19 @@ def test_a_step_that_breaks_is_logged_and_the_loop_goes_on(
     photo(settings, db)
     writer = FakeWriter(usages=())
     worker = worker_for(settings, db, writer)
-    real = worker.process
-    calls = [0]
-
-    async def once_broken(image_id: str) -> bool:
-        calls[0] += 1
-        if calls[0] == 1:
-            raise RuntimeError("database is locked")
-        return await real(image_id)
-
-    monkeypatch.setattr(worker, "process", once_broken)
+    failing_once(monkeypatch, db, "next_overview")  # the queue cannot be read, once
     monkeypatch.setattr(overview_worker, "LOOK_SECONDS", 0.02)
     monkeypatch.setattr(overview_worker, "MIN_NAP_SECONDS", 0.02)
 
     async def a_while() -> None:
         with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
             await worker.start()
-            await writer.entered.wait()
+            await asyncio.wait_for(writer.entered.wait(), 5)
             await asyncio.sleep(0.01)
             await worker.stop()
 
     run(a_while)
-    assert "database is locked" in caplog.text and row_of(db).state == "ready"
+    assert "a pass over the queue failed" in caplog.text and row_of(db).state == "ready"
 
 
 def test_the_hourly_look_lifts_an_account_pause(
@@ -597,7 +589,7 @@ def test_stop_ends_the_worker_mid_run_and_can_be_called_twice(
 
     async def stopped() -> None:
         await worker.start()
-        await writer.entered.wait()
+        await asyncio.wait_for(writer.entered.wait(), 5)
         await worker.stop()
         await worker.stop()
 
@@ -638,3 +630,254 @@ def test_the_app_starts_and_stops_the_worker(settings: Settings, fake_solver: Fa
             time.sleep(0.01)
     assert row_of(Database(settings.db_path)).state == "ready"
     assert worker._task is None  # stopped with the app
+
+
+# -- when the worker's own writes fail (review of part 3) ------------------------------------
+
+
+def failing_once(
+    monkeypatch: pytest.MonkeyPatch, db: Database, name: str, times: int = 1
+) -> list[int]:
+    """Make ``db.<name>`` raise the first ``times`` calls; the count of calls so far."""
+    real = getattr(db, name)
+    calls = [0]
+
+    def flaky(*args: Any, **kwargs: Any) -> Any:
+        calls[0] += 1
+        if calls[0] <= times:
+            raise sqlite3.OperationalError("disk I/O error")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(db, name, flaky)
+    return calls
+
+
+def test_a_text_that_could_not_be_stored_is_kept_and_stored_on_the_next_pass(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "finish_overview")
+    writer = FakeWriter()
+    worker = worker_for(settings, db, writer)
+
+    async def passes() -> list[bool]:
+        return [await worker.step(), await worker.step(), await worker.step()]
+
+    # The run; then the pass that stores what the run could not; then nothing left to do.
+    assert run(passes) == [True, True, False]
+    row = row_of(db)
+    assert (row.state, row.markdown) == ("ready", MARKDOWN)
+    assert len(writer.requests) == 1 and len(usage_rows(db)) == 1  # paid for once
+
+
+def test_a_failure_that_could_not_be_stored_is_stored_on_the_next_pass(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "retry_overview")
+    died = OverviewFailure("unreachable", Usage(input_tokens=2_000))
+    writer = FakeWriter(died, usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def passes() -> None:
+        await worker.step()
+        assert row_of(db).state == "writing"  # stranded for the moment
+        await worker.step()
+
+    run(passes)
+    row = row_of(db)
+    assert (row.state, row.attempts) == ("queued", 1) and row.not_before is not None
+    assert len(usage_rows(db)) == 1  # the partial charge is not booked again
+
+
+def test_no_new_run_starts_while_an_outcome_waits_to_be_stored(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three(settings, db)
+    failing_once(monkeypatch, db, "finish_overview", times=3)
+    writer = FakeWriter(usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def passes() -> list[bool]:
+        return [await worker.step() for _ in range(3)]
+
+    assert run(passes) == [True, False, False]
+    assert len(writer.requests) == 1
+
+
+def test_a_shutdown_is_not_swallowed_when_the_row_cannot_be_released(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "release_overview", times=99)
+    writer = FakeWriter(gate=asyncio.Event())
+    worker = worker_for(settings, db, writer)
+
+    async def stopped() -> None:
+        await worker.start()
+        await asyncio.wait_for(writer.entered.wait(), 5)
+        await asyncio.wait_for(worker.stop(), 2)
+
+    run(stopped)
+
+
+def test_every_interrupted_row_is_settled_and_charged_once_though_one_write_fails(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three(settings, db)
+    with db.connect() as conn:
+        conn.execute("UPDATE ai_overviews SET state = 'writing', attempts = 2")
+    failing_once(monkeypatch, db, "add_ai_usage")
+    worker = worker_for(settings, db, FakeWriter())
+
+    async def restart() -> None:
+        await worker.start()
+        await asyncio.sleep(0.05)
+        await worker.stop()
+
+    run(restart)
+    assert [row_of(db, f"img-{n}").state for n in (1, 2, 3)] == ["failed"] * 3
+    charged = sorted(r["image_id"] for r in usage_rows(db))
+    assert charged == ["img-1", "img-2", "img-3"]
+
+
+def test_a_charge_that_could_not_be_recorded_holds_the_queue_until_it_is(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    three(settings, db)
+    failing_once(monkeypatch, db, "add_ai_usage", times=2)
+    writer = FakeWriter()
+    worker = worker_for(settings, db, writer)
+
+    async def passes() -> list[Any]:
+        with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
+            first = await worker.step()
+        held = worker.held()
+        notice = worker.notice
+        second = await worker.step()  # the charge still cannot be written: nothing starts
+        third = await worker.step()  # now it can: booked, and still no new run in this pass
+        booked = (len(writer.requests), worker.held(), len(usage_rows(db)))
+        fourth = await worker.step()  # the queue moves on
+        return [first, held, notice, second, third, booked, fourth]
+
+    got = run(passes)
+    assert got[:2] == [True, "books"]
+    assert got[2] == "AI overviews are paused: what they cost could not be recorded."
+    assert got[3:] == [False, True, (1, None, 1), True]
+    assert "img-2" in caplog.text
+    costs = [round(r["cost_usd"], 2) for r in usage_rows(db)]
+    assert costs == [COST, COST]  # the first run's charge, booked once, then the second run's
+    assert len(writer.requests) == 2
+    assert row_of(db, "img-2").state == "ready"  # the text itself was never at risk
+
+
+def test_a_row_that_breaks_before_its_run_is_failed_and_the_next_one_is_written(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    three(settings, db)  # img-2 is the oldest
+    real = drawn_facts
+
+    def broken(database: Database, rec: Any) -> Any:
+        if rec.id == "img-2":
+            raise RuntimeError("an unreadable row")
+        return real(database, rec)
+
+    monkeypatch.setattr("app.ai.overview_worker.drawn_facts", broken)
+    writer = FakeWriter(usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def passes() -> list[bool]:
+        with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
+            return [await worker.step() for _ in range(4)]
+
+    assert run(passes) == [True, True, True, False]
+    assert (row_of(db, "img-2").state, row_of(db, "img-2").failure) == ("failed", "other")
+    assert [row_of(db, f"img-{n}").state for n in (1, 3)] == ["ready", "ready"]
+    assert "img-2" in caplog.text
+
+
+def test_a_step_that_keeps_breaking_does_not_spin_the_loop(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    worker = worker_for(settings, db, FakeWriter())
+    calls = [0]
+
+    async def broken() -> bool:
+        calls[0] += 1
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(worker, "step", broken)
+    monkeypatch.setattr(overview_worker, "LOOK_SECONDS", 0.05)
+    monkeypatch.setattr(overview_worker, "MIN_NAP_SECONDS", 0.05)
+
+    async def a_while() -> None:
+        await worker.start()
+        await asyncio.sleep(0.3)
+        await asyncio.wait_for(worker.stop(), 2)
+
+    run(a_while)
+    assert 1 <= calls[0] < 10
+
+
+def test_usage_reported_after_the_image_was_deleted_is_still_charged(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db)
+    died = OverviewFailure("unreachable", Usage(input_tokens=2_000))
+    writer = FakeWriter(died, usages=(), gate=asyncio.Event())
+    run(lambda: _mid_run(settings, db, lambda: db.delete_image("img-1"), writer))
+    (charged,) = usage_rows(db)
+    assert (charged["image_id"], charged["estimated"]) == ("img-1", 1)
+    assert db.get_overview("img-1") is None
+
+
+def test_a_hook_that_breaks_is_logged_and_queues_nothing(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    photo(settings, db, at=None)
+    failing_once(monkeypatch, db, "get_overview")
+    worker = worker_for(settings, db, FakeWriter())
+    rec = db.get_image("img-1")
+    assert rec is not None
+    with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
+        assert worker.on_published(rec) is False
+    assert "img-1" in caplog.text
+
+
+def test_publishing_again_wakes_the_worker_for_a_row_already_queued(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db)  # queued
+    worker = worker_for(settings, db, FakeWriter())
+    rec = db.get_image("img-1")
+    assert rec is not None
+
+    async def hook() -> bool:
+        worker._wake.clear()
+        assert worker.on_published(rec) is False  # nothing new to queue
+        return worker._wake.is_set()
+
+    assert run(hook) is True
+
+
+def test_an_early_cut_off_is_charged_at_least_what_an_overview_costs(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db)
+    # One cheap response on the books (a pause, a refusal) must not become "the dearest".
+    cheap = ((Usage(input_tokens=5_000, output_tokens=100), False, True),)
+    died = OverviewFailure("unreachable", Usage(input_tokens=2_000))
+    run(lambda: worker_for(settings, db, FakeWriter(died, usages=cheap)).process("img-1"))
+    exact, estimate = usage_rows(db)
+    assert (exact["estimated"], estimate["estimated"]) == (0, 1)
+    assert estimate["cost_usd"] == pytest.approx(0.28)  # the trial's figure with search on
