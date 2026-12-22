@@ -48,17 +48,53 @@ def under_budget(settings: Settings, db: Database, now: datetime) -> bool:
     return month_usage(db, now).spend_usd < settings.ai_overview_monthly_budget_usd
 
 
+#: What a cut-off response is charged when nothing exact is on the books yet to go by.
+ESTIMATE_FALLBACK_USD = 1.0
+#: What one overview cost in the trial of 2026-12-22 with Claude Sonnet 5.6, by whether web
+#: search was on. Other models are scaled by their output rate.
+TRIAL_MODEL = "claude-sonnet-5-6"
+TRIAL_SONNET_USD = {True: 0.28, False: 0.03}
+
+
 def record(
-    db: Database, *, image_id: str | None, model: str, usage: Usage, completed: bool, now: datetime
+    db: Database,
+    *,
+    image_id: str | None,
+    model: str,
+    usage: Usage,
+    completed: bool,
+    now: datetime,
+    exact: bool = True,
 ) -> float:
-    """Price one response's usage, put it on the books, and return what it cost."""
+    """Price one response's usage, put it on the books, and return what it cost.
+
+    ``exact=False`` is a response that was cut off: its usage is only a floor, because the
+    API sends the output tokens, the searches and what the search results weighed with its
+    last event. It is charged the greater of that floor's price and the dearest response
+    that did report in full, and the row is marked as an estimate (which never feeds the
+    next one)."""
     cost = TABLE.cost_usd(model, usage)
+    if not exact:
+        cost = max(cost, db.dearest_ai_usage() or ESTIMATE_FALLBACK_USD)
     db.add_ai_usage(
         at=_stamp(now),
         image_id=image_id,
         model=model,
         usage=usage,
         cost_usd=cost,
+        estimated=not exact,
         completed=completed,
     )
     return cost
+
+
+def likely_cost_usd(settings: Settings, db: Database, now: datetime) -> float:
+    """What one more overview will probably cost: this month's average, or with nothing
+    bought yet the trial's figure for these settings."""
+    average = month_usage(db, now).average_usd
+    if average is not None:
+        return average
+    chosen, _ = TABLE.price_of(settings.ai_overview_model)
+    trial, _ = TABLE.price_of(TRIAL_MODEL)
+    scale = chosen.rates.output / trial.rates.output
+    return TRIAL_SONNET_USD[settings.ai_overview_web_search] * scale

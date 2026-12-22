@@ -1043,6 +1043,13 @@ class Database:
             ).fetchone()
         return float(row[0]), int(row[1])
 
+    def dearest_ai_usage(self) -> float | None:
+        """The cost of the dearest response that reported its usage in full; None when there
+        is none. Estimates are left out, so one never raises the next."""
+        with self.connect() as conn:
+            row = conn.execute("SELECT MAX(cost_usd) FROM ai_usage WHERE estimated = 0").fetchone()
+        return None if row[0] is None else float(row[0])
+
     # -- AI overviews (#385) -----------------------------------------------------
     #
     # Every change of state is one UPDATE that names the state it expects, so a route's hook
