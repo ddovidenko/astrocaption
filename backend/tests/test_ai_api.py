@@ -144,8 +144,13 @@ def test_a_list_that_cannot_be_read_or_holds_nothing_usable_is_a_502_not_an_empt
             assert (got.status_code, got.json()) == (502, sentence)
             assert any(r.name == "app.api.ai" for r in caplog.records)  # the reason is logged
 
+        nameless = model_info("claude-odd-3", "x")
+        object.__delattr__(nameless, "display_name")
+        no_id = model_info("claude-odd-4", "No id")
+        object.__setattr__(no_id, "id", None)
+
         async def mixed(key: str) -> list[ModelInfo]:
-            return [odd, model_info("claude-sonnet-5-6", "Claude Sonnet 5.6")]
+            return [odd, model_info("claude-sonnet-5-6", "Claude Sonnet 5.6"), nameless, no_id]
 
         client.app.state.ai_models = mixed  # type: ignore[attr-defined]
         got = client.get("/api/ai/models")
@@ -153,7 +158,9 @@ def test_a_list_that_cannot_be_read_or_holds_nothing_usable_is_a_502_not_an_empt
         assert [(m["id"], m["web_search"]) for m in got.json()] == [
             ("claude-odd-1", False),
             ("claude-sonnet-5-6", True),
+            ("claude-odd-3", True),
         ]
+        assert got.json()[2]["name"] == "claude-odd-3"  # an entry without a name goes by its id
 
 
 def test_the_route_is_the_owners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

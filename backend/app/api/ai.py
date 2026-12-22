@@ -50,11 +50,15 @@ async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]
         current = getattr(model, "lifecycle", None) == "active"
         if not current or not _supports(caps, "image_input"):
             continue
-        price, known = TABLE.price_of(model.id)
+        model_id = getattr(model, "id", None)
+        if not isinstance(model_id, str) or not model_id:
+            continue
+        name = getattr(model, "display_name", None)
+        price, known = TABLE.price_of(model_id)
         out.append(
             AiModelOut(
-                id=model.id,
-                name=model.display_name,
+                id=model_id,
+                name=name if isinstance(name, str) and name else model_id,
                 web_search=_supports(caps, "server_tools", "web_search"),
                 input_usd_per_mtok=price.rates.input if known else None,
                 output_usd_per_mtok=price.rates.output if known else None,

@@ -567,9 +567,73 @@ def test_a_paused_response_is_exact_and_a_judged_one_too() -> None:
     assert rec.exact == [True, True]
 
 
-def test_a_label_written_without_its_space_still_counts() -> None:
-    # "M45" for the label "M 45", or a non-breaking space in "M\u00a045".
-    assert write(FakeSender(message("M45 and\u00a0Merope."))).markdown.startswith("M45")
+def _two(first: str, second: str) -> Any:
+    facts = [
+        REQ.facts[0].model_copy(update={"name": first}),
+        REQ.facts[1].model_copy(update={"name": second}),
+    ]
+    return dataclasses.replace(REQ, facts=facts)
+
+
+def test_a_label_written_with_other_spacing_still_counts() -> None:
+    # "M45" for "M 45", a non-breaking space, "Sh 2-240" for "Sh2-240".
+    req = _two("M 45", "Sh2-240")
+    for text in ("M45 only.", "M\u00a045 only.", "Only Sh 2-240, the remnant."):
+        assert write(FakeSender(message(text)), req).markdown == text
+    assert failure(FakeSender(message("Neither is here.")), req).code == "incomplete"
+
+
+def test_a_label_is_not_found_inside_other_words() -> None:
+    # Without white space "summer open" holds "merope" and "at last" holds "atlas".
+    text = "In summer open clusters stand out at last; from 450 light-years, a galactic 4."
+    for req in (_two("Merope", "Atlas"), _two("M 45", "IC 4")):
+        assert failure(FakeSender(message(text)), req).code == "incomplete"
+
+
+def test_a_response_without_content_is_a_failure_that_is_still_charged() -> None:
+    bare = message("M 45 and Merope.", usage=(12, 6))
+    object.__setattr__(bare, "content", None)  # as the SDK builds a reply that carried none
+    rec = Recorder()
+    assert failure(FakeSender(bare), recorder=rec).code == "other"
+    assert [c[1] for c in rec.calls] == [Usage(input_tokens=12, output_tokens=6)]
+
+
+class _CutThenSlowToClose(_SlowToClose):
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        whole = (FIXTURES / "stream-plain.sse").read_text()
+        return httpx2.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=whole[: whole.index("event: message_delta")].encode(),
+        )
+
+
+def test_a_cut_stream_is_a_floor_even_when_the_deadline_hits_the_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _sdk_over(monkeypatch, _CutThenSlowToClose())
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter(deadline_seconds=0.3).write(REQ, Recorder()))
+    assert failed.value.partial is not None and not failed.value.partial_exact
+
+
+def test_a_connection_lost_before_the_message_keeps_its_cause_for_the_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    class Reset(httpx2.AsyncByteStream):
+        async def __aiter__(self) -> Any:
+            raise httpx2.ReadError("peer reset")
+            yield b""
+
+    def reset(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, stream=Reset())
+
+    _sdk_over(monkeypatch, httpx2.MockTransport(reset))
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter().write(REQ, Recorder()))
+    assert failed.value.code == "unreachable"
+    logged = [r.exc_info[1] for r in caplog.records if r.name == "app.ai.writer" and r.exc_info]
+    assert logged and "peer reset" in repr(getattr(logged[0], "__cause__", None))
 
 
 @pytest.mark.parametrize(

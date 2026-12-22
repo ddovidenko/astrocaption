@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
@@ -185,17 +186,19 @@ async def sdk_send(api_key: str, params: dict[str, Any], progress: Progress) -> 
             try:
                 message = await stream.get_final_message()
             except BaseException as exc:
+                seen: Usage | None = None
                 try:
                     seen = usage_of(stream.current_message_snapshot)
                 except AssertionError:  # how the SDK says no message had started
                     if isinstance(exc, AssertionError):  # ... and that the body held none
                         raise NotAStream from exc
-                    raise exc from None
-                progress(seen, exact=False)
+                if seen is not None:
+                    progress(seen, exact=False)
                 raise
     except BaseException:
         if message is not None:
-            progress(usage_of(message), exact=True)
+            # Whole, unless the stream had closed before saying how it stopped.
+            progress(usage_of(message), exact=message.stop_reason is not None)
         raise
     return message
 
@@ -242,21 +245,27 @@ def _pieces(message: Message) -> list[Piece]:
     return pieces
 
 
-def _search_errors(message: Message) -> list[str]:
-    """The error codes of the searches that failed inside a response. The answer still
-    stands (Claude wrote it from what it had), but the owner asked for sources."""
+def _log_search_errors(message: Message) -> None:
+    """Say in the log which searches failed inside a response. The answer still stands
+    (Claude wrote it from what it had), but the owner asked for sources."""
     codes: list[str] = []
     for block in message.content:
         if block.type == "web_search_tool_result":
             code = getattr(block.content, "error_code", None)
             if code:
                 codes.append(str(code))
-    return codes
+    if codes:
+        log.warning("AI overview: web searches failed (%s)", ", ".join(codes))
 
 
-def _squashed(text: str) -> str:
-    """Lower case without white space, so that "M45" and "M\u00a045" name the label "M 45"."""
-    return "".join(text.lower().split())
+def _names(label: str, prose: str) -> bool:
+    """Whether the text names a label, however it is spaced ("M45", "Sh 2-240") but not
+    inside another word ("summer open" does not name Merope)."""
+    letters = "".join(label.split())
+    if not letters:
+        return True
+    spaced = r"\s*".join(re.escape(letter) for letter in letters)
+    return re.search(rf"(?<!\w){spaced}(?!\w)", prose, re.IGNORECASE) is not None
 
 
 def _judge(message: Message, facts: Sequence[LabelFact]) -> Written:
@@ -276,11 +285,11 @@ def _judge(message: Message, facts: Sequence[LabelFact]) -> Written:
         raise OverviewFailure("incomplete")
     pieces = _pieces(message)
     overview = parse(pieces)
-    prose = _squashed(overview.plain_text())
-    if not prose:
+    prose = overview.plain_text()
+    if not prose.strip():
         log.warning("AI overview failed: empty (stop reason %s)", message.stop_reason)
         raise OverviewFailure("empty")
-    missing = [fact.name for fact in facts if _squashed(fact.name) not in prose]
+    missing = [fact.name for fact in facts if not _names(fact.name, prose)]
     if (len(facts) - len(missing)) * 2 < len(facts):
         log.warning(
             "AI overview failed: incomplete (%d of %d labels are not named: %s)",
@@ -374,17 +383,17 @@ class ClaudeWriter:
         params = self._params(request)
         for _ in range(MAX_RESUMES + 1):
             message = await self._send(key, params, progress)
-            failed_searches = _search_errors(message)
-            if failed_searches:
-                log.warning("AI overview: web searches failed (%s)", ", ".join(failed_searches))
             if message.stop_reason == "pause_turn":
+                # Reported before anything reads the message: nothing below may lose it.
                 _report(on_usage, message.model, usage_of(message), False, True)
+                _log_search_errors(message)
                 # Sent back unchanged, the server takes the turn up where it paused.
                 resumed = [*params["messages"], {"role": "assistant", "content": message.content}]
                 params = {**params, "messages": resumed}
                 continue
             completed = False
             try:
+                _log_search_errors(message)
                 written = _judge(message, request.facts)
                 completed = True
             finally:  # whatever became of the answer, the response was paid for
