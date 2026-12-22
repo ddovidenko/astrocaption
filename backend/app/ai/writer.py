@@ -7,7 +7,11 @@ fixed code and a fixed sentence: neither the key nor anything Anthropic said in 
 leaves this module except in the server log.
 
 Usage is reported as it happens (``on_usage``, once per API response), because a response is
-paid for whether or not the overview it belongs to is ever finished.
+paid for whether or not the overview it belongs to is ever finished. A response that was cut
+off (the deadline, a cancellation, a dropped connection) never said what it used in the end:
+the API sends the output tokens, the searches and the tokens of the search results only with
+its last event. What is reported for it is then a floor, marked ``exact=False``, and whoever
+charges a budget from it must put an estimate in its place.
 """
 
 from __future__ import annotations
@@ -76,12 +80,16 @@ FAILURE_SENTENCES: dict[FailureCode, str] = {
 
 class OverviewFailure(Exception):
     """The overview was not written. ``partial`` is the usage of a response that was under
-    way when the run died and so was never reported through ``on_usage``."""
+    way when the run died and so was never reported through ``on_usage``; it is a floor
+    unless ``partial_exact`` (the whole response had arrived)."""
 
-    def __init__(self, code: FailureCode, partial: Usage | None = None) -> None:
+    def __init__(
+        self, code: FailureCode, partial: Usage | None = None, partial_exact: bool = False
+    ) -> None:
         super().__init__(FAILURE_SENTENCES[code])
         self.code: FailureCode = code
         self.partial = partial
+        self.partial_exact = partial_exact and partial is not None
 
     @property
     def account(self) -> bool:
@@ -111,10 +119,17 @@ class Written:
     model: str
 
 
-#: (model, the usage of one response, whether that response completed the overview).
-OnUsage = Callable[[str, Usage, bool], None]
-#: Called by a sender with what a response had used when it ended without a final message.
-Progress = Callable[[Usage], None]
+#: (model, the usage of one response, whether that response completed the overview, whether
+#: the usage is the response's final count and not the floor of one that was cut off).
+OnUsage = Callable[[str, Usage, bool, bool], None]
+
+
+class Progress(Protocol):
+    """Called by a sender with what a response had used when the request did not return it."""
+
+    def __call__(self, usage: Usage, exact: bool = False) -> None: ...
+
+
 #: (api key, request parameters, progress) -> the final message of one request.
 Sender = Callable[[str, dict[str, Any], Progress], Awaitable[Message]]
 
@@ -124,14 +139,21 @@ class OverviewWriter(Protocol):
 
 
 def usage_of(message: Message) -> Usage:
-    usage = message.usage
-    tools = usage.server_tool_use
+    """What a response says it used. A counter it does not carry counts as none: a message
+    cut off mid-stream is built by the SDK without validation and may lack any of them."""
+    usage = getattr(message, "usage", None)
+    tools = getattr(usage, "server_tool_use", None)
+
+    def count(source: object, name: str) -> int:
+        value = getattr(source, name, None)
+        return value if isinstance(value, int) else 0
+
     return Usage(
-        input_tokens=usage.input_tokens or 0,
-        cache_write_tokens=usage.cache_creation_input_tokens or 0,
-        cache_read_tokens=usage.cache_read_input_tokens or 0,
-        output_tokens=usage.output_tokens or 0,
-        searches=(tools.web_search_requests or 0) if tools else 0,
+        input_tokens=count(usage, "input_tokens"),
+        cache_write_tokens=count(usage, "cache_creation_input_tokens"),
+        cache_read_tokens=count(usage, "cache_read_input_tokens"),
+        output_tokens=count(usage, "output_tokens"),
+        searches=count(tools, "web_search_requests"),
     )
 
 
@@ -153,19 +175,29 @@ class NotAStream(Exception):
 
 
 async def sdk_send(api_key: str, params: dict[str, Any], progress: Progress) -> Message:
-    """One streamed request through the SDK. A stream that ends early (the deadline, a
-    cancellation, a dropped connection, an error event) first reports what it had used."""
-    async with _client(api_key) as client, client.messages.stream(**params) as stream:
-        try:
-            return await stream.get_final_message()
-        except AssertionError as exc:  # how the SDK says the body held no message
-            raise NotAStream from exc
-        except (asyncio.CancelledError, anthropic.APIError):
+    """One streamed request through the SDK. A request that does not return its message (the
+    deadline, a cancellation, a dropped connection, an error or garbled event) first reports
+    what the stream had used: a floor while the message was arriving, the exact count when it
+    had arrived whole and only closing the connection failed."""
+    message: Message | None = None
+    try:
+        async with _client(api_key) as client, client.messages.stream(**params) as stream:
             try:
-                progress(usage_of(stream.current_message_snapshot))
-            except (AssertionError, AttributeError):  # no message had started: nothing used
-                log.debug("AI overview: the stream ended before a message started")
-            raise
+                message = await stream.get_final_message()
+            except BaseException as exc:
+                try:
+                    seen = usage_of(stream.current_message_snapshot)
+                except AssertionError:  # how the SDK says no message had started
+                    if isinstance(exc, AssertionError):  # ... and that the body held none
+                        raise NotAStream from exc
+                    raise exc from None
+                progress(seen, exact=False)
+                raise
+    except BaseException:
+        if message is not None:
+            progress(usage_of(message), exact=True)
+        raise
+    return message
 
 
 async def list_models(api_key: str) -> list[ModelInfo]:
@@ -210,21 +242,52 @@ def _pieces(message: Message) -> list[Piece]:
     return pieces
 
 
+def _search_errors(message: Message) -> list[str]:
+    """The error codes of the searches that failed inside a response. The answer still
+    stands (Claude wrote it from what it had), but the owner asked for sources."""
+    codes: list[str] = []
+    for block in message.content:
+        if block.type == "web_search_tool_result":
+            code = getattr(block.content, "error_code", None)
+            if code:
+                codes.append(str(code))
+    return codes
+
+
+def _squashed(text: str) -> str:
+    """Lower case without white space, so that "M45" and "M\u00a045" name the label "M 45"."""
+    return "".join(text.lower().split())
+
+
 def _judge(message: Message, facts: Sequence[LabelFact]) -> Written:
-    """The final message as an overview, or the failure it amounts to."""
+    """The final message as an overview, or the failure it amounts to. The reason goes to the
+    log: a failure here was paid for, and its code alone does not say what to change."""
     if message.stop_reason == "refusal":
+        log.warning("AI overview failed: refused")
         raise OverviewFailure("refused")
     if message.stop_reason not in ("end_turn", "stop_sequence"):
         # Out of tokens, or a stream that ended before it said how it stopped: the text
         # there is may be half an overview.
+        log.warning(
+            "AI overview failed: incomplete (stop reason %s after %d output tokens)",
+            message.stop_reason,
+            usage_of(message).output_tokens,
+        )
         raise OverviewFailure("incomplete")
     pieces = _pieces(message)
     overview = parse(pieces)
-    prose = overview.plain_text().lower()
-    if not prose.strip():
+    prose = _squashed(overview.plain_text())
+    if not prose:
+        log.warning("AI overview failed: empty (stop reason %s)", message.stop_reason)
         raise OverviewFailure("empty")
-    named = sum(1 for fact in facts if fact.name.lower() in prose)
-    if named * 2 < len(facts):
+    missing = [fact.name for fact in facts if _squashed(fact.name) not in prose]
+    if (len(facts) - len(missing)) * 2 < len(facts):
+        log.warning(
+            "AI overview failed: incomplete (%d of %d labels are not named: %s)",
+            len(missing),
+            len(facts),
+            ", ".join(missing),
+        )
         raise OverviewFailure("incomplete")
     markdown = "".join(piece.text for piece in pieces)
     return Written(markdown=markdown, overview=overview, model=message.model)
@@ -273,15 +336,21 @@ class ClaudeWriter:
         key = (request.api_key or "").strip()
         if not key:
             raise OverviewFailure("no_key")
-        partial: list[Usage] = []
+        partial: list[tuple[Usage, bool]] = []
+
+        def progress(usage: Usage, exact: bool = False) -> None:
+            partial.append((usage, exact))
+
         try:
             async with asyncio.timeout(self._deadline):
-                return await self._run(key, request, on_usage, partial.append)
+                return await self._run(key, request, on_usage, progress)
         except asyncio.CancelledError:
             # Stopped from outside (the worker shutting down). The cancellation goes on; the
             # response that was under way is still paid for.
             if partial:
-                on_usage(request.model, partial[-1], False)
+                _report(on_usage, request.model, partial[-1][0], False, partial[-1][1])
+            raise
+        except OverviewFailure:
             raise
         except TimeoutError:
             code: FailureCode = "timed_out"
@@ -292,7 +361,12 @@ class ClaudeWriter:
         except anthropic.APIError as exc:
             code = _code_for(exc)
             log.warning("AI overview failed: %s", code, exc_info=exc)
-        raise OverviewFailure(code, partial[-1] if partial else None)
+        except Exception:
+            # A reply the SDK could not read, or a mistake of ours: the caller still gets a
+            # code and what the response had used, and the traceback is here.
+            code = "other"
+            log.exception("AI overview failed: %s (an unexpected error)", code)
+        raise OverviewFailure(code, *(partial[-1] if partial else (None, False)))
 
     async def _run(
         self, key: str, request: WriteRequest, on_usage: OnUsage, progress: Progress
@@ -300,8 +374,11 @@ class ClaudeWriter:
         params = self._params(request)
         for _ in range(MAX_RESUMES + 1):
             message = await self._send(key, params, progress)
+            failed_searches = _search_errors(message)
+            if failed_searches:
+                log.warning("AI overview: web searches failed (%s)", ", ".join(failed_searches))
             if message.stop_reason == "pause_turn":
-                on_usage(message.model, usage_of(message), False)
+                _report(on_usage, message.model, usage_of(message), False, True)
                 # Sent back unchanged, the server takes the turn up where it paused.
                 resumed = [*params["messages"], {"role": "assistant", "content": message.content}]
                 params = {**params, "messages": resumed}
@@ -310,11 +387,27 @@ class ClaudeWriter:
             try:
                 written = _judge(message, request.facts)
                 completed = True
-            except OverviewFailure as failed:
-                log.warning("AI overview failed: %s", failed.code)
-                raise
             finally:  # whatever became of the answer, the response was paid for
-                on_usage(message.model, usage_of(message), completed)
+                used = usage_of(message)
+                if completed and not (used.input_tokens or used.output_tokens):
+                    log.warning("AI overview: a finished answer reported no usage; not charged")
+                # A stream that closed before saying how it stopped never sent its final count.
+                _report(on_usage, message.model, used, completed, message.stop_reason is not None)
             return written
         log.warning("AI overview failed: incomplete after %d pauses", MAX_RESUMES + 1)
         raise OverviewFailure("incomplete")
+
+
+def _report(on_usage: OnUsage, model: str, usage: Usage, completed: bool, exact: bool) -> None:
+    """Hand one response's usage to the caller. A callback that fails (it writes to a
+    database) must not replace the overview's own outcome or a cancellation, so its error
+    is logged here with the numbers it lost."""
+    try:
+        on_usage(model, usage, completed, exact)
+    except Exception:
+        log.exception(
+            "AI overview: the usage of a response could not be recorded (%s, %s, exact=%s)",
+            model,
+            usage,
+            exact,
+        )

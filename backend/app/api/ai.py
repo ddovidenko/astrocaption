@@ -18,6 +18,15 @@ router = APIRouter(prefix="/api/ai", tags=["ai"], dependencies=[Depends(require_
 MODELS_NOT_LOADED = "The list of models could not be loaded from Anthropic."
 
 
+def _supports(capabilities: object, *path: str) -> bool:
+    """Whether a capability is listed as supported. The SDK does not validate what the API
+    sent, so any step of the path may be missing: that counts as not supported."""
+    node: object = capabilities
+    for name in path:
+        node = getattr(node, name, None)
+    return getattr(node, "supported", None) is True
+
+
 @router.get("/models")
 async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]:
     """The key's current models that can read a picture, newest first, each with its price
@@ -30,22 +39,30 @@ async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
         log.warning("AI models: the key was refused", exc_info=exc)
         raise HTTPException(status.HTTP_409_CONFLICT, FAILURE_SENTENCES["key_refused"]) from exc
-    except anthropic.APIError as exc:
+    except Exception as exc:
+        # The SDK's own errors, and whatever it raises on a 200 reply that is no model list
+        # (a proxy's page): either way the list is not there.
         log.warning("AI models: the list could not be loaded", exc_info=exc)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, MODELS_NOT_LOADED) from exc
     out: list[AiModelOut] = []
     for model in listed:
-        caps = model.capabilities
-        if model.lifecycle != "active" or caps is None or not caps.image_input.supported:
+        caps = getattr(model, "capabilities", None)
+        current = getattr(model, "lifecycle", None) == "active"
+        if not current or not _supports(caps, "image_input"):
             continue
         price, known = TABLE.price_of(model.id)
         out.append(
             AiModelOut(
                 id=model.id,
                 name=model.display_name,
-                web_search=caps.server_tools.web_search.supported,
+                web_search=_supports(caps, "server_tools", "web_search"),
                 input_usd_per_mtok=price.rates.input if known else None,
                 output_usd_per_mtok=price.rates.output if known else None,
             )
         )
+    if not out:
+        # An empty picker would say nothing. A key always has models, so this is a reply in
+        # a shape this version does not read.
+        log.warning("AI models: none of the %d models listed can be offered", len(listed))
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, MODELS_NOT_LOADED)
     return out

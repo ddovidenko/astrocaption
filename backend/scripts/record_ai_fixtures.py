@@ -103,7 +103,7 @@ async def record(request: WriteRequest, out: Path) -> float:
 
     spent: list[float] = []
 
-    def on_usage(model: str, usage: Usage, completed: bool) -> None:
+    def on_usage(model: str, usage: Usage, completed: bool, exact: bool) -> None:
         spent.append(TABLE.cost_usd(model, usage))
 
     try:

@@ -230,9 +230,14 @@ def test_a_dropped_connection_keeps_the_usage_its_stream_had_seen() -> None:
     assert failed.code == "unreachable" and failed.partial == Usage(input_tokens=700)
 
 
-def test_an_error_that_is_not_the_sdk_s_is_not_swallowed() -> None:
-    with pytest.raises(ZeroDivisionError):
-        write(FakeSender(ZeroDivisionError()))
+def test_an_error_that_is_not_the_sdk_s_is_a_failure_that_keeps_the_usage_seen(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Whatever broke, the worker gets a code and the cost; the traceback is in the log.
+    failed = failure(FakeSender(ZeroDivisionError(), partial=Usage(input_tokens=700)))
+    assert failed.code == "other" and failed.partial == Usage(input_tokens=700)
+    assert not failed.partial_exact
+    assert any(record.exc_info for record in caplog.records)
 
 
 def test_no_key_fails_before_anything_is_sent() -> None:
@@ -309,6 +314,7 @@ def test_the_real_sdk_path_over_a_mock_transport(monkeypatch: pytest.MonkeyPatch
     assert seen["key"] == "Bearer k" and seen["json"]["stream"] is True
     assert seen["json"]["model"] == "claude-sonnet-5-6" and seen["json"]["max_tokens"] == 16000
     assert rec.calls == [("claude-sonnet-5-6", Usage(input_tokens=12, output_tokens=6), True)]
+    assert rec.exact == [True]
 
 
 def test_the_real_sdk_path_turns_a_401_into_key_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -371,6 +377,8 @@ def test_a_stream_cut_after_its_text_is_not_a_finished_overview(
         asyncio.run(ClaudeWriter().write(REQ, rec))
     assert failed.value.code == "incomplete"
     assert [c[2] for c in rec.calls] == [False]  # charged for what it reported, not completed
+    # ... and what it reported is a floor: the final counts never arrived.
+    assert rec.exact == [False]
 
 
 def test_an_error_event_mid_stream_keeps_the_usage_seen(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -393,6 +401,7 @@ def test_an_error_event_mid_stream_keeps_the_usage_seen(monkeypatch: pytest.Monk
     with pytest.raises(OverviewFailure) as failed:
         asyncio.run(ClaudeWriter().write(REQ, Recorder()))
     assert failed.value.partial is not None and failed.value.partial.input_tokens == 12
+    assert not failed.value.partial_exact
 
 
 def test_a_cancelled_run_reports_what_it_had_used_and_stays_cancelled() -> None:
@@ -417,6 +426,7 @@ def test_a_cancelled_run_reports_what_it_had_used_and_stays_cancelled() -> None:
 
     asyncio.run(run())
     assert rec.calls == [("claude-sonnet-5-6", Usage(input_tokens=900, searches=2), False)]
+    assert rec.exact == [False]
 
 
 def test_usage_is_reported_even_if_judging_the_answer_blows_up(
@@ -427,6 +437,181 @@ def test_usage_is_reported_even_if_judging_the_answer_blows_up(
 
     monkeypatch.setattr(writer, "_judge", boom)
     rec = Recorder()
-    with pytest.raises(RuntimeError):
-        write(FakeSender(message("M 45 and Merope.")), recorder=rec)
-    assert [c[2] for c in rec.calls] == [False]
+    failed = failure(FakeSender(message("M 45 and Merope.")), recorder=rec)
+    assert failed.code == "other" and failed.partial is None  # already reported, once
+    assert [c[2] for c in rec.calls] == [False] and rec.exact == [True]
+
+
+def _sdk_over(monkeypatch: pytest.MonkeyPatch, transport: httpx2.AsyncBaseTransport) -> None:
+    monkeypatch.setattr(
+        writer, "_http_client", lambda: anthropic.DefaultAsyncHttpxClient(transport=transport)
+    )
+
+
+def _stream(body: str) -> httpx2.MockTransport:
+    return httpx2.MockTransport(
+        lambda request: httpx2.Response(
+            200, headers={"content-type": "text/event-stream"}, content=body.encode()
+        )
+    )
+
+
+def _raises(*args: Any) -> None:
+    raise RuntimeError("database is locked")
+
+
+def test_a_usage_callback_that_fails_does_not_hide_the_failure(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # The worker's callback writes to SQLite, which can fail; the overview's own outcome
+    # must still come through, and the numbers go to the log so they are not lost.
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(
+            ClaudeWriter(FakeSender(message("no", stop="refusal", usage=(321, 7)))).write(
+                REQ, _raises
+            )
+        )
+    assert failed.value.code == "refused"
+    assert "321" in caplog.text
+    got = asyncio.run(ClaudeWriter(FakeSender(message("M 45 and Merope."))).write(REQ, _raises))
+    assert got.markdown == "M 45 and Merope."
+
+
+def test_a_usage_callback_that_fails_does_not_swallow_a_cancellation() -> None:
+    async def forever(key: str, params: dict[str, Any], progress: Any) -> Message:
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            progress(Usage(input_tokens=900))
+            raise
+        raise AssertionError("unreachable")
+
+    async def run() -> bool:
+        task = asyncio.create_task(ClaudeWriter(forever).write(REQ, _raises))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return task.cancelled()
+
+    assert asyncio.run(run())
+
+
+class _SlowToClose(httpx2.AsyncBaseTransport):
+    """Serves the whole answer, then takes a second to close."""
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=(FIXTURES / "stream-plain.sse").read_bytes(),
+        )
+
+    async def aclose(self) -> None:
+        await asyncio.sleep(1)
+
+
+def test_an_answer_received_whole_is_charged_in_full_when_the_deadline_hits_the_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _sdk_over(monkeypatch, _SlowToClose())
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter(deadline_seconds=0.3).write(REQ, Recorder()))
+    assert failed.value.code == "timed_out"
+    assert failed.value.partial == Usage(input_tokens=12, output_tokens=6)
+    assert failed.value.partial_exact
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "event: content_block_delta\ndata: {not json\n\n",
+        (
+            "event: content_block_delta\n"
+            'data: {"type":"content_block_delta","index":5,'
+            '"delta":{"type":"text_delta","text":"x"}}\n\n'
+        ),
+    ],
+)
+def test_a_garbled_event_mid_stream_is_a_failure_that_keeps_the_usage_seen(
+    monkeypatch: pytest.MonkeyPatch, tail: str
+) -> None:
+    whole = (FIXTURES / "stream-plain.sse").read_text()
+    _sdk_over(monkeypatch, _stream(whole[: whole.index("event: content_block_stop")] + tail))
+    rec = Recorder()
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter().write(REQ, rec))
+    assert failed.value.code == "other" and rec.calls == []
+    assert failed.value.partial is not None and failed.value.partial.input_tokens == 12
+    assert not failed.value.partial_exact
+
+
+def test_a_message_that_starts_without_usage_is_a_failure_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = (
+        "event: message_start\n"
+        'data: {"type":"message_start","message":{"id":"m","type":"message","role":"assistant",'
+        '"model":"claude-sonnet-5-6","content":[],"stop_reason":null,"stop_sequence":null}}\n\n'
+        "event: message_stop\n"
+        'data: {"type":"message_stop"}\n\n'
+    )
+    _sdk_over(monkeypatch, _stream(body))
+    with pytest.raises(OverviewFailure):
+        asyncio.run(ClaudeWriter().write(REQ, Recorder()))
+
+
+def test_a_paused_response_is_exact_and_a_judged_one_too() -> None:
+    rec = Recorder()
+    write(FakeSender(message("", stop="pause_turn"), message("M 45 and Merope.")), recorder=rec)
+    assert rec.exact == [True, True]
+
+
+def test_a_label_written_without_its_space_still_counts() -> None:
+    # "M45" for the label "M 45", or a non-breaking space in "M\u00a045".
+    assert write(FakeSender(message("M45 and\u00a0Merope."))).markdown.startswith("M45")
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (message("M 45 and Merope and", stop="max_tokens", usage=(100, 16000)), "max_tokens"),
+        (message("A nice photo of the sky."), "Merope"),
+    ],
+)
+def test_an_incomplete_answer_says_why_in_the_log(
+    caplog: pytest.LogCaptureFixture, answer: Message, expected: str
+) -> None:
+    assert failure(FakeSender(answer)).code == "incomplete"
+    assert expected in caplog.text
+
+
+def test_a_failed_search_inside_a_good_answer_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    good = message("M 45 and Merope.")
+    failed_search = good.model_validate(
+        {
+            **good.model_dump(),
+            "content": [
+                {
+                    "type": "web_search_tool_result",
+                    "tool_use_id": "srvtoolu_1",
+                    "content": {
+                        "type": "web_search_tool_result_error",
+                        "error_code": "unavailable",
+                    },
+                },
+                {"type": "text", "text": "M 45 and Merope."},
+            ],
+        }
+    )
+    assert write(FakeSender(failed_search)).overview.sources == []
+    assert "unavailable" in caplog.text
+
+
+def test_a_finished_answer_that_reports_no_usage_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    write(FakeSender(message("M 45 and Merope.", usage=(0, 0))))
+    assert "no usage" in caplog.text

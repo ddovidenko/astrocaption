@@ -90,9 +90,12 @@ class Recorder:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, Usage, bool]] = []
+        #: For each call, whether the numbers were the response's final ones.
+        self.exact: list[bool] = []
 
-    def __call__(self, model: str, usage: Usage, completed: bool) -> None:
+    def __call__(self, model: str, usage: Usage, completed: bool, exact: bool) -> None:
         self.calls.append((model, usage, completed))
+        self.exact.append(exact)
 
 
 class FakeSender:

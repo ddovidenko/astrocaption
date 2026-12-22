@@ -835,7 +835,9 @@ bold, italic, links, numbered citation markers and a list of sources); anything 
 text, and a link is kept only when it is `https` to a trusted site or a subdomain of one. Each
 failure has a fixed code and sentence; those of the account (no key, key refused, no credits,
 web search disabled in the Claude Console, model not available) are told apart from those of
-one photo. Tests replay recorded answers (`backend/tests/fixtures/ai/`) and never call
+one photo. The writer reports what each response used; for a response that was cut off (the
+deadline, a shutdown, a dropped connection) Anthropic never sent the final count, so what is
+reported is a floor and is marked as one. Tests replay recorded answers (`backend/tests/fixtures/ai/`) and never call
 Anthropic. `anthropic_api_key` (a secret like the nova key: env `ANTHROPIC_API_KEY` sets and locks
 it, and it is only ever reported as set or not), `ai_overview_enabled` (default false),
 `ai_overview_model` (default `claude-sonnet-5-6`; any model id of up to 100 lower-case
@@ -957,7 +959,8 @@ Owner (cookie session):
   the models the saved Claude key can use that are current and accept images, newest first,
   asked of Anthropic on each call. The two prices come from the shipped table and are null for a
   model it does not know. 409 `No Claude API key is saved.` or `Anthropic refused the Claude API
-  key.`; 502 `The list of models could not be loaded from Anthropic.`
+  key.`; 502 `The list of models could not be loaded from Anthropic.`, also when the reply
+  could not be read or holds no model that can be offered (never an empty list).
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is

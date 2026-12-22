@@ -110,6 +110,52 @@ def test_no_key_a_refused_key_and_an_outage(
             assert "SECRET" not in got.text and "sk-KEY" not in caplog.text
 
 
+def test_a_list_that_cannot_be_read_or_holds_nothing_usable_is_a_502_not_an_empty_picker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The SDK builds the entries without validating them, so a reply in another shape (a
+    # proxy's page, a changed API) arrives as objects with fields missing.
+    odd = model_info("claude-odd-1", "Odd")
+    assert odd.capabilities is not None
+    object.__delattr__(odd.capabilities, "server_tools")
+    no_lifecycle = model_info("claude-odd-2", "No lifecycle")
+    object.__delattr__(no_lifecycle, "lifecycle")
+    sentence = {"detail": "The list of models could not be loaded from Anthropic."}
+    with owner_client(tmp_path, monkeypatch) as client:
+        client.put("/api/config", json={"anthropic_api_key": "sk-KEY"})
+        results: list[list[ModelInfo] | Exception] = [
+            [],
+            [model_info("claude-old-1", "Old", lifecycle="deprecated")],
+            [model_info("claude-bare-1", "Bare", capabilities=False), no_lifecycle],
+            AttributeError("'str' object has no attribute 'data'"),
+        ]
+        for result in results:
+
+            async def lister(
+                key: str, result: list[ModelInfo] | Exception = result
+            ) -> list[ModelInfo]:
+                if isinstance(result, Exception):
+                    raise result
+                return result
+
+            client.app.state.ai_models = lister  # type: ignore[attr-defined]
+            caplog.clear()
+            got = client.get("/api/ai/models")
+            assert (got.status_code, got.json()) == (502, sentence)
+            assert any(r.name == "app.api.ai" for r in caplog.records)  # the reason is logged
+
+        async def mixed(key: str) -> list[ModelInfo]:
+            return [odd, model_info("claude-sonnet-5-6", "Claude Sonnet 5.6")]
+
+        client.app.state.ai_models = mixed  # type: ignore[attr-defined]
+        got = client.get("/api/ai/models")
+        assert got.status_code == 200
+        assert [(m["id"], m["web_search"]) for m in got.json()] == [
+            ("claude-odd-1", False),
+            ("claude-sonnet-5-6", True),
+        ]
+
+
 def test_the_route_is_the_owners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with owner_client(tmp_path, monkeypatch) as client:
         client.cookies.clear()

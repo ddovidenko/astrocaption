@@ -153,10 +153,13 @@ environment variable.
   `web_search_20260318` with `max_uses` 4 and `allowed_domains` set to the trusted list. A
   `pause_turn` stop is resumed by sending the assistant content back, at most 5 times.
 - An overall deadline of 5 minutes per overview. A run cut off at the deadline, or dropped
-  mid-stream, is still charged (builder's call): the usage the stream had reported so far is
-  priced, and when the stream reported none, the dearest single overview in `ai_usage` (or
-  $1 when there is none) is recorded, marked as an estimate. A run that timed out is not
-  retried automatically, since the slow runs are the dear ones.
+  mid-stream, is still charged (builder's call). What the stream had reported so far is only
+  a floor: the API sends the output tokens, the searches and the tokens of the search results
+  with its last event, so a cut-off response reports little more than its prompt. The writer
+  marks such usage as not exact, and the charge recorded is the greater of the floor's price
+  and the dearest single overview in `ai_usage` (or $1 when there is none), marked as an
+  estimate. A response that had arrived whole before the run was stopped is charged exactly.
+  A run that timed out is not retried automatically, since the slow runs are the dear ones.
 - `stop_reason` `refusal` or `max_tokens`, an empty text, or a text that names fewer than half
   of the labels is a failure. No fallback model in this version.
 
