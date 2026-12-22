@@ -806,6 +806,17 @@ class StyleDefaults(BaseModel):
     name_preference: NamePreference
 
 
+class AiModelOut(BaseModel):
+    """One Claude model the owner's key can use for overviews (#385). Prices are US dollars
+    per million tokens from the shipped table; null when the table does not know the model."""
+
+    id: str
+    name: str
+    web_search: bool
+    input_usd_per_mtok: float | None
+    output_usd_per_mtok: float | None
+
+
 class AiUsageOut(BaseModel):
     """What the AI overview has cost this calendar month (UTC), from real usage (#385)."""
 

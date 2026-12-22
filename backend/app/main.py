@@ -17,7 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from . import __version__, catalog_backfill, spa
-from .api import auth, catalogues, config, docs, fonts, gallery, health, images, uploads
+from .ai.writer import list_models
+from .api import ai, auth, catalogues, config, docs, fonts, gallery, health, images, uploads
 from .auth import (
     LoginLimiter,
     PasswordRefused,
@@ -42,6 +43,7 @@ API_ROUTERS = (
     health.router,
     auth.router,
     config.router,
+    ai.router,
     docs.router,
     fonts.router,
     catalogues.router,
@@ -148,6 +150,7 @@ def create_app(
     app.state.db = db
     app.state.worker = worker
     app.state.tile_worker = tile_worker
+    app.state.ai_models = list_models
     app.state.login_limiter = LoginLimiter()
     # One config.json read-modify-write at a time, whoever writes: first-run setup (SPEC
     # § 5.1) and the config page share the file, so they share the lock.

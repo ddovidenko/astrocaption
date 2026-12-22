@@ -825,8 +825,18 @@ version hidden on the page alone would still be one request away. The owner, sig
 sees it.
 
 **The AI overview's settings (#385).** Design: `docs/superpowers/specs/2026-12-22-ai-overview-design.md`.
-The settings, the price table and the usage record exist; nothing writes or shows an overview
-yet. `anthropic_api_key` (a secret like the nova key: env `ANTHROPIC_API_KEY` sets and locks
+The settings, the price table, the usage record and the writer exist; nothing calls the writer
+or shows an overview yet. The writer (`backend/app/ai/`) sends Claude the image's annotated
+preview and its enabled labels (name as printed, kind, other catalogue names, which ninth of
+the frame; the field centre and size; never the owner's title), at effort `medium`, with web
+search restricted to a shipped list of trusted sites and 4 searches when the switch is on. The
+answer's Markdown and citations are read into a fixed structure (headings, paragraphs, lists,
+bold, italic, links, numbered citation markers and a list of sources); anything else is plain
+text, and a link is kept only when it is `https` to a trusted site or a subdomain of one. Each
+failure has a fixed code and sentence; those of the account (no key, key refused, no credits,
+web search disabled in the Claude Console, model not available) are told apart from those of
+one photo. Tests replay recorded answers (`backend/tests/fixtures/ai/`) and never call
+Anthropic. `anthropic_api_key` (a secret like the nova key: env `ANTHROPIC_API_KEY` sets and locks
 it, and it is only ever reported as set or not), `ai_overview_enabled` (default false),
 `ai_overview_model` (default `claude-sonnet-5-6`; any model id of up to 100 lower-case
 letters, digits, dots and hyphens), `ai_overview_web_search` (default true),
@@ -943,6 +953,11 @@ Owner (cookie session):
   `nova_api_key` (write-only; null or blank clears it) and the five `ai_overview_` settings
   (§ 7); `ai_prices_as_of` and `ai_usage` are read-only, `average_usd` is null until an overview
   has been written this month, and money is rounded to four places.
+- `GET /ai/models` (owner) → [{id, name, web_search, input_usd_per_mtok, output_usd_per_mtok}]:
+  the models the saved Claude key can use that are current and accept images, newest first,
+  asked of Anthropic on each call. The two prices come from the shipped table and are null for a
+  model it does not know. 409 `No Claude API key is saved.` or `Anthropic refused the Claude API
+  key.`; 502 `The list of models could not be loaded from Anthropic.`
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is

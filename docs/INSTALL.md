@@ -196,6 +196,16 @@ The file is re-read whenever it changes, so every setting in it is live without 
 `/api/health` reports any parse error in the file. The key itself is never logged and never
 returned by the API; `GET /api/config` (owner-only) reports only whether one is set.
 
+### The AI overview and Anthropic (in progress, #385)
+
+The AI overview of a published photo is being built in parts, and nothing writes one yet. When
+it is switched on, each published photo's annotated preview (at most 2048 px) and the list of
+its enabled labels are sent to Anthropic's API to have the overview written. Nothing else
+leaves the server: not the original upload, not the title, not the other settings. It needs a
+Claude API key with credits on the account, and, for web search, web search left allowed in
+the Claude Console (it is unless an administrator switched it off). What it costs is counted
+from Anthropic's own usage figures and held to the monthly budget above.
+
 ## Data directory layout
 
 ```

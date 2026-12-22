@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
+from anthropic.types import ModelInfo
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
@@ -39,6 +41,17 @@ def get_tile_worker(request: Request) -> TileWorker:
 
 
 TileWorkerDep = Annotated[TileWorker, Depends(get_tile_worker)]
+
+#: Lists the models a Claude key can use (#385): ``ai.writer.list_models``, or a test's stand-in.
+AiModelLister = Callable[[str], Awaitable[list[ModelInfo]]]
+
+
+def get_ai_models(request: Request) -> AiModelLister:
+    lister: AiModelLister = request.app.state.ai_models
+    return lister
+
+
+AiModelsDep = Annotated[AiModelLister, Depends(get_ai_models)]
 
 
 def is_authenticated(request: Request, settings: Settings) -> bool:

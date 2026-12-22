@@ -8,7 +8,7 @@ from typing import Any
 
 import anthropic
 import httpx2
-from anthropic.types import Message
+from anthropic.types import Message, ModelInfo
 
 from app.ai.facts import LabelFact
 from app.ai.prices import Usage
@@ -113,3 +113,63 @@ class FakeSender:
         if isinstance(result, BaseException):
             raise result
         return result
+
+
+def model_info(
+    model_id: str,
+    name: str,
+    *,
+    image: bool = True,
+    search: bool = True,
+    lifecycle: str = "active",
+    capabilities: bool = True,
+) -> ModelInfo:
+    """One entry of the Models API's list, with every capability key it documents."""
+    yes, no = {"supported": True}, {"supported": False}
+    caps = {
+        "async_tools": yes,
+        "batch": yes,
+        "citations": yes,
+        "code_execution": yes,
+        "context_management": {
+            "supported": True,
+            "clear_thinking_20251015": yes,
+            "clear_tool_uses_20250919": yes,
+            "compact_20260112": yes,
+        },
+        "effort": {
+            "supported": True,
+            "low": yes,
+            "medium": yes,
+            "high": yes,
+            "xhigh": yes,
+            "max": yes,
+        },
+        "image_input": yes if image else no,
+        "pdf_input": yes,
+        "server_tools": {
+            "supported": search,
+            "code_execution": yes,
+            "web_search": yes if search else no,
+        },
+        "structured_outputs": yes,
+        "thinking": {
+            "supported": True,
+            "types": {"adaptive": yes, "between_tools": yes, "disabled": no, "enabled": no},
+        },
+    }
+    return ModelInfo.model_validate(
+        {
+            "type": "model",
+            "id": model_id,
+            "display_name": name,
+            "created_at": "2026-01-01T00:00:00Z",
+            "lifecycle": lifecycle,
+            "line": None,
+            "max_input_tokens": 1_000_000,
+            "max_tokens": 128_000,
+            "deprecated_at": None,
+            "retires_at": None,
+            "capabilities": caps if capabilities else None,
+        }
+    )
