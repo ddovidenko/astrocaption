@@ -1,16 +1,20 @@
-"""Owner routes for the AI overview (#385). In this part: the models the saved key can use."""
+"""Owner routes for the AI overview (#385): the models the saved key can use, the photos
+that have no overview yet, and the account notice."""
 
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
 import anthropic
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from ..ai.budget import likely_cost_usd
+from ..ai.overview_worker import Refused
 from ..ai.prices import TABLE
 from ..ai.writer import FAILURE_SENTENCES
-from ..models import AiModelOut
-from .deps import AiModelsDep, SettingsDep, require_owner
+from ..models import AiMissingOut, AiModelOut, AiQueuedOut, AiStatusOut
+from .deps import AiModelsDep, AiWorkerDep, DbDep, SettingsDep, require_owner
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ai", tags=["ai"], dependencies=[Depends(require_owner)])
@@ -70,3 +74,30 @@ async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]
         log.warning("AI models: none of the %d models listed can be offered", len(listed))
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, MODELS_NOT_LOADED)
     return out
+
+
+@router.get("/missing")
+async def missing(settings: SettingsDep, db: DbDep, ai_worker: AiWorkerDep) -> AiMissingOut:
+    """How many published photos have no overview and none on the way, and what writing
+    them will probably cost: the month's average per overview, or the trial's figure for the
+    chosen model while nothing has been bought yet."""
+    count = len(ai_worker.missing())
+    each = likely_cost_usd(settings, db, datetime.now(UTC)) if count else 0.0
+    return AiMissingOut(count=count, estimated_usd=round(count * each, 2))
+
+
+@router.post("/missing")
+async def write_missing(ai_worker: AiWorkerDep) -> AiQueuedOut:
+    """Queue them all, oldest first. The budget still decides for each as its turn comes:
+    those it does not reach this month wait for the next."""
+    try:
+        return AiQueuedOut(queued=ai_worker.queue_missing())
+    except Refused as refused:
+        raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence) from None
+
+
+@router.get("/status")
+async def ai_status(ai_worker: AiWorkerDep) -> AiStatusOut:
+    """The one notice for the whole queue: an account problem (the key, the credits, web
+    search, the model) that every photo would fail on alike."""
+    return AiStatusOut(notice=ai_worker.notice)

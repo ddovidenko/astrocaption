@@ -33,7 +33,7 @@ from ..models import (
 from ..tile_worker import TileWorker
 from ..watermark import Watermark, active_watermark, draws, stamp, watermark_digest
 from ..worker import SolveWorker
-from .deps import DbDep, SettingsDep, TileWorkerDep, WorkerDep, require_owner
+from .deps import AiWorkerDep, DbDep, SettingsDep, TileWorkerDep, WorkerDep, require_owner
 from .errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_guard
 
 log = logging.getLogger(__name__)
@@ -285,6 +285,7 @@ async def put_config(
     settings: SettingsDep,
     worker: WorkerDep,
     tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
     db: DbDep,
 ) -> ConfigOut:
     updates = _updates_for(body, settings)
@@ -314,6 +315,9 @@ async def put_config(
             await _follow_plain_zoom(tile_worker, fresh.public_plain_zoom)
         if watermark_digest(fresh) != watermark_digest(was):
             await _follow_watermark(tile_worker, on=active_watermark(fresh) is not None)
+        # The AI overviews look again (#385): a key, the budget, the gallery or the switch
+        # may be what the queue was waiting for. Switching on queues nothing by itself.
+        ai_worker.wake()
     if fresh.config_error is not None:  # the write landed, the file no longer parses
         log.error("config.json unusable immediately after a write: %s", fresh.config_error)
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, CONFIG_SAVED_BUT_UNREADABLE)

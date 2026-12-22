@@ -589,6 +589,33 @@ class OverviewRow(BaseModel):
         return self.written_at is not None
 
 
+class ImageOverview(BaseModel):
+    """An image's AI overview as its owner is told (#385): the state of the newest job."""
+
+    state: Literal["none", "queued", "writing", "ready", "failed"]
+    #: Why it failed, as one of the fixed sentences; never a code or anything Anthropic said.
+    failure: str | None = None
+    #: Why a queued one is not being written now (the budget, the gallery, the account).
+    waiting: str | None = None
+
+
+class AiMissingOut(BaseModel):
+    """Published photos that have no overview and none on the way, and what writing them
+    will probably cost."""
+
+    count: int
+    estimated_usd: float
+
+
+class AiQueuedOut(BaseModel):
+    queued: int
+
+
+class AiStatusOut(BaseModel):
+    #: The account problem the whole queue waits on, as its sentence; None while it moves.
+    notice: str | None
+
+
 class ImageOut(BaseModel):
     id: str
     title: str
@@ -623,6 +650,8 @@ class ImageOut(BaseModel):
     #: The state of its gallery copies; None when nothing of it is public (not published, no
     #: export files, the public gallery off, a watermark switched on with no text).
     gallery: GalleryCopies | None = None
+    #: Its AI overview (#385); None while the feature is off or the image is not published.
+    overview: ImageOverview | None = None
 
 
 class ObjectOut(BaseModel):

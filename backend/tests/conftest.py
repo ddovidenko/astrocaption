@@ -160,19 +160,25 @@ def fake_solver() -> FakeSolver:
     return FakeSolver()
 
 
+class NoWriter:
+    """The writer of an app whose test gave none: no test may reach Claude (#385)."""
+
+    async def write(self, request: Any, on_usage: Any) -> Any:
+        raise AssertionError("a test reached the AI overview writer without a stand-in")
+
+
 def make_client(
     settings: Settings,
     solver_factory: Callable[[], Solver | None],
     overview_writer: Any = None,
 ) -> TestClient:
-    """``overview_writer`` stands in for Claude (#385); without one the real writer is built
-    and never called, the feature being off in the tests' settings."""
+    """``overview_writer`` stands in for Claude (#385); without one, a run fails the test."""
     app = create_app(
         settings,
         solver_factory=solver_factory,
         poll_interval=0.01,
         solve_timeout=10,
-        overview_writer=overview_writer,
+        overview_writer=overview_writer or NoWriter(),
     )
     return TestClient(app)
 
@@ -302,7 +308,9 @@ def seed_owner(tmp_path: Path, **extra: object) -> Path:
     return path
 
 
-def env_app_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **env: str) -> TestClient:
+def env_app_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, overview_writer: Any = None, **env: str
+) -> TestClient:
     """An app configured from the environment, so config.json in ``tmp_path/data`` is live.
 
     Starts with no config.json (setup required). The developer's own shell variables are
@@ -319,6 +327,7 @@ def env_app_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **env: str) 
         solver_factory=lambda: None,
         poll_interval=0.01,
         setup_password=env.get("ASTROCAPTION_PASSWORD"),
+        overview_writer=overview_writer or NoWriter(),
     )
     return TestClient(app)
 

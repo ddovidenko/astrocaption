@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 from ..config import Settings, SettingsSource
 from ..db import Database
+from ..models import ImageRecord
 from ..storage import render_dir
 from . import budget
 from .facts import drawn_facts, labels_key
@@ -67,6 +68,19 @@ def sentence(code: str | None) -> str:
 
 def held_sentence(held: str) -> str:
     return HELD_SENTENCES.get(held) or sentence(held)
+
+
+class Refused(Exception):
+    """The owner asked for an overview that cannot be written now; ``sentence`` says why."""
+
+    def __init__(self, sentence: str) -> None:
+        super().__init__(sentence)
+        self.sentence = sentence
+
+
+NOT_PUBLISHED = "Publish the image before writing its overview."
+NO_LABELS = "This image has no labels to write about."
+BUDGET_SPENT = "This month's AI overview budget is spent."
 
 
 def _stamp(moment: datetime) -> str:
@@ -205,6 +219,66 @@ class OverviewWorker:
     def notice(self) -> str | None:
         """The account failure the whole queue waits on, as its sentence."""
         return None if self._paused is None else FAILURE_SENTENCES[self._paused]
+
+    # -- what queues an overview ----------------------------------------------------
+
+    def on_published(self, rec: ImageRecord) -> bool:
+        """A publish, or an export of a published image: queue its overview unless these
+        very labels already have a text or a failed attempt (so that toggling Published
+        never pays twice for the same failure; the owner's Retry does that). Whether it was
+        queued. Never while the feature is off: switching it on writes nothing by itself."""
+        if not self.settings.ai_overview_on or not rec.published:
+            return False
+        facts = drawn_facts(self.db, rec)
+        row = self.db.get_overview(rec.id)
+        if facts is None:
+            wanted = row is None  # once, so that the owner is told to export again
+        elif not facts:
+            wanted = False
+        elif row is None:
+            wanted = True
+        else:
+            key = labels_key(facts)
+            covered = (row.has_text and row.labels_key == key) or (
+                row.state == "failed" and row.job_key == key
+            )
+            wanted = not covered
+        if not wanted or not self.db.queue_overview(rec.id, _stamp(self._now())):
+            return False
+        self.wake(clear_pause=False)
+        return True
+
+    def request(self, image_id: str) -> None:
+        """The owner asks for this image's overview (Write, Retry, Regenerate). Raises
+        ``Refused`` with the reason; one already queued or being written is not an error."""
+        settings = self.settings
+        if not settings.ai_overview_on:
+            raise Refused(HELD_SENTENCES["off"])
+        rec = self.db.get_image(image_id)
+        if rec is None or not rec.published:
+            raise Refused(NOT_PUBLISHED)
+        facts = drawn_facts(self.db, rec)
+        if facts is None:
+            raise Refused(SENTENCES[NEEDS_EXPORT])
+        if not facts:
+            raise Refused(NO_LABELS)
+        if not budget.under_budget(settings, self.db, self._now()):
+            raise Refused(BUDGET_SPENT)
+        self.db.queue_overview(image_id, _stamp(self._now()))
+        self.wake()
+
+    def missing(self) -> list[str]:
+        """The published photos an overview could be written for that have none and none on
+        the way, oldest first."""
+        return [rec.id for rec in self.db.images_missing_overview() if drawn_facts(self.db, rec)]
+
+    def queue_missing(self) -> int:
+        if not self.settings.ai_overview_on:
+            raise Refused(HELD_SENTENCES["off"])
+        at = _stamp(self._now())
+        queued = sum(self.db.queue_overview(image_id, at) for image_id in self.missing())
+        self.wake()
+        return queued
 
     # -- one run ------------------------------------------------------------------------
 

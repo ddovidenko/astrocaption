@@ -17,6 +17,8 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..ai.facts import facts_json, label_facts
+from ..ai.overview_worker import OverviewWorker, Refused
+from ..ai.view import owner_views
 from ..collection_index import Entry, entry_of
 from ..config import Settings, SettingsSource
 from ..db import (
@@ -40,6 +42,7 @@ from ..models import (
     GalleryProblems,
     GalleryRetryOut,
     ImageOut,
+    ImageOverview,
     ImageRecord,
     NamePreference,
     ObjectKind,
@@ -71,6 +74,7 @@ from ..storage import (
 from ..tile_worker import TileWorker
 from ..worker import SolveWorker
 from .deps import (
+    AiWorkerDep,
     DbDep,
     SettingsDep,
     TileWorkerDep,
@@ -173,6 +177,7 @@ def image_out(
     object_count: int,
     annotations_hash: str | None,
     gallery: GalleryCopies | None = None,
+    overview: ImageOverview | None = None,
 ) -> ImageOut:
     base = f"/api/images/{rec.id}"
     exported = quote(rec.exported_at) if rec.exported_at else None
@@ -212,22 +217,36 @@ def image_out(
         annotated_preview_url=f"{base}/files/annotated-preview?v={exported}" if exported else None,
         export_url=f"{base}/export?v={exported}" if exported else None,
         gallery=gallery,
+        overview=overview,
     )
 
 
 def _image_out_for(
-    db: Database, settings: Settings, rec: ImageRecord, gallery: GalleryCopies | None = None
+    db: Database,
+    settings: Settings,
+    rec: ImageRecord,
+    gallery: GalleryCopies | None = None,
+    overview: ImageOverview | None = None,
 ) -> ImageOut:
     """``image_out`` for one stored record. ``gallery`` stays None for a row just handed to
     the solver: until it is solved again nothing of it is public."""
-    return image_out(rec, settings, db.count_objects(rec.id), db.annotations_hash(rec.id), gallery)
+    return image_out(
+        rec, settings, db.count_objects(rec.id), db.annotations_hash(rec.id), gallery, overview
+    )
 
 
 async def _image_with_gallery(
-    db: Database, settings: Settings, tile_worker: TileWorker, rec: ImageRecord
+    db: Database,
+    settings: Settings,
+    tile_worker: TileWorker,
+    ai_worker: OverviewWorker,
+    rec: ImageRecord,
 ) -> ImageOut:
-    """``_image_out_for`` with the state of the record's gallery copies (#333)."""
-    return _image_out_for(db, settings, rec, await tile_worker.gallery_one(rec))
+    """``_image_out_for`` with the state of the record's gallery copies (#333) and of its AI
+    overview (#385)."""
+    return _image_out_for(
+        db, settings, rec, await tile_worker.gallery_one(rec), owner_views(ai_worker, [rec])[rec.id]
+    )
 
 
 def _get_or_404(db: Database, image_id: str) -> ImageRecord:
@@ -404,6 +423,7 @@ async def list_images(
     settings: SettingsDep,
     db: DbDep,
     tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
     limit: LimitParam = PAGE_LIMIT,
     before: BeforeParam = None,
     q: QParam = "",
@@ -438,10 +458,15 @@ async def list_images(
         raise HTTPException(status.HTTP_410_GONE, PAGE_GONE) from None
     decorations = db.page_decorations([rec.id for rec in page.items])
     states = await tile_worker.gallery_of(page.items)
+    overviews = owner_views(ai_worker, page.items)
     return Page(
         items=[
             image_out(
-                rec, settings, *decorations.get(rec.id, PageDecoration(0, None)), states[rec.id]
+                rec,
+                settings,
+                *decorations.get(rec.id, PageDecoration(0, None)),
+                states[rec.id],
+                overviews[rec.id],
             )
             for rec in page.items
         ],
@@ -470,7 +495,11 @@ RETRY_NEEDS_PUBLISH = "Publish the image first."
 
 @router.post("/{image_id}/gallery-retry")
 async def retry_gallery_copy(
-    image_id: str, settings: SettingsDep, db: DbDep, tile_worker: TileWorkerDep
+    image_id: str,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
 ) -> ImageOut:
     """Try again for one image: what is remembered of its failures goes and its work is
     queued. Harmless for an image that lacks nothing (a current set is kept)."""
@@ -478,14 +507,20 @@ async def retry_gallery_copy(
     if not rec.published:
         raise HTTPException(status.HTTP_409_CONFLICT, RETRY_NEEDS_PUBLISH)
     tile_worker.enqueue(image_id)
-    return await _image_with_gallery(db, settings, tile_worker, rec)
+    return await _image_with_gallery(db, settings, tile_worker, ai_worker, rec)
 
 
 @router.get("/{image_id}")
 async def get_image(
-    image_id: str, settings: SettingsDep, db: DbDep, tile_worker: TileWorkerDep
+    image_id: str,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
 ) -> ImageOut:
-    return await _image_with_gallery(db, settings, tile_worker, _get_or_404(db, image_id))
+    return await _image_with_gallery(
+        db, settings, tile_worker, ai_worker, _get_or_404(db, image_id)
+    )
 
 
 @router.delete("/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -508,6 +543,7 @@ async def set_published(
     settings: SettingsDep,
     db: DbDep,
     tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
 ) -> ImageOut:
     rec = _get_or_404(db, image_id)
     if body.published and not export_exists(settings, rec):
@@ -517,9 +553,28 @@ async def set_published(
         rec = _get_or_404(db, image_id)
         if rec.published:
             tile_worker.enqueue(image_id)  # the viewer's tiles (#303); a current set is kept
+            ai_worker.on_published(rec)  # its AI overview, unless these labels have one (#385)
         else:
             tile_worker.forget(image_id)  # nothing of it is public: no failure to remember
-    return await _image_with_gallery(db, settings, tile_worker, rec)
+    return await _image_with_gallery(db, settings, tile_worker, ai_worker, rec)
+
+
+@router.post("/{image_id}/overview")
+async def request_overview(
+    image_id: str,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
+) -> ImageOut:
+    """The owner asks for this image's AI overview (#385): Write the overview, Retry,
+    Regenerate. It is written in the background; 409 says in a sentence why it cannot be."""
+    rec = _get_or_404(db, image_id)
+    try:
+        ai_worker.request(image_id)
+    except Refused as refused:
+        raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence) from None
+    return await _image_with_gallery(db, settings, tile_worker, ai_worker, rec)
 
 
 @router.put("/{image_id}/title")
@@ -529,6 +584,7 @@ async def rename_image(
     settings: SettingsDep,
     db: DbDep,
     tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
 ) -> ImageOut:
     """Everything that shows the title reads the row (cards, editor header, gallery and its
     served head tags, the search, the export's download name), so a rename touches nothing
@@ -540,7 +596,7 @@ async def rename_image(
         # end stamps the row. A rename right after an upload is the common case.
         db.update_image(image_id, {"title": body.title}, stamp=not rec.busy)
         rec = _get_or_404(db, image_id)
-    return await _image_with_gallery(db, settings, tile_worker, rec)
+    return await _image_with_gallery(db, settings, tile_worker, ai_worker, rec)
 
 
 @router.post("/{image_id}/solve")
@@ -795,6 +851,7 @@ async def export_image(
     settings: SettingsDep,
     db: DbDep,
     tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
     body: ExportRequest | None = None,
 ) -> ExportOut:
     rec, ann = _editable_layout(db, image_id)
@@ -832,6 +889,7 @@ async def export_image(
     after = _get_or_404(db, image_id)
     if after.published:
         tile_worker.enqueue(image_id)  # the viewer's tiles follow the export (#303)
+        ai_worker.on_published(after)  # and its AI overview, when the labels changed (#385)
     out = image_out(after, settings, len(objects), ann.content_hash)
     assert out.export_url and out.annotated_preview_url
     return ExportOut(
