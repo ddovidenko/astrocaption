@@ -320,6 +320,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
         env_for(
             tmp_path,
             NOVA_API_KEY="k",
+            ANTHROPIC_API_KEY="k",
             ASTROCAPTION_MAX_UPLOAD_MB="7",
             ASTROCAPTION_SITE_TITLE="T",
             ASTROCAPTION_PUBLIC_GALLERY="false",
@@ -332,6 +333,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
         == set(s.locked_by)
         == {
             "nova_api_key",
+            "anthropic_api_key",
             "max_upload_mb",
             "site_title",
             "public_gallery_enabled",
@@ -341,6 +343,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
     )
     assert s.locked_by == {
         "nova_api_key": "NOVA_API_KEY",
+        "anthropic_api_key": "ANTHROPIC_API_KEY",
         "max_upload_mb": "ASTROCAPTION_MAX_UPLOAD_MB",
         "site_title": "ASTROCAPTION_SITE_TITLE",
         "public_gallery_enabled": "ASTROCAPTION_PUBLIC_GALLERY",
