@@ -5,12 +5,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from collections.abc import Sequence
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
-from ..models import Annotations, Calibration, SolveObject
+from ..db import Database
+from ..models import Annotations, Calibration, ImageRecord, SolveObject
 from ..render import label_text
+
+log = logging.getLogger(__name__)
 
 _ACROSS = ("left", "centre", "right")
 _DOWN = ("top", "middle", "bottom")
@@ -64,6 +68,32 @@ def label_facts(
             )
         )
     return facts
+
+
+_FACTS = TypeAdapter(list[LabelFact])
+
+
+def facts_json(facts: Sequence[LabelFact]) -> str:
+    """The list as ``images.exported_labels_json`` holds it."""
+    return _FACTS.dump_json(list(facts)).decode()
+
+
+def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
+    """The labels as the image's export drew them, which is what an overview is written
+    from: a visitor reads it beside that picture. None when that is not known and the image
+    has to be exported again: it never was, or it was before the list was kept (schema 12)
+    and the document has changed since. An empty list is an export with no label on it."""
+    if not rec.exported_at:
+        return None
+    if rec.exported_labels_json is not None:
+        try:
+            return _FACTS.validate_json(rec.exported_labels_json)
+        except ValueError as exc:
+            log.warning("image %s: its exported label list does not read: %s", rec.id, exc)
+            return None
+    if rec.exported_hash is None or db.annotations_hash(rec.id) != rec.exported_hash:
+        return None
+    return label_facts(db.get_annotations(rec.id), db.get_objects(rec.id), rec.width, rec.height)
 
 
 def labels_key(facts: Sequence[LabelFact]) -> str:

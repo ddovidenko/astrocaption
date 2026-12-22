@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from ..ai.facts import facts_json, label_facts
 from ..collection_index import Entry, entry_of
 from ..config import Settings, SettingsSource
 from ..db import (
@@ -810,8 +811,16 @@ async def export_image(
             exported_at = utcnow_iso()
             # Stamped before the lock is let go, so a cut never reads this file under the old
             # stamp.
+            # With them the label list as drawn, which the AI overview is written from (#385).
             db.update_image(
-                image_id, {"exported_at": exported_at, "exported_hash": ann.content_hash}
+                image_id,
+                {
+                    "exported_at": exported_at,
+                    "exported_hash": ann.content_hash,
+                    "exported_labels_json": facts_json(
+                        label_facts(ann, objects, rec.width, rec.height)
+                    ),
+                },
             )
     except Exception:
         # The file may have been replaced with its stamp never written (#343): the sets on
