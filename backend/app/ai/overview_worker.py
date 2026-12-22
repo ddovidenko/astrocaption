@@ -39,10 +39,16 @@ RETRY_DELAY_SECONDS: float = 300
 #: Runs a job may start before it is given up: the first and its one retry.
 MAX_ATTEMPTS = 2
 
+#: The longest the worker sleeps before it looks at the queue again by itself. Read at each
+#: nap.
+LOOK_SECONDS: float = 3600
+#: And the shortest, so that a row it cannot move never turns the loop into a spin.
+MIN_NAP_SECONDS: float = 1
+
 #: The worker's own failure: what the export drew is not known, or its picture is gone.
 NEEDS_EXPORT = "needs_export"
 SENTENCES: dict[str, str] = {
-    **dict[str, str](FAILURE_SENTENCES),
+    **{str(code): text for code, text in FAILURE_SENTENCES.items()},
     NEEDS_EXPORT: "Export this image again to write its overview.",
 }
 #: Why nothing is being written at the moment, when it is not the account's doing.
@@ -84,10 +90,100 @@ class OverviewWorker:
         self._now = now
         #: The account failure the queue is paused for. In memory: a restart tries again.
         self._paused: FailureCode | None = None
+        self._task: asyncio.Task[None] | None = None
+        self._wake = asyncio.Event()
 
     @property
     def settings(self) -> Settings:
         return self._source.current()
+
+    # -- lifecycle --------------------------------------------------------------------
+
+    async def start(self) -> None:
+        """Settle what a killed process left half done, then start working the queue."""
+        try:
+            self._settle_interrupted()
+        except Exception:
+            log.exception("AI overviews: could not settle the runs an earlier process left")
+        if self._task is None:
+            self._task = asyncio.create_task(self._run(), name="overview-worker")
+
+    async def stop(self) -> None:
+        task, self._task = self._task, None
+        if task is None:
+            return
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+    def wake(self, *, clear_pause: bool = True) -> None:
+        """Look at the queue now: something was queued, or the settings changed. Unless told
+        otherwise this also lifts an account pause, since whoever calls may have just fixed
+        the account (a saved key) or asks for another try."""
+        if clear_pause:
+            self._paused = None
+        self._wake.set()
+
+    def _settle_interrupted(self) -> None:
+        """A row still ``writing`` belongs to a process that died mid-run. Its response was
+        paid for and never reported, so an estimate goes on the books; the run keeps its
+        attempt, which bounds what a crash loop can spend."""
+        for row in self.db.writing_overviews():
+            log.warning("AI overview of %s: its run was interrupted by a restart", row.image_id)
+            self._charge(
+                row.image_id,
+                self.settings.ai_overview_model,
+                Usage(),
+                completed=False,
+                exact=False,
+            )
+            if row.attempts >= MAX_ATTEMPTS:
+                self.db.fail_overview(row.image_id, "other")
+            else:
+                self.db.retry_overview(row.image_id, None)
+
+    async def _run(self) -> None:
+        while True:
+            self._wake.clear()
+            try:
+                worked = await self.step()
+            except Exception:
+                log.exception("AI overviews: a pass over the queue failed")
+                worked = False
+            if worked:
+                continue
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=self._nap())
+            except TimeoutError:
+                # The look it takes by itself is also when an account pause is tried again.
+                self._paused = None
+
+    def _nap(self) -> float:
+        """Seconds until there may be something to do without anyone saying so: a retry
+        falls due, a month (and its budget) starts, or the regular look."""
+        now = self._now()
+        waits = [LOOK_SECONDS]
+        _, month_end = budget.month_bounds(now)
+        waits.append((datetime.fromisoformat(month_end) - now).total_seconds())
+        try:
+            due = self.db.next_overview_time(_stamp(now))
+            if due is not None:
+                waits.append((datetime.fromisoformat(due) - now).total_seconds())
+        except Exception:
+            log.exception("AI overviews: could not read when the next retry is due")
+        return max(MIN_NAP_SECONDS, min(waits))
+
+    async def step(self) -> bool:
+        """One pass: write the oldest due overview. False when the queue is held, nothing is
+        due, or the row did not move (so the loop naps and never spins on it)."""
+        if self.held() is not None:
+            return False
+        image_id = self.db.next_overview(_stamp(self._now()))
+        if image_id is None:
+            return False
+        return await self.process(image_id)
 
     # -- what holds the queue ---------------------------------------------------------
 

@@ -160,8 +160,20 @@ def fake_solver() -> FakeSolver:
     return FakeSolver()
 
 
-def make_client(settings: Settings, solver_factory: Callable[[], Solver | None]) -> TestClient:
-    app = create_app(settings, solver_factory=solver_factory, poll_interval=0.01, solve_timeout=10)
+def make_client(
+    settings: Settings,
+    solver_factory: Callable[[], Solver | None],
+    overview_writer: Any = None,
+) -> TestClient:
+    """``overview_writer`` stands in for Claude (#385); without one the real writer is built
+    and never called, the feature being off in the tests' settings."""
+    app = create_app(
+        settings,
+        solver_factory=solver_factory,
+        poll_interval=0.01,
+        solve_timeout=10,
+        overview_writer=overview_writer,
+    )
     return TestClient(app)
 
 

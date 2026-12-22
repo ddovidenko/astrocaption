@@ -7,6 +7,7 @@ from anthropic.types import ModelInfo
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
+from ..ai.overview_worker import OverviewWorker
 from ..auth import COOKIE_NAME, session_is_valid
 from ..config import Settings, SettingsSource
 from ..db import Database
@@ -52,6 +53,14 @@ def get_ai_models(request: Request) -> AiModelLister:
 
 
 AiModelsDep = Annotated[AiModelLister, Depends(get_ai_models)]
+
+
+def get_ai_worker(request: Request) -> OverviewWorker:
+    ai_worker: OverviewWorker = request.app.state.ai_worker
+    return ai_worker
+
+
+AiWorkerDep = Annotated[OverviewWorker, Depends(get_ai_worker)]
 
 
 def is_authenticated(request: Request, settings: Settings) -> bool:

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -21,7 +23,13 @@ from app.config import Settings
 from app.db import Database
 from app.models import OverviewRow
 from tests.ai_helpers import FACTS, MARKDOWN, FakeWriter, written
-from tests.conftest import ai_settings, make_overview_worker, publish_exported
+from tests.conftest import (
+    FakeSolver,
+    ai_settings,
+    make_client,
+    make_overview_worker,
+    publish_exported,
+)
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 T0 = "2026-12-15T11:00:00+00:00"
@@ -297,3 +305,336 @@ def test_an_unpublished_or_unknown_image_is_left_alone(settings: Settings, db: D
 def test_an_unknown_code_reads_as_the_general_sentence() -> None:
     assert overview_worker.sentence("something new") == FAILURE_SENTENCES["other"]
     assert overview_worker.sentence(None) == FAILURE_SENTENCES["other"]
+
+
+# -- the queue -----------------------------------------------------------------------------
+
+
+def three(settings: Settings, db: Database) -> None:
+    for n, minute in ((2, 1), (1, 2), (3, 3)):
+        photo(settings, db, f"img-{n}", at=f"2026-12-15T11:0{minute}:00+00:00")
+
+
+def test_the_queue_is_worked_oldest_first_one_at_a_time(settings: Settings, db: Database) -> None:
+    three(settings, db)
+    writer = FakeWriter(usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def steps() -> list[bool]:
+        return [await worker.step() for _ in range(4)]
+
+    assert run(steps) == [True, True, True, False]
+    assert [r.facts for r in writer.requests] == [FACTS] * 3
+    assert [row_of(db, f"img-{n}").state for n in (1, 2, 3)] == ["ready"] * 3
+
+
+def test_the_writer_is_asked_in_queue_order(settings: Settings, db: Database) -> None:
+    three(settings, db)
+    seen: list[str] = []
+    worker = worker_for(settings, db, FakeWriter(usages=()))
+    process = worker.process
+
+    async def noting(image_id: str) -> bool:
+        seen.append(image_id)
+        return await process(image_id)
+
+    worker.process = noting  # type: ignore[method-assign]
+
+    async def steps() -> None:
+        while await worker.step():
+            pass
+
+    run(steps)
+    assert seen == ["img-2", "img-1", "img-3"]
+
+
+@pytest.mark.parametrize(
+    "change, held",
+    [
+        ({"ai_overview_enabled": False}, "off"),
+        ({"anthropic_api_key": None}, "off"),
+        ({"public_gallery_enabled": False}, "gallery_off"),
+        ({"ai_overview_monthly_budget_usd": 0.0}, "budget"),
+    ],
+)
+def test_nothing_is_written_while_the_queue_is_held(
+    settings: Settings, db: Database, change: dict[str, Any], held: str
+) -> None:
+    photo(settings, db)
+    writer = FakeWriter()
+    worker = worker_for(dataclasses.replace(settings, **change), db, writer)
+    assert worker.held() == held
+    assert run(worker.step) is False
+    assert row_of(db).state == "queued" and writer.requests == []
+
+
+def test_the_budget_stops_the_queue_after_the_overview_that_passed_it(
+    settings: Settings, db: Database
+) -> None:
+    three(settings, db)
+    worker = worker_for(
+        dataclasses.replace(settings, ai_overview_monthly_budget_usd=0.01), db, FakeWriter()
+    )
+
+    async def steps() -> list[bool]:
+        return [await worker.step(), await worker.step()]
+
+    assert run(steps) == [True, False]
+    assert worker.held() == "budget"
+    states = sorted(row_of(db, f"img-{n}").state for n in (1, 2, 3))
+    assert states == ["queued", "queued", "ready"]
+
+
+def test_a_new_month_lets_the_waiting_ones_through(settings: Settings, db: Database) -> None:
+    three(settings, db)
+    clock = [NOW]
+    worker = worker_for(
+        dataclasses.replace(settings, ai_overview_monthly_budget_usd=0.01),
+        db,
+        FakeWriter(),
+        now=lambda: clock[0],
+    )
+
+    async def steps() -> list[bool]:
+        first = [await worker.step(), await worker.step()]
+        clock[0] = datetime(2027, 1, 1, 0, 0, 1, tzinfo=UTC)
+        return [*first, await worker.step()]
+
+    assert run(steps) == [True, False, True]
+
+
+def test_a_waiting_retry_is_taken_up_when_it_is_due(settings: Settings, db: Database) -> None:
+    photo(settings, db)
+    clock = [NOW]
+    writer = FakeWriter(OverviewFailure("unreachable"), written(), usages=())
+    worker = worker_for(settings, db, writer, now=lambda: clock[0])
+
+    async def steps() -> list[bool]:
+        early = [await worker.step(), await worker.step()]
+        clock[0] = NOW + timedelta(seconds=overview_worker.RETRY_DELAY_SECONDS)
+        return [*early, await worker.step()]
+
+    assert run(steps) == [True, False, True]
+    assert row_of(db).state == "ready"
+
+
+def test_a_paused_queue_resumes_when_woken(settings: Settings, db: Database) -> None:
+    photo(settings, db)
+    writer = FakeWriter(OverviewFailure("no_credits"), written(), usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def steps() -> list[bool]:
+        paused = [await worker.step(), await worker.step()]
+        worker.wake(clear_pause=False)
+        still = await worker.step()
+        worker.wake()
+        return [*paused, still, await worker.step()]
+
+    assert run(steps) == [True, False, False, True]
+    assert worker.notice is None and row_of(db).state == "ready"
+
+
+def _left_writing(db: Database, attempts: int) -> None:
+    for attempt in range(attempts):
+        assert db.start_overview("img-1", "k")
+        if attempt + 1 < attempts:
+            assert db.retry_overview("img-1", None)
+
+
+def test_a_row_left_writing_by_a_killed_process_is_charged_and_queued_again(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db)
+    _left_writing(db, 1)
+    writer = FakeWriter(gate=asyncio.Event())  # the restarted run never gets to finish here
+    worker = worker_for(settings, db, writer)
+
+    async def restart() -> None:
+        await worker.start()
+        await writer.entered.wait()
+        await worker.stop()
+
+    run(restart)
+    estimates = [r for r in usage_rows(db) if r["estimated"]]
+    assert [(r["image_id"], r["cost_usd"], r["completed"]) for r in estimates] == [
+        ("img-1", 1.0, 0)
+    ]
+    row = row_of(db)
+    assert (row.state, row.attempts) == ("queued", 1)  # the killed run keeps its attempt
+
+
+def test_a_row_killed_on_its_last_attempt_is_given_up(settings: Settings, db: Database) -> None:
+    photo(settings, db)
+    _left_writing(db, overview_worker.MAX_ATTEMPTS)
+    writer = FakeWriter()
+    worker = worker_for(settings, db, writer)
+
+    async def restart() -> None:
+        await worker.start()
+        await asyncio.sleep(0.05)
+        await worker.stop()
+
+    run(restart)
+    assert (row_of(db).state, row_of(db).failure) == ("failed", "other")
+    assert writer.requests == [] and len(usage_rows(db)) == 1
+
+
+def test_a_start_that_cannot_settle_what_was_left_still_runs(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    photo(settings, db)
+    real = db.writing_overviews
+    calls = [0]
+
+    def locked() -> list[OverviewRow]:
+        calls[0] += 1
+        if calls[0] == 1:
+            raise RuntimeError("database is locked")
+        return real()
+
+    monkeypatch.setattr(db, "writing_overviews", locked)
+    writer = FakeWriter(usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def go() -> None:
+        with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
+            await worker.start()
+        await writer.entered.wait()
+        await asyncio.sleep(0.01)
+        await worker.stop()
+
+    run(go)
+    assert "could not settle" in caplog.text and row_of(db).state == "ready"
+
+
+def test_a_row_the_run_cannot_move_does_not_spin_the_loop(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    worker = worker_for(settings, db, FakeWriter())
+    calls = [0]
+
+    async def stuck(image_id: str) -> bool:
+        calls[0] += 1
+        return False
+
+    monkeypatch.setattr(worker, "process", stuck)
+    monkeypatch.setattr(overview_worker, "LOOK_SECONDS", 0.05)
+    monkeypatch.setattr(overview_worker, "MIN_NAP_SECONDS", 0.05)
+
+    async def a_while() -> None:
+        await worker.start()
+        await asyncio.sleep(0.3)
+        await worker.stop()
+
+    run(a_while)
+    assert 1 <= calls[0] < 10
+
+
+def test_a_step_that_breaks_is_logged_and_the_loop_goes_on(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    photo(settings, db)
+    writer = FakeWriter(usages=())
+    worker = worker_for(settings, db, writer)
+    real = worker.process
+    calls = [0]
+
+    async def once_broken(image_id: str) -> bool:
+        calls[0] += 1
+        if calls[0] == 1:
+            raise RuntimeError("database is locked")
+        return await real(image_id)
+
+    monkeypatch.setattr(worker, "process", once_broken)
+    monkeypatch.setattr(overview_worker, "LOOK_SECONDS", 0.02)
+    monkeypatch.setattr(overview_worker, "MIN_NAP_SECONDS", 0.02)
+
+    async def a_while() -> None:
+        with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
+            await worker.start()
+            await writer.entered.wait()
+            await asyncio.sleep(0.01)
+            await worker.stop()
+
+    run(a_while)
+    assert "database is locked" in caplog.text and row_of(db).state == "ready"
+
+
+def test_the_hourly_look_lifts_an_account_pause(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    writer = FakeWriter(OverviewFailure("key_refused"), written(), usages=())
+    worker = worker_for(settings, db, writer)
+    monkeypatch.setattr(overview_worker, "LOOK_SECONDS", 0.05)
+    monkeypatch.setattr(overview_worker, "MIN_NAP_SECONDS", 0.05)
+
+    async def a_while() -> None:
+        await worker.start()
+        for _ in range(100):
+            if row_of(db).state == "ready":
+                break
+            await asyncio.sleep(0.02)
+        await worker.stop()
+
+    run(a_while)
+    assert row_of(db).state == "ready" and len(writer.requests) == 2
+
+
+def test_stop_ends_the_worker_mid_run_and_can_be_called_twice(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db)
+    writer = FakeWriter(gate=asyncio.Event())
+    worker = worker_for(settings, db, writer)
+
+    async def stopped() -> None:
+        await worker.start()
+        await writer.entered.wait()
+        await worker.stop()
+        await worker.stop()
+
+    run(stopped)
+    row = row_of(db)
+    assert (row.state, row.attempts) == ("queued", 0)
+    assert month_usage(db, NOW).spend_usd == pytest.approx(COST)  # reported before the stop
+
+
+def test_a_woken_worker_takes_up_what_was_queued_meanwhile(
+    settings: Settings, db: Database
+) -> None:
+    writer = FakeWriter(usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def later() -> None:
+        await worker.start()
+        await asyncio.sleep(0.02)  # asleep on an empty queue
+        photo(settings, db)
+        worker.wake()
+        await asyncio.wait_for(writer.entered.wait(), 2)
+        await asyncio.sleep(0.01)
+        await worker.stop()
+
+    run(later)
+    assert row_of(db).state == "ready"
+
+
+def test_the_app_starts_and_stops_the_worker(settings: Settings, fake_solver: FakeSolver) -> None:
+    photo(settings, Database(settings.db_path))
+    writer = FakeWriter(usages=())
+    with make_client(settings, lambda: fake_solver, overview_writer=writer) as client:
+        worker = client.app.state.ai_worker  # type: ignore[attr-defined]
+        assert isinstance(worker, OverviewWorker)
+        for _ in range(200):
+            if row_of(Database(settings.db_path)).state == "ready":
+                break
+            time.sleep(0.01)
+    assert row_of(Database(settings.db_path)).state == "ready"
+    assert worker._task is None  # stopped with the app
