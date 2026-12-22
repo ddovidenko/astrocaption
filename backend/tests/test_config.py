@@ -22,6 +22,7 @@ from app.config import (
     DEFAULT_POLL_SECONDS,
     DEFAULT_SOLVE_TIMEOUT_SECONDS,
     ConfigError,
+    Settings,
     SettingsSource,
     _merge_and_write,
     config_write_lock,
@@ -319,6 +320,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
         env_for(
             tmp_path,
             NOVA_API_KEY="k",
+            ANTHROPIC_API_KEY="k",
             ASTROCAPTION_MAX_UPLOAD_MB="7",
             ASTROCAPTION_SITE_TITLE="T",
             ASTROCAPTION_PUBLIC_GALLERY="false",
@@ -331,6 +333,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
         == set(s.locked_by)
         == {
             "nova_api_key",
+            "anthropic_api_key",
             "max_upload_mb",
             "site_title",
             "public_gallery_enabled",
@@ -340,6 +343,7 @@ def test_lockable_covers_every_lockable_field(tmp_path: Path) -> None:
     )
     assert s.locked_by == {
         "nova_api_key": "NOVA_API_KEY",
+        "anthropic_api_key": "ANTHROPIC_API_KEY",
         "max_upload_mb": "ASTROCAPTION_MAX_UPLOAD_MB",
         "site_title": "ASTROCAPTION_SITE_TITLE",
         "public_gallery_enabled": "ASTROCAPTION_PUBLIC_GALLERY",
@@ -761,3 +765,87 @@ def test_the_watermark_font_is_inter_unless_the_file_names_a_bundled_one(
         assert mark is not None and mark.font == "Inter-Regular.ttf", bad
         assert watermark_blocked(s) is False
         assert watermark_digest(s) == watermark_digest(inter), bad
+
+
+# AI overview settings (#385)
+
+
+def test_ai_settings_default(tmp_path: Path) -> None:
+    s = load_settings(env_for(tmp_path))
+    assert s.anthropic_api_key is None
+    assert (s.ai_overview_enabled, s.ai_overview_model) == (False, "claude-sonnet-5-6")
+    assert (s.ai_overview_web_search, s.ai_overview_signed_in_only) == (True, False)
+    assert s.ai_overview_monthly_budget_usd == 5.0
+    assert not s.anthropic_api_key_set and not s.ai_overview_on
+    assert "anthropic_api_key" not in s.locked_by
+
+
+def test_ai_settings_read_from_config(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "anthropic_api_key": " sk-ant-x ",
+                "ai_overview_enabled": True,
+                "ai_overview_model": "claude-opus-5-6",
+                "ai_overview_web_search": False,
+                "ai_overview_signed_in_only": True,
+                "ai_overview_monthly_budget_usd": 12.5,
+            }
+        )
+    )
+    s = load_settings(env_for(tmp_path))
+    assert s.anthropic_api_key == "sk-ant-x" and s.anthropic_api_key_set and s.ai_overview_on
+    assert (s.ai_overview_model, s.ai_overview_web_search) == ("claude-opus-5-6", False)
+    assert s.ai_overview_signed_in_only is True
+    assert s.ai_overview_monthly_budget_usd == 12.5
+    assert "sk-ant-x" not in repr(s)
+
+
+def test_a_whole_number_budget_and_zero_are_values(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"ai_overview_monthly_budget_usd": 0}))
+    assert load_settings(env_for(tmp_path)).ai_overview_monthly_budget_usd == 0.0
+    (tmp_path / "config.json").write_text(json.dumps({"ai_overview_monthly_budget_usd": 1000}))
+    assert load_settings(env_for(tmp_path)).ai_overview_monthly_budget_usd == 1000.0
+
+
+def test_ai_overview_enabled_without_a_key_is_not_on(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"ai_overview_enabled": True}))
+    s = load_settings(env_for(tmp_path))
+    assert s.ai_overview_enabled and not s.ai_overview_on
+
+
+def test_the_env_claude_key_wins_and_locks(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"anthropic_api_key": "from-file"}))
+    s = load_settings(env_for(tmp_path, ANTHROPIC_API_KEY="from-env"))
+    assert s.anthropic_api_key == "from-env"
+    assert s.locked_by["anthropic_api_key"] == "ANTHROPIC_API_KEY"
+
+
+@pytest.mark.parametrize(
+    ("key", "bad"),
+    [
+        ("ai_overview_monthly_budget_usd", "SECRET"),
+        ("ai_overview_monthly_budget_usd", -1),
+        ("ai_overview_monthly_budget_usd", 1e9),
+        ("ai_overview_monthly_budget_usd", float("nan")),
+        ("ai_overview_monthly_budget_usd", True),
+        ("ai_overview_monthly_budget_usd", [5]),
+        ("ai_overview_monthly_budget_usd", 10**400),
+        ("ai_overview_model", "SECRET model"),
+        ("ai_overview_model", "x" * 500),
+        ("ai_overview_model", 7),
+        ("ai_overview_model", ""),
+        ("ai_overview_enabled", "SECRET"),
+        ("ai_overview_web_search", 1),
+        ("ai_overview_signed_in_only", "yes"),
+    ],
+)
+def test_a_bad_ai_setting_keeps_its_default_and_is_logged_by_key(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, key: str, bad: object
+) -> None:
+    # A budget outside 0-1000 is not clamped: a typo must not quietly become a $1000 cap.
+    (tmp_path / "config.json").write_text(json.dumps({key: bad}))
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert getattr(s, key) == Settings.__dataclass_fields__[key].default
+    assert key in caplog.text and "SECRET" not in caplog.text

@@ -107,6 +107,23 @@ def test_migration_from_v4_swaps_the_exported_version_column_for_the_hash(tmp_pa
     db.init()  # idempotent
 
 
+def test_migration_from_v10_adds_the_ai_usage_table(tmp_path: Path) -> None:
+    """Schema 11 (#385): what each Claude response cost, for the monthly budget."""
+    db = Database(tmp_path / "x.sqlite")
+    db.init()
+    with db.connect() as conn:  # rewind to the version-10 shape
+        conn.execute("DROP INDEX ai_usage_at")
+        conn.execute("DROP TABLE ai_usage")
+        conn.execute("PRAGMA user_version = 10")
+    db.init()
+    with db.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
+        assert conn.execute("SELECT count(*) FROM ai_usage").fetchone()[0] == 0
+        indexes = {row["name"] for row in conn.execute("PRAGMA index_list(ai_usage)")}
+        assert "ai_usage_at" in indexes
+    db.init()  # idempotent
+
+
 def _solved_with_names(
     db: Database, image_id: str, names: list[str]
 ) -> tuple[list[SolveObject], Annotations]:

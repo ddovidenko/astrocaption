@@ -32,3 +32,7 @@ jobs:
       # vulnerability and an ageing runtime are reported separately and neither hides the other.
       - run: make runtime-eol
         if: ${{ !cancelled() }}
+      # The Claude prices the app budgets AI overviews with (#385) are a shipped table. A red
+      # step here means Anthropic's pricing page moved: run `make ai-prices`, open a PR, release.
+      - run: make ai-prices-check
+        if: ${{ !cancelled() }}

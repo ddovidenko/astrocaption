@@ -43,6 +43,14 @@ const config: ConfigOut = {
   catalogues_show_missing: false,
   catalogues_show_completion: true,
   show_version: true,
+  anthropic_api_key_set: false,
+  ai_overview_enabled: false,
+  ai_overview_model: 'claude-sonnet-5-6',
+  ai_overview_web_search: true,
+  ai_overview_signed_in_only: false,
+  ai_overview_monthly_budget_usd: 5,
+  ai_prices_as_of: '2026-12-22',
+  ai_usage: { month_spend_usd: 0, overviews_this_month: 0, average_usd: null },
 }
 
 beforeEach(() => {

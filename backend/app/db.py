@@ -19,6 +19,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ValidationError
 
+from .ai.prices import Usage
 from .catalog.collections import CollectionKey
 from .collection_index import Entry, entries_for, entries_in_frame
 from .models import (
@@ -218,7 +219,28 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     return conds, values
 
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
+
+# What each Claude response cost (#385), one row per response: the month's budget is held to
+# the sum. `at` is UTC as `utcnow_iso` writes it, so strings compare as times. `image_id` is
+# no foreign key: the spend stays on the books after its image is deleted. `estimated` marks a
+# cost that stands in for a response that reported no usage; `completed` marks the response
+# that finished an overview.
+_AI_USAGE_TABLE = """CREATE TABLE IF NOT EXISTS ai_usage (
+    id                 INTEGER PRIMARY KEY,
+    at                 TEXT NOT NULL,
+    image_id           TEXT,
+    model              TEXT NOT NULL,
+    input_tokens       INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens      INTEGER NOT NULL DEFAULT 0,
+    searches           INTEGER NOT NULL DEFAULT 0,
+    cost_usd           REAL NOT NULL,
+    estimated          INTEGER NOT NULL DEFAULT 0,
+    completed          INTEGER NOT NULL DEFAULT 0
+)"""
+_AI_USAGE_INDEX = "CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage (at)"
 
 
 # Statements that bring an existing database from version N-1 to N.
@@ -424,6 +446,8 @@ MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = 
     9: (_COLLECTION_ENTRIES_TABLE, _COLLECTION_ENTRIES_INDEX, _migrate_9_fill_entries),
     # 10: entries that are in an image with their label off are stored too, unlabelled (#307).
     10: (_migrate_10_in_frame,),
+    # 11: the AI overview's usage rows (#385).
+    11: (_AI_USAGE_TABLE, _AI_USAGE_INDEX),
 }
 
 SCHEMA = """
@@ -474,6 +498,7 @@ CREATE TABLE IF NOT EXISTS annotations (
     updated_at  TEXT NOT NULL
 );
 """
+SCHEMA += f"\n{_AI_USAGE_TABLE};\n{_AI_USAGE_INDEX};\n"
 SCHEMA += f"\n{_COLLECTION_ENTRIES_TABLE};\n{_COLLECTION_ENTRIES_INDEX};\n"
 
 # ImageRecord fields stored as JSON text under a different column name. Every other field
@@ -931,6 +956,50 @@ class Database:
         with self.connect() as conn:
             cur = conn.execute("DELETE FROM images WHERE id = ?", (image_id,))
             return cur.rowcount > 0
+
+    # -- AI usage (#385) ---------------------------------------------------------
+
+    def add_ai_usage(
+        self,
+        *,
+        at: str,
+        image_id: str | None,
+        model: str,
+        usage: Usage,
+        cost_usd: float,
+        estimated: bool = False,
+        completed: bool = False,
+    ) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT INTO ai_usage (at, image_id, model, input_tokens, cache_write_tokens,"
+                " cache_read_tokens, output_tokens, searches, cost_usd, estimated, completed)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    at,
+                    image_id,
+                    model,
+                    usage.input_tokens,
+                    usage.cache_write_tokens,
+                    usage.cache_read_tokens,
+                    usage.output_tokens,
+                    usage.searches,
+                    cost_usd,
+                    int(estimated),
+                    int(completed),
+                ),
+            )
+
+    def ai_usage_between(self, start: str, end: str) -> tuple[float, int]:
+        """What was spent, and how many overviews were finished, from ``start`` up to but not
+        including ``end`` (both as ``at`` is stored)."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(cost_usd), 0.0), COALESCE(SUM(completed), 0)"
+                " FROM ai_usage WHERE at >= ? AND at < ?",
+                (start, end),
+            ).fetchone()
+        return float(row[0]), int(row[1])
 
     # -- objects ----------------------------------------------------------------
 
