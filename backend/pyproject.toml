@@ -24,7 +24,7 @@ build-backend = "setuptools.build_meta"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["catalog/*.json", "catalog/*.md"]
+app = ["catalog/*.json", "catalog/*.md", "ai/*.json"]
 
 [tool.ruff]
 line-length = 100
