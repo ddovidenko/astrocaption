@@ -10,7 +10,7 @@ import hashlib
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -28,6 +28,7 @@ from .models import (
     ImageRecord,
     Label,
     ObjectKind,
+    OverviewRow,
     SolveHints,
     SolveObject,
     SolveStatus,
@@ -219,7 +220,7 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     return conds, values
 
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # What each Claude response cost (#385), one row per response: the month's budget is held to
 # the sum. `at` is UTC as `utcnow_iso` writes it, so strings compare as times. `image_id` is
@@ -241,6 +242,43 @@ _AI_USAGE_TABLE = """CREATE TABLE IF NOT EXISTS ai_usage (
     completed          INTEGER NOT NULL DEFAULT 0
 )"""
 _AI_USAGE_INDEX = "CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage (at)"
+
+
+# The AI overview of each image (#385): the text visitors read (the columns from `labels_key`
+# on, NULL until one was written) beside the state of the newest job for it. One row holds
+# both, so a job that waits or fails never takes a readable text away. `failure` is a fixed
+# code. The queue is the `queued` rows, oldest first, which is why it survives a restart.
+_AI_OVERVIEWS_TABLE = """CREATE TABLE IF NOT EXISTS ai_overviews (
+    image_id     TEXT PRIMARY KEY REFERENCES images (id) ON DELETE CASCADE,
+    state        TEXT NOT NULL,
+    queued_at    TEXT,
+    not_before   TEXT,
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    failure      TEXT,
+    job_key      TEXT,
+    labels_key   TEXT,
+    markdown     TEXT,
+    blocks_json  TEXT,
+    sources_json TEXT,
+    model        TEXT,
+    web_search   INTEGER,
+    written_at   TEXT
+)"""
+_AI_OVERVIEWS_INDEX = (
+    "CREATE INDEX IF NOT EXISTS ai_overviews_queue ON ai_overviews (state, queued_at)"
+)
+_OVERVIEW_LIGHT = (
+    "image_id, state, queued_at, not_before, attempts, failure, job_key, labels_key, model,"
+    " web_search, written_at"
+)
+
+
+def _migrate_12_exported_labels(conn: sqlite3.Connection) -> None:
+    """Add ``images.exported_labels_json`` (#385) unless it is there: the older steps' tests
+    rewind a current database, which keeps the newer columns."""
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(images)")}
+    if "exported_labels_json" not in columns:
+        conn.execute("ALTER TABLE images ADD COLUMN exported_labels_json TEXT")
 
 
 # Statements that bring an existing database from version N-1 to N.
@@ -448,6 +486,8 @@ MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = 
     10: (_migrate_10_in_frame,),
     # 11: the AI overview's usage rows (#385).
     11: (_AI_USAGE_TABLE, _AI_USAGE_INDEX),
+    # 12: the AI overviews and the label list each export drew (#385).
+    12: (_migrate_12_exported_labels, _AI_OVERVIEWS_TABLE, _AI_OVERVIEWS_INDEX),
 }
 
 SCHEMA = """
@@ -474,7 +514,8 @@ CREATE TABLE IF NOT EXISTS images (
     published          INTEGER NOT NULL DEFAULT 0,
     exported_at        TEXT,
     exported_hash      TEXT,
-    objects_catalog    TEXT
+    objects_catalog    TEXT,
+    exported_labels_json TEXT
 );
 CREATE INDEX IF NOT EXISTS images_created_at ON images (created_at);
 
@@ -499,6 +540,7 @@ CREATE TABLE IF NOT EXISTS annotations (
 );
 """
 SCHEMA += f"\n{_AI_USAGE_TABLE};\n{_AI_USAGE_INDEX};\n"
+SCHEMA += f"\n{_AI_OVERVIEWS_TABLE};\n{_AI_OVERVIEWS_INDEX};\n"
 SCHEMA += f"\n{_COLLECTION_ENTRIES_TABLE};\n{_COLLECTION_ENTRIES_INDEX};\n"
 
 # ImageRecord fields stored as JSON text under a different column name. Every other field
@@ -1000,6 +1042,167 @@ class Database:
                 (start, end),
             ).fetchone()
         return float(row[0]), int(row[1])
+
+    # -- AI overviews (#385) -----------------------------------------------------
+    #
+    # Every change of state is one UPDATE that names the state it expects, so a route's hook
+    # and the worker cannot both win; each returns whether a row changed.
+
+    def _overview_change(self, sql: str, params: tuple[object, ...]) -> bool:
+        with self.connect() as conn:
+            return conn.execute(sql, params).rowcount > 0
+
+    def get_overview(self, image_id: str) -> OverviewRow | None:
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM ai_overviews WHERE image_id = ?", (image_id,)
+            ).fetchone()
+        return OverviewRow.model_validate(dict(row)) if row else None
+
+    def overviews_of(self, image_ids: Sequence[str]) -> dict[str, OverviewRow]:
+        """The rows of these images without the text itself (a page of cards needs the
+        states, not kilobytes of prose each)."""
+        ids = list(image_ids)
+        if not ids:
+            return {}
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {_OVERVIEW_LIGHT} FROM ai_overviews WHERE image_id IN ({_marks(ids)})",
+                ids,
+            ).fetchall()
+        return {r["image_id"]: OverviewRow.model_validate(dict(r)) for r in rows}
+
+    def queue_overview(self, image_id: str, at: str) -> bool:
+        """A new job for the image, its attempts and failure cleared; the text it has stays.
+        False when one is already queued or being written, or the image is gone."""
+        with self.connect() as conn:
+            if not conn.execute("SELECT 1 FROM images WHERE id = ?", (image_id,)).fetchone():
+                return False
+            cur = conn.execute(
+                "INSERT INTO ai_overviews (image_id, state, queued_at) VALUES (?, 'queued', ?)"
+                " ON CONFLICT (image_id) DO UPDATE SET state = 'queued',"
+                " queued_at = excluded.queued_at, attempts = 0, failure = NULL,"
+                " not_before = NULL WHERE ai_overviews.state IN ('ready', 'failed')",
+                (image_id, at),
+            )
+            return cur.rowcount > 0
+
+    _DUE = (
+        " FROM ai_overviews o JOIN images i ON i.id = o.image_id"
+        " WHERE o.state = 'queued' AND i.published = 1"
+    )
+
+    def next_overview(self, now: str) -> str | None:
+        """The oldest queued job of a published image whose retry, if it waits for one, is
+        due."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT o.image_id" + self._DUE + " AND (o.not_before IS NULL OR"
+                " o.not_before <= ?) ORDER BY o.queued_at, o.image_id LIMIT 1",
+                (now,),
+            ).fetchone()
+        return row[0] if row else None
+
+    def next_overview_time(self, now: str) -> str | None:
+        """When the next waiting retry falls due; None when none waits."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT MIN(o.not_before)" + self._DUE + " AND o.not_before > ?", (now,)
+            ).fetchone()
+        return row[0] if row else None
+
+    def start_overview(self, image_id: str, job_key: str | None) -> bool:
+        return self._overview_change(
+            "UPDATE ai_overviews SET state = 'writing', attempts = attempts + 1, job_key = ?,"
+            " not_before = NULL WHERE image_id = ? AND state = 'queued'",
+            (job_key, image_id),
+        )
+
+    def finish_overview(
+        self,
+        image_id: str,
+        *,
+        labels_key: str,
+        markdown: str,
+        blocks_json: str,
+        sources_json: str,
+        model: str,
+        web_search: bool,
+        written_at: str,
+    ) -> bool:
+        return self._overview_change(
+            "UPDATE ai_overviews SET state = 'ready', attempts = 0, failure = NULL,"
+            " labels_key = ?, markdown = ?, blocks_json = ?, sources_json = ?, model = ?,"
+            " web_search = ?, written_at = ? WHERE image_id = ? AND state = 'writing'",
+            (
+                labels_key,
+                markdown,
+                blocks_json,
+                sources_json,
+                model,
+                int(web_search),
+                written_at,
+                image_id,
+            ),
+        )
+
+    def fail_overview(self, image_id: str, code: str) -> bool:
+        return self._overview_change(
+            "UPDATE ai_overviews SET state = 'failed', failure = ?, not_before = NULL"
+            " WHERE image_id = ? AND state IN ('queued', 'writing')",
+            (code, image_id),
+        )
+
+    def retry_overview(self, image_id: str, not_before: str | None) -> bool:
+        """Back to the queue with its attempts kept, to be tried from ``not_before`` on."""
+        return self._overview_change(
+            "UPDATE ai_overviews SET state = 'queued', not_before = ?"
+            " WHERE image_id = ? AND state = 'writing'",
+            (not_before, image_id),
+        )
+
+    def release_overview(self, image_id: str) -> bool:
+        """Back to the queue with the attempt given back: the run ended for a reason that is
+        not the photo's (the account, a shutdown)."""
+        return self._overview_change(
+            "UPDATE ai_overviews SET state = 'queued', attempts = MAX(attempts - 1, 0)"
+            " WHERE image_id = ? AND state = 'writing'",
+            (image_id,),
+        )
+
+    def drop_overview_job(self, image_id: str) -> None:
+        """There is nothing to write for the image: a text it has stays, an empty row goes."""
+        with self.connect() as conn, _transaction(conn):
+            conn.execute(
+                "DELETE FROM ai_overviews WHERE image_id = ? AND written_at IS NULL", (image_id,)
+            )
+            conn.execute(
+                "UPDATE ai_overviews SET state = 'ready', attempts = 0, failure = NULL,"
+                " not_before = NULL WHERE image_id = ?",
+                (image_id,),
+            )
+
+    def writing_overviews(self) -> list[OverviewRow]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {_OVERVIEW_LIGHT} FROM ai_overviews WHERE state = 'writing'"
+                " ORDER BY queued_at, image_id"
+            ).fetchall()
+        return [OverviewRow.model_validate(dict(r)) for r in rows]
+
+    def images_missing_overview(self) -> list[ImageRecord]:
+        """Published, solved, exported images that have no text and no job that could still
+        give them one, oldest first."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {', '.join('i.' + c for c in _LIGHT_COLUMNS.split(', '))}"
+                " FROM images i LEFT JOIN ai_overviews o ON o.image_id = i.id"
+                " WHERE i.published = 1 AND i.solve_status = ? AND i.exported_at IS NOT NULL"
+                " AND (o.image_id IS NULL OR (o.written_at IS NULL AND o.state = 'failed'))"
+                " ORDER BY i.created_at, i.rowid",
+                (SolveStatus.SOLVED.value,),
+            ).fetchall()
+        return [_row_to_image(r) for r in rows]
 
     # -- objects ----------------------------------------------------------------
 

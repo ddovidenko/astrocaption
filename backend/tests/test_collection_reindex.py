@@ -43,7 +43,7 @@ def test_a_new_database_has_the_table_and_its_index(settings: Settings) -> None:
     db.init()
     with db.connect() as conn:
         names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 12
     assert {"collection_entries", "collection_entries_by_entry"} <= names
 
 
