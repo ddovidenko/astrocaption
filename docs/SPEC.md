@@ -837,7 +837,8 @@ names the key, and the default applies; a budget outside 0 to 1000 is not clampe
 cannot become a $1000 cap. The budget is per calendar month in UTC and is held against the sum
 of `ai_usage.cost_usd`. Costs come from `backend/app/ai/prices.json`, a table of Anthropic's
 published prices (the Models API carries none): `make ai-prices` rebuilds it from the pricing
-page and `make ai-prices-check`, a weekly step of `audit.yml`, fails when the two differ. A
+page (refusing to drop a model or a higher price tier the page no longer lists unless run with
+`ALLOW_REMOVED=1`, since that is usually a misread page) and `make ai-prices-check`, a weekly step of `audit.yml`, fails when the two differ. A
 model the table does not know is priced at its dearest model, and a dated model id takes its
 base model's price.
 

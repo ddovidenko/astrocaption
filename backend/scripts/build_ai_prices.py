@@ -5,7 +5,8 @@ the table is read off Anthropic's published pricing page, which is also served a
 
     python -m scripts.build_ai_prices            rewrite prices.json when the page differs
     python -m scripts.build_ai_prices --check    write nothing; exit 1 when the page differs
-    python -m scripts.build_ai_prices --allow-removed   a rebuild may drop models the page lost
+    python -m scripts.build_ai_prices --allow-removed   a rebuild may drop what the page lost
+                                                        (`make ai-prices ALLOW_REMOVED=1`)
 
 Run from backend/ (or ``make ai-prices`` / ``make ai-prices-check``; network). The weekly audit
 workflow runs the check as a step of its own: a red step means run ``make ai-prices``, open a
@@ -168,7 +169,12 @@ def differences(shipped: dict[str, object], live: dict[str, object]) -> list[str
         if model_id not in old:
             found.append(f"{model_id} is on the page and not in the file")
             continue
-        was_entry, now_entry = _flat(old[model_id]), _flat(new[model_id])
+        was_raw, now_raw = old[model_id], new[model_id]
+        if "over" in was_raw and "over" not in now_raw:
+            # Said as a removal, so a rebuild refuses it like a model that went missing.
+            found.append(f"{model_id}'s higher tier{_GONE}")
+            was_raw = {k: v for k, v in was_raw.items() if k not in ("over", "over_prompt_tokens")}
+        was_entry, now_entry = _flat(was_raw), _flat(now_raw)
         for key in sorted(was_entry.keys() | now_entry.keys()):
             if was_entry.get(key) != now_entry.get(key):
                 was, now = _usd(was_entry.get(key)), _usd(now_entry.get(key))
@@ -206,10 +212,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         print("ai-prices: the shipped table is out of date; run `make ai-prices`")
         return 1
-    # A model missing from the page is far more often a page this misread (a table cut short)
-    # than a model Anthropic stopped pricing, and dropping one would misprice whoever uses it.
+    # A model or a higher tier missing from the page is far more often a page this misread (a
+    # table cut short, a reworded note) than something Anthropic stopped pricing, and dropping
+    # one would misprice whoever uses it.
     if not args.allow_removed and any(line.endswith(_GONE) for line in changed):
-        print("ai-prices: nothing written; rerun with --allow-removed if the models are gone")
+        print(
+            "ai-prices: nothing written; if they are really gone,"
+            " run `make ai-prices ALLOW_REMOVED=1`"
+        )
         return 1
     table = {"as_of": datetime.now(UTC).date().isoformat(), **live}
     PRICES_PATH.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")

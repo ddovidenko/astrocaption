@@ -140,6 +140,26 @@ def test_a_rebuild_never_drops_a_model_unless_told_to(
     assert out.read_bytes() == PRICES_PATH.read_bytes()
     said = capsys.readouterr().out
     assert "claude-sonnet-5-6 is in the file and not on the page" in said
-    assert "--allow-removed" in said
+    assert "make ai-prices ALLOW_REMOVED=1" in said
     assert main(["--allow-removed"]) == 0
     assert "claude-sonnet-5-6" not in load_table(out).models
+
+
+def test_a_rebuild_never_drops_a_higher_tier_unless_told_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Losing the "(for prompts over 100,000 tokens)" row would price long prompts 5x too low.
+    page = "\n".join(x for x in FIXTURE.read_text().splitlines() if "for prompts over" not in x)
+    assert page != FIXTURE.read_text().rstrip("\n")
+    out = tmp_path / "prices.json"
+    out.write_bytes(PRICES_PATH.read_bytes())
+    monkeypatch.setattr(build_ai_prices, "PRICES_PATH", out)
+    monkeypatch.setattr(build_ai_prices, "fetch", lambda: page)
+    assert main([]) == 1
+    assert out.read_bytes() == PRICES_PATH.read_bytes()
+    assert (
+        "claude-haiku-5-5's higher tier is in the file and not on the page"
+        in capsys.readouterr().out
+    )
+    assert main(["--allow-removed"]) == 0
+    assert load_table(out).models["claude-haiku-5-5"].over is None

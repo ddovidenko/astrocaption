@@ -48,8 +48,8 @@ audit: $(VENV)/.installed ## Known vulnerabilities in the pinned backend require
 runtime-eol: $(VENV)/.installed ## Fail when the image's Node or Python is within 180 days of its end of life (network; audit.yml runs it weekly)
 	cd backend && .venv/bin/python scripts/check_runtime_eol.py
 
-ai-prices: $(VENV)/.installed ## Rebuild backend/app/ai/prices.json from Anthropic's pricing page (network)
-	cd backend && .venv/bin/python -m scripts.build_ai_prices
+ai-prices: $(VENV)/.installed ## Rebuild backend/app/ai/prices.json from Anthropic's pricing page (network); ALLOW_REMOVED=1 lets it drop a model or a price tier the page no longer lists
+	cd backend && .venv/bin/python -m scripts.build_ai_prices $(if $(ALLOW_REMOVED),--allow-removed)
 
 ai-prices-check: $(VENV)/.installed ## Fail when Anthropic's pricing page and backend/app/ai/prices.json differ (network; audit.yml runs it weekly)
 	cd backend && .venv/bin/python -m scripts.build_ai_prices --check
