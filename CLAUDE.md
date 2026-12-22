@@ -45,6 +45,7 @@ make check-version TAG=v0.1.0   # the release workflow's tag guard: TAG must equ
 make fonts               # refresh fonts/*.ttf + LICENSES from Google Fonts (network); family list in backend/scripts/fetch_fonts.py
 make favicons            # regenerate frontend/public/ icons from frontend/icon/icon-source.png
 make record-fixtures IMAGE=path.jpg [OUT=dir]   # record nova fixtures from a real solve into backend/tests/fixtures/nova/ or OUT (network, needs the key)
+make record-ai-fixtures DATA=dir IMAGE=<image id> [OUT=dir]   # record real Claude answers into backend/tests/fixtures/ai/ from a published image in a data dir, read-only (network; spends about $0.35 on the key in ANTHROPIC_API_KEY)
 make e2e          # Playwright: built frontend + uvicorn on a scratch data dir + a fake nova, and the Vite dev proxy (app env: frontend/e2e/app.env)
 make e2e-fixture  # regenerate frontend/e2e/fixtures/field.jpg
 make screenshots  # regenerate docs/screenshots/*.png (README) from the e2e Orion fixture and the fake nova
@@ -69,6 +70,9 @@ If a Makefile target doesn't exist yet, create it rather than documenting a raw 
   (3.9° Orion field) and `backend/tests/fixtures/nova-narrow/` (1° Pelican field with `hd` stars);
   `frontend/e2e/fake-nova.mjs` replays the Orion set for the browser test, and can be switched to
   a failed or never-finishing job (`POST /_fake/mode`) for the failure spec.
+- Never call Anthropic during tests. Use the recorded answers in `backend/tests/fixtures/ai/`
+  (`make record-ai-fixtures`, which costs real money, re-records them); the writer is driven
+  through a fake sender (`backend/tests/ai_helpers.py`).
 - Secrets (nova API key, password hash, session secret) live only in `data/config.json`
   and env vars. Never in the repo, never in logs, never returned by any API endpoint.
 - Public (logged-out) routes are read-only and must never expose the editor, the config,
