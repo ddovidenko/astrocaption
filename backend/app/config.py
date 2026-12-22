@@ -16,6 +16,7 @@ import json
 import logging
 import math
 import os
+import re
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -62,8 +63,17 @@ DEFAULT_WATERMARK_CORNER = "bottom-right"
 DEFAULT_WATERMARK_FONT = "Inter-Regular.ttf"
 MAX_FONT_FILE_NAME = 100
 
+# The AI overview of a published photo (#385). The model id is whatever the owner's key can
+# use, so only its shape is checked; the budget is US dollars per calendar month (UTC).
+DEFAULT_AI_OVERVIEW_MODEL = "claude-sonnet-5-6"
+AI_MODEL_ID = re.compile(r"[a-z0-9][a-z0-9.\-]{0,99}")
+DEFAULT_AI_BUDGET_USD = 5.0
+MIN_AI_BUDGET_USD = 0.0
+MAX_AI_BUDGET_USD = 1000.0
+
 LOCKABLE: dict[str, tuple[str, ...]] = {
     "nova_api_key": ("NOVA_API_KEY", "ASTROMETRY_API_KEY"),
+    "anthropic_api_key": ("ANTHROPIC_API_KEY",),
     "max_upload_mb": ("ASTROCAPTION_MAX_UPLOAD_MB",),
     "site_title": ("ASTROCAPTION_SITE_TITLE",),
     "public_gallery_enabled": ("ASTROCAPTION_PUBLIC_GALLERY",),
@@ -144,6 +154,15 @@ class Settings:
     #: The owner always does (#384).
     show_version: bool = True
     catalogues_show_completion: bool = True  # each catalogue's total and percentage
+    #: The AI overview (#385). The key is a secret like the nova key; the feature is on only
+    #: with the switch on and a key set (``ai_overview_on``).
+    anthropic_api_key: str | None = field(default=None, repr=False)
+    ai_overview_enabled: bool = False
+    ai_overview_model: str = DEFAULT_AI_OVERVIEW_MODEL
+    ai_overview_web_search: bool = True
+    #: Visitors never see the control; overviews are still written.
+    ai_overview_signed_in_only: bool = False
+    ai_overview_monthly_budget_usd: float = DEFAULT_AI_BUDGET_USD
     nova_base_url: str = DEFAULT_NOVA_BASE_URL
     # The two solve knobs are process-level: read once at start from the environment, never
     # lockable and never on the config page (changing them means restarting the app).
@@ -189,6 +208,15 @@ class Settings:
     @property
     def nova_api_key_set(self) -> bool:
         return bool(self.nova_api_key)
+
+    @property
+    def anthropic_api_key_set(self) -> bool:
+        return bool(self.anthropic_api_key)
+
+    @property
+    def ai_overview_on(self) -> bool:
+        """Whether overviews are written and served at all: the switch and a key."""
+        return self.ai_overview_enabled and self.anthropic_api_key_set
 
     @property
     def setup_required(self) -> bool:
@@ -302,6 +330,37 @@ def _flag_from_env(raw: str, var: str, *, default: bool, otherwise: str) -> bool
         return _FLAG_WORDS[word]
     log.warning("ignoring %s: not true/false; %s", var, otherwise)
     return default
+
+
+def _ai_budget_usd(raw: object) -> float:
+    """config.json's monthly AI budget. Anything but a number from 0 to 1000 is ignored and the
+    default applies: a typo is not clamped, since it must not quietly become a $1000 cap."""
+    if raw is None:
+        return DEFAULT_AI_BUDGET_USD
+    ok = isinstance(raw, int | float) and not isinstance(raw, bool)
+    if ok and MIN_AI_BUDGET_USD <= float(raw) <= MAX_AI_BUDGET_USD:  # type: ignore[arg-type]
+        return float(raw)  # type: ignore[arg-type]
+    log.warning(
+        "ignoring ai_overview_monthly_budget_usd in config.json: not a number from %g to %g;"
+        " using %g",
+        MIN_AI_BUDGET_USD,
+        MAX_AI_BUDGET_USD,
+        DEFAULT_AI_BUDGET_USD,
+    )
+    return DEFAULT_AI_BUDGET_USD
+
+
+def _ai_model(raw: object) -> str:
+    """config.json's model id for the AI overview, by shape alone."""
+    if raw is None:
+        return DEFAULT_AI_OVERVIEW_MODEL
+    if isinstance(raw, str) and AI_MODEL_ID.fullmatch(raw.strip()):
+        return raw.strip()
+    log.warning(
+        "ignoring ai_overview_model in config.json: not a model id; using %s",
+        DEFAULT_AI_OVERVIEW_MODEL,
+    )
+    return DEFAULT_AI_OVERVIEW_MODEL
 
 
 def _bool_from_config(
@@ -439,6 +498,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     locked_by = {name: var for name, (_, var) in from_env.items() if var is not None}
 
     key = from_env["nova_api_key"][0] or cfg.get("nova_api_key")
+    claude_key = from_env["anthropic_api_key"][0] or cfg.get("anthropic_api_key")
     max_mb = _upload_mb(from_env["max_upload_mb"][0] or cfg.get("max_upload_mb"))
     title = from_env["site_title"][0] or cfg.get("site_title") or DEFAULT_SITE_TITLE
     gallery_env, gallery_var = from_env["public_gallery_enabled"]
@@ -523,6 +583,14 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         catalogues_show_completion=_bool_from_config(
             cfg, "catalogues_show_completion", default=True
         ),
+        anthropic_api_key=(str(claude_key).strip() or None) if claude_key else None,
+        ai_overview_enabled=_bool_from_config(cfg, "ai_overview_enabled", default=False),
+        ai_overview_model=_ai_model(cfg.get("ai_overview_model")),
+        ai_overview_web_search=_bool_from_config(cfg, "ai_overview_web_search", default=True),
+        ai_overview_signed_in_only=_bool_from_config(
+            cfg, "ai_overview_signed_in_only", default=False
+        ),
+        ai_overview_monthly_budget_usd=_ai_budget_usd(cfg.get("ai_overview_monthly_budget_usd")),
         nova_base_url=e.get("NOVA_BASE_URL", DEFAULT_NOVA_BASE_URL).rstrip("/"),
         solve_poll_seconds=poll_seconds,
         solve_timeout_seconds=solve_timeout,
