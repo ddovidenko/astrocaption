@@ -131,6 +131,9 @@ def test_six_pauses_give_up() -> None:
     [
         (message("", stop="refusal"), "refused"),
         (message("M 45 and", stop="max_tokens"), "incomplete"),
+        # A stream that ended before its last events: there is text, but no stop reason.
+        (message("M 45 and Merope.", stop=None), "incomplete"),
+        (message("M 45 and Merope.", stop="tool_use"), "incomplete"),
         (message("   "), "empty"),
         (message(""), "empty"),
         (message("Only about something else entirely."), "incomplete"),
@@ -323,3 +326,107 @@ def test_the_real_sdk_path_turns_a_401_into_key_refused(monkeypatch: pytest.Monk
     with pytest.raises(OverviewFailure) as failed:
         asyncio.run(ClaudeWriter().write(REQ, Recorder()))
     assert failed.value.code == "key_refused"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(200, headers={"content-type": "text/html"}, content=b"<html>portal</html>"),
+        httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=b""),
+    ],
+)
+def test_a_reply_that_is_not_an_event_stream_is_a_failure_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch, response: httpx2.Response
+) -> None:
+    # A proxy's error page or a captive portal answers 200 with something else entirely.
+    monkeypatch.setattr(
+        writer,
+        "_http_client",
+        lambda: anthropic.DefaultAsyncHttpxClient(
+            transport=httpx2.MockTransport(lambda request: response)
+        ),
+    )
+    rec = Recorder()
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter().write(REQ, rec))
+    assert failed.value.code == "unreachable" and rec.calls == []
+
+
+def test_a_stream_cut_after_its_text_is_not_a_finished_overview(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    whole = (FIXTURES / "stream-plain.sse").read_text()
+    cut = whole[: whole.index("event: content_block_stop")].encode()
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=cut)
+
+    monkeypatch.setattr(
+        writer,
+        "_http_client",
+        lambda: anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    rec = Recorder()
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter().write(REQ, rec))
+    assert failed.value.code == "incomplete"
+    assert [c[2] for c in rec.calls] == [False]  # charged for what it reported, not completed
+
+
+def test_an_error_event_mid_stream_keeps_the_usage_seen(monkeypatch: pytest.MonkeyPatch) -> None:
+    whole = (FIXTURES / "stream-plain.sse").read_text()
+    body = whole[: whole.index("event: content_block_start")] + (
+        "event: error\n"
+        'data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n'
+    )
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            200, headers={"content-type": "text/event-stream"}, content=body.encode()
+        )
+
+    monkeypatch.setattr(
+        writer,
+        "_http_client",
+        lambda: anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter().write(REQ, Recorder()))
+    assert failed.value.partial is not None and failed.value.partial.input_tokens == 12
+
+
+def test_a_cancelled_run_reports_what_it_had_used_and_stays_cancelled() -> None:
+    # The worker stopping mid-run: the cancellation must go through, and the response that
+    # was under way is still paid for.
+    async def forever(key: str, params: dict[str, Any], progress: Any) -> Message:
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            progress(Usage(input_tokens=900, searches=2))
+            raise
+        raise AssertionError("unreachable")
+
+    rec = Recorder()
+
+    async def run() -> None:
+        task = asyncio.create_task(ClaudeWriter(forever).write(REQ, rec))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    assert rec.calls == [("claude-sonnet-5-6", Usage(input_tokens=900, searches=2), False)]
+
+
+def test_usage_is_reported_even_if_judging_the_answer_blows_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def boom(*args: Any) -> None:
+        raise RuntimeError("parser bug")
+
+    monkeypatch.setattr(writer, "_judge", boom)
+    rec = Recorder()
+    with pytest.raises(RuntimeError):
+        write(FakeSender(message("M 45 and Merope.")), recorder=rec)
+    assert [c[2] for c in rec.calls] == [False]

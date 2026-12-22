@@ -25,6 +25,7 @@ from .prompt import TRUSTED_SITES
 # A citation travels through the Markdown as its number between two private-use characters,
 # which are stripped from the model's own text first, so the model cannot type one.
 _OPEN, _CLOSE = "\ue000", "\ue001"
+_MARKER = re.compile(_OPEN + r"(\d{1,9})" + _CLOSE)
 _HEADING = re.compile(r"#{1,4}[ \t]+(\S.*)")
 _ITEM = re.compile(r"[-*][ \t]+(\S.*)")
 #: The longest label, address and emphasised run that are read as such; longer is plain text.
@@ -106,25 +107,40 @@ def _add(spans: list[Span], span: Span) -> None:
         spans.append(span)
 
 
-def _link(text: str, at: int) -> tuple[str, str, int] | None:
+def _link(text: str, at: int, budget: list[int]) -> tuple[str, str, int] | None:
     """The ``[label](url)`` that starts at ``at``: its label, its address and where it ends.
-    The address may contain balanced parentheses (``…/wiki/Maia_(star)``)."""
+    The address may contain balanced parentheses (``…/wiki/Maia_(star)``).
+
+    ``budget`` is how many more characters failed attempts may read in this answer. Each
+    attempt is bounded, but thousands of brackets that never close would add up to seconds on
+    the event loop; once the budget is spent a bracket is plain text."""
     close = text.find("]", at + 1, at + 1 + _MAX_LABEL)
     if close < 0 or text[close + 1 : close + 2] != "(" or "\n" in text[at:close]:
         return None
-    depth, i, stop = 1, close + 2, min(len(text), close + 2 + _MAX_URL)
+    if budget[0] <= 0:
+        return None
+    depth, start = 1, close + 2
+    i, stop = start, min(len(text), start + _MAX_URL)
     while i < stop:
         ch = text[i]
         if ch.isspace() or ch in (_OPEN, _CLOSE):
-            return None
+            break
         if ch == "(":
             depth += 1
         elif ch == ")":
             depth -= 1
             if depth == 0:
-                return text[at + 1 : close], text[close + 2 : i], i + 1
+                return text[at + 1 : close], text[start:i], i + 1
         i += 1
+    budget[0] -= i - start + 1
     return None
+
+
+def _without_markers(text: str) -> tuple[str, list[int]]:
+    """``text`` with any citation markers taken out, and their numbers in order: a citation
+    that landed inside a link's label or an image is shown after it, never inside."""
+    numbers = [int(n) for n in _MARKER.findall(text)]
+    return _MARKER.sub("", text).replace(_OPEN, "").replace(_CLOSE, ""), numbers
 
 
 def _closer(text: str, at: int, mark: str) -> int:
@@ -140,12 +156,24 @@ def _closer(text: str, at: int, mark: str) -> int:
 
 
 def _inline(
-    text: str, urls: dict[int, str], *, strong: bool = False, em: bool = False
+    text: str,
+    urls: dict[int, str],
+    budget: list[int],
+    *,
+    strong: bool = False,
+    em: bool = False,
 ) -> list[Span]:
     spans: list[Span] = []
 
     def plain(piece: str) -> None:
         _add(spans, Span(text=piece, strong=strong, em=em))
+
+    def cites(numbers: list[int]) -> None:
+        for number in numbers:
+            if number in urls:
+                spans.append(
+                    Span(text=str(number), strong=strong, em=em, href=urls[number], cite=number)
+                )
 
     i, n = 0, len(text)
     while i < n:
@@ -154,8 +182,7 @@ def _inline(
             end = text.find(_CLOSE, i + 1, i + 12)
             number = text[i + 1 : end] if end > 0 else ""
             if number.isdigit() and int(number) in urls:
-                cite = int(number)
-                spans.append(Span(text=number, strong=strong, em=em, href=urls[cite], cite=cite))
+                cites([int(number)])
                 i = end + 1
                 continue
             i += 1  # a stray marker character: dropped
@@ -164,26 +191,29 @@ def _inline(
             i += 1
             continue
         if ch == "!" and text[i + 1 : i + 2] == "[":
-            image = _link(text, i + 1)
+            image = _link(text, i + 1, budget)
             if image is not None:  # an image: never drawn, never a link
-                plain(text[i : image[2]])
+                literal, cited = _without_markers(text[i : image[2]])
+                plain(literal)
+                cites(cited)
                 i = image[2]
                 continue
         if ch == "[":
-            link = _link(text, i)
+            link = _link(text, i, budget)
             if link is not None:
                 label, url, end = link
-                label = label.replace("*", "")
+                label, cited = _without_markers(label.replace("*", ""))
                 if is_trusted(url):
                     spans.append(Span(text=label, strong=strong, em=em, href=url))
                 else:
                     plain(label)
+                cites(cited)
                 i = end
                 continue
         if ch == "*" and not strong and text.startswith("**", i):
             end = _closer(text, i, "**")
             if end > 0:
-                for span in _inline(text[i + 2 : end], urls, strong=True, em=em):
+                for span in _inline(text[i + 2 : end], urls, budget, strong=True, em=em):
                     _add(spans, span)
                 i = end + 2
                 continue
@@ -193,7 +223,7 @@ def _inline(
         if ch == "*" and not em and not text.startswith("**", i):
             end = _closer(text, i, "*")
             if end > 0 and not text.startswith("**", end):
-                for span in _inline(text[i + 1 : end], urls, strong=strong, em=True):
+                for span in _inline(text[i + 1 : end], urls, budget, strong=strong, em=True):
                     _add(spans, span)
                 i = end + 1
                 continue
@@ -207,16 +237,17 @@ def _inline(
 
 
 def _blocks(text: str, urls: dict[int, str]) -> list[Block]:
+    budget = [len(text) + 10_000]  # for failed link attempts; see _link
     blocks: list[Block] = []
     paragraph: list[str] = []
     items: list[str] = []
 
     def flush() -> None:
         if paragraph:
-            blocks.append(Block(type="paragraph", spans=_inline(" ".join(paragraph), urls)))
+            blocks.append(Block(type="paragraph", spans=_inline(" ".join(paragraph), urls, budget)))
             paragraph.clear()
         if items:
-            blocks.append(Block(type="list", items=[_inline(item, urls) for item in items]))
+            blocks.append(Block(type="list", items=[_inline(item, urls, budget) for item in items]))
             items.clear()
 
     for raw in text.splitlines():
@@ -229,7 +260,7 @@ def _blocks(text: str, urls: dict[int, str]) -> list[Block]:
             flush()
         elif heading := _HEADING.fullmatch(line):
             flush()
-            blocks.append(Block(type="heading", spans=_inline(heading.group(1), urls)))
+            blocks.append(Block(type="heading", spans=_inline(heading.group(1), urls, budget)))
         elif item := _ITEM.fullmatch(line):
             if paragraph:
                 flush()

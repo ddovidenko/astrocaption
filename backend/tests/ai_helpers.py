@@ -33,7 +33,7 @@ REQ = WriteRequest(
 def message(
     text: str = "",
     *,
-    stop: str = "end_turn",
+    stop: str | None = "end_turn",
     citations: Sequence[tuple[str, str]] = (),
     usage: tuple[int, int] = (100, 50),
     searches: int = 0,

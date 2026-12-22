@@ -140,6 +140,28 @@ def test_a_citation_marker_survives_inside_bold_and_at_a_block_edge() -> None:
     ]
 
 
+def test_a_citation_that_lands_inside_a_link_or_an_image_moves_after_it() -> None:
+    cite = ((f"{W}X", "X"),)
+    doc = parse([Piece("See [the Pleiades", cite), Piece(f" cluster]({W}Pleiades) and ![a", cite)])
+    doc2 = parse([Piece("![pic", cite), Piece(f"]({W}x.jpg) end")])
+    for parsed in (doc, doc2):
+        assert all("\ue000" not in s.text and "\ue001" not in s.text for s in every_span(parsed))
+    assert [(s.text, s.href, s.cite) for s in doc.blocks[0].spans][:3] == [
+        ("See ", None, None),
+        ("the Pleiades cluster", f"{W}Pleiades", None),
+        ("1", f"{W}X", 1),
+    ]
+    assert "1" not in doc.plain_text() and "1" not in doc2.plain_text()
+
+
+@pytest.mark.parametrize("unit", ["[](", "[x](y", "[x](((", "![x](y"])
+def test_failed_link_scans_do_not_add_up(unit: str) -> None:
+    started = time.monotonic()
+    doc = one(unit * 50_000)
+    assert time.monotonic() - started < 1.0
+    assert all(s.href is None for s in every_span(doc))
+
+
 def test_the_model_cannot_type_a_citation_marker() -> None:
     doc = one("fake \ue0007\ue001 marker and \ue000 stray")
     assert all(s.cite is None for s in every_span(doc)) and doc.sources == []

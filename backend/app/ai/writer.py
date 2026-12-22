@@ -147,13 +147,20 @@ def _client(api_key: str) -> anthropic.AsyncAnthropic:
     return anthropic.AsyncAnthropic(api_key=api_key, http_client=http_client)
 
 
+class NotAStream(Exception):
+    """A 200 reply that held no message: a proxy's error page, a captive portal, an empty
+    body. The SDK has no error of its own for it."""
+
+
 async def sdk_send(api_key: str, params: dict[str, Any], progress: Progress) -> Message:
-    """One streamed request through the SDK. A stream that ends early, by the deadline or a
-    dropped connection, first reports what it had used."""
+    """One streamed request through the SDK. A stream that ends early (the deadline, a
+    cancellation, a dropped connection, an error event) first reports what it had used."""
     async with _client(api_key) as client, client.messages.stream(**params) as stream:
         try:
             return await stream.get_final_message()
-        except (asyncio.CancelledError, anthropic.APIConnectionError):
+        except AssertionError as exc:  # how the SDK says the body held no message
+            raise NotAStream from exc
+        except (asyncio.CancelledError, anthropic.APIError):
             try:
                 progress(usage_of(stream.current_message_snapshot))
             except (AssertionError, AttributeError):  # no message had started: nothing used
@@ -207,7 +214,9 @@ def _judge(message: Message, facts: Sequence[LabelFact]) -> Written:
     """The final message as an overview, or the failure it amounts to."""
     if message.stop_reason == "refusal":
         raise OverviewFailure("refused")
-    if message.stop_reason == "max_tokens":
+    if message.stop_reason not in ("end_turn", "stop_sequence"):
+        # Out of tokens, or a stream that ended before it said how it stopped: the text
+        # there is may be half an overview.
         raise OverviewFailure("incomplete")
     pieces = _pieces(message)
     overview = parse(pieces)
@@ -268,9 +277,18 @@ class ClaudeWriter:
         try:
             async with asyncio.timeout(self._deadline):
                 return await self._run(key, request, on_usage, partial.append)
+        except asyncio.CancelledError:
+            # Stopped from outside (the worker shutting down). The cancellation goes on; the
+            # response that was under way is still paid for.
+            if partial:
+                on_usage(request.model, partial[-1], False)
+            raise
         except TimeoutError:
             code: FailureCode = "timed_out"
             log.warning("AI overview failed: %s after %g s", code, self._deadline)
+        except NotAStream as exc:
+            code = "unreachable"
+            log.warning("AI overview failed: %s (the reply was no stream)", code, exc_info=exc)
         except anthropic.APIError as exc:
             code = _code_for(exc)
             log.warning("AI overview failed: %s", code, exc_info=exc)
@@ -288,13 +306,15 @@ class ClaudeWriter:
                 resumed = [*params["messages"], {"role": "assistant", "content": message.content}]
                 params = {**params, "messages": resumed}
                 continue
+            completed = False
             try:
                 written = _judge(message, request.facts)
+                completed = True
             except OverviewFailure as failed:
-                on_usage(message.model, usage_of(message), False)
                 log.warning("AI overview failed: %s", failed.code)
                 raise
-            on_usage(message.model, usage_of(message), True)
+            finally:  # whatever became of the answer, the response was paid for
+                on_usage(message.model, usage_of(message), completed)
             return written
         log.warning("AI overview failed: incomplete after %d pauses", MAX_RESUMES + 1)
         raise OverviewFailure("incomplete")
