@@ -144,7 +144,9 @@ def test_gallery_lists_published_images_newest_first_and_nothing_else(
         "annotated_preview_url",
         "export_url",
         "created_at",
+        "overview",
     }
+    assert item["overview"] == "none"  # the AI overview is off unless the owner switches it on
     assert item["title"] == "Orion Field"
     assert item["created_at"] == second["created_at"]  # the day the From/To filter selects on
     base = f"/api/gallery/{second['id']}/files/"

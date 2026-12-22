@@ -789,6 +789,9 @@ class GalleryNeighbours(BaseModel):
     total: int = 0
 
 
+PublicOverview = Literal["ready", "writing", "none"]
+
+
 class GalleryItem(BaseModel):
     """One published image as a visitor sees it (SPEC § 8, public). Only URLs under
     ``/api/gallery``; never a path, never anything about the solve."""
@@ -807,6 +810,9 @@ class GalleryItem(BaseModel):
     #: The download. None while a watermark is on and the stamped copy is not made yet (#303).
     export_url: str | None
     zoom: GalleryZoom = Field(default_factory=GalleryZoom)
+    #: Its AI overview as this reader may have it (#385): ``ready`` when there is a text to
+    #: read at ``/overview``, ``writing`` while the first one is being written, else ``none``.
+    overview: PublicOverview = "none"
 
 
 class ExportRequest(BaseModel):

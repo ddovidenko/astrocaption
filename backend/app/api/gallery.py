@@ -21,10 +21,19 @@ from xml.sax.saxutils import escape as xml_escape
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 
+from ..ai.view import OverviewOut, public_overview, public_state
 from ..catalog.collections import collections
 from ..config import Settings
 from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
-from ..models import GalleryItem, GalleryNeighbours, GalleryZoom, ImageRecord, Page, TileSet
+from ..models import (
+    GalleryItem,
+    GalleryNeighbours,
+    GalleryZoom,
+    ImageRecord,
+    Page,
+    PublicOverview,
+    TileSet,
+)
 from ..public_files import (
     download_dir,
     download_exists,
@@ -44,7 +53,7 @@ from ..tiles import (
     tiles_dir,
 )
 from ..watermark import active_watermark, watermark_digest
-from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url
+from .deps import PUBLIC_METHODS, DbDep, SettingsDep, base_url, is_authenticated
 from .images import (
     PAGE_GONE,
     BeforeParam,
@@ -148,7 +157,10 @@ def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
 
 
 def gallery_item(
-    rec: ImageRecord, zoom: GalleryZoom | None = None, settings: Settings | None = None
+    rec: ImageRecord,
+    zoom: GalleryZoom | None = None,
+    settings: Settings | None = None,
+    overview: PublicOverview = "none",
 ) -> GalleryItem:
     """``rec`` as a visitor gets it. With ``settings`` that carry a watermark the addresses
     name the stamped copies now on disk (their ``?v=`` changes when those are re-made), and
@@ -174,6 +186,7 @@ def gallery_item(
             annotated_preview_url=f"{base}/annotated-preview?v={shown}",
             export_url=f"{base}/export?v={download}" if download else None,
             zoom=zoom or GalleryZoom(),
+            overview=overview,
         )
     return GalleryItem(
         id=rec.id,
@@ -187,6 +200,7 @@ def gallery_item(
         annotated_preview_url=f"{base}/annotated-preview?v={v}",
         export_url=f"{base}/export?v={v}",
         zoom=zoom or GalleryZoom(),
+        overview=overview,
     )
 
 
@@ -212,6 +226,7 @@ def _visible(settings: Settings, db: Database, image_id: str) -> ImageRecord:
 @router.get("")
 @router.head("", include_in_schema=False)
 async def list_gallery(
+    request: Request,
     settings: SettingsDep,
     db: DbDep,
     limit: LimitParam = PAGE_LIMIT,
@@ -228,6 +243,9 @@ async def list_gallery(
         )
     except UnknownCursor:
         raise HTTPException(status.HTTP_410_GONE, PAGE_GONE) from None
+    # Each item's AI overview state (#385): one read for the page.
+    overviews = db.overviews_of([rec.id for rec in page.items]) if settings.ai_overview_on else {}
+    signed_in = is_authenticated(request, settings)
     items: list[GalleryItem] = []
     for rec in page.items:
         if not export_exists(settings, rec):
@@ -240,15 +258,42 @@ async def list_gallery(
             continue
         if not listable(settings, rec):
             continue  # its stamped previews are moments away (#303); nothing to tell anyone
-        items.append(gallery_item(rec, zoom_of(settings, rec), settings))
+        state = public_state(overviews.get(rec.id), settings, signed_in=signed_in)
+        items.append(gallery_item(rec, zoom_of(settings, rec), settings, state))
     return Page(items=items, next=page.next)
 
 
 @router.get("/{image_id}")
 @router.head("/{image_id}", include_in_schema=False)
-async def get_gallery_item(image_id: str, settings: SettingsDep, db: DbDep) -> GalleryItem:
+async def get_gallery_item(
+    image_id: str, request: Request, settings: SettingsDep, db: DbDep
+) -> GalleryItem:
     rec = _visible(settings, db, image_id)
-    return gallery_item(rec, zoom_of(settings, rec), settings)
+    row = db.overviews_of([rec.id]).get(rec.id) if settings.ai_overview_on else None
+    state = public_state(row, settings, signed_in=is_authenticated(request, settings))
+    return gallery_item(rec, zoom_of(settings, rec), settings, state)
+
+
+@router.get("/{image_id}/overview")
+@router.head("/{image_id}/overview", include_in_schema=False)
+async def get_gallery_overview(
+    image_id: str, request: Request, settings: SettingsDep, db: DbDep
+) -> OverviewOut:
+    """The image's AI overview (#385), to whoever may see the image and, while the owner
+    keeps overviews to themselves, is signed in. Read-only: no public route starts one, so
+    a visitor can never spend the owner's money. The same 404 as an image that is not
+    there for every way it is not this reader's to see."""
+    rec = _visible(settings, db, image_id)
+    row = db.get_overview(rec.id) if settings.ai_overview_on else None
+    try:
+        out = public_overview(row, settings, signed_in=is_authenticated(request, settings))
+    except ValueError:
+        # Stored by another build, or damaged: the page gets nothing rather than a guess.
+        log.exception("gallery: the stored AI overview of %s does not read", rec.id)
+        raise _not_found() from None
+    if out is None:
+        raise _not_found()
+    return out
 
 
 @router.get("/{image_id}/neighbours")
