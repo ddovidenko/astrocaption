@@ -123,3 +123,23 @@ def test_a_rebuild_with_nothing_new_leaves_the_file_alone(
     monkeypatch.setattr(build_ai_prices, "fetch", FIXTURE.read_text)
     assert main([]) == 0
     assert out.read_bytes() == PRICES_PATH.read_bytes()  # as_of is not bumped for no change
+
+
+def test_a_rebuild_never_drops_a_model_unless_told_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A blank line in the middle of the page's table ends it early: the rows after it would
+    # vanish from the shipped table, the default model among them.
+    page = FIXTURE.read_text().replace("\n| Claude Sonnet 5.6 |", "\n\n| Claude Sonnet 5.6 |", 1)
+    assert page != FIXTURE.read_text()
+    out = tmp_path / "prices.json"
+    out.write_bytes(PRICES_PATH.read_bytes())
+    monkeypatch.setattr(build_ai_prices, "PRICES_PATH", out)
+    monkeypatch.setattr(build_ai_prices, "fetch", lambda: page)
+    assert main([]) == 1
+    assert out.read_bytes() == PRICES_PATH.read_bytes()
+    said = capsys.readouterr().out
+    assert "claude-sonnet-5-6 is in the file and not on the page" in said
+    assert "--allow-removed" in said
+    assert main(["--allow-removed"]) == 0
+    assert "claude-sonnet-5-6" not in load_table(out).models

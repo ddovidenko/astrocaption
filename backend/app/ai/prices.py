@@ -8,12 +8,16 @@ Anthropic's pricing page by ``make ai-prices`` and compared with it weekly by
 from __future__ import annotations
 
 import json
+import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 PRICES_PATH = Path(__file__).parent / "prices.json"
 _RATE_KEYS = ("input", "cache_write", "cache_read", "output")
+#: The date suffix of a pinned model id.
+_DATED = re.compile(r"-\d{8}$")
 
 
 class PriceTableError(ValueError):
@@ -56,15 +60,16 @@ class PriceTable:
     models: Mapping[str, ModelPrice]
 
     def price_of(self, model: str) -> tuple[ModelPrice, bool]:
-        """The model's price and whether the table knows it. A dated id
-        (``claude-haiku-4-5-20251001``) takes its base model's price; a model the table lacks
-        is priced at the dearest one, so a stale table can never let the budget be overspent."""
-        if model in self.models:
-            return self.models[model], True
-        bases = [known for known in self.models if model.startswith(known + "-")]
-        if bases:
-            return self.models[max(bases, key=len)], True
-        return max(self.models.values(), key=lambda p: p.rates.output), False
+        """The model's price and whether the table knows it. Only a dated id
+        (``claude-haiku-4-5-20251001``) takes its base model's price. Anything else the table
+        lacks, a newer minor of a known family included, is priced at the dearest rate of
+        every kind, so a stale table can never let the budget be overspent."""
+        base = _DATED.sub("", model)
+        if base in self.models:
+            return self.models[base], True
+        every = [r for p in self.models.values() for r in (p.rates, p.over) if r is not None]
+        dearest = Rates(*(max(getattr(r, key) for r in every) for key in _RATE_KEYS))
+        return ModelPrice(name=model, rates=dearest), False
 
     def cost_usd(self, model: str, usage: Usage) -> float:
         price, _ = self.price_of(model)
@@ -86,9 +91,11 @@ class PriceTable:
 
 
 def _number(value: object, what: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float) or not value >= 0:
-        raise PriceTableError(f"the price table's {what} is not a price")
-    return float(value)
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        number = float(value)
+        if math.isfinite(number) and number >= 0:
+            return number
+    raise PriceTableError(f"the price table's {what} is not a price")
 
 
 def _rates(raw: object, what: str) -> Rates:

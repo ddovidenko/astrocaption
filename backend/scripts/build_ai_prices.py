@@ -5,6 +5,7 @@ the table is read off Anthropic's published pricing page, which is also served a
 
     python -m scripts.build_ai_prices            rewrite prices.json when the page differs
     python -m scripts.build_ai_prices --check    write nothing; exit 1 when the page differs
+    python -m scripts.build_ai_prices --allow-removed   a rebuild may drop models the page lost
 
 Run from backend/ (or ``make ai-prices`` / ``make ai-prices-check``; network). The weekly audit
 workflow runs the check as a step of its own: a red step means run ``make ai-prices``, open a
@@ -46,6 +47,9 @@ _PRICE = re.compile(r"\$(\d+(?:\.\d+)?)")
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _TIER = re.compile(r"\(for prompts (up to|over) ([\d,]+) tokens\)")
 _SEARCH = re.compile(r"\$(\d+(?:\.\d+)?) USD per 1,000 searches")
+
+
+_GONE = " is in the file and not on the page"
 
 
 class PricingPageError(Exception):
@@ -169,9 +173,7 @@ def differences(shipped: dict[str, object], live: dict[str, object]) -> list[str
             if was_entry.get(key) != now_entry.get(key):
                 was, now = _usd(was_entry.get(key)), _usd(now_entry.get(key))
                 found.append(f"{model_id}: {key} is {was} in the file and {now} on the page")
-    found.extend(
-        f"{model_id} is in the file and not on the page" for model_id in old if model_id not in new
-    )
+    found.extend(f"{model_id}{_GONE}" for model_id in old if model_id not in new)
     return found
 
 
@@ -179,6 +181,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--check", action="store_true", help="write nothing; exit 1 on a difference"
+    )
+    parser.add_argument(
+        "--allow-removed",
+        action="store_true",
+        help="let a rebuild drop models that are in the file and not on the page",
     )
     args = parser.parse_args(argv)
     try:
@@ -198,6 +205,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.check:
         print("ai-prices: the shipped table is out of date; run `make ai-prices`")
+        return 1
+    # A model missing from the page is far more often a page this misread (a table cut short)
+    # than a model Anthropic stopped pricing, and dropping one would misprice whoever uses it.
+    if not args.allow_removed and any(line.endswith(_GONE) for line in changed):
+        print("ai-prices: nothing written; rerun with --allow-removed if the models are gone")
         return 1
     table = {"as_of": datetime.now(UTC).date().isoformat(), **live}
     PRICES_PATH.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")

@@ -337,9 +337,13 @@ def _ai_budget_usd(raw: object) -> float:
     default applies: a typo is not clamped, since it must not quietly become a $1000 cap."""
     if raw is None:
         return DEFAULT_AI_BUDGET_USD
-    ok = isinstance(raw, int | float) and not isinstance(raw, bool)
-    if ok and MIN_AI_BUDGET_USD <= float(raw) <= MAX_AI_BUDGET_USD:  # type: ignore[arg-type]
-        return float(raw)  # type: ignore[arg-type]
+    # Compared before float(): an integer too large for a float must not stop the app.
+    if (
+        isinstance(raw, int | float)
+        and not isinstance(raw, bool)
+        and MIN_AI_BUDGET_USD <= raw <= MAX_AI_BUDGET_USD
+    ):
+        return float(raw)
     log.warning(
         "ignoring ai_overview_monthly_budget_usd in config.json: not a number from %g to %g;"
         " using %g",

@@ -830,6 +830,7 @@ def test_the_env_claude_key_wins_and_locks(tmp_path: Path) -> None:
         ("ai_overview_monthly_budget_usd", float("nan")),
         ("ai_overview_monthly_budget_usd", True),
         ("ai_overview_monthly_budget_usd", [5]),
+        ("ai_overview_monthly_budget_usd", 10**400),
         ("ai_overview_model", "SECRET model"),
         ("ai_overview_model", "x" * 500),
         ("ai_overview_model", 7),

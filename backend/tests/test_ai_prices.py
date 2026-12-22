@@ -41,6 +41,26 @@ def test_a_dated_id_takes_its_base_models_price() -> None:
     assert known and price.name == "Claude Haiku 4.5"
 
 
+@pytest.mark.parametrize(
+    "model", ["claude-sonnet-5-7", "claude-fable-5-3", "claude-opus-5-latest", "claude-opus-4-9"]
+)
+def test_only_a_date_suffix_makes_a_known_model(model: str) -> None:
+    # A newer minor (claude-sonnet-5-7) must not pass for its family's older base model: it
+    # may cost more, and the budget's promise is that a stale table never under-prices.
+    price, known = TABLE.price_of(model)
+    assert not known
+    assert price.rates.output == max(p.rates.output for p in TABLE.models.values())
+
+
+def test_the_unknown_price_is_the_dearest_of_every_rate() -> None:
+    price, _ = TABLE.price_of("claude-next-9")
+    for rate in ("input", "cache_write", "cache_read", "output"):
+        dearest = max(getattr(p.over or p.rates, rate) for p in TABLE.models.values())
+        assert getattr(price.rates, rate) == max(
+            dearest, max(getattr(p.rates, rate) for p in TABLE.models.values())
+        )
+
+
 def test_an_unknown_model_is_priced_at_the_dearest() -> None:
     price, known = TABLE.price_of("claude-next-9")
     assert not known
@@ -52,6 +72,10 @@ def test_an_unknown_model_is_priced_at_the_dearest() -> None:
     [
         "{",
         "[]",
+        (
+            '{"as_of":"2026-12-22","source":"s","web_search_usd_per_1000":10,'
+            '"models":{"m":{"name":"M","input":Infinity,"cache_write":1,"cache_read":1,"output":1}}}'
+        ),
         "{}",
         '{"as_of": "x", "source": "s", "web_search_usd_per_1000": 10, "models": {}}',
         (
