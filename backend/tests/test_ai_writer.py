@@ -1,0 +1,325 @@
+"""The writer (#385): what Claude is asked, what comes back, and a fixed code for every way
+it can go wrong. Nothing here reaches Anthropic: the SDK is fed prepared answers."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import dataclasses
+import json
+import logging
+from typing import Any, get_args
+
+import anthropic
+import httpx2
+import pytest
+from anthropic.types import Message
+
+from app.ai import writer
+from app.ai.prices import Usage
+from app.ai.prompt import TRUSTED_SITES
+from app.ai.writer import (
+    ACCOUNT_FAILURES,
+    FAILURE_SENTENCES,
+    ClaudeWriter,
+    FailureCode,
+    OverviewFailure,
+    Written,
+    usage_of,
+)
+from tests.ai_helpers import FIXTURES, REQ, REQUEST, FakeSender, Recorder, message, status_error
+
+
+def write(sender: Any, request: Any = REQ, recorder: Recorder | None = None, **kw: Any) -> Written:
+    return asyncio.run(ClaudeWriter(sender, **kw).write(request, recorder or Recorder()))
+
+
+def failure(
+    sender: Any, request: Any = REQ, recorder: Recorder | None = None, **kw: Any
+) -> OverviewFailure:
+    with pytest.raises(OverviewFailure) as failed:
+        write(sender, request, recorder, **kw)
+    return failed.value
+
+
+def test_the_request_is_what_the_spec_says() -> None:
+    send = FakeSender(message("M 45 and Merope."))
+    write(send)
+    key, params = send.calls[0]
+    assert key == "k" and params["model"] == "claude-sonnet-5-6" and params["max_tokens"] == 16000
+    assert params["output_config"] == {"effort": "medium"}
+    assert not {"thinking", "temperature", "top_p", "top_k", "tool_choice"} & params.keys()
+    assert params["tools"] == [
+        {
+            "type": "web_search_20260318",
+            "name": "web_search",
+            "max_uses": 4,
+            "allowed_domains": list(TRUSTED_SITES),
+        }
+    ]
+    assert len(params["messages"]) == 1 and params["messages"][0]["role"] == "user"
+    image, text = params["messages"][0]["content"]
+    assert image == {
+        "type": "image",
+        "source": {
+            "type": "base64",
+            "media_type": "image/jpeg",
+            "data": base64.standard_b64encode(b"\xff\xd8jpeg").decode(),
+        },
+    }
+    assert text["type"] == "text" and text["text"].startswith("Labelled objects (2):")
+    assert "web search tool" in params["system"]
+
+
+def test_search_off_sends_no_tools() -> None:
+    send = FakeSender(message("M 45 and Merope."))
+    write(send, dataclasses.replace(REQ, web_search=False))
+    assert "tools" not in send.calls[0][1]
+    assert "web search tool" not in send.calls[0][1]["system"]
+
+
+def test_a_good_answer_is_parsed_and_charged_once_as_completed() -> None:
+    rec = Recorder()
+    answer = message(
+        "## M 45\n\nMerope is here.",
+        citations=[("https://en.wikipedia.org/wiki/Pleiades", "Pleiades")],
+        usage=(1000, 200),
+        searches=2,
+    )
+    got = write(FakeSender(answer), recorder=rec)
+    assert got.markdown == "## M 45\n\nMerope is here." and got.model == "claude-sonnet-5-6"
+    assert got.overview.sources[0].url.endswith("/Pleiades")
+    assert rec.calls == [
+        ("claude-sonnet-5-6", Usage(input_tokens=1000, output_tokens=200, searches=2), True)
+    ]
+
+
+def test_several_text_blocks_are_one_answer() -> None:
+    answer = Message.model_validate(
+        {
+            **message("x").model_dump(),
+            "content": [
+                {"type": "thinking", "thinking": "", "signature": "s"},
+                {"type": "text", "text": "M 45 is here"},
+                {"type": "text", "text": " and Merope too."},
+            ],
+        }
+    )
+    got = write(FakeSender(answer))
+    assert got.markdown == "M 45 is here and Merope too."
+
+
+def test_a_paused_turn_is_resumed_with_the_assistant_content_and_each_response_is_charged() -> None:
+    paused = message("", stop="pause_turn", usage=(500, 10), searches=1)
+    send = FakeSender(paused, message("M 45 and Merope.", usage=(900, 100)))
+    rec = Recorder()
+    write(send, recorder=rec)
+    assert send.calls[1][1]["messages"][1] == {"role": "assistant", "content": paused.content}
+    assert len(send.calls[0][1]["messages"]) == 1  # the first request was not changed in place
+    assert [c[2] for c in rec.calls] == [False, True] and rec.calls[0][1].searches == 1
+
+
+def test_six_pauses_give_up() -> None:
+    send = FakeSender(*[message("", stop="pause_turn")] * 6)
+    rec = Recorder()
+    assert failure(send, recorder=rec).code == "incomplete"
+    assert len(send.calls) == 6 and [c[2] for c in rec.calls] == [False] * 6
+
+
+@pytest.mark.parametrize(
+    ("final", "code"),
+    [
+        (message("", stop="refusal"), "refused"),
+        (message("M 45 and", stop="max_tokens"), "incomplete"),
+        (message("   "), "empty"),
+        (message(""), "empty"),
+        (message("Only about something else entirely."), "incomplete"),
+    ],
+)
+def test_a_bad_final_answer_fails_and_is_still_charged_as_not_completed(
+    final: Message, code: str
+) -> None:
+    rec = Recorder()
+    failed = failure(FakeSender(final), recorder=rec)
+    assert failed.code == code and not failed.account
+    assert [c[2] for c in rec.calls] == [False]
+
+
+def test_half_the_labels_is_enough_and_case_does_not_matter() -> None:
+    write(FakeSender(message("All about merope.")))
+
+
+def test_no_labels_means_nothing_to_miss() -> None:
+    write(FakeSender(message("A field of stars.")), dataclasses.replace(REQ, facts=[]))
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "account"),
+    [
+        (
+            status_error(anthropic.AuthenticationError, 401, "authentication_error", "bad SECRET"),
+            "key_refused",
+            True,
+        ),
+        (
+            status_error(anthropic.PermissionDeniedError, 403, "permission_error", "no"),
+            "key_refused",
+            True,
+        ),
+        (
+            status_error(anthropic.NotFoundError, 404, "not_found_error", "model: claude-x"),
+            "model_unavailable",
+            True,
+        ),
+        (
+            status_error(anthropic.RateLimitError, 429, "rate_limit_error", "slow down"),
+            "rate_limited",
+            False,
+        ),
+        (
+            status_error(
+                anthropic.BadRequestError,
+                400,
+                "invalid_request_error",
+                "Your credit balance is too low to access the Anthropic API.",
+            ),
+            "no_credits",
+            True,
+        ),
+        (status_error(anthropic.APIStatusError, 402, "billing_error", "pay"), "no_credits", True),
+        (
+            status_error(
+                anthropic.BadRequestError,
+                400,
+                "invalid_request_error",
+                "Web search is not enabled for this organization.",
+            ),
+            "search_disabled",
+            True,
+        ),
+        (
+            status_error(anthropic.BadRequestError, 400, "invalid_request_error", "messages: bad"),
+            "other",
+            False,
+        ),
+        (status_error(anthropic.InternalServerError, 500, "api_error", "boom"), "other", False),
+        (anthropic.APIConnectionError(request=REQUEST), "unreachable", False),
+        (anthropic.APITimeoutError(request=REQUEST), "unreachable", False),
+    ],
+)
+def test_errors_map_to_fixed_codes_and_say_nothing_of_theirs(
+    error: BaseException, code: str, account: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.DEBUG):
+        failed = failure(FakeSender(error), dataclasses.replace(REQ, api_key="sk-KEY"))
+    assert (failed.code, failed.account) == (code, account)
+    assert failed.sentence == FAILURE_SENTENCES[failed.code] and "SECRET" not in str(failed)
+    assert "sk-KEY" not in caplog.text
+    assert code in caplog.text  # the failure is logged once, by its code
+    assert failed.partial is None
+
+
+def test_a_dropped_connection_keeps_the_usage_its_stream_had_seen() -> None:
+    send = FakeSender(
+        anthropic.APIConnectionError(request=REQUEST), partial=Usage(input_tokens=700)
+    )
+    failed = failure(send)
+    assert failed.code == "unreachable" and failed.partial == Usage(input_tokens=700)
+
+
+def test_an_error_that_is_not_the_sdk_s_is_not_swallowed() -> None:
+    with pytest.raises(ZeroDivisionError):
+        write(FakeSender(ZeroDivisionError()))
+
+
+def test_no_key_fails_before_anything_is_sent() -> None:
+    send = FakeSender()
+    for key in (None, "", "  "):
+        failed = failure(send, dataclasses.replace(REQ, api_key=key))
+        assert failed.code == "no_key" and failed.account
+    assert send.calls == []
+
+
+def test_the_deadline_stops_a_slow_run_and_keeps_what_was_charged() -> None:
+    calls: list[int] = []
+
+    async def slow(key: str, params: dict[str, Any], progress: Any) -> Message:
+        calls.append(1)
+        if len(calls) == 1:
+            return message("", stop="pause_turn", usage=(400, 5))
+        await asyncio.sleep(30)
+        raise AssertionError("unreachable")
+
+    rec = Recorder()
+    failed = failure(slow, recorder=rec, deadline_seconds=0.05)
+    assert failed.code == "timed_out" and not failed.account
+    assert len(rec.calls) == 1 and rec.calls[0][2] is False
+
+
+def test_a_run_cut_off_by_the_deadline_keeps_the_usage_its_stream_had_seen() -> None:
+    async def cut(key: str, params: dict[str, Any], progress: Any) -> Message:
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            progress(Usage(input_tokens=900, searches=2))
+            raise
+        raise AssertionError("unreachable")
+
+    failed = failure(cut, deadline_seconds=0.05)
+    assert failed.code == "timed_out" and failed.partial == Usage(input_tokens=900, searches=2)
+
+
+def test_every_code_has_a_sentence_and_the_account_set_is_the_spec_s() -> None:
+    assert set(FAILURE_SENTENCES) == set(get_args(FailureCode))
+    assert {"no_key", "key_refused", "no_credits", "search_disabled", "model_unavailable"} == (
+        ACCOUNT_FAILURES
+    )
+    assert all(s.endswith(".") and "\n" not in s for s in FAILURE_SENTENCES.values())
+
+
+def test_usage_of_reads_every_counter_and_copes_with_missing_ones() -> None:
+    full = message("x", usage=(10, 20), searches=3, cache=(4, 5))
+    assert usage_of(full) == Usage(
+        input_tokens=10, cache_write_tokens=4, cache_read_tokens=5, output_tokens=20, searches=3
+    )
+    assert usage_of(message("x", usage=(1, 2))) == Usage(input_tokens=1, output_tokens=2)
+
+
+def test_the_real_sdk_path_over_a_mock_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    # sdk_send is the only code that touches the SDK's stream: run it against a canned body.
+    body = (FIXTURES / "stream-plain.sse").read_bytes()
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen["key"] = request.headers["authorization"]  # how this SDK sends an API key
+        seen["json"] = json.loads(request.content)
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=body)
+
+    monkeypatch.setattr(
+        writer,
+        "_http_client",
+        lambda: anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    rec = Recorder()
+    got = asyncio.run(ClaudeWriter().write(REQ, rec))
+    assert got.markdown == "M 45 and Merope."
+    assert seen["key"] == "Bearer k" and seen["json"]["stream"] is True
+    assert seen["json"]["model"] == "claude-sonnet-5-6" and seen["json"]["max_tokens"] == 16000
+    assert rec.calls == [("claude-sonnet-5-6", Usage(input_tokens=12, output_tokens=6), True)]
+
+
+def test_the_real_sdk_path_turns_a_401_into_key_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
+            401,
+            json={"type": "error", "error": {"type": "authentication_error", "message": "no"}},
+        )
+
+    monkeypatch.setattr(
+        writer,
+        "_http_client",
+        lambda: anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    with pytest.raises(OverviewFailure) as failed:
+        asyncio.run(ClaudeWriter().write(REQ, Recorder()))
+    assert failed.value.code == "key_refused"
