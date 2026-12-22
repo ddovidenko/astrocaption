@@ -335,11 +335,13 @@ describe('ConfigPage', () => {
       title.focus()
       fireEvent.change(title, { target: { value: 'New sky' } })
       use('Discard')
-      expect(document.activeElement).toBe(title)
+      // The focus is handed back in an effect, which can run a moment after the bar has gone:
+      // in a full run on a busy machine the assertion once got there first (as in #360).
+      await waitFor(() => expect(document.activeElement).toBe(title))
       fireEvent.change(title, { target: { value: 'Newer sky' } })
       use('Save changes')
       await screen.findByText('Saved.')
-      expect(document.activeElement).toBe(title)
+      await waitFor(() => expect(document.activeElement).toBe(title))
     })
 
     it('a refused save leaves the focus on Save changes', async () => {
