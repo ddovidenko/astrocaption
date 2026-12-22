@@ -1,0 +1,72 @@
+"""Owner routes for the AI overview (#385). In this part: the models the saved key can use."""
+
+from __future__ import annotations
+
+import logging
+
+import anthropic
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from ..ai.prices import TABLE
+from ..ai.writer import FAILURE_SENTENCES
+from ..models import AiModelOut
+from .deps import AiModelsDep, SettingsDep, require_owner
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/ai", tags=["ai"], dependencies=[Depends(require_owner)])
+
+MODELS_NOT_LOADED = "The list of models could not be loaded from Anthropic."
+
+
+def _supports(capabilities: object, *path: str) -> bool:
+    """Whether a capability is listed as supported. The SDK does not validate what the API
+    sent, so any step of the path may be missing: that counts as not supported."""
+    node: object = capabilities
+    for name in path:
+        node = getattr(node, name, None)
+    return getattr(node, "supported", None) is True
+
+
+@router.get("/models")
+async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]:
+    """The key's current models that can read a picture, newest first, each with its price
+    from the shipped table (null when the table does not know the model)."""
+    key = settings.anthropic_api_key
+    if not key:
+        raise HTTPException(status.HTTP_409_CONFLICT, FAILURE_SENTENCES["no_key"])
+    try:
+        listed = await lister(key)
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+        log.warning("AI models: the key was refused", exc_info=exc)
+        raise HTTPException(status.HTTP_409_CONFLICT, FAILURE_SENTENCES["key_refused"]) from exc
+    except Exception as exc:
+        # The SDK's own errors, and whatever it raises on a 200 reply that is no model list
+        # (a proxy's page): either way the list is not there.
+        log.warning("AI models: the list could not be loaded", exc_info=exc)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, MODELS_NOT_LOADED) from exc
+    out: list[AiModelOut] = []
+    for model in listed:
+        caps = getattr(model, "capabilities", None)
+        current = getattr(model, "lifecycle", None) == "active"
+        if not current or not _supports(caps, "image_input"):
+            continue
+        model_id = getattr(model, "id", None)
+        if not isinstance(model_id, str) or not model_id:
+            continue
+        name = getattr(model, "display_name", None)
+        price, known = TABLE.price_of(model_id)
+        out.append(
+            AiModelOut(
+                id=model_id,
+                name=name if isinstance(name, str) and name else model_id,
+                web_search=_supports(caps, "server_tools", "web_search"),
+                input_usd_per_mtok=price.rates.input if known else None,
+                output_usd_per_mtok=price.rates.output if known else None,
+            )
+        )
+    if not out:
+        # An empty picker would say nothing. A key always has models, so this is a reply in
+        # a shape this version does not read.
+        log.warning("AI models: none of the %d models listed can be offered", len(listed))
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, MODELS_NOT_LOADED)
+    return out

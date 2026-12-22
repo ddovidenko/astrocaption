@@ -15,7 +15,7 @@ NODE_MODULES := frontend/node_modules/.install-stamp
 DEV_UNIT_ACTIVE := [ -d /run/systemd/system ] && systemctl is-active --quiet astrocaption-dev \
   && [ "$$INVOCATION_ID" != "$$(systemctl show astrocaption-dev -p InvocationID --value)" ]
 
-.PHONY: help install force-reinstall lock audit runtime-eol ai-prices ai-prices-check dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe tile-measure names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
+.PHONY: help install force-reinstall lock audit runtime-eol ai-prices ai-prices-check record-ai-fixtures dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe tile-measure names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
 
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -212,6 +212,10 @@ e2e-fixture: $(VENV)/.installed ## Regenerate frontend/e2e/fixtures/field.jpg (3
 record-fixtures: $(VENV)/.installed ## Record nova fixtures from a real solve: make record-fixtures IMAGE=path.jpg [OUT=backend/tests/fixtures/nova-narrow]
 	@test -n "$(IMAGE)" || { echo "usage: make record-fixtures IMAGE=path/to/image.jpg [OUT=dir]"; exit 2; }
 	cd backend && .venv/bin/python scripts/record_nova_fixtures.py "$(abspath $(IMAGE))" $(if $(OUT),"$(abspath $(OUT))",)
+
+record-ai-fixtures: $(VENV)/.installed ## Record real Claude answers into backend/tests/fixtures/ai/ (network, spends on the key in ANTHROPIC_API_KEY): make record-ai-fixtures DATA=data IMAGE=<image id> [OUT=dir]
+	@test -n "$(DATA)" -a -n "$(IMAGE)" || { echo "usage: make record-ai-fixtures DATA=<data dir> IMAGE=<image id> [OUT=dir]"; exit 2; }
+	cd backend && .venv/bin/python -m scripts.record_ai_fixtures "$(abspath $(DATA))" "$(IMAGE)" $(if $(OUT),"$(abspath $(OUT))",)
 
 e2e: install ## Browser smoke test: built frontend + uvicorn on a scratch data dir + a fake nova + the Vite dev proxy
 	$(NPM) run build
