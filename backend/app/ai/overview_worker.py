@@ -1,0 +1,236 @@
+"""The background writing of AI overviews (#385).
+
+One overview at a time. The queue is the ``queued`` rows of ``ai_overviews``, oldest first,
+so it survives a restart; routes and hooks only add to it. Nothing here is reachable from a
+public route: a visitor can never start a run.
+
+A run starts only while the feature is on, the public gallery is on, the image is published
+with an export, and the month's spend is under the budget. Every Claude response is put on
+the books as it is reported, whether or not its run comes to anything.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+from ..config import Settings, SettingsSource
+from ..db import Database
+from ..storage import render_dir
+from . import budget
+from .facts import drawn_facts, labels_key
+from .prices import Usage
+from .writer import (
+    FAILURE_SENTENCES,
+    FailureCode,
+    OverviewFailure,
+    OverviewWriter,
+    WriteRequest,
+    Written,
+)
+
+log = logging.getLogger(__name__)
+
+#: How long after a failed run the photo is tried once more. Read when the retry is scheduled.
+RETRY_DELAY_SECONDS: float = 300
+#: Runs a job may start before it is given up: the first and its one retry.
+MAX_ATTEMPTS = 2
+
+#: The worker's own failure: what the export drew is not known, or its picture is gone.
+NEEDS_EXPORT = "needs_export"
+SENTENCES: dict[str, str] = {
+    **dict[str, str](FAILURE_SENTENCES),
+    NEEDS_EXPORT: "Export this image again to write its overview.",
+}
+#: Why nothing is being written at the moment, when it is not the account's doing.
+HELD_SENTENCES: dict[str, str] = {
+    "off": "AI overviews are switched off.",
+    "gallery_off": "Waiting for the public gallery to be switched on.",
+    "budget": "Waiting for next month's budget.",
+}
+
+
+def sentence(code: str | None) -> str:
+    """What the owner is told for a stored failure code. A code this build does not know (a
+    newer build wrote it) reads as the general sentence, never as itself."""
+    return SENTENCES.get(code or "", SENTENCES["other"])
+
+
+def held_sentence(held: str) -> str:
+    return HELD_SENTENCES.get(held) or sentence(held)
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.astimezone(UTC).replace(microsecond=0).isoformat()
+
+
+class OverviewWorker:
+    def __init__(
+        self,
+        db: Database,
+        settings: SettingsSource | Settings,
+        writer: OverviewWriter,
+        *,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self.db = db
+        self._source = (
+            settings if isinstance(settings, SettingsSource) else SettingsSource(settings)
+        )
+        self._writer = writer
+        self._now = now
+        #: The account failure the queue is paused for. In memory: a restart tries again.
+        self._paused: FailureCode | None = None
+
+    @property
+    def settings(self) -> Settings:
+        return self._source.current()
+
+    # -- what holds the queue ---------------------------------------------------------
+
+    def held(self) -> str | None:
+        """Why no run may start now, or None: ``off``, ``gallery_off``, an account failure's
+        code, or ``budget``."""
+        settings = self.settings
+        if not settings.ai_overview_on:
+            return "off"
+        if not settings.public_gallery_enabled:
+            return "gallery_off"  # nobody could read it (as with gallery copies, #341)
+        if self._paused is not None:
+            return self._paused
+        if not budget.under_budget(settings, self.db, self._now()):
+            return "budget"
+        return None
+
+    @property
+    def notice(self) -> str | None:
+        """The account failure the whole queue waits on, as its sentence."""
+        return None if self._paused is None else FAILURE_SENTENCES[self._paused]
+
+    # -- one run ------------------------------------------------------------------------
+
+    async def process(self, image_id: str) -> bool:
+        """Write the queued overview of one image. Whether its row moved: False leaves it
+        exactly as it was (the image is gone or not published, or the job is not queued)."""
+        settings = self.settings
+        rec = self.db.get_image(image_id)
+        if rec is None or not rec.published:
+            return False
+        facts = drawn_facts(self.db, rec)
+        if facts is None:
+            log.info("AI overview of %s: what its export drew is not known", image_id)
+            return self.db.fail_overview(image_id, NEEDS_EXPORT)
+        if not facts:
+            self.db.drop_overview_job(image_id)  # nothing labelled: nothing to write about
+            return True
+        try:
+            preview = render_dir(settings, image_id) / "annotated_preview.jpg"
+            picture = await asyncio.to_thread(preview.read_bytes)
+        except OSError as exc:
+            log.warning("AI overview of %s: its annotated preview does not read: %s", image_id, exc)
+            return self.db.fail_overview(image_id, NEEDS_EXPORT)
+        key = labels_key(facts)
+        if not self.db.start_overview(image_id, key):
+            return False
+        model, web_search = settings.ai_overview_model, settings.ai_overview_web_search
+        request = WriteRequest(
+            api_key=settings.anthropic_api_key,
+            model=model,
+            web_search=web_search,
+            picture=picture,
+            facts=facts,
+            calibration=rec.calibration,
+        )
+
+        def on_usage(used_model: str, usage: Usage, completed: bool, exact: bool) -> None:
+            self._charge(image_id, used_model, usage, completed=completed, exact=exact)
+
+        log.info("AI overview of %s: writing with %s", image_id, model)
+        try:
+            written = await self._writer.write(request, on_usage)
+        except asyncio.CancelledError:
+            # Shutting down. The writer has reported what the response used; the photo is
+            # not to blame, so it keeps its attempt.
+            self.db.release_overview(image_id)
+            raise
+        except OverviewFailure as failure:
+            self._failed(image_id, model, failure)
+        except Exception:
+            # The writer promises fixed failures only; this is a mistake of ours.
+            log.exception("AI overview of %s: the run broke", image_id)
+            self._failed(image_id, model, OverviewFailure("other"))
+        else:
+            self._landed(image_id, key, written, web_search)
+        return True
+
+    def _charge(
+        self, image_id: str, model: str, usage: Usage, *, completed: bool, exact: bool
+    ) -> None:
+        budget.record(
+            self.db,
+            image_id=image_id,
+            model=model,
+            usage=usage,
+            completed=completed,
+            exact=exact,
+            now=self._now(),
+        )
+
+    def _landed(self, image_id: str, key: str, written: Written, web_search: bool) -> None:
+        stored = self.db.finish_overview(
+            image_id,
+            labels_key=key,
+            markdown=written.markdown,
+            blocks_json=json.dumps([b.model_dump() for b in written.overview.blocks]),
+            sources_json=json.dumps([s.model_dump() for s in written.overview.sources]),
+            model=written.model,
+            web_search=web_search,
+            written_at=_stamp(self._now()),
+        )
+        if not stored:
+            log.info("AI overview of %s: its image went away during the run", image_id)
+            return
+        log.info("AI overview of %s: written", image_id)
+        # An export during the run drew other labels: the text is already behind.
+        rec = self.db.get_image(image_id)
+        if rec is not None and rec.published:
+            facts = drawn_facts(self.db, rec)
+            if facts and labels_key(facts) != key:
+                self.db.queue_overview(image_id, _stamp(self._now()))
+
+    def _failed(self, image_id: str, model: str, failure: OverviewFailure) -> None:
+        if failure.partial is not None:
+            # A response that was under way when the run died and was never reported.
+            try:
+                self._charge(
+                    image_id, model, failure.partial, completed=False, exact=failure.partial_exact
+                )
+            except Exception:
+                log.exception(
+                    "AI overview of %s: the usage of its last response could not be recorded"
+                    " (%s, exact=%s)",
+                    image_id,
+                    failure.partial,
+                    failure.partial_exact,
+                )
+        if failure.account:
+            # The next photo would fail the same way: the queue waits, and this photo has
+            # not used up an attempt.
+            log.warning("AI overviews paused: %s", failure.code)
+            self._paused = failure.code
+            self.db.release_overview(image_id)
+            return
+        row = self.db.get_overview(image_id)
+        if row is None:
+            return  # deleted during the run
+        # A run that timed out is not tried again by itself: the slow ones are the dear ones.
+        if failure.code == "timed_out" or row.attempts >= MAX_ATTEMPTS:
+            log.warning("AI overview of %s: given up (%s)", image_id, failure.code)
+            self.db.fail_overview(image_id, failure.code)
+        else:
+            later = self._now() + timedelta(seconds=RETRY_DELAY_SECONDS)
+            log.info("AI overview of %s: failed (%s); one more try later", image_id, failure.code)
+            self.db.retry_overview(image_id, _stamp(later))

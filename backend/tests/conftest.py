@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import random
 import time
@@ -339,3 +340,14 @@ def publish_exported(
 
 def make_tile_worker(settings: Settings, db: Database) -> TileWorker:
     return TileWorker(db, settings, asyncio.Lock())
+
+
+def ai_settings(settings: Settings, **more: Any) -> Settings:
+    """``settings`` with the AI overview on and a key saved (#385)."""
+    return dataclasses.replace(settings, anthropic_api_key="k", ai_overview_enabled=True, **more)
+
+
+def make_overview_worker(settings: Settings, db: Database, writer: Any, **kwargs: Any) -> Any:
+    from app.ai.overview_worker import OverviewWorker
+
+    return OverviewWorker(db, settings, writer, **kwargs)
