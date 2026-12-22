@@ -193,6 +193,18 @@ export interface ConfigOut {
   catalogues_show_completion: boolean
   /** Visitors see the app's version, in the header and in the health answer (#384). */
   show_version: boolean
+  /** The AI overview (#385). The Claude key is write-only: only its presence is reported. */
+  anthropic_api_key_set: boolean
+  ai_overview_enabled: boolean
+  ai_overview_model: string
+  ai_overview_web_search: boolean
+  ai_overview_signed_in_only: boolean
+  /** US dollars per calendar month (UTC). */
+  ai_overview_monthly_budget_usd: number
+  /** The date of the price table the costs are worked out from. */
+  ai_prices_as_of: string
+  /** This month's real spend; `average_usd` is null while no overview has been written. */
+  ai_usage: { month_spend_usd: number; overviews_this_month: number; average_usd: number | null }
 }
 
 export interface UploadSessionOut {

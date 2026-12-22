@@ -8,6 +8,7 @@ import os
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app import __version__
+from app.ai.budget import record
+from app.ai.prices import TABLE, Usage
 from app.api.errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_error, write_failure_message
 from app.config import CONFIG_NOT_JSON, CONFIG_UNREADABLE, ConfigError
 from tests.conftest import env_app_client, login
@@ -815,3 +818,131 @@ def test_the_watermark_sample_is_set_in_the_font_asked_for(
         )
         assert gone.status_code == 422
         assert gone.json() == {"detail": "watermark_font is not a bundled font."}
+
+
+# AI overview settings (#385)
+
+
+def test_ai_settings_are_reported_saved_and_strict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        body = client.get("/api/config").json()
+        assert body["anthropic_api_key_set"] is False and body["ai_overview_enabled"] is False
+        assert body["ai_overview_model"] == "claude-sonnet-5-6"
+        assert body["ai_overview_web_search"] is True
+        assert body["ai_overview_signed_in_only"] is False
+        assert body["ai_overview_monthly_budget_usd"] == 5
+        assert body["ai_prices_as_of"] == TABLE.as_of
+        assert body["ai_usage"] == {
+            "month_spend_usd": 0,
+            "overviews_this_month": 0,
+            "average_usd": None,
+        }
+        saved = client.put(
+            "/api/config",
+            json={
+                "ai_overview_enabled": True,
+                "ai_overview_model": " claude-opus-5-6 ",
+                "ai_overview_web_search": False,
+                "ai_overview_signed_in_only": True,
+                "ai_overview_monthly_budget_usd": 12.5,
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["ai_overview_model"] == "claude-opus-5-6"
+        assert saved.json()["ai_overview_enabled"] is True
+        assert saved.json()["ai_overview_web_search"] is False
+        assert saved.json()["ai_overview_signed_in_only"] is True
+        on_disk = read_config(tmp_path)
+        assert on_disk["ai_overview_monthly_budget_usd"] == 12.5
+        assert on_disk["ai_overview_model"] == "claude-opus-5-6"
+        assert (
+            client.put("/api/config", json={"ai_overview_monthly_budget_usd": 0}).json()[
+                "ai_overview_monthly_budget_usd"
+            ]
+            == 0
+        )
+        for bad in (
+            {"ai_overview_enabled": "yes"},
+            {"ai_overview_enabled": None},
+            {"ai_overview_web_search": 1},
+            {"ai_overview_signed_in_only": None},
+            {"ai_overview_model": "has space"},
+            {"ai_overview_model": ""},
+            {"ai_overview_model": None},
+            {"ai_overview_model": "x" * 101},
+            {"ai_overview_monthly_budget_usd": -1},
+            {"ai_overview_monthly_budget_usd": 1001},
+            {"ai_overview_monthly_budget_usd": None},
+            {"ai_overview_monthly_budget_usd": "five"},
+        ):
+            assert client.put("/api/config", json=bad).status_code == 422, bad
+        assert read_config(tmp_path)["ai_overview_model"] == "claude-opus-5-6"  # nothing changed
+
+
+def test_the_claude_key_is_write_only_and_a_blank_clears_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        with caplog.at_level(logging.DEBUG):
+            saved = client.put("/api/config", json={"anthropic_api_key": "  sk-ant-SECRET  "})
+            fetched = client.get("/api/config")
+        assert saved.status_code == 200 and saved.json()["anthropic_api_key_set"] is True
+        assert read_config(tmp_path)["anthropic_api_key"] == "sk-ant-SECRET"
+        assert "SECRET" not in saved.text and "SECRET" not in fetched.text
+        assert "anthropic_api_key" not in saved.json()
+        assert "SECRET" not in caplog.text
+        blank = client.put("/api/config", json={"anthropic_api_key": "   "})
+        assert blank.json()["anthropic_api_key_set"] is False
+        assert "anthropic_api_key" not in read_config(tmp_path)
+        client.put("/api/config", json={"anthropic_api_key": "k"})
+        cleared = client.put("/api/config", json={"anthropic_api_key": None})
+        assert cleared.json()["anthropic_api_key_set"] is False
+        # Another field's save leaves the key alone.
+        client.put("/api/config", json={"anthropic_api_key": "k2"})
+        client.put("/api/config", json={"ai_overview_enabled": True})
+        assert read_config(tmp_path)["anthropic_api_key"] == "k2"
+
+
+def test_an_env_claude_key_is_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with owner_client(tmp_path, monkeypatch, ANTHROPIC_API_KEY="env-SECRET") as client:
+        body = client.get("/api/config").json()
+        assert body["anthropic_api_key_set"] is True and "anthropic_api_key" in body["locked"]
+        assert body["locked_by"]["anthropic_api_key"] == "ANTHROPIC_API_KEY"
+        with caplog.at_level(logging.DEBUG):
+            refused = client.put("/api/config", json={"anthropic_api_key": "other-SECRET"})
+        assert refused.status_code == 422
+        assert "SECRET" not in refused.text and "SECRET" not in caplog.text
+        assert "anthropic_api_key" not in read_config(tmp_path)
+
+
+def test_the_months_ai_usage_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        usage = Usage(input_tokens=137_619, output_tokens=3_464, searches=4)
+        record(
+            client.app.state.db,  # type: ignore[attr-defined]
+            image_id=None,
+            model="claude-sonnet-5-6",
+            usage=usage,
+            completed=True,
+            now=datetime.now(UTC),
+        )
+        assert client.get("/api/config").json()["ai_usage"] == {
+            "month_spend_usd": 0.3499,
+            "overviews_this_month": 1,
+            "average_usd": 0.3499,
+        }
+
+
+def test_the_public_routes_say_nothing_about_ai(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        client.put("/api/config", json={"anthropic_api_key": "k", "ai_overview_enabled": True})
+        client.cookies.clear()
+        health = client.get("/api/health").text
+        assert "ai_" not in health and "anthropic" not in health
+        assert client.get("/api/config").status_code == 401

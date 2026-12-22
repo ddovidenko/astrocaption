@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+from datetime import UTC, datetime
 from functools import partial
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from PIL import Image
 
+from ..ai.budget import month_usage
+from ..ai.prices import TABLE
 from ..config import (
     DEFAULT_WATERMARK_FONT,
     Settings,
@@ -19,7 +22,14 @@ from ..config import (
 )
 from ..db import Database
 from ..fonts import list_fonts, resolve_font_file
-from ..models import ConfigOut, ConfigUpdate, StyleConfig, StyleDefaults, WatermarkSample
+from ..models import (
+    AiUsageOut,
+    ConfigOut,
+    ConfigUpdate,
+    StyleConfig,
+    StyleDefaults,
+    WatermarkSample,
+)
 from ..tile_worker import TileWorker
 from ..watermark import Watermark, active_watermark, draws, stamp, watermark_digest
 from ..worker import SolveWorker
@@ -39,7 +49,17 @@ def style_defaults() -> dict[str, object]:
     return STYLE_DEFAULTS.model_dump()
 
 
-def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
+def _ai_usage(db: Database) -> AiUsageOut:
+    month = month_usage(db, datetime.now(UTC))
+    average = month.average_usd
+    return AiUsageOut(
+        month_spend_usd=round(month.spend_usd, 4),
+        overviews_this_month=month.overviews,
+        average_usd=None if average is None else round(average, 4),
+    )
+
+
+def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigOut:
     return ConfigOut(
         solve_timeout_seconds=worker.timeout,
         site_title=settings.site_title,
@@ -55,6 +75,14 @@ def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
         show_version=settings.show_version,
         catalogues_show_completion=settings.catalogues_show_completion,
         nova_api_key_set=settings.nova_api_key_set,
+        anthropic_api_key_set=settings.anthropic_api_key_set,
+        ai_overview_enabled=settings.ai_overview_enabled,
+        ai_overview_model=settings.ai_overview_model,
+        ai_overview_web_search=settings.ai_overview_web_search,
+        ai_overview_signed_in_only=settings.ai_overview_signed_in_only,
+        ai_overview_monthly_budget_usd=settings.ai_overview_monthly_budget_usd,
+        ai_prices_as_of=TABLE.as_of,
+        ai_usage=_ai_usage(db),
         default_style=dict(settings.default_style),
         min_label_radius_percent=settings.min_label_radius_percent,
         style_defaults=STYLE_DEFAULTS,
@@ -64,8 +92,8 @@ def config_out(settings: Settings, worker: SolveWorker) -> ConfigOut:
 
 
 @router.get("/config")
-async def get_config(settings: SettingsDep, worker: WorkerDep) -> ConfigOut:
-    return config_out(settings, worker)
+async def get_config(settings: SettingsDep, worker: WorkerDep, db: DbDep) -> ConfigOut:
+    return config_out(settings, worker, db)
 
 
 def _locked_message(locked: list[str], settings: Settings) -> str:
@@ -139,9 +167,19 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["show_version"] = body.show_version
     if body.min_label_radius_percent is not None:
         updates["min_label_radius_percent"] = body.min_label_radius_percent
-    if "nova_api_key" in body.model_fields_set:  # only here does an explicit null mean something
-        key = (body.nova_api_key or "").strip()
-        updates["nova_api_key"] = key or None  # null (or blank) clears the key
+    # Only for the two keys does an explicit null mean something: it (or a blank) clears the key.
+    for secret in ("nova_api_key", "anthropic_api_key"):
+        if secret in body.model_fields_set:
+            updates[secret] = (getattr(body, secret) or "").strip() or None
+    for name in (
+        "ai_overview_enabled",
+        "ai_overview_model",
+        "ai_overview_web_search",
+        "ai_overview_signed_in_only",
+        "ai_overview_monthly_budget_usd",
+    ):
+        if (value := getattr(body, name)) is not None:
+            updates[name] = value
     if body.default_style is not None:
         overrides = body.default_style.overrides()
         font = overrides.get("font_file")
@@ -247,10 +285,11 @@ async def put_config(
     settings: SettingsDep,
     worker: WorkerDep,
     tile_worker: TileWorkerDep,
+    db: DbDep,
 ) -> ConfigOut:
     updates = _updates_for(body, settings)
     if not updates:  # nothing to change: never rewrite the file that holds the secrets
-        return config_out(settings, worker)
+        return config_out(settings, worker, db)
     source: SettingsSource = request.app.state.settings_source
     lock: asyncio.Lock = request.app.state.config_write_lock
     async with lock:  # two saves (or a save and setup) must not read-modify-write over each other
@@ -278,4 +317,4 @@ async def put_config(
     if fresh.config_error is not None:  # the write landed, the file no longer parses
         log.error("config.json unusable immediately after a write: %s", fresh.config_error)
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, CONFIG_SAVED_BUT_UNREADABLE)
-    return config_out(fresh, worker)
+    return config_out(fresh, worker, db)

@@ -759,6 +759,15 @@ collection_entries (per image; which catalogue entries it has photographed, #302
   collection    text  (messier|caldwell|sharpless|barnard)
   designation   text  (as in collections.json: M 42, C 14, Sh2-155, B 33)
   labelled      int   (1 photographed; 0 in frame with the label off, #307, schema 10)
+
+ai_usage (one row per Claude API response, #385, schema 11; the monthly budget is its sum)
+  at            text  (UTC, to the second)
+  image_id      text? (no foreign key: the spend stays on the books after the image is deleted)
+  model         text
+  input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, searches   int
+  cost_usd      real  (priced from backend/app/ai/prices.json when the response arrived)
+  estimated     int   (1: the response reported no usage and the cost is a stand-in)
+  completed     int   (1 on the response that finished an overview)
 ```
 
 A `collection_entries` row with `labelled = 1` means the image has an enabled label on an object that carries the
@@ -814,6 +823,23 @@ that opens in a new tab. Off, a signed-out page has no version and no link, and 
 answers a signed-out request with `version: null`, since the header reads it from there and a
 version hidden on the page alone would still be one request away. The owner, signed in, always
 sees it.
+
+**The AI overview's settings (#385).** Design: `docs/superpowers/specs/2026-12-22-ai-overview-design.md`.
+The settings, the price table and the usage record exist; nothing writes or shows an overview
+yet. `anthropic_api_key` (a secret like the nova key: env `ANTHROPIC_API_KEY` sets and locks
+it, and it is only ever reported as set or not), `ai_overview_enabled` (default false),
+`ai_overview_model` (default `claude-sonnet-5-6`; any model id of up to 100 lower-case
+letters, digits, dots and hyphens), `ai_overview_web_search` (default true),
+`ai_overview_signed_in_only` (default false) and `ai_overview_monthly_budget_usd` (default 5;
+0 to 1000). The feature is on only with the switch on and a key set. The three switches take a
+JSON boolean only. A value in `config.json` that does not fit is ignored with a warning that
+names the key, and the default applies; a budget outside 0 to 1000 is not clamped, so a typo
+cannot become a $1000 cap. The budget is per calendar month in UTC and is held against the sum
+of `ai_usage.cost_usd`. Costs come from `backend/app/ai/prices.json`, a table of Anthropic's
+published prices (the Models API carries none): `make ai-prices` rebuilds it from the pricing
+page and `make ai-prices-check`, a weekly step of `audit.yml`, fails when the two differ. A
+model the table does not know is priced at its dearest model, and a dated model id takes its
+base model's price.
 
 ## 8. API (all JSON, `/api/...`)
 
@@ -906,10 +932,16 @@ Owner (cookie session):
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
   watermark_font,
   catalogues_show_missing, catalogues_show_completion, show_version,
+  anthropic_api_key_set, ai_overview_enabled, ai_overview_model, ai_overview_web_search,
+  ai_overview_signed_in_only, ai_overview_monthly_budget_usd, ai_prices_as_of,
+  ai_usage {month_spend_usd, overviews_this_month, average_usd},
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
   (env-only knobs). The two `catalogues_` fields, `show_version`, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
-  before switching the watermark on.`).
+  before switching the watermark on.`). `PUT` takes `anthropic_api_key` as it takes
+  `nova_api_key` (write-only; null or blank clears it) and the five `ai_overview_` settings
+  (§ 7); `ai_prices_as_of` and `ai_usage` are read-only, `average_usd` is null until an overview
+  has been written this month, and money is rounded to four places.
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is

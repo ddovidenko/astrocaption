@@ -806,6 +806,15 @@ class StyleDefaults(BaseModel):
     name_preference: NamePreference
 
 
+class AiUsageOut(BaseModel):
+    """What the AI overview has cost this calendar month (UTC), from real usage (#385)."""
+
+    month_spend_usd: float
+    overviews_this_month: int
+    #: The month's spend over the overviews it bought; null when it bought none.
+    average_usd: float | None
+
+
 class ConfigOut(BaseModel):
     """Owner-facing settings. The nova key is write-only: only its presence is reported."""
 
@@ -836,6 +845,16 @@ class ConfigOut(BaseModel):
     catalogues_show_completion: bool
     #: Visitors see the app's version, in the header and in ``/api/health`` (#384).
     show_version: bool
+    #: The AI overview (#385). The Claude key is write-only, as the nova key is.
+    anthropic_api_key_set: bool
+    ai_overview_enabled: bool
+    ai_overview_model: str
+    ai_overview_web_search: bool
+    ai_overview_signed_in_only: bool
+    ai_overview_monthly_budget_usd: float
+    #: The date of the price table the costs are worked out from.
+    ai_prices_as_of: str
+    ai_usage: AiUsageOut
 
 
 class WatermarkSample(BaseModel):
@@ -927,6 +946,22 @@ class ConfigUpdate(BaseModel):
     catalogues_show_completion: StrictBool | None = None
     #: Whether visitors are told the app's version (#384). Strict, as above.
     show_version: StrictBool | None = None
+    #: The AI overview (#385). The key behaves as ``nova_api_key``: null or blank clears it.
+    anthropic_api_key: str | None = Field(default=None, max_length=300)
+    ai_overview_enabled: StrictBool | None = None
+    ai_overview_model: (
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, pattern=r"^[a-z0-9][a-z0-9.\-]{0,99}$"),
+        ]
+        | None
+    ) = None
+    ai_overview_web_search: StrictBool | None = None
+    ai_overview_signed_in_only: StrictBool | None = None
+    #: US dollars per calendar month; 0 means nothing is written.
+    ai_overview_monthly_budget_usd: float | None = Field(
+        default=None, ge=0, le=1000, allow_inf_nan=False
+    )
     #: Publishes the originals of published images as zoom tiles (#303). Strict, as above.
     public_plain_zoom: StrictBool | None = None
     #: The watermark on visitor copies (#303). The text may be empty (no text); it cannot be
@@ -955,6 +990,11 @@ class ConfigUpdate(BaseModel):
         "catalogues_show_missing",
         "catalogues_show_completion",
         "show_version",
+        "ai_overview_enabled",
+        "ai_overview_model",
+        "ai_overview_web_search",
+        "ai_overview_signed_in_only",
+        "ai_overview_monthly_budget_usd",
         "public_plain_zoom",
         "watermark_enabled",
         "watermark_text",

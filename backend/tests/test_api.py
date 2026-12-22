@@ -85,6 +85,14 @@ def test_health_and_fonts(client: TestClient) -> None:
         "catalogues_show_missing": False,
         "catalogues_show_completion": True,
         "show_version": True,
+        "anthropic_api_key_set": False,
+        "ai_overview_enabled": False,
+        "ai_overview_model": "claude-sonnet-5-6",
+        "ai_overview_web_search": True,
+        "ai_overview_signed_in_only": False,
+        "ai_overview_monthly_budget_usd": 5.0,
+        "ai_prices_as_of": "2026-12-22",
+        "ai_usage": {"month_spend_usd": 0.0, "overviews_this_month": 0, "average_usd": None},
     }
     fonts = client.get("/api/fonts").json()
     assert len(fonts) == 24
