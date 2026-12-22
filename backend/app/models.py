@@ -778,7 +778,8 @@ class HealthOut(BaseModel):
     """Public: safe for the Docker healthcheck and the logged-out page."""
 
     status: Literal["ok"] = "ok"
-    version: str
+    #: None for a visitor while the owner has ``show_version`` off (#384); the owner always gets it.
+    version: str | None
     site_title: str
     setup_required: bool
     authenticated: bool
@@ -833,6 +834,8 @@ class ConfigOut(BaseModel):
     #: catalogue's total and percentage.
     catalogues_show_missing: bool
     catalogues_show_completion: bool
+    #: Visitors see the app's version, in the header and in ``/api/health`` (#384).
+    show_version: bool
 
 
 class WatermarkSample(BaseModel):
@@ -922,6 +925,8 @@ class ConfigUpdate(BaseModel):
     #: The visitor's Catalogues pages (#302). Strict: only a JSON true or false.
     catalogues_show_missing: StrictBool | None = None
     catalogues_show_completion: StrictBool | None = None
+    #: Whether visitors are told the app's version (#384). Strict, as above.
+    show_version: StrictBool | None = None
     #: Publishes the originals of published images as zoom tiles (#303). Strict, as above.
     public_plain_zoom: StrictBool | None = None
     #: The watermark on visitor copies (#303). The text may be empty (no text); it cannot be
@@ -949,6 +954,7 @@ class ConfigUpdate(BaseModel):
         "min_label_radius_percent",
         "catalogues_show_missing",
         "catalogues_show_completion",
+        "show_version",
         "public_plain_zoom",
         "watermark_enabled",
         "watermark_text",

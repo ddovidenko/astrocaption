@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import __version__
 from app.api.errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_error, write_failure_message
 from app.config import CONFIG_NOT_JSON, CONFIG_UNREADABLE, ConfigError
 from tests.conftest import env_app_client, login
@@ -477,6 +478,36 @@ def test_catalogue_settings_are_reported_saved_and_reject_null(
         for bad in (None, "yes", 1):
             for key in ("catalogues_show_missing", "catalogues_show_completion"):
                 assert client.put("/api/config", json={key: bad}).status_code == 422, (key, bad)
+
+
+def test_show_version_off_hides_the_version_from_visitors_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#384: the header's version reads `/api/health`, so that is where it is withheld."""
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert client.get("/api/config").json()["show_version"] is True
+        saved = client.put("/api/config", json={"show_version": False})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["show_version"] is False
+        assert read_config(tmp_path)["show_version"] is False
+        # The owner still sees which version runs.
+        assert client.get("/api/health").json()["version"] == __version__
+        client.cookies.clear()
+        health = client.get("/api/health").json()
+        assert health["authenticated"] is False
+        assert health["version"] is None
+        assert __version__ not in client.get("/api/health").text
+        assert client.head("/api/health").status_code == 200  # the uptime probe still passes
+
+
+def test_show_version_on_tells_visitors_and_is_strict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        for bad in (None, "no", 0):
+            assert client.put("/api/config", json={"show_version": bad}).status_code == 422, bad
+        client.cookies.clear()
+        assert client.get("/api/health").json()["version"] == __version__
 
 
 def test_plain_zoom_is_reported_saved_and_strict(

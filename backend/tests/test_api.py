@@ -84,6 +84,7 @@ def test_health_and_fonts(client: TestClient) -> None:
         "min_label_radius_percent": 0.4,
         "catalogues_show_missing": False,
         "catalogues_show_completion": True,
+        "show_version": True,
     }
     fonts = client.get("/api/fonts").json()
     assert len(fonts) == 24

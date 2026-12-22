@@ -140,6 +140,9 @@ class Settings:
     watermark_font: str = DEFAULT_WATERMARK_FONT
     # What a visitor's Catalogues pages show (#302); config.json only, no environment override.
     catalogues_show_missing: bool = False  # entries nobody has photographed yet
+    #: Visitors see the app's version (the header's link to the project, and `/api/health`).
+    #: The owner always does (#384).
+    show_version: bool = True
     catalogues_show_completion: bool = True  # each catalogue's total and percentage
     nova_base_url: str = DEFAULT_NOVA_BASE_URL
     # The two solve knobs are process-level: read once at start from the environment, never
@@ -516,6 +519,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         watermark_corner=_watermark_corner(cfg),
         watermark_font=_watermark_font(cfg),
         catalogues_show_missing=_bool_from_config(cfg, "catalogues_show_missing", default=False),
+        show_version=_bool_from_config(cfg, "show_version", default=True),
         catalogues_show_completion=_bool_from_config(
             cfg, "catalogues_show_completion", default=True
         ),

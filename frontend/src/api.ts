@@ -63,7 +63,8 @@ export interface ImageOut {
 
 export interface HealthOut {
   status: 'ok'
-  version: string
+  /** Null for a visitor while the owner keeps the version to themselves (#384). */
+  version: string | null
   site_title: string
   setup_required: boolean
   authenticated: boolean
@@ -190,6 +191,8 @@ export interface ConfigOut {
   /** What a visitor's Catalogues pages show (#302). */
   catalogues_show_missing: boolean
   catalogues_show_completion: boolean
+  /** Visitors see the app's version, in the header and in the health answer (#384). */
+  show_version: boolean
 }
 
 export interface UploadSessionOut {
@@ -216,6 +219,7 @@ export interface ConfigUpdate {
   min_label_radius_percent?: number
   catalogues_show_missing?: boolean
   catalogues_show_completion?: boolean
+  show_version?: boolean
 }
 
 export interface FontOut {

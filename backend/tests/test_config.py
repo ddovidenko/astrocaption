@@ -579,6 +579,20 @@ def test_a_catalogue_setting_that_is_not_a_boolean_keeps_its_default(
     assert "SECRET" not in caplog.text
 
 
+def test_show_version_is_on_unless_the_file_says_false(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert load_settings(env_for(tmp_path)).show_version is True
+    (tmp_path / "config.json").write_text(json.dumps({"show_version": False}))
+    s = load_settings(env_for(tmp_path))
+    assert s.show_version is False
+    assert s.locked_by == {}  # no environment variable pins it
+    (tmp_path / "config.json").write_text(json.dumps({"show_version": "SECRET"}))
+    with caplog.at_level(logging.WARNING):
+        assert load_settings(env_for(tmp_path)).show_version is True
+    assert "show_version" in caplog.text and "SECRET" not in caplog.text
+
+
 def test_plain_zoom_is_off_unless_the_file_says_true(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
