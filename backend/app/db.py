@@ -128,7 +128,8 @@ class ListFilter:
     #: One catalogue entry (#302): only images whose index holds it.
     entry: Entry | None = None
     #: Only these images (#333: the ones the tile worker names). None narrows nothing; an
-    #: empty set matches no row.
+    #: empty set matches no row. Read by `Database.list_images` alone, which is the only
+    #: caller ever handed one: the gallery's list, its neighbours and the counts ignore it.
     ids: frozenset[str] | None = None
 
 

@@ -18,7 +18,7 @@ from app.config import Settings, SettingsSource
 from app.db import Database
 from app.storage import render_dir
 from app.tile_worker import TileWorker
-from app.tiles import remove_all_tile_sets, tiles_dir
+from app.tiles import cut_tiles, remove_all_tile_sets, tiles_dir
 from tests.conftest import FakeSolver, login, make_client, make_tile_worker, publish_exported
 from tests.test_config_api import owner_client, read_config
 from tests.test_gallery import published_image, wait_idle
@@ -93,6 +93,68 @@ def test_a_job_queued_before_the_gallery_went_off_is_dropped(
     asyncio.run(run())
     assert copies(settings, rec.id) == []
     assert not worker._failed and not worker._retries
+
+
+def test_with_the_gallery_off_nothing_is_queued_and_nothing_is_stale(settings: Settings) -> None:
+    # #355: the two gates on their own. `_visible` would drop such a job when it is reached;
+    # these keep it from being queued, and from being looked for, in the first place.
+    db = Database(settings.db_path)
+    settings.ensure_dirs()
+    db.init()
+    rec = publish_exported(settings, db)
+    on = make_tile_worker(settings, db)
+    assert on._stale() == [rec.id]
+
+    async def run() -> None:
+        worker = TileWorker(db, off(settings), asyncio.Lock())
+        assert worker._stale() == []
+        assert worker.enqueue_stale() == 0
+        assert await worker.queue_stale() == 0
+        worker.enqueue(rec.id)
+        assert worker._queue.empty() and not worker._queued
+
+    asyncio.run(run())
+
+
+def test_the_gallery_switched_off_in_the_middle_of_a_cut_leaves_no_copies(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #355: a real cut is under way when the owner switches the gallery off. The cut finishes
+    # what it is writing, nothing further is cut, and the removal that waited takes it all.
+    db = Database(settings.db_path)
+    settings.ensure_dirs()
+    db.init()
+    on = dataclasses.replace(
+        settings, watermark_enabled=True, watermark_text="sky.example.test", public_plain_zoom=True
+    )
+    rec = publish_exported(on, db)
+    worker = make_tile_worker(on, db)
+    cuts: list[str] = []
+    loops: list[asyncio.AbstractEventLoop] = []
+
+    def cut_and_switch_off(*args: Any, **kwargs: Any) -> Any:
+        cuts.append("cut")
+        if len(cuts) == 1:
+            # What the config route does on such a save, from the loop's own thread.
+            worker._source = off(on)
+            loops[0].call_soon_threadsafe(worker.remove_gallery_copies_soon)
+        return cut_tiles(*args, **kwargs)
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", cut_and_switch_off)
+
+    async def run() -> None:
+        loops.append(asyncio.get_running_loop())
+        await worker.start()
+        worker.enqueue(rec.id)
+        await worker.drain()
+        await asyncio.gather(*worker._removals)
+        await worker.stop()
+
+    asyncio.run(run())
+    assert cuts == ["cut"]  # the unlabelled set was never started
+    assert copies(on, rec.id) == []
+    assert (render_dir(on, rec.id) / "annotated.jpg").is_file()  # the owner's export
+    assert worker._queue.empty() and not worker._queued
 
 
 # -- the switch itself ------------------------------------------------------------------
