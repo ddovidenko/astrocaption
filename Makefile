@@ -15,7 +15,7 @@ NODE_MODULES := frontend/node_modules/.install-stamp
 DEV_UNIT_ACTIVE := [ -d /run/systemd/system ] && systemctl is-active --quiet astrocaption-dev \
   && [ "$$INVOCATION_ID" != "$$(systemctl show astrocaption-dev -p InvocationID --value)" ]
 
-.PHONY: help install force-reinstall lock audit runtime-eol dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe tile-measure names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
+.PHONY: help install force-reinstall lock audit runtime-eol ai-prices ai-prices-check dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors safari-probe tile-measure names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
 
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -47,6 +47,12 @@ audit: $(VENV)/.installed ## Known vulnerabilities in the pinned backend require
 
 runtime-eol: $(VENV)/.installed ## Fail when the image's Node or Python is within 180 days of its end of life (network; audit.yml runs it weekly)
 	cd backend && .venv/bin/python scripts/check_runtime_eol.py
+
+ai-prices: $(VENV)/.installed ## Rebuild backend/app/ai/prices.json from Anthropic's pricing page (network)
+	cd backend && .venv/bin/python -m scripts.build_ai_prices
+
+ai-prices-check: $(VENV)/.installed ## Fail when Anthropic's pricing page and backend/app/ai/prices.json differ (network; audit.yml runs it weekly)
+	cd backend && .venv/bin/python -m scripts.build_ai_prices --check
 
 # What `npm ci` would install, as a hash: the lockfile without the project's own version (a
 # release bump changes nothing in node_modules) plus package.json's dependency ranges and
