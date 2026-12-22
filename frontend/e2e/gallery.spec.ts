@@ -36,6 +36,18 @@ test('publish, gallery hover, full view download, unpublish', async ({ page, bro
       await expect(overlay).toHaveAttribute('src', /\/api\/gallery\/.*\/files\/annotated-preview\?v=/)
       await expect.poll(() => overlay.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0)
 
+      // On a phone there is no hover, and one tap opens the viewer (#386): the list never makes
+      // a visitor tap twice to get to the picture.
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+      try {
+        const touch = await phone.newPage()
+        await touch.goto('/')
+        await touch.locator('.gallery-card', { hasText: 'Orion' }).tap()
+        await expect(touch).toHaveURL(new RegExp(`/gallery/${image!.id}$`))
+      } finally {
+        await phone.close()
+      }
+
       // Search (SPEC § 5.5): an object name finds the card space-insensitively, the query lands
       // in the URL, nonsense says so, and the URL alone reproduces the result.
       const search = pub.getByRole('searchbox', { name: 'Search the gallery' })
