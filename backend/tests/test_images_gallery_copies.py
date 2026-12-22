@@ -123,6 +123,33 @@ def test_retry_one_and_retry_all(
     assert client.get("/api/images/gallery-problems").json() == {"failed": 0, "preparing": 0}
 
 
+def test_a_retry_that_fails_again_is_back_under_not_ready_as_failed(
+    client: TestClient, sample_jpeg: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # #355: the owner is looking at the "not ready" list, presses Retry, and the disk is
+    # still full. The image never leaves that list: being made, then given up on again.
+    image = failed_image(client, sample_jpeg, monkeypatch)
+    attempts: list[int] = []
+
+    def still_full(*args: Any, **kwargs: Any) -> Any:
+        attempts.append(1)
+        raise OSError(28, "No space left on device", "/srv/data/renders/x")
+
+    monkeypatch.setattr(tile_worker, "cut_tiles", still_full)
+    retried = client.post(f"/api/images/{image['id']}/gallery-retry")
+    assert retried.status_code == 200 and retried.json()["gallery"] == PREPARING
+    wait_idle(client)
+    assert wait_for_gallery(client, image["id"], "failed") == FAILED
+    assert len(attempts) == 2  # the retry asked for, and its one automatic retry
+    listed = client.get("/api/images", params={"gallery": "not_ready"})
+    assert [(item["id"], item["gallery"]) for item in listed.json()["items"]] == [
+        (image["id"], FAILED)
+    ]
+    assert client.get("/api/images/gallery-problems").json() == {"failed": 1, "preparing": 0}
+    for secret in SECRETS:
+        assert secret not in listed.text
+
+
 def test_retry_all_queues_every_failed_image(
     client: TestClient, sample_jpeg: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -196,9 +223,9 @@ def test_unpublishing_forgets_the_failure(
     image = failed_image(client, sample_jpeg, monkeypatch)
     monkeypatch.setattr(tile_worker, "RETRY_DELAY_SECONDS", 60)
     assert set_published(client, image["id"], False).json()["gallery"] is None
-    worker = client.app.state.tile_worker  # type: ignore[attr-defined]
-    assert image["id"] not in worker._failed
+    # Remembered, it would be FAILED at once; forgotten, the publish queues it afresh.
     assert set_published(client, image["id"], True).json()["gallery"] == PREPARING
+    assert client.get("/api/images/gallery-problems").json() == {"failed": 0, "preparing": 1}
 
 
 def two_failed_then_the_newer_mended(
