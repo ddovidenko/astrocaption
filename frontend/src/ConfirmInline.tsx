@@ -41,10 +41,10 @@ export default function ConfirmInline({
   return (
     <span className="confirm" role="group" aria-label={confirmLabel}>
       <span id={questionId}>{question}</span>
-      <button className="danger" onClick={onConfirm} disabled={disabled} aria-describedby={questionId}>
+      <button type="button" className="danger" onClick={onConfirm} disabled={disabled} aria-describedby={questionId}>
         {confirmLabel}
       </button>
-      <button className="secondary" onClick={onCancel} disabled={disabled} autoFocus>
+      <button type="button" className="secondary" onClick={onCancel} disabled={disabled} autoFocus>
         Cancel
       </button>
     </span>
