@@ -889,7 +889,7 @@ async def export_image(
     after = _get_or_404(db, image_id)
     if after.published:
         tile_worker.enqueue(image_id)  # the viewer's tiles follow the export (#303)
-        ai_worker.on_published(after)  # and its AI overview, when the labels changed (#385)
+        ai_worker.on_exported(rec, after)  # and its AI overview, when the labels changed (#385)
     out = image_out(after, settings, len(objects), ann.content_hash)
     assert out.export_url and out.annotated_preview_url
     return ExportOut(

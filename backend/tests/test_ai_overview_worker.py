@@ -22,7 +22,7 @@ from app.ai.prices import Usage
 from app.ai.writer import FAILURE_SENTENCES, OverviewFailure
 from app.config import Settings
 from app.db import Database
-from app.models import OverviewRow
+from app.models import ImageRecord, OverviewRow
 from tests.ai_helpers import FACTS, MARKDOWN, FakeWriter, written
 from tests.conftest import (
     FakeSolver,
@@ -881,3 +881,72 @@ def test_an_early_cut_off_is_charged_at_least_what_an_overview_costs(
     exact, estimate = usage_rows(db)
     assert (exact["estimated"], estimate["estimated"]) == (0, 1)
     assert estimate["cost_usd"] == pytest.approx(0.28)  # the trial's figure with search on
+
+
+def _exported_again(db: Database, facts: list[LabelFact]) -> tuple[ImageRecord, ImageRecord]:
+    """The record before and after an export that drew ``facts``."""
+    before = db.get_image("img-1")
+    assert before is not None
+    db.update_image("img-1", {"exported_labels_json": facts_json(facts)})
+    after = db.get_image("img-1")
+    assert after is not None
+    return before, after
+
+
+def test_an_export_with_the_same_labels_writes_nothing_for_a_photo_with_no_overview(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db, at=None)  # published before the feature was switched on
+    worker = worker_for(settings, db, FakeWriter())
+    before, after = _exported_again(db, list(reversed(FACTS)))  # a new style, the same names
+    assert worker.on_exported(before, after) is False
+    assert db.get_overview("img-1") is None
+
+
+def test_an_export_with_other_labels_queues_a_photo_with_no_overview(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db, at=None)
+    worker = worker_for(settings, db, FakeWriter())
+    before, after = _exported_again(db, FACTS[:-1])
+    assert worker.on_exported(before, after) is True
+    assert row_of(db).state == "queued"
+
+
+def test_an_export_of_a_photo_whose_older_labels_are_not_known_writes_nothing(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db, facts=None, at=None)  # exported before the list was kept, edited since
+    db.update_image("img-1", {"exported_hash": "stale"})
+    worker = worker_for(settings, db, FakeWriter())
+    before, after = _exported_again(db, FACTS)
+    assert worker.on_exported(before, after) is False
+    assert db.get_overview("img-1") is None
+
+
+def test_an_export_with_other_labels_replaces_a_text_as_a_publish_would(
+    settings: Settings, db: Database
+) -> None:
+    photo(settings, db)
+    run(lambda: worker_for(settings, db, FakeWriter()).process("img-1"))
+    assert row_of(db).state == "ready"
+    worker = worker_for(settings, db, FakeWriter())
+    same = _exported_again(db, FACTS)
+    assert worker.on_exported(*same) is False
+    other = _exported_again(db, FACTS[:-1])
+    assert worker.on_exported(*other) is True
+
+
+def test_an_export_hook_that_breaks_is_logged_and_queues_nothing(
+    settings: Settings,
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    photo(settings, db, at=None)
+    worker = worker_for(settings, db, FakeWriter())
+    before, after = _exported_again(db, FACTS[:-1])
+    failing_once(monkeypatch, db, "get_overview")
+    with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
+        assert worker.on_exported(before, after) is False
+    assert "img-1" in caplog.text

@@ -202,8 +202,9 @@ and the structure. Nothing else reaches the browser.
 
 - One asyncio task, started and stopped with the app like `TileWorker`; one overview at a
   time. The queue is the `queued` rows, oldest first, so it survives a restart.
-- An image is queued when: it is published (or exported while published) and has no overview
-  or a stale one; the owner asks (Regenerate, Retry, Write the overview, or the config page's
+- An image is queued when: it is published and has no overview or a stale one; it is exported
+  while published and that export changed its enabled labels (owner's decision, 2026-12-23: a
+  style-only re-export of a photo with no overview writes nothing); the owner asks (Regenerate, Retry, Write the overview, or the config page's
   write-all). Never by a visitor. Only while the feature is on and the image is published
   with an export.
 - Before each run: feature on, the public gallery on, image still published, month's spend

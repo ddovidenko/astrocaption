@@ -875,7 +875,10 @@ caller of the writer. No public route queues anything: a visitor can never start
 
 - *What queues an overview.* A publish, or an export of a published image, while the feature
   is on, unless the labels the export drew already have a text or a failed attempt (so
-  publishing again never pays twice for the same failure). The owner's request (`POST
+  publishing again never pays twice for the same failure). An export queues a photo that has
+  no overview only when it changed which labels the picture shows: a new style alone spends
+  nothing, so a photo published before the feature was switched on waits for the owner's
+  request (labels an older export did not keep count as unchanged). The owner's request (`POST
   /images/{id}/overview`) and `POST /ai/missing` always queue. Switching the feature on queues
   nothing; unpublishing leaves a row alone; a photo with no enabled label gets no overview.
 - *What it is written from.* The labels as the last export drew them (`exported_labels`), not

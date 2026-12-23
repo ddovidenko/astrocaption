@@ -23,7 +23,7 @@ from ..db import Database
 from ..models import ImageRecord
 from ..storage import render_dir
 from . import budget
-from .facts import drawn_facts, labels_key
+from .facts import LabelFact, drawn_facts, labels_key
 from .prices import Usage
 from .writer import (
     FAILURE_SENTENCES,
@@ -288,7 +288,22 @@ class OverviewWorker:
             log.exception("AI overview of %s: could not be queued after its publish", rec.id)
             return False
 
-    def _on_published(self, rec: ImageRecord) -> bool:
+    def on_exported(self, before: ImageRecord, after: ImageRecord) -> bool:
+        """An export of a published image, given its record before and after. As a publish,
+        except that a photo with no overview is queued only when this export changed which
+        labels it shows: a new style alone never spends anything, and a photo published
+        before the feature was switched on waits for the owner's request. Labels that were
+        not kept by the older export (before schema 12, edited since) count as unchanged."""
+        try:
+            had = drawn_facts(self.db, before)
+            return self._on_published(after, had=had, exported=True)
+        except Exception:
+            log.exception("AI overview of %s: could not be queued after its export", after.id)
+            return False
+
+    def _on_published(
+        self, rec: ImageRecord, *, had: list[LabelFact] | None = None, exported: bool = False
+    ) -> bool:
         if not self.settings.ai_overview_on or not rec.published:
             return False
         facts = drawn_facts(self.db, rec)
@@ -298,7 +313,7 @@ class OverviewWorker:
         elif not facts:
             wanted = False
         elif row is None:
-            wanted = True
+            wanted = not exported or (had is not None and labels_key(had) != labels_key(facts))
         else:
             key = labels_key(facts)
             covered = (row.has_text and row.labels_key == key) or (

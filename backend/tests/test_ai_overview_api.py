@@ -225,6 +225,30 @@ def test_a_re_export_with_the_same_labels_queues_nothing_and_with_new_ones_queue
     wait_overview(client, {"ready"}, image_id)
 
 
+def test_a_re_export_of_a_photo_with_no_overview_writes_one_only_for_new_labels(
+    client: TestClient, db: Database, writer: FakeWriter, sample_jpeg: Path
+) -> None:
+    image_id: str = upload(client, sample_jpeg)["id"]
+    assert wait_for_status(client, image_id, {"solved", "failed"})["solve_status"] == "solved"
+    _export(client, image_id)
+    publish(client, image_id)
+    wait_overview(client, {"ready"}, image_id)
+    with db.connect() as conn:  # as a photo published before the feature was switched on
+        conn.execute("DELETE FROM ai_overviews WHERE image_id = ?", (image_id,))
+    ann = client.get(f"/api/images/{image_id}/annotations").json()
+    ann["style"]["font_size"] = ann["style"]["font_size"] + 2
+    assert client.put(f"/api/images/{image_id}/annotations", json=ann).status_code == 200
+    _export(client, image_id)  # a new style, the same labels
+    time.sleep(0.05)
+    assert db.get_overview(image_id) is None and len(writer.requests) == 1
+    ann = client.get(f"/api/images/{image_id}/annotations").json()
+    next(lab for lab in ann["labels"] if lab["enabled"])["enabled"] = False
+    assert client.put(f"/api/images/{image_id}/annotations", json=ann).status_code == 200
+    _export(client, image_id)
+    wait_overview(client, {"ready"}, image_id)
+    assert len(writer.requests) == 2
+
+
 def test_a_publish_or_a_request_while_it_is_being_written_is_one_run(
     settings: Settings, db: Database, fake_solver: FakeSolver
 ) -> None:
