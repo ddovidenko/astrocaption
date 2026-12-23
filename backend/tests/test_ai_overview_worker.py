@@ -950,3 +950,113 @@ def test_an_export_hook_that_breaks_is_logged_and_queues_nothing(
     with caplog.at_level(logging.ERROR, logger="app.ai.overview_worker"):
         assert worker.on_exported(before, after) is False
     assert "img-1" in caplog.text
+
+
+async def _until(check: Callable[[], bool]) -> None:
+    for _ in range(500):
+        if check():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("it never happened")
+
+
+def test_a_text_still_held_at_shutdown_is_stored_before_the_worker_stops(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "finish_overview", times=2)  # the run, and the next pass
+    writer = FakeWriter()
+    worker = worker_for(settings, db, writer)
+
+    async def restarted() -> None:
+        await worker.start()
+        await _until(lambda: worker.held() == "books" and worker._wake.is_set() is False)
+        await asyncio.sleep(0.05)  # it naps on what it holds
+        await asyncio.wait_for(worker.stop(), 2)
+        again = worker_for(settings, db, writer)
+        await again.start()
+        await asyncio.wait_for(again.stop(), 2)
+
+    run(restarted)
+    row = row_of(db)
+    assert (row.state, row.markdown) == ("ready", MARKDOWN)
+    (charged,) = usage_rows(db)  # no estimate on top of the exact charge, no second run
+    assert charged["estimated"] == 0 and len(writer.requests) == 1
+
+
+def test_a_charge_still_held_at_shutdown_is_recorded_before_the_worker_stops(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "add_ai_usage", times=2)
+    worker = worker_for(settings, db, FakeWriter())
+
+    async def stopped() -> None:
+        await worker.start()
+        await _until(lambda: row_of(db).state == "ready")
+        await asyncio.sleep(0.05)
+        assert usage_rows(db) == []
+        await asyncio.wait_for(worker.stop(), 2)
+
+    run(stopped)
+    assert month_usage(db, NOW).spend_usd == pytest.approx(COST)
+
+
+def test_what_is_held_is_tried_again_soon_not_at_the_next_regular_look(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "finish_overview", times=2)
+    monkeypatch.setattr(overview_worker, "HELD_RETRY_SECONDS", 0.02)
+    worker = worker_for(settings, db, FakeWriter())
+
+    async def a_while() -> None:
+        await worker.start()
+        try:
+            await _until(lambda: row_of(db).state == "ready")
+        finally:
+            failing_once(monkeypatch, db, "finish_overview", times=99)  # stop() adds nothing
+            await asyncio.wait_for(worker.stop(), 2)
+
+    run(a_while)
+
+
+def test_labels_exported_during_the_run_still_queue_another_when_that_write_fails_once(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    writer = FakeWriter(gate=asyncio.Event())
+    worker = worker_for(settings, db, writer)
+
+    async def passes() -> None:
+        task = asyncio.create_task(worker.step())
+        await asyncio.wait_for(writer.entered.wait(), 5)
+        db.update_image("img-1", {"exported_labels_json": facts_json(OTHER)})
+        failing_once(monkeypatch, db, "queue_overview")
+        assert writer.gate is not None
+        writer.gate.set()
+        await task
+        assert row_of(db).state == "ready"  # the text is in; the new job is not, yet
+        await worker.step()
+
+    run(passes)
+    row = row_of(db)
+    assert (row.state, row.labels_key, row.markdown) == ("queued", labels_key(FACTS), MARKDOWN)
+
+
+def test_a_database_that_cannot_be_read_fails_no_photo_and_is_tried_again_soon(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three(settings, db)
+    failing_once(monkeypatch, db, "get_image", times=3)
+    writer = FakeWriter(usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def passes() -> list[bool]:
+        first = [await worker.step() for _ in range(3)]
+        assert worker._nap() == overview_worker.HELD_RETRY_SECONDS
+        return [*first, await worker.step()]
+
+    assert run(passes) == [False, False, False, True]
+    assert [row_of(db, f"img-{n}").state for n in (1, 2, 3)] == ["queued", "ready", "queued"]
+    assert len(writer.requests) == 1

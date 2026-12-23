@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -46,6 +47,8 @@ MAX_ATTEMPTS = 2
 LOOK_SECONDS: float = 3600
 #: And the shortest, so that a row it cannot move never turns the loop into a spin.
 MIN_NAP_SECONDS: float = 1
+#: How soon to try again what the database would not take, or would not let be read.
+HELD_RETRY_SECONDS: float = 30
 
 #: The worker's own failure: what the export drew is not known, or its picture is gone.
 NEEDS_EXPORT = "needs_export"
@@ -114,6 +117,8 @@ class OverviewWorker:
         self._unbooked: list[Callable[[], object]] = []
         #: Per image, the outcome of its run that is not yet stored (it is still ``writing``).
         self._unsettled: dict[str, Callable[[], object]] = {}
+        #: The last pass could not read the database: look again soon, and fail no photo.
+        self._unread = False
         self._wake = asyncio.Event()
 
     @property
@@ -140,6 +145,17 @@ class OverviewWorker:
             await task
         except asyncio.CancelledError:
             pass
+        # What is held lives in this process alone. Lost, a text already paid for would be
+        # written (and charged) again after the restart, or a charge would never be booked.
+        if self._unbooked or self._unsettled:
+            self._catch_up()
+        if self._unbooked or self._unsettled:
+            log.error(
+                "AI overviews: stopping with %d charge(s) and %d outcome(s) the database "
+                "would not take; they are lost",
+                len(self._unbooked),
+                len(self._unsettled),
+            )
 
     def wake(self, *, clear_pause: bool = True) -> None:
         """Look at the queue now: something was queued, or the settings changed. Unless told
@@ -186,6 +202,8 @@ class OverviewWorker:
     def _nap(self) -> float:
         """Seconds until there may be something to do without anyone saying so: a retry
         falls due, a month (and its budget) starts, or the regular look."""
+        if self._unbooked or self._unsettled or self._unread:
+            return HELD_RETRY_SECONDS
         now = self._now()
         waits = [LOOK_SECONDS]
         _, month_end = budget.month_bounds(now)
@@ -201,6 +219,7 @@ class OverviewWorker:
     async def step(self) -> bool:
         """One pass: write the oldest due overview. False when the queue is held, nothing is
         due, or the row did not move (so the loop naps and never spins on it)."""
+        self._unread = False
         if self._unbooked or self._unsettled:
             # First what an earlier pass could not write down; whether that moved anything.
             return self._catch_up()
@@ -211,6 +230,12 @@ class OverviewWorker:
             return False
         try:
             return await self.process(image_id)
+        except sqlite3.Error:
+            # The database's trouble, not this photo's: it stays queued, and so do those
+            # behind it, which would fail the same way.
+            log.exception("AI overview of %s: the database could not be read", image_id)
+            self._unread = True
+            return False
         except Exception:
             # Before its run started (after that, ``process`` keeps its own house). Given
             # up, so that one row that cannot be read does not hold up all those behind it.
@@ -470,10 +495,15 @@ class OverviewWorker:
             web_search=web_search,
             written_at=_stamp(self._now()),
         )
-        if not stored:
-            log.info("AI overview of %s: its image went away during the run", image_id)
-            return
-        log.info("AI overview of %s: written", image_id)
+        if stored:
+            log.info("AI overview of %s: written", image_id)
+        else:
+            # Gone during the run, unless this is a second go at an outcome whose text an
+            # earlier go stored before it broke: what follows is then still owed.
+            row = self.db.get_overview(image_id)
+            if row is None or not row.has_text or row.labels_key != key:
+                log.info("AI overview of %s: its image went away during the run", image_id)
+                return
         # An export during the run drew other labels: the text is already behind.
         rec = self.db.get_image(image_id)
         if rec is not None and rec.published:

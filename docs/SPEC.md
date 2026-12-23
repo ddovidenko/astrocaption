@@ -905,11 +905,14 @@ caller of the writer. No public route queues anything: a visitor can never start
   A clean shutdown gives the attempt back.
 - *When the database will not take a write* (a full disk, an I/O error). A charge that could
   not be recorded and a run's outcome that could not be stored are kept in memory and written
-  on a later pass; until then no new run starts, and `GET /ai/status` says `AI overviews are
-  paused: what they cost could not be recorded.` A text already paid for is not lost, and a
-  row does not stay `writing`. A row that cannot even be read before its run is given up
-  (`failed`), so it does not hold up those behind it. A publish or an export never fails
-  because its overview could not be queued.
+  on a later pass (tried every 30 seconds, and once more when the worker stops, since a restart
+  would otherwise write and charge that text again); until then no new run starts, and
+  `GET /ai/status` says `AI overviews are paused: what they cost could not be recorded.` A
+  text already paid for is not lost, and a row does not stay `writing`. A row that cannot be
+  read before its run is given up (`failed`), so it does not hold up those behind it, unless
+  the error is the database's own (`sqlite3.Error`): then no photo is failed, the queue stays
+  as it is and is looked at again 30 seconds later. A publish or an export never fails because
+  its overview could not be queued.
 - *What a reader is told.* A visitor's state is `ready` when there is a text (even while a
   newer job waits or has failed), `writing` only while a first text is really being written,
   else `none`; always `none` while the feature is off, or signed-in only and the reader is
