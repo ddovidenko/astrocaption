@@ -372,6 +372,21 @@ page's one Save like everything else:
 - **Six parts, not five:** the writer and parser (part 2) were split from the worker, storage
   and routes (part 3).
 
+## Calls made while building part 4 (the builder's, 2026-12-23)
+
+- **"Signed-in only" reads "Show overviews to the owner only"** on the page: the app has one
+  account.
+- **The Claude key's controls carry its name** ("Claude key", "Replace Claude key", "Remove
+  Claude key"), so that the page's two keys can be told apart, also by a screen reader.
+- **Write all is offered only while the feature is on and saved with a key**, so the cost it
+  names is that of the saved settings. It acts at once, apart from Save.
+- **A model that cannot search the web gets a note**; the switch is not forced off.
+- **A saved model the key's list lacks stays selected**, marked as not in the list, so that a
+  save never changes the model unasked.
+- **The model list is fetched on arrival and after each save**; it is not cached.
+- **The queue's notice heads the panel.** The same notice on the Images page comes with the
+  viewer part.
+
 ## Suggested split
 
 1. Settings, config API, price table with `make ai-prices` / `ai-prices-check`, schema 11,

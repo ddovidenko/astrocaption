@@ -149,6 +149,17 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .watermark-fields { margin-top: 1.1rem; align-items: start; }
 .watermark-sample { margin: 1.1rem 0 0; }
 .watermark-sample img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; }
+/* The AI overview panel (config page, #385): the panel's own rhythm between its groups, and
+   the write-all action set apart from the settings above it. */
+.ai-model, .ai-budget { margin-top: 1.1rem; }
+.status-line.ai-key-status { margin: 1.25rem 0 0.75rem; } /* over .status-line's own margin, which is for a panel's first line */
+.ai-model-note { margin: 0.35rem 0 0; }
+.ai-model-note:empty { display: none; }
+.ai-usage { margin-top: 0.75rem; }
+.ai-usage p { margin: 0; }
+.ai-missing { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.ai-missing p { margin: 0 0 0.6rem; }
+.ai-missing .field-note { margin: 0.6rem 0 0; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 1.25rem; margin-top: 1rem; align-items: end; }
 .grid3 .span2 { grid-column: span 2; }
 .status-line { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; }

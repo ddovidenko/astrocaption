@@ -840,8 +840,8 @@ version hidden on the page alone would still be one request away. The owner, sig
 sees it.
 
 **The AI overview's settings (#385).** Design: `docs/superpowers/specs/2026-12-22-ai-overview-design.md`.
-The settings, the price table, the usage record, the writer, the worker and the API exist; no
-page shows an overview yet. The writer (`backend/app/ai/`) sends Claude the image's annotated
+The settings, the price table, the usage record, the writer, the worker, the API and the config
+page's panel exist; no page shows an overview yet. The writer (`backend/app/ai/`) sends Claude the image's annotated
 preview and its enabled labels (name as printed, kind, other catalogue names, which ninth of
 the frame; the field centre and size; never the owner's title), at effort `medium`, with web
 search restricted to a shipped list of trusted sites and 4 searches when the switch is on. The
@@ -1060,6 +1060,24 @@ Owner (cookie session):
   page is not held (signing out, an ended session). "Remove key" and the password panel act on
   their own and are not part of this; "Remove key" leaves once the key is gone, and a keyboard
   focus it held goes to the Key field (#360).
+  The **AI overview** panel (#385), between Catalogues and Solver, holds the six settings of § 7:
+  the on/off switch (with what is sent to Anthropic, and "It stays off until a key is saved."
+  while there is none), the Claude key (write-only as the nova key is, its controls named
+  "Claude key", "Replace Claude key" and "Remove Claude key" so the two keys can be told
+  apart; a key pinned by `ANTHROPIC_API_KEY` is shown as set, with no field), the model, web
+  search, "Show overviews to the owner only" (`ai_overview_signed_in_only`) and the monthly
+  budget. All six go through the page's one Save. The panel reads three things for itself, on
+  arrival and after every save or key removal, and a late answer to an earlier read is dropped:
+  `GET /ai/models` once a key is saved, for the model select (each option the model's name and
+  its price per million tokens, or "price unknown"; a saved model the list lacks stays selected
+  and is marked as not in the key's list; without the list, or when it cannot be had, the saved
+  id alone with the reason); `GET /ai/status`, whose notice heads the panel; and, while the
+  feature is on with a key, `GET /ai/missing`. When photos lack an overview it names how many
+  and the likely cost and offers **Write overviews for all published photos**, which asks
+  inline first and then sends one `POST /ai/missing`, at once and apart from Save, as Remove
+  key is. A model that cannot search the web gets a note under the switch; the switch is left
+  alone. Below the budget: the month's cost against it, the number written and their average,
+  and the price table's date.
 - `POST /config/watermark-sample` {text, corner, font?} → `image/jpeg`, `no-store`: the mark as it
   would be stamped, on the newest published image's preview or on a stand-in; nothing is
   written. For the config page's sample. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
