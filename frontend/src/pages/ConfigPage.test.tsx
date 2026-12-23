@@ -10,7 +10,18 @@ import ConfigPage from './ConfigPage'
 // adopts the response; a field the environment pins is disabled and never leaves the page.
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, config: vi.fn(), fonts: vi.fn(), updateConfig: vi.fn(), watermarkSample: vi.fn() } }
+  return { ...real, api: {
+      ...real.api,
+      config: vi.fn(),
+      fonts: vi.fn(),
+      updateConfig: vi.fn(),
+      watermarkSample: vi.fn(),
+      aiModels: vi.fn(),
+      aiMissing: vi.fn(),
+      writeAiMissing: vi.fn(),
+      aiStatus: vi.fn(),
+    },
+  }
 })
 
 const config: ConfigOut = {
@@ -56,6 +67,10 @@ const config: ConfigOut = {
 beforeEach(() => {
   vi.mocked(api.config).mockResolvedValue(config)
   vi.mocked(api.fonts).mockResolvedValue([])
+  // The AI overview panel's own reads (#385): nothing to list, nothing to say.
+  vi.mocked(api.aiModels).mockResolvedValue([])
+  vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0 })
+  vi.mocked(api.aiStatus).mockResolvedValue({ notice: null })
 })
 afterEach(() => {
   cleanup()
@@ -295,6 +310,78 @@ describe('ConfigPage', () => {
   })
 
   // #348: the page never saves on its own, so what is not saved yet is always in view.
+  describe('the AI overview panel (#385)', () => {
+    const box = () => screen.getByLabelText(/Write an AI overview for published photos/) as HTMLInputElement
+
+    it('sits between Catalogues and Solver', async () => {
+      await mount()
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+      const at = headings.indexOf('AI overview')
+      expect([headings[at - 1], headings[at + 1]]).toEqual(['Catalogues', 'Solver'])
+    })
+
+    it('shows what is saved; a change raises the bar by its name and is saved alone', async () => {
+      await mount()
+      expect(box().checked).toBe(false)
+      expect((screen.getByLabelText(/Monthly budget/) as HTMLInputElement).value).toBe('5')
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, ai_overview_enabled: true })
+      fireEvent.click(box())
+      expect(screen.getByText(/Unsaved changes/).textContent).toContain('AI overview')
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig)).toHaveBeenCalledWith({ ai_overview_enabled: true })
+      expect(box().checked).toBe(true)
+    })
+
+    it('Discard puts its settings back', async () => {
+      await mount()
+      fireEvent.click(box())
+      fireEvent.change(screen.getByLabelText(/Monthly budget/), { target: { value: '9' } })
+      fireEvent.change(screen.getByLabelText('Claude key'), { target: { value: 'sk-x' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+      expect(box().checked).toBe(false)
+      expect((screen.getByLabelText(/Monthly budget/) as HTMLInputElement).value).toBe('5')
+      expect((screen.getByLabelText('Claude key') as HTMLInputElement).value).toBe('')
+      expect(vi.mocked(api.updateConfig)).not.toHaveBeenCalled()
+    })
+
+    it('a typed key is saved trimmed and the field is emptied', async () => {
+      await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, anthropic_api_key_set: true })
+      fireEvent.change(screen.getByLabelText('Claude key'), { target: { value: ' sk-x ' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig)).toHaveBeenCalledWith({ anthropic_api_key: 'sk-x' })
+      expect((screen.getByLabelText('Replace Claude key') as HTMLInputElement).value).toBe('')
+      await waitFor(() => expect(api.aiModels).toHaveBeenCalled()) // the key's models, now that there is one
+    })
+
+    it('Remove Claude key removes that key alone and keeps unsaved edits elsewhere', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, anthropic_api_key_set: true, nova_api_key_set: true })
+      const { title } = await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, nova_api_key_set: true })
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Claude key' }))
+      await screen.findByText(/Claude API key not set/)
+      expect(vi.mocked(api.updateConfig)).toHaveBeenCalledWith({ anthropic_api_key: null })
+      expect(title.value).toBe('New sky')
+      expect(screen.getByText(/Unsaved changes: Site/)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Remove Claude key' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Remove key' })).toBeTruthy() // nova's is untouched
+    })
+
+    it('Remove Claude key hands the focus to its field when the button leaves', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, anthropic_api_key_set: true })
+      await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue(config)
+      const remove = screen.getByRole('button', { name: 'Remove Claude key' })
+      remove.focus()
+      fireEvent.click(remove)
+      await screen.findByText('Key removed.')
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Claude key')))
+    })
+  })
+
   describe('unsaved changes', () => {
     /** The bar's words, or null while it has none: the status region itself never leaves the page (#351). */
     const bar = () => {

@@ -15,6 +15,7 @@ import {
 } from '../api'
 import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
+import AiOverviewPanel from './AiOverviewPanel'
 import { buildUpdate, changedPanels, type ConfigForm } from './configForm'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
@@ -22,6 +23,8 @@ import { NOVA_COPIES_NOTE } from './novaNote'
 
 /** How long "Saved." stays in the bar before the bar leaves. */
 const SAVED_NOTICE_MS = 3000
+/** The two write-only keys, each removed by its own button. */
+type KeyField = 'nova_api_key' | 'anthropic_api_key'
 
 const HEADER_NOT_REFRESHED = 'Saved, but the page header could not be refreshed; reload to see the new title.'
 
@@ -75,6 +78,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const keyField = useRef<HTMLInputElement>(null)
   const removeButton = useRef<HTMLButtonElement>(null)
   const removeHadFocus = useRef(false)
+  /** The same pair for the Claude key (#385), and which of the two keys was being removed. */
+  const aiKeyField = useRef<HTMLInputElement>(null)
+  const aiRemoveButton = useRef<HTMLButtonElement>(null)
+  const removing = useRef<KeyField>('nova_api_key')
   /** "Stay", as the blocker of the latest render offers it: for use after an await. */
   const stay = useRef<() => void>(() => {})
   const novaNoteId = useId()
@@ -208,13 +215,15 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   // click in Safari, gives it none: moving it would raise a phone's keyboard for nothing), and
   // only if the owner has not put it somewhere else meanwhile.
   const keySet = config?.nova_api_key_set
+  const aiKeySet = config?.anthropic_api_key_set
   useEffect(() => {
     if (busy || !removeHadFocus.current) return
     removeHadFocus.current = false
     const at = document.activeElement
     if (at && at !== document.body) return
-    ;(removeButton.current ?? keyField.current)?.focus()
-  }, [busy, keySet])
+    const [button, field] = removing.current === 'nova_api_key' ? [removeButton, keyField] : [aiRemoveButton, aiKeyField]
+    ;(button.current ?? field.current)?.focus()
+  }, [busy, keySet, aiKeySet])
 
   if (!config) return error ? <p className="error">{error}</p> : <p className="meta">Loading…</p>
 
@@ -279,14 +288,16 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
 
   /** Removing the key is its own action, done at once: nothing to stage, nothing to explain.
    *  Only the key changes, so the owner's unsaved edits elsewhere on the page stay put. */
-  async function removeKey() {
-    removeHadFocus.current = document.activeElement === removeButton.current
+  async function removeKey(field: KeyField) {
+    const nova = field === 'nova_api_key'
+    removing.current = field
+    removeHadFocus.current = document.activeElement === (nova ? removeButton : aiRemoveButton).current
     setBusy(true)
     setError(null)
     setSaved(null)
     try {
-      setConfig(await api.updateConfig({ nova_api_key: null }))
-      setNovaKey('')
+      setConfig(await api.updateConfig(nova ? { nova_api_key: null } : { anthropic_api_key: null }))
+      ;(nova ? setNovaKey : setAiKey)('')
       setSaved('Key removed.')
     } catch (err) {
       setError(pageError(err))
@@ -295,6 +306,14 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     }
   }
 
+  const AI_SETTERS = {
+    enabled: setAiEnabled,
+    key: setAiKey,
+    model: setAiModel,
+    webSearch: setAiWebSearch,
+    signedInOnly: setAiSignedInOnly,
+    budget: setAiBudget,
+  }
   const d = config.style_defaults
   const barShown = dirty || busy || saved !== null || error !== null
 
@@ -491,6 +510,23 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         </label>
       </section>
 
+      <AiOverviewPanel
+        config={config}
+        values={{
+          enabled: aiEnabled,
+          key: aiKey,
+          model: aiModel,
+          webSearch: aiWebSearch,
+          signedInOnly: aiSignedInOnly,
+          budget: aiBudget,
+        }}
+        onChange={(field, value) => edit(AI_SETTERS[field] as (v: typeof value) => void, value)}
+        busy={busy}
+        onRemoveKey={() => void removeKey('anthropic_api_key')}
+        keyFieldRef={aiKeyField}
+        removeButtonRef={aiRemoveButton}
+      />
+
       <section className="panel">
         <h2>Solver</h2>
         <p className="status-line">
@@ -518,7 +554,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
                 className="secondary"
                 ref={removeButton}
                 disabled={busy}
-                onClick={() => void removeKey()}
+                onClick={() => void removeKey('nova_api_key')}
               >
                 Remove key
               </button>

@@ -155,7 +155,7 @@ export default function AiOverviewPanel({
       {!keyLocked && (
         <div className="row2 row2-action">
           <label className="field">
-            <span className="field-label">{keySet ? 'Replace key' : 'Key'}</span>
+            <span className="field-label">{keySet ? 'Replace Claude key' : 'Claude key'}</span>
             <input
               type="text"
               value={values.key}
@@ -167,7 +167,7 @@ export default function AiOverviewPanel({
           </label>
           {keySet && (
             <button type="button" className="secondary" ref={removeButtonRef} disabled={busy} onClick={onRemoveKey}>
-              Remove key
+              Remove Claude key
             </button>
           )}
         </div>

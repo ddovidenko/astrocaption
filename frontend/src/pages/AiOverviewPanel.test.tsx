@@ -106,7 +106,7 @@ describe('the AI overview panel: its fields', () => {
     expect(screen.getByRole('heading', { name: 'AI overview' })).toBeTruthy()
     fireEvent.click(screen.getByLabelText(/Write an AI overview for published photos/))
     expect(onChange).toHaveBeenLastCalledWith('enabled', true)
-    fireEvent.change(screen.getByLabelText('Key'), {
+    fireEvent.change(screen.getByLabelText('Claude key'), {
       target: { value: 'sk-x' },
     })
     expect(onChange).toHaveBeenLastCalledWith('key', 'sk-x')
@@ -132,13 +132,13 @@ describe('the AI overview panel: its fields', () => {
   it('offers Replace key and Remove key once a key is saved, and neither before', () => {
     const none = show()
     expect(screen.getByText(/Claude API key not set/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Remove key' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove Claude key' })).toBeNull()
     expect(none.onRemoveKey).not.toHaveBeenCalled()
     cleanup()
     const set = show({ config: withKey })
     expect(screen.getByText(/Claude API key set/)).toBeTruthy()
-    expect(screen.getByLabelText('Replace key')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Remove key' }))
+    expect(screen.getByLabelText('Replace Claude key')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Claude key' }))
     expect(set.onRemoveKey).toHaveBeenCalledTimes(1)
   })
 
@@ -151,8 +151,8 @@ describe('the AI overview panel: its fields', () => {
       },
     })
     expect(screen.getByText(/Set by ANTHROPIC_API_KEY/)).toBeTruthy()
-    expect(screen.queryByLabelText('Replace key')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Remove key' })).toBeNull()
+    expect(screen.queryByLabelText('Replace Claude key')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove Claude key' })).toBeNull()
   })
 
   it('says it stays off while switched on with no key, until one is typed', () => {
@@ -168,7 +168,7 @@ describe('the AI overview panel: its fields', () => {
 
   it('holds its buttons while a save is in flight', () => {
     show({ config: withKey, busy: true })
-    expect((screen.getByRole('button', { name: 'Remove key' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Remove Claude key' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
 
