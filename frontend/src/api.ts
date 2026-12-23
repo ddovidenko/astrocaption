@@ -232,6 +232,30 @@ export interface ConfigUpdate {
   catalogues_show_missing?: boolean
   catalogues_show_completion?: boolean
   show_version?: boolean
+  /** The AI overview (#385); `anthropic_api_key: null` clears the key. */
+  anthropic_api_key?: string | null
+  ai_overview_enabled?: boolean
+  ai_overview_model?: string
+  ai_overview_web_search?: boolean
+  ai_overview_signed_in_only?: boolean
+  ai_overview_monthly_budget_usd?: number
+}
+
+/** One Claude model the saved key can use for overviews (#385). Prices are US dollars per
+ *  million tokens from the app's shipped table; null when the table does not know the model. */
+export interface AiModelOut {
+  id: string
+  name: string
+  web_search: boolean
+  input_usd_per_mtok: number | null
+  output_usd_per_mtok: number | null
+}
+
+/** The published photos with no overview and none on the way, and what writing them is
+ *  likely to cost (#385). */
+export interface AiMissingOut {
+  count: number
+  estimated_usd: number
 }
 
 export interface FontOut {
@@ -690,6 +714,11 @@ export const api = {
   config: () => request<ConfigOut>('/api/config'),
   fonts: () => request<FontOut[]>('/api/fonts'),
   updateConfig: (body: ConfigUpdate) => request<ConfigOut>('/api/config', json('PUT', body)),
+  /** The AI overview's owner routes (#385). A 409 carries a plain sentence (ApiError.message). */
+  aiModels: () => request<AiModelOut[]>('/api/ai/models'),
+  aiMissing: () => request<AiMissingOut>('/api/ai/missing'),
+  writeAiMissing: () => request<{ queued: number }>('/api/ai/missing', json('POST')),
+  aiStatus: () => request<{ notice: string | null }>('/api/ai/status'),
   /** The watermark as the server would stamp it, on a sample picture (#303): a JPEG. */
   async watermarkSample(text: string, corner: WatermarkCorner, font: string): Promise<Blob> {
     const [res, body] = await send<Blob | string>('/api/config/watermark-sample', json('POST', { text, corner, font }), (r) =>

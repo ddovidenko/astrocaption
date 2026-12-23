@@ -54,6 +54,12 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [showVersion, setShowVersion] = useState(true)
+  const [aiEnabled, setAiEnabled] = useState(false)
+  const [aiKey, setAiKey] = useState('')
+  const [aiModel, setAiModel] = useState('')
+  const [aiWebSearch, setAiWebSearch] = useState(true)
+  const [aiSignedInOnly, setAiSignedInOnly] = useState(false)
+  const [aiBudget, setAiBudget] = useState('')
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -93,6 +99,12 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setShowVersion(fresh.show_version)
     setStyle(styleFormFromOverrides(fresh.default_style))
     setNovaKey('')
+    setAiEnabled(fresh.ai_overview_enabled)
+    setAiKey('')
+    setAiModel(fresh.ai_overview_model)
+    setAiWebSearch(fresh.ai_overview_web_search)
+    setAiSignedInOnly(fresh.ai_overview_signed_in_only)
+    setAiBudget(String(fresh.ai_overview_monthly_budget_usd))
   }, [])
 
   useEffect(() => {
@@ -127,6 +139,12 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     cataloguesShowMissing,
     cataloguesShowCompletion,
     showVersion,
+    aiEnabled,
+    aiKey,
+    aiModel,
+    aiWebSearch,
+    aiSignedInOnly,
+    aiBudget,
   }
   // Unsaved means "Save would send something" (#348): the same list Save builds its request
   // from, so the bar can never claim a change that Save would not make, nor miss one it would.
