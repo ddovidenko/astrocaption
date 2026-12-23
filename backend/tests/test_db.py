@@ -117,7 +117,7 @@ def test_migration_from_v10_adds_the_ai_usage_table(tmp_path: Path) -> None:
         conn.execute("PRAGMA user_version = 10")
     db.init()
     with db.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 11
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert conn.execute("SELECT count(*) FROM ai_usage").fetchone()[0] == 0
         indexes = {row["name"] for row in conn.execute("PRAGMA index_list(ai_usage)")}
         assert "ai_usage_at" in indexes

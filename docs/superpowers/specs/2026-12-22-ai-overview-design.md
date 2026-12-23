@@ -182,7 +182,7 @@ and the structure. Nothing else reaches the browser.
   de-duplicated, under the same link rule.
 - Unknown Markdown (tables, images, HTML, code) is kept as plain text, never interpreted.
 
-### Storage (schema 10 → 11)
+### Storage (schema 11 for `ai_usage`, 12 for the overviews)
 
 - `ai_overviews`: one row per image. `image_id` (PK, cascades with the image), `state`
   (`queued`, `writing`, `ready`, `failed`), `labels_key`, `markdown`, `blocks_json`,
@@ -202,8 +202,9 @@ and the structure. Nothing else reaches the browser.
 
 - One asyncio task, started and stopped with the app like `TileWorker`; one overview at a
   time. The queue is the `queued` rows, oldest first, so it survives a restart.
-- An image is queued when: it is published (or exported while published) and has no overview
-  or a stale one; the owner asks (Regenerate, Retry, Write the overview, or the config page's
+- An image is queued when: it is published and has no overview or a stale one; it is exported
+  while published and that export changed its enabled labels (owner's decision, 2026-12-23: a
+  style-only re-export of a photo with no overview writes nothing); the owner asks (Regenerate, Retry, Write the overview, or the config page's
   write-all). Never by a visitor. Only while the feature is on and the image is published
   with an export.
 - Before each run: feature on, the public gallery on, image still published, month's spend
@@ -340,6 +341,36 @@ page's one Save like everything else:
 - Budget tests: the gate, the month boundary, an unknown model's price, a failed run's cost.
 - e2e: a fake Anthropic server in the manner of `fake-nova.mjs`, reached through
   `ANTHROPIC_BASE_URL`; publish, read the overview as a visitor, regenerate as the owner.
+
+## Calls made while building part 3 (the builder's, 2026-12-22)
+
+- **A text and a newer job share one row** of `ai_overviews`: the text's columns beside the
+  job's. A job that waits or fails leaves the text's columns alone.
+- **`job_key`** is the labels key the last started job was written from. A publish or a
+  re-export queues a photo only when its current key has neither a text nor a failed attempt,
+  so toggling Published does not pay twice for the same failure. The owner's Retry always
+  queues.
+- **The estimate for a cut-off response** is the dearest single *response* on the books that
+  reported in full, or $1. Usage is recorded per response and a cut-off is one response.
+  Estimates are left out of that maximum, so one never raises the next.
+- **An estimate is never less than an overview's usual cost** (the trial's figure for the
+  model and search setting), so one cheap response on the books cannot pass for the dearest.
+- **A write the database refuses is kept and retried** (a charge, a run's outcome), and holds
+  the queue until it is written: the budget is never blind and no row stays `writing`.
+- **A crash and a clean shutdown are both charged**; the crash keeps its attempt (which
+  bounds what a crash loop can spend), the shutdown gives it back.
+- **A visitor's `writing`** means a first text is really being written. A photo that only
+  waits in the queue reads `none` on the public routes, since nobody can say when its turn
+  comes (a write-all of many photos, or a spent budget).
+- **`GET /api/ai/status`** carries the one account notice. The design named the notice but
+  no route for it.
+- **The retry waits 5 minutes.** A timed-out run and one that needs a new export fail at once.
+- **A photo deleted mid-run is left to finish** and its result dropped: cancelling would
+  replace an exact charge with an estimate at the dearest price.
+- **`estimated_usd`** of `GET /api/ai/missing` uses the trial's Sonnet 5.6 figure scaled by
+  the chosen model's output price while the month has no average yet.
+- **Six parts, not five:** the writer and parser (part 2) were split from the worker, storage
+  and routes (part 3).
 
 ## Suggested split
 

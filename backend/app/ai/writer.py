@@ -21,7 +21,7 @@ import base64
 import logging
 import re
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
 import anthropic
@@ -103,7 +103,8 @@ class OverviewFailure(Exception):
 
 @dataclass(frozen=True)
 class WriteRequest:
-    api_key: str | None
+    #: Kept out of ``repr``: a request must be safe to log.
+    api_key: str | None = field(repr=False)
     model: str
     web_search: bool
     #: The annotated preview, as JPEG bytes.

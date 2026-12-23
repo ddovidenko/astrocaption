@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -11,8 +12,9 @@ import httpx2
 from anthropic.types import Message, ModelInfo
 
 from app.ai.facts import LabelFact
+from app.ai.parse import Piece, parse
 from app.ai.prices import Usage
-from app.ai.writer import WriteRequest
+from app.ai.writer import OnUsage, WriteRequest, Written
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ai"
 REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
@@ -176,3 +178,49 @@ def model_info(
             "capabilities": caps if capabilities else None,
         }
     )
+
+
+FACTS = [
+    LabelFact(name="M 45", kind="cluster", also=["Mel 22"], where="centre"),
+    LabelFact(name="Merope", kind="star", also=["23 Tau"], where="middle right"),
+]
+MARKDOWN = "## M 45\n\nThe Pleiades, with **Merope** on the right."
+#: One finished response: its usage, that it completed the overview, and that it is exact.
+ONE_RESPONSE = ((Usage(input_tokens=100_000, output_tokens=2_000), True, True),)  # $0.22
+
+
+def written(markdown: str = MARKDOWN, model: str = "claude-sonnet-5-6") -> Written:
+    return Written(markdown=markdown, overview=parse([Piece(text=markdown)]), model=model)
+
+
+class FakeWriter:
+    """The worker's writer: hands out prepared outcomes in order (the last one again once
+    they run out) and reports ``usages`` for each call. With a ``gate`` it waits there after
+    reporting, so a test can change the world in the middle of a run."""
+
+    def __init__(
+        self,
+        *results: Written | BaseException,
+        usages: Sequence[tuple[Usage, bool, bool]] = ONE_RESPONSE,
+        gate: asyncio.Event | None = None,
+    ) -> None:
+        self.results: list[Written | BaseException] = list(results) or [written()]
+        self.usages = usages
+        self.gate = gate
+        self.requests: list[WriteRequest] = []
+        #: Set when a call has reported its usage and is at the gate.
+        self.entered = asyncio.Event()
+
+    async def write(self, request: WriteRequest, on_usage: OnUsage) -> Written:
+        self.requests.append(request)
+        result = self.results.pop(0) if len(self.results) > 1 else self.results[0]
+        for usage, completed, exact in self.usages:
+            on_usage(
+                request.model, usage, completed and not isinstance(result, BaseException), exact
+            )
+        self.entered.set()
+        if self.gate is not None:
+            await self.gate.wait()
+        if isinstance(result, BaseException):
+            raise result
+        return result

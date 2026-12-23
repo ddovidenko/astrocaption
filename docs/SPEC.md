@@ -733,6 +733,9 @@ images
   published     bool
   exported_at   text?
   objects_catalog text? (objects.json version the objects were looked up against; NULL before #17)
+  exported_labels json? (the label list the last export drew: name as printed, kind, other names,
+                        position; what the AI overview is written from, #385, schema 12; NULL for
+                        an older export)
   updated_at
 
 objects (per image, from nova and the local catalogue; rewritten only by a re-solve and the startup backfill)
@@ -768,6 +771,18 @@ ai_usage (one row per Claude API response, #385, schema 11; the monthly budget i
   cost_usd      real  (priced from backend/app/ai/prices.json when the response arrived)
   estimated     int   (1: the response reported no usage and the cost is a stand-in)
   completed     int   (1 on the response that finished an overview)
+
+ai_overviews (one row per image, #385, schema 12; deleted with its image)
+  image_id
+  state         text  (of the newest job: queued|writing|ready|failed; ready = nothing pending)
+  queued_at     text? (the queue is the queued rows, oldest first, so it survives a restart)
+  not_before    text? (a retry waits until then)
+  attempts      int   (runs started for this job)
+  failure       text? (a fixed code while failed; never anything Anthropic said)
+  job_key       text? (the labels key the last started job was written from)
+  labels_key, markdown, blocks_json, sources_json, model, web_search, written_at
+                      (the text visitors read; all NULL until one was written. A job that waits
+                       or fails leaves them alone, so it never takes a readable text away)
 ```
 
 A `collection_entries` row with `labelled = 1` means the image has an enabled label on an object that carries the
@@ -825,8 +840,8 @@ version hidden on the page alone would still be one request away. The owner, sig
 sees it.
 
 **The AI overview's settings (#385).** Design: `docs/superpowers/specs/2026-12-22-ai-overview-design.md`.
-The settings, the price table, the usage record and the writer exist; nothing calls the writer
-or shows an overview yet. The writer (`backend/app/ai/`) sends Claude the image's annotated
+The settings, the price table, the usage record, the writer, the worker and the API exist; no
+page shows an overview yet. The writer (`backend/app/ai/`) sends Claude the image's annotated
 preview and its enabled labels (name as printed, kind, other catalogue names, which ninth of
 the frame; the field centre and size; never the owner's title), at effort `medium`, with web
 search restricted to a shipped list of trusted sites and 4 searches when the switch is on. The
@@ -853,6 +868,60 @@ page (refusing to drop a model or a higher price tier the page no longer lists u
 `ALLOW_REMOVED=1`, since that is usually a misread page) and `make ai-prices-check`, a weekly step of `audit.yml`, fails when the two differ. A
 model the table does not know is priced at its dearest model, and a dated model id takes its
 base model's price.
+
+**The AI overview's worker (#385).** `OverviewWorker` (`backend/app/ai/overview_worker.py`) is
+one background task, started with the app, that writes one overview at a time and is the only
+caller of the writer. No public route queues anything: a visitor can never start a run.
+
+- *What queues an overview.* A publish, or an export of a published image, while the feature
+  is on, unless the labels the export drew already have a text or a failed attempt (so
+  publishing again never pays twice for the same failure). An export queues a photo that has
+  no overview only when it changed which labels the picture shows: a new style alone spends
+  nothing, so a photo published before the feature was switched on waits for the owner's
+  request (labels an older export did not keep count as unchanged). The owner's request (`POST
+  /images/{id}/overview`) and `POST /ai/missing` always queue. Switching the feature on queues
+  nothing; unpublishing leaves a row alone; a photo with no enabled label gets no overview.
+- *What it is written from.* The labels as the last export drew them (`exported_labels`), not
+  as the editor holds them now, so the text matches the picture beside it. An export from
+  before schema 12 uses the current labels while the document still matches `exported_hash`;
+  otherwise the job fails with `Export this image again to write its overview.` A new overview
+  is wanted only when the set of printed and catalogue names changed, not when a label moved.
+- *When a run may start.* Only while the feature is on, the public gallery is on (nobody could
+  read it otherwise, as with gallery copies), the image is published, and the month's spend is
+  under the budget. Otherwise the row stays queued. The worker looks again when something is
+  queued, when the config is saved, when a retry falls due, when a month starts, and hourly.
+- *How a run ends.* Written: the text replaces the older one. Failed: tried once more after
+  5 minutes, then `failed`; a run that timed out is not tried again by itself. A failure of
+  the account (no key, key refused, no credits, web search disabled, model not available)
+  uses up no attempt and pauses the whole queue until the config is saved, the owner asks
+  again, or the hourly look. A labels change during a run queues another when it lands.
+- *What is charged.* Every response's usage goes into `ai_usage` as it is reported, whatever
+  became of the run. A response that was cut off (the deadline, a dropped connection, a
+  shutdown) reported only a floor: it is charged the greater of that floor's price and the
+  dearest response on the books that did report in full ($1 when there is none), and never
+  less than an overview's usual cost for the model and search setting, and marked
+  `estimated`. A row found `writing` at start belongs to a process that died mid-run: it is
+  charged such an estimate and keeps its attempt, so a crash loop cannot spend without bound.
+  A clean shutdown gives the attempt back.
+- *When the database will not take a write* (a full disk, an I/O error). A charge that could
+  not be recorded and a run's outcome that could not be stored are kept in memory and written
+  on a later pass (tried every 30 seconds, and once more when the worker stops, since a restart
+  would otherwise write and charge that text again); until then no new run starts, and
+  `GET /ai/status` says `AI overviews are paused: what they cost could not be recorded.` A
+  text already paid for is not lost, and a row does not stay `writing`. A row that cannot be
+  read before its run is given up (`failed`), so it does not hold up those behind it, unless
+  the error is the database's own (`sqlite3.Error`): then no photo is failed, the queue stays
+  as it is and is looked at again 30 seconds later, also when the queue itself could not be
+  read. Only after 20 such errors in a row on the same photo (about ten minutes) is the
+  trouble taken to be that photo's own rows, and it is given up. These short looks do not
+  lift an account pause; the hourly one does. A publish or an export never fails because its
+  overview could not be queued.
+- *What a reader is told.* A visitor's state is `ready` when there is a text (even while a
+  newer job waits or has failed), `writing` only while a first text is really being written,
+  else `none`; always `none` while the feature is off, or signed-in only and the reader is
+  not signed in. The owner is told the newest job's state, a failure as its fixed sentence,
+  and for a queued one why it waits (`Waiting for next month's budget.`, `Waiting for the
+  public gallery to be switched on.`, or the account's sentence).
 
 ## 8. API (all JSON, `/api/...`)
 
@@ -893,7 +962,14 @@ unpublished or not currently solved, its export files are missing, or the galler
 - `GET /gallery/{id}` → one `GalleryItem`. While a watermark is on (§ 5.5): `preview_url` and
   `annotated_preview_url` carry `?v=` naming the stamped copies now on disk, `export_url` is
   `null` until the stamped download exists, and an image whose stamped previews do not exist
-  yet is 404 here and absent from the list, the neighbours and the head tags.
+  yet is 404 here and absent from the list, the neighbours and the head tags. A `GalleryItem`
+  also carries `overview`: `ready`, `writing` or `none` (§ 7, the AI overview's worker).
+- `GET /gallery/{id}/overview` → the image's AI overview (#385): `{state: ready|writing, blocks,
+  sources, written_at, model}`. `blocks` are `{type: heading|paragraph|list, spans, items}` with
+  spans `{text, strong, em, href, cite}`; `sources` are `{n, url, title}`; both are null while
+  `writing`. Never the model's Markdown or HTML. 404 whenever `overview` is `none` for this
+  reader, and when the stored text does not read. Read-only: there is no public route that
+  starts or changes an overview.
 - `GET /gallery/{id}/neighbours?q=&kind=&since=&until=&entry=` → `{previous: <id> | null, next:
   <id> | null, position: <n> | null, total: <n>}` (#303): where the image stands in the list
   those filters give, for the viewer's Previous and Next. The list's order: `previous` is the
@@ -961,6 +1037,14 @@ Owner (cookie session):
   model it does not know. 409 `No Claude API key is saved.` or `Anthropic refused the Claude API
   key.`; 502 `The list of models could not be loaded from Anthropic.`, also when the reply
   could not be read or holds no model that can be offered (never an empty list).
+- `GET /ai/missing` (owner) → `{count, estimated_usd}`: the published photos with an export and
+  at least one label that have no overview and none on the way, and what writing them will
+  probably cost (the month's average per overview; with nothing bought yet, the trial's figure
+  for Sonnet 5.6 scaled by the chosen model's output price). `POST /ai/missing` → `{queued}`:
+  queues them oldest first; the budget still decides for each as its turn comes. 409 `AI
+  overviews are switched off.`
+- `GET /ai/status` (owner) → `{notice}`: what the whole queue waits on that the owner has to
+  know of (an account problem, or costs that could not be recorded), as its sentence, or null.
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is
@@ -1015,6 +1099,13 @@ Owner (cookie session):
   409 `Publish the image first.` for an unpublished one. `POST /images/gallery-retry` →
   `{queued}`: the same for every `failed` image
 - `PUT /images/{id}/published` {published} → the updated image; 409 when publishing without an export (§ 5.5)
+- `POST /images/{id}/overview` → the image, its AI overview queued (#385: Write the overview,
+  Retry, Regenerate); one already queued or being written is left as it is. 409 with the reason:
+  `AI overviews are switched off.`, `Publish the image before writing its overview.`, `Export
+  this image again to write its overview.`, `This image has no labels to write about.` or
+  `This month's AI overview budget is spent.` Every `ImageOut` carries `overview`: null while
+  the feature is off or the image is not published, else `{state: none|queued|writing|ready|failed,
+  failure, waiting}`, both sentences or null.
 - `PUT /images/{id}/title` {title} → the updated image; trimmed, 1–200 characters, else 422; the same
   name again does not stamp `updated_at`, nor does a rename while a solve is queued or running (#231)
 - `POST /images/{id}/solve` (re-solve, optional hints: scale, downsample factor, centre + radius)

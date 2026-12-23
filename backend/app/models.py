@@ -479,6 +479,10 @@ class ImageRecord(BaseModel):
     #: Version of objects.json the stored objects were looked up against; NULL before the local
     #: catalogue existed. The startup backfill brings stale rows up to the shipped version (#17).
     objects_catalog: str | None = None
+    #: The label list the last export drew, as ``ai.facts.facts_json`` writes it (#385): the
+    #: AI overview is written from what is on the picture, not from what the editor holds now.
+    #: NULL for an export made before schema 12.
+    exported_labels_json: str | None = None
 
     @property
     def busy(self) -> bool:
@@ -551,6 +555,67 @@ class GalleryRetryOut(BaseModel):
     queued: int
 
 
+OverviewJobState = Literal["queued", "writing", "ready", "failed"]
+
+
+class OverviewRow(BaseModel):
+    """Row of ``ai_overviews`` (#385): the text visitors read, and the state of the newest
+    job for the image. They are held side by side so that a job that waits or fails never
+    takes a readable text away."""
+
+    image_id: str
+    #: Of the newest job; ``ready`` means nothing is pending.
+    state: OverviewJobState
+    queued_at: str | None = None
+    #: A retry waits until then.
+    not_before: str | None = None
+    #: Runs started for this job.
+    attempts: int = 0
+    #: A fixed code while ``state`` is ``failed``; never anything Anthropic said.
+    failure: str | None = None
+    #: The labels key the last started job was written from.
+    job_key: str | None = None
+    # The text; all None until one was written.
+    labels_key: str | None = None
+    markdown: str | None = None
+    blocks_json: str | None = None
+    sources_json: str | None = None
+    model: str | None = None
+    web_search: bool | None = None
+    written_at: str | None = None
+
+    @property
+    def has_text(self) -> bool:
+        return self.written_at is not None
+
+
+class ImageOverview(BaseModel):
+    """An image's AI overview as its owner is told (#385): the state of the newest job."""
+
+    state: Literal["none", "queued", "writing", "ready", "failed"]
+    #: Why it failed, as one of the fixed sentences; never a code or anything Anthropic said.
+    failure: str | None = None
+    #: Why a queued one is not being written now (the budget, the gallery, the account).
+    waiting: str | None = None
+
+
+class AiMissingOut(BaseModel):
+    """Published photos that have no overview and none on the way, and what writing them
+    will probably cost."""
+
+    count: int
+    estimated_usd: float
+
+
+class AiQueuedOut(BaseModel):
+    queued: int
+
+
+class AiStatusOut(BaseModel):
+    #: The account problem the whole queue waits on, as its sentence; None while it moves.
+    notice: str | None
+
+
 class ImageOut(BaseModel):
     id: str
     title: str
@@ -585,6 +650,8 @@ class ImageOut(BaseModel):
     #: The state of its gallery copies; None when nothing of it is public (not published, no
     #: export files, the public gallery off, a watermark switched on with no text).
     gallery: GalleryCopies | None = None
+    #: Its AI overview (#385); None while the feature is off or the image is not published.
+    overview: ImageOverview | None = None
 
 
 class ObjectOut(BaseModel):
@@ -722,6 +789,9 @@ class GalleryNeighbours(BaseModel):
     total: int = 0
 
 
+PublicOverview = Literal["ready", "writing", "none"]
+
+
 class GalleryItem(BaseModel):
     """One published image as a visitor sees it (SPEC § 8, public). Only URLs under
     ``/api/gallery``; never a path, never anything about the solve."""
@@ -740,6 +810,9 @@ class GalleryItem(BaseModel):
     #: The download. None while a watermark is on and the stamped copy is not made yet (#303).
     export_url: str | None
     zoom: GalleryZoom = Field(default_factory=GalleryZoom)
+    #: Its AI overview as this reader may have it (#385): ``ready`` when there is a text to
+    #: read at ``/overview``, ``writing`` while the first one is being written, else ``none``.
+    overview: PublicOverview = "none"
 
 
 class ExportRequest(BaseModel):

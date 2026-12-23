@@ -210,7 +210,11 @@ def test_switching_the_gallery_off_removes_the_copies_and_on_makes_them_again(
 
         put(public_gallery_enabled=False)
         wait_for(lambda: copies(settings, image_id) == [], "the copies going")
-        assert sorted(p.name for p in home.iterdir()) == kept  # the owner's files, untouched
+        # The owner's files, untouched. Waited for, since a set being removed is first moved
+        # aside under a dotted name and is then, for a moment, still in the listing.
+        wait_for(
+            lambda: sorted(p.name for p in home.iterdir()) == kept, "only the owner's files left"
+        )
         assert "annotated.jpg" in kept
         assert client.get(f"/api/gallery/{image_id}").status_code == 404
 

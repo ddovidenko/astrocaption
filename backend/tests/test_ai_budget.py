@@ -9,7 +9,15 @@ from pathlib import Path
 
 import pytest
 
-from app.ai.budget import MonthUsage, month_bounds, month_usage, record, under_budget
+from app.ai.budget import (
+    ESTIMATE_FALLBACK_USD,
+    MonthUsage,
+    likely_cost_usd,
+    month_bounds,
+    month_usage,
+    record,
+    under_budget,
+)
 from app.ai.prices import Usage
 from app.config import Settings, load_settings
 from app.db import Database
@@ -18,6 +26,7 @@ from tests.conftest import env_for
 
 DEC = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 JAN = datetime(2027, 1, 3, tzinfo=UTC)
+SONNET = "claude-sonnet-5-6"
 
 
 @pytest.fixture
@@ -153,3 +162,61 @@ def test_usage_outlives_its_image(db: Database) -> None:
     )
     assert db.delete_image("img")
     assert month_usage(db, DEC).spend_usd == 0.5
+
+
+# -- a response that was cut off (#385, part 3) ------------------------------------------
+
+
+def _rows(db: Database) -> list[dict[str, object]]:
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM ai_usage ORDER BY id")]
+
+
+def _cut_off(db: Database, usage: Usage | None = None) -> float:
+    return record(
+        db,
+        image_id="b",
+        model=SONNET,
+        usage=usage or Usage(),
+        completed=False,
+        now=DEC,
+        exact=False,
+    )
+
+
+def test_a_cut_off_response_is_charged_the_dearest_exact_one(db: Database) -> None:
+    whole = Usage(input_tokens=100_000, output_tokens=2_000)
+    record(db, image_id="a", model=SONNET, usage=whole, completed=True, now=DEC)  # $0.22
+    record(db, image_id="a", model=SONNET, usage=Usage(input_tokens=1_000), completed=True, now=DEC)
+    assert _cut_off(db, Usage(input_tokens=2_000)) == pytest.approx(0.22)
+    last = _rows(db)[-1]
+    assert (last["estimated"], last["completed"], last["input_tokens"]) == (1, 0, 2_000)
+    assert _rows(db)[0]["estimated"] == 0
+
+
+def test_with_nothing_on_the_books_a_cut_off_response_costs_a_dollar(db: Database) -> None:
+    assert _cut_off(db) == ESTIMATE_FALLBACK_USD == 1.0
+
+
+def test_an_estimate_never_feeds_the_next_estimate(db: Database) -> None:
+    _cut_off(db, Usage(input_tokens=1_000_000))  # its floor alone is $2
+    assert _cut_off(db) == 1.0
+
+
+def test_a_floor_dearer_than_the_estimate_is_charged_as_it_is(db: Database) -> None:
+    record(db, image_id="a", model=SONNET, usage=Usage(input_tokens=5_000), completed=True, now=DEC)
+    assert _cut_off(db, Usage(input_tokens=1_000_000)) == pytest.approx(2.0)
+
+
+def test_the_likely_cost_is_the_months_average_or_the_trials_figure(
+    db: Database, settings: Settings
+) -> None:
+    assert likely_cost_usd(settings, db, DEC) == pytest.approx(0.28)  # search on, Sonnet 5.6
+    plain = dataclasses.replace(settings, ai_overview_web_search=False)
+    assert likely_cost_usd(plain, db, DEC) == pytest.approx(0.03)
+    opus = dataclasses.replace(settings, ai_overview_model="claude-opus-5-6")
+    assert likely_cost_usd(opus, db, DEC) == pytest.approx(0.56)  # twice Sonnet's rates
+    record(
+        db, image_id="a", model=SONNET, usage=Usage(output_tokens=40_000), completed=True, now=DEC
+    )
+    assert likely_cost_usd(settings, db, DEC) == pytest.approx(0.40)

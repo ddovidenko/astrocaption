@@ -17,7 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from . import __version__, catalog_backfill, spa
-from .ai.writer import list_models
+from .ai.overview_worker import OverviewWorker
+from .ai.writer import ClaudeWriter, OverviewWriter, list_models
 from .api import ai, auth, catalogues, config, docs, fonts, gallery, health, images, uploads
 from .auth import (
     LoginLimiter,
@@ -66,6 +67,7 @@ def create_app(
     poll_interval: float | None = None,
     solve_timeout: float | None = None,
     setup_password: str | None = None,
+    overview_writer: OverviewWriter | None = None,
 ) -> FastAPI:
     """``poll_interval`` and ``solve_timeout`` in seconds; ``None`` takes the settings' values
     (the two environment knobs, see config.py). Tests pass them explicitly."""
@@ -94,6 +96,8 @@ def create_app(
 
     # A tile cut and an export each hold a whole picture in memory: one at a time (#303).
     tile_worker = TileWorker(db, source, asyncio.Lock())
+    # Writes the AI overviews of published images (#385); the only caller of the writer.
+    ai_worker = OverviewWorker(db, source, overview_writer or ClaudeWriter())
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -125,6 +129,7 @@ def create_app(
         )
         await worker.start()
         await tile_worker.start()
+        await ai_worker.start()
         if not layout_engine_available():
             log.error(
                 "Pillow's raqm layout engine is unavailable (libfribidi missing): "
@@ -134,6 +139,7 @@ def create_app(
         try:
             yield
         finally:
+            await ai_worker.stop()
             await tile_worker.stop()
             await worker.stop()
             await http_client.aclose()
@@ -150,6 +156,7 @@ def create_app(
     app.state.db = db
     app.state.worker = worker
     app.state.tile_worker = tile_worker
+    app.state.ai_worker = ai_worker
     app.state.ai_models = list_models
     app.state.login_limiter = LoginLimiter()
     # One config.json read-modify-write at a time, whoever writes: first-run setup (SPEC
