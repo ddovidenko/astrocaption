@@ -546,6 +546,7 @@ def test_a_step_that_breaks_is_logged_and_the_loop_goes_on(
     worker = worker_for(settings, db, writer)
     failing_once(monkeypatch, db, "next_overview")  # the queue cannot be read, once
     monkeypatch.setattr(overview_worker, "LOOK_SECONDS", 0.02)
+    monkeypatch.setattr(overview_worker, "HELD_RETRY_SECONDS", 0.02)
     monkeypatch.setattr(overview_worker, "MIN_NAP_SECONDS", 0.02)
 
     async def a_while() -> None:
@@ -1059,4 +1060,88 @@ def test_a_database_that_cannot_be_read_fails_no_photo_and_is_tried_again_soon(
 
     assert run(passes) == [False, False, False, True]
     assert [row_of(db, f"img-{n}").state for n in (1, 2, 3)] == ["queued", "ready", "queued"]
+    assert len(writer.requests) == 1
+
+
+def test_a_row_the_database_keeps_refusing_to_read_is_given_up_and_the_rest_are_written(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three(settings, db)  # img-2 is the oldest
+    real = drawn_facts
+
+    def broken(database: Database, rec: Any) -> Any:
+        if rec.id == "img-2":
+            raise sqlite3.DatabaseError("database disk image is malformed")
+        return real(database, rec)
+
+    monkeypatch.setattr("app.ai.overview_worker.drawn_facts", broken)
+    worker = worker_for(settings, db, FakeWriter(usages=()))
+
+    async def passes() -> list[bool]:
+        return [await worker.step() for _ in range(overview_worker.UNREAD_TRIES + 3)]
+
+    held = [False] * (overview_worker.UNREAD_TRIES - 1)
+    assert run(passes) == [*held, True, True, True, False]
+    assert (row_of(db, "img-2").state, row_of(db, "img-2").failure) == ("failed", "other")
+    assert [row_of(db, f"img-{n}").state for n in (1, 3)] == ["ready", "ready"]
+
+
+def test_a_read_that_works_again_starts_the_count_afresh(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    tries = overview_worker.UNREAD_TRIES - 1
+    failing_once(monkeypatch, db, "get_image", times=tries)
+    worker = worker_for(settings, db, FakeWriter(OverviewFailure("unreachable"), usages=()))
+
+    async def passes() -> None:
+        for _ in range(tries + 1):
+            await worker.step()  # the last of these runs, and fails for a reason of its own
+        db.retry_overview("img-1", None)
+        failing_once(monkeypatch, db, "get_image", times=tries)
+        for _ in range(tries):
+            await worker.step()
+
+    run(passes)
+    assert row_of(db).state == "queued"  # not given up: these were new troubles
+
+
+def test_a_queue_that_could_not_be_read_at_all_is_looked_at_again_soon(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "next_overview")
+    failing_once(monkeypatch, db, "next_overview_time")
+    monkeypatch.setattr(overview_worker, "HELD_RETRY_SECONDS", 0.02)
+    worker = worker_for(settings, db, FakeWriter())
+
+    async def a_while() -> None:
+        await worker.start()
+        try:
+            await _until(lambda: row_of(db).state == "ready")
+        finally:
+            await asyncio.wait_for(worker.stop(), 2)
+
+    run(a_while)
+
+
+def test_an_account_pause_outlasts_the_short_naps_on_what_is_held(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    photo(settings, db)
+    failing_once(monkeypatch, db, "release_overview", times=2)
+    monkeypatch.setattr(overview_worker, "HELD_RETRY_SECONDS", 0.02)
+    writer = FakeWriter(OverviewFailure("key_refused"), usages=())
+    worker = worker_for(settings, db, writer)
+
+    async def a_while() -> str | None:
+        await worker.start()
+        try:
+            await _until(lambda: row_of(db).state == "queued")
+            await asyncio.sleep(0.2)
+            return worker.held()
+        finally:
+            await asyncio.wait_for(worker.stop(), 2)
+
+    assert run(a_while) == "key_refused"
     assert len(writer.requests) == 1

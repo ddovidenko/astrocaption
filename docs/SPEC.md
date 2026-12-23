@@ -911,8 +911,11 @@ caller of the writer. No public route queues anything: a visitor can never start
   text already paid for is not lost, and a row does not stay `writing`. A row that cannot be
   read before its run is given up (`failed`), so it does not hold up those behind it, unless
   the error is the database's own (`sqlite3.Error`): then no photo is failed, the queue stays
-  as it is and is looked at again 30 seconds later. A publish or an export never fails because
-  its overview could not be queued.
+  as it is and is looked at again 30 seconds later, also when the queue itself could not be
+  read. Only after 20 such errors in a row on the same photo (about ten minutes) is the
+  trouble taken to be that photo's own rows, and it is given up. These short looks do not
+  lift an account pause; the hourly one does. A publish or an export never fails because its
+  overview could not be queued.
 - *What a reader is told.* A visitor's state is `ready` when there is a text (even while a
   newer job waits or has failed), `writing` only while a first text is really being written,
   else `none`; always `none` while the feature is off, or signed-in only and the reader is

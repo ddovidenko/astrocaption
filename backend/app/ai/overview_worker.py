@@ -49,6 +49,9 @@ LOOK_SECONDS: float = 3600
 MIN_NAP_SECONDS: float = 1
 #: How soon to try again what the database would not take, or would not let be read.
 HELD_RETRY_SECONDS: float = 30
+#: After this many database errors in a row on one photo before its run, the trouble is
+#: taken to be that photo's rows: it is given up, so that it does not block the queue.
+UNREAD_TRIES = 20
 
 #: The worker's own failure: what the export drew is not known, or its picture is gone.
 NEEDS_EXPORT = "needs_export"
@@ -119,6 +122,8 @@ class OverviewWorker:
         self._unsettled: dict[str, Callable[[], object]] = {}
         #: The last pass could not read the database: look again soon, and fail no photo.
         self._unread = False
+        #: The photo whose run the database kept from starting, and how often in a row.
+        self._unread_row: tuple[str, int] = ("", 0)
         self._wake = asyncio.Event()
 
     @property
@@ -188,16 +193,21 @@ class OverviewWorker:
             self._wake.clear()
             try:
                 worked = await self.step()
-            except Exception:
+            except Exception as exc:
                 log.exception("AI overviews: a pass over the queue failed")
+                # A queue that cannot be read is looked at again soon, as a row is.
+                self._unread = self._unread or isinstance(exc, sqlite3.Error)
                 worked = False
             if worked:
                 continue
+            regular = not (self._unbooked or self._unsettled or self._unread)
             try:
                 await asyncio.wait_for(self._wake.wait(), timeout=self._nap())
             except TimeoutError:
-                # The look it takes by itself is also when an account pause is tried again.
-                self._paused = None
+                # The look it takes by itself is also when an account pause is tried again;
+                # the short naps on what is held are not that look.
+                if regular:
+                    self._paused = None
 
     def _nap(self) -> float:
         """Seconds until there may be something to do without anyone saying so: a retry
@@ -229,18 +239,27 @@ class OverviewWorker:
         if image_id is None:
             return False
         try:
-            return await self.process(image_id)
+            worked = await self.process(image_id)
         except sqlite3.Error:
             # The database's trouble, not this photo's: it stays queued, and so do those
-            # behind it, which would fail the same way.
+            # behind it, which would fail the same way. Unless it goes on for this one
+            # photo: then its own rows are what cannot be read, and it is given up.
             log.exception("AI overview of %s: the database could not be read", image_id)
+            tries = self._unread_row[1] + 1 if self._unread_row[0] == image_id else 1
+            if tries >= UNREAD_TRIES:
+                self._unread_row = ("", 0)
+                return self.db.fail_overview(image_id, "other")
+            self._unread_row = (image_id, tries)
             self._unread = True
             return False
         except Exception:
             # Before its run started (after that, ``process`` keeps its own house). Given
             # up, so that one row that cannot be read does not hold up all those behind it.
             log.exception("AI overview of %s: could not be started", image_id)
+            self._unread_row = ("", 0)
             return self.db.fail_overview(image_id, "other")
+        self._unread_row = ("", 0)
+        return worked
 
     def _catch_up(self) -> bool:
         """Write down what earlier passes could not. Whether anything got written."""
