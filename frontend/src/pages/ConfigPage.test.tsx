@@ -377,8 +377,10 @@ describe('ConfigPage', () => {
       const remove = screen.getByRole('button', { name: 'Remove Claude key' })
       remove.focus()
       fireEvent.click(remove)
-      await screen.findByText('Key removed.')
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Claude key')))
+      // Generous waits: with every test file's worker starting at once, this file's focus tests
+      // have run out of the default second on a busy machine (#389).
+      await screen.findByText('Key removed.', {}, { timeout: 5000 })
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Claude key')), { timeout: 5000 })
     })
   })
 

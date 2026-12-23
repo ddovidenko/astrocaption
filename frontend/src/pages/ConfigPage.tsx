@@ -522,6 +522,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         }}
         onChange={(field, value) => edit(AI_SETTERS[field] as (v: typeof value) => void, value)}
         busy={busy}
+        unsaved={panels.includes('AI overview')}
         onRemoveKey={() => void removeKey('anthropic_api_key')}
         keyFieldRef={aiKeyField}
         removeButtonRef={aiRemoveButton}

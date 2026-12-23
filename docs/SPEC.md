@@ -1075,7 +1075,10 @@ Owner (cookie session):
   feature is on with a key, `GET /ai/missing`. When photos lack an overview it names how many
   and the likely cost and offers **Write overviews for all published photos**, which asks
   inline first and then sends one `POST /ai/missing`, at once and apart from Save, as Remove
-  key is. A model that cannot search the web gets a note under the switch; the switch is left
+  key is. It is held while the panel has unsaved changes or a save is running (what is written,
+  and the cost named, follow the saved settings), and an open question is withdrawn then. Its
+  outcome is said in a live region that is in the page beforehand, which also takes the focus
+  the question's buttons held. A model that cannot search the web gets a note under the switch; the switch is left
   alone. Below the budget: the month's cost against it, the number written and their average,
   and the price table's date.
 - `POST /config/watermark-sample` {text, corner, font?} → `image/jpeg`, `no-store`: the mark as it

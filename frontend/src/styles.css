@@ -160,6 +160,9 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .ai-missing { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .ai-missing p { margin: 0 0 0.6rem; }
 .ai-missing .field-note { margin: 0.6rem 0 0; }
+.ai-result { margin: 1rem 0 0; }
+.ai-result:empty { display: none; }
+.ai-result:focus { outline: none; } /* focused by script to be read out, not to be operated */
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem 1.25rem; margin-top: 1rem; align-items: end; }
 .grid3 .span2 { grid-column: span 2; }
 .status-line { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; }

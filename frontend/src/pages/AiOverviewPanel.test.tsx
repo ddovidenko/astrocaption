@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, type AiModelOut, type ConfigOut } from '../api'
@@ -58,20 +58,17 @@ const NEW: AiModelOut = {
   output_usd_per_mtok: null,
 }
 
-function show(
-  over: {
-    config?: Partial<ConfigOut>
-    values?: Partial<AiValues>
-    busy?: boolean
-  } = {},
-) {
+type Over = { config?: Partial<ConfigOut>; values?: Partial<AiValues>; busy?: boolean; unsaved?: boolean }
+
+function show(over: Over = {}) {
   const onChange = vi.fn()
   const onRemoveKey = vi.fn()
-  const props = (c: ConfigOut) => ({
+  const props = (c: ConfigOut, now: Over = over) => ({
     config: c,
-    values: { ...values, ...over.values },
+    values: { ...values, ...now.values },
     onChange,
-    busy: over.busy ?? false,
+    busy: now.busy ?? false,
+    unsaved: now.unsaved ?? false,
     onRemoveKey,
     keyFieldRef: createRef<HTMLInputElement>(),
     removeButtonRef: createRef<HTMLButtonElement>(),
@@ -83,6 +80,8 @@ function show(
     onRemoveKey,
     /** As after a save: the same settings in a new config object. */
     saved: (next: Partial<ConfigOut> = {}) => view.rerender(<AiOverviewPanel {...props({ ...first, ...next })} />),
+    /** The same config object, with the page in another state (a save in flight, an edit pending). */
+    now: (state: Over) => view.rerender(<AiOverviewPanel {...props(first, { ...over, ...state })} />),
   }
 }
 
@@ -116,6 +115,8 @@ describe('the AI overview panel: its fields', () => {
     expect(onChange).toHaveBeenLastCalledWith('signedInOnly', true)
     const budget = screen.getByLabelText(/Monthly budget/) as HTMLInputElement
     expect([budget.value, budget.min, budget.max, budget.required]).toEqual(['5', '0', '1000', true])
+    // A budget set by hand in config.json (3.333) must not make the browser refuse every save.
+    expect(budget.step).toBe('any')
     fireEvent.change(budget, { target: { value: '7.5' } })
     expect(onChange).toHaveBeenLastCalledWith('budget', '7.5')
   })
@@ -226,12 +227,12 @@ describe("the AI overview panel: the key's models and the queue's notice", () =>
     })
     show()
     const notice = await screen.findByText('The Claude API account has no credits left.')
-    expect(notice.getAttribute('role')).toBe('status')
+    expect(notice.className).toContain('error')
     cleanup()
     vi.mocked(api.aiStatus).mockRejectedValue(new Error('offline'))
     show()
     await waitFor(() => expect(api.aiStatus).toHaveBeenCalledTimes(2))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(document.querySelector('.ai-notice')).toBeNull()
   })
 
   it('loads again after a save, and a late answer to the earlier load is dropped', async () => {
@@ -244,8 +245,7 @@ describe("the AI overview panel: the key's models and the queue's notice", () =>
     view.saved()
     await waitFor(() => expect(options().map((o) => o.value)).toEqual(['claude-sonnet-5-6']))
     expect(options()[0]?.textContent).toContain('Claude Sonnet 5.6')
-    first([NEW, SONNET])
-    await Promise.resolve()
+    await act(async () => first([NEW, SONNET]))
     expect(options()).toHaveLength(1)
   })
 })
@@ -312,6 +312,60 @@ describe('the AI overview panel: writing those that are missing', () => {
     expect(button()).toBeTruthy()
   })
 
+  it('has its status region in the page before there is anything to say, and speaks through it', async () => {
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    vi.mocked(api.writeAiMissing).mockResolvedValue({ queued: 7 })
+    show({ config: on })
+    const status = document.querySelector('.ai-result') as HTMLElement
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    expect(status.textContent).toBe('')
+    fireEvent.click(await screen.findByRole('button', { name: 'Write overviews for all published photos' }))
+    const confirm = screen.getByRole('button', { name: 'Write them' })
+    confirm.focus()
+    fireEvent.click(confirm)
+    await waitFor(() => expect(status.textContent).toMatch(/^Queued 7\./))
+    // The button that held the focus is gone: the focus goes to what was said, not to the page.
+    await waitFor(() => expect(document.activeElement).toBe(status))
+  })
+
+  it('is held while the panel has unsaved changes: what is written follows what is saved', async () => {
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    const view = show({ config: on })
+    fireEvent.click(await screen.findByRole('button', { name: 'Write overviews for all published photos' }))
+    expect(screen.getByRole('button', { name: 'Write them' })).toBeTruthy()
+    view.now({ unsaved: true }) // the owner picks another model, say, with the question open
+    expect(screen.queryByRole('button', { name: 'Write them' })).toBeNull()
+    expect((button() as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Save or discard the changes to this panel first.')).toBeTruthy()
+    view.now({ unsaved: false })
+    expect((button() as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText('Save or discard the changes to this panel first.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Write them' })).toBeNull() // and it has to be asked for again
+    expect(api.writeAiMissing).not.toHaveBeenCalled()
+  })
+
+  it('cannot be confirmed while a save is in flight', async () => {
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    const view = show({ config: on })
+    fireEvent.click(await screen.findByRole('button', { name: 'Write overviews for all published photos' }))
+    view.now({ busy: true })
+    const confirm = screen.getByRole('button', { name: 'Write them' }) as HTMLButtonElement
+    expect(confirm.disabled).toBe(true)
+    fireEvent.click(confirm)
+    expect(api.writeAiMissing).not.toHaveBeenCalled()
+  })
+
+  it('a question left open does not come back with the next config', async () => {
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    const view = show({ config: on })
+    fireEvent.click(await screen.findByRole('button', { name: 'Write overviews for all published photos' }))
+    view.saved({ ai_overview_enabled: false }) // switched off and saved: the section goes
+    await waitFor(() => expect(button()).toBeNull())
+    view.saved({ ai_overview_enabled: true })
+    expect(await screen.findByRole('button', { name: 'Write overviews for all published photos' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Write them' })).toBeNull()
+  })
+
   it("gives the server's sentence when it refuses", async () => {
     vi.mocked(api.aiMissing).mockResolvedValue({
       count: 2,
@@ -325,7 +379,9 @@ describe('the AI overview panel: writing those that are missing', () => {
       }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Write them' }))
-    expect(await screen.findByText("This month's AI overview budget is spent.")).toBeTruthy()
+    const refusal = await screen.findByText("This month's AI overview budget is spent.")
+    expect(refusal.getAttribute('aria-live')).toBe('polite')
+    expect(refusal.className).toContain('error')
   })
 
   it('cannot be started while a save is in flight', async () => {

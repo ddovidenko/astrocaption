@@ -27,6 +27,7 @@ const OWNER_ONLY_NOTE = 'Visitors see no AI overview; they are still written, fo
 const BUDGET_NOTE = "Nothing new is written once the month's cost reaches this. 0 writes nothing."
 const NO_LIST_NOTE = 'The model list appears once a key is saved.'
 const WAITS_NOTE = 'Those the budget does not reach this month wait for the next.'
+const SAVE_FIRST_NOTE = 'Save or discard the changes to this panel first.'
 const QUEUED_NOTE = 'They are written one at a time; the Images page shows each as it lands.'
 
 /** The config page's AI overview panel (#385, SPEC § 5). The settings are the page's: they
@@ -39,6 +40,7 @@ export default function AiOverviewPanel({
   values,
   onChange,
   busy,
+  unsaved,
   onRemoveKey,
   keyFieldRef,
   removeButtonRef,
@@ -48,6 +50,8 @@ export default function AiOverviewPanel({
   onChange: <K extends keyof AiValues>(field: K, value: AiValues[K]) => void
   /** A save or a key removal is in flight. */
   busy: boolean
+  /** The panel holds a change that is not saved yet. */
+  unsaved: boolean
   onRemoveKey: () => void
   keyFieldRef: React.Ref<HTMLInputElement>
   removeButtonRef: React.Ref<HTMLButtonElement>
@@ -56,12 +60,16 @@ export default function AiOverviewPanel({
   const [loadedModelsError, setModelsError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [loadedMissing, setMissing] = useState<AiMissingOut | null>(null)
-  const [asking, setAsking] = useState(false)
+  /** The config under which the write-all question was opened: a question never outlives it. */
+  const [askedUnder, setAskedUnder] = useState<ConfigOut | null>(null)
   const [writing, setWriting] = useState(false)
   const [written, setWritten] = useState<string | null>(null)
   const [writeError, setWriteError] = useState<string | null>(null)
   /** Set while a write-all request is out: a second click must not send a second one. */
   const sending = useRef(false)
+  /** Where the write-all's outcome is said, and whether the focus is owed to it. */
+  const result = useRef<HTMLParagraphElement>(null)
+  const focusResult = useRef(false)
   const modelNoteId = useId()
 
   const keySet = config.anthropic_api_key_set
@@ -72,6 +80,12 @@ export default function AiOverviewPanel({
   const models = keySet ? loadedModels : null
   const modelsError = keySet ? loadedModelsError : null
   const missing = isOn ? loadedMissing : null
+  // What gets written follows the saved settings (the model, web search), and so does the cost
+  // named here: while the panel shows something else, writing them all is held.
+  // A question open when the panel is edited, or when another config arrives, is withdrawn for
+  // good: it has to be asked for again, under what is then saved.
+  if (askedUnder !== null && (unsaved || askedUnder !== config)) setAskedUnder(null)
+  const asking = askedUnder === config && !unsaved
 
   // What the server knows that the form does not. Keyed on the config object: the page adopts
   // a new one after every save and every key removal, which is when any of this may have changed.
@@ -121,9 +135,19 @@ export default function AiOverviewPanel({
     } finally {
       sending.current = false
       setWriting(false)
-      setAsking(false)
+      setAskedUnder(null)
+      focusResult.current = true
     }
   }
+
+  // The question's buttons leave with the answer, and the whole offer with the last photo: a
+  // focus they held would fall to the page. It goes to what was said instead.
+  useEffect(() => {
+    if (!focusResult.current || writing) return
+    focusResult.current = false
+    const at = document.activeElement
+    if (!at || at === document.body) result.current?.focus()
+  }, [writing, written, writeError])
 
   const listed = models?.find((m) => m.id === values.model)
   const keyTyped = values.key.trim() !== ''
@@ -131,11 +155,7 @@ export default function AiOverviewPanel({
   return (
     <section className="panel">
       <h2>AI overview</h2>
-      {notice && (
-        <p className="error" role="status">
-          {notice}
-        </p>
-      )}
+      {notice && <p className="error ai-notice">{notice}</p>}
       <label className="field checkbox ai-first">
         <span>
           <input type="checkbox" checked={values.enabled} onChange={(e) => onChange('enabled', e.target.checked)} />{' '}
@@ -218,7 +238,7 @@ export default function AiOverviewPanel({
           required
           min={MIN_AI_BUDGET_USD}
           max={MAX_AI_BUDGET_USD}
-          step={0.01}
+          step="any"
           value={values.budget}
           onChange={(e) => onChange('budget', e.target.value)}
         />
@@ -237,32 +257,31 @@ export default function AiOverviewPanel({
               question={`Write ${missing.count} ${missing.count === 1 ? 'overview' : 'overviews'} for about ${usd(missing.estimated_usd)}?`}
               confirmLabel="Write them"
               onConfirm={() => void writeAll()}
-              onCancel={() => setAsking(false)}
-              disabled={writing}
+              onCancel={() => setAskedUnder(null)}
+              disabled={writing || busy}
             />
           ) : (
             <button
               type="button"
               className="secondary"
-              disabled={busy}
+              disabled={busy || unsaved}
               onClick={() => {
                 setWritten(null)
                 setWriteError(null)
-                setAsking(true)
+                setAskedUnder(config)
               }}
             >
               Write overviews for all published photos
             </button>
           )}
-          <p className="field-note">{WAITS_NOTE}</p>
+          <p className="field-note">{unsaved ? SAVE_FIRST_NOTE : WAITS_NOTE}</p>
         </div>
       )}
-      {written && (
-        <p className="field-note" role="status">
-          {written}
-        </p>
-      )}
-      {writeError && <p className="error">{writeError}</p>}
+      {/* In the page before it has anything to say, so that a screen reader announces it (#351).
+          A live region by attribute: the page's one `status` role is the unsaved-changes bar's. */}
+      <p className={`ai-result ${writeError ? 'error' : 'field-note'}`} aria-live="polite" tabIndex={-1} ref={result}>
+        {writeError ?? written}
+      </p>
     </section>
   )
 }
