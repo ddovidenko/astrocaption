@@ -1065,7 +1065,7 @@ Owner (cookie session):
   while there is none), the Claude key (write-only as the nova key is, its controls named
   "Claude key", "Replace Claude key" and "Remove Claude key" so the two keys can be told
   apart; a key pinned by `ANTHROPIC_API_KEY` is shown as set, with no field), the model, web
-  search, "Show overviews to the owner only" (`ai_overview_signed_in_only`) and the monthly
+  search, "Hide overviews from visitors" (`ai_overview_signed_in_only`) and the monthly
   budget. All six go through the page's one Save. The panel reads three things for itself, on
   arrival and after every save or key removal, and a late answer to an earlier read is dropped:
   `GET /ai/models` once a key is saved, for the model select (each option the model's name and

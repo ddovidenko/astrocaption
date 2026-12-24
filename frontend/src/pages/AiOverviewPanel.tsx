@@ -17,7 +17,10 @@ export interface AiValues {
   budget: string
 }
 
-const SENDS_NOTE = "Turning this on sends each published photo's annotated preview and its label list to Anthropic."
+const WHEN_NOTE =
+  'Saving this writes nothing by itself. From then on a photo gets its overview when you publish it; photos already ' +
+  'published wait until you ask for them, further down this panel.'
+const SENDS_NOTE = "To write one, the photo's annotated preview and its label list are sent to Anthropic."
 const NEEDS_KEY_NOTE = 'It stays off until a key is saved.'
 const SEARCH_NOTE =
   'Up to 4 searches on trusted sites, $0.04, plus the cost of what Claude reads. In our trial this raised the cost ' +
@@ -159,8 +162,9 @@ export default function AiOverviewPanel({
       <label className="field checkbox ai-first">
         <span>
           <input type="checkbox" checked={values.enabled} onChange={(e) => onChange('enabled', e.target.checked)} />{' '}
-          Write an AI overview for published photos
+          Write AI overviews
         </span>
+        <span className="field-note">{WHEN_NOTE}</span>
         <span className="field-note">{SENDS_NOTE}</span>
         {values.enabled && !keySet && !keyTyped && <span className="field-note">{NEEDS_KEY_NOTE}</span>}
       </label>
@@ -226,7 +230,7 @@ export default function AiOverviewPanel({
             checked={values.signedInOnly}
             onChange={(e) => onChange('signedInOnly', e.target.checked)}
           />{' '}
-          Show overviews to the owner only
+          Hide overviews from visitors
         </span>
         <span className="field-note">{OWNER_ONLY_NOTE}</span>
       </label>

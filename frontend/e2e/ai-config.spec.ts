@@ -27,7 +27,7 @@ test("the AI overview panel saves a setting through the page's one Save", async 
     expect([headings[at - 1], headings[at + 1]]).toEqual(['Catalogues', 'Solver'])
 
     const panel = page.locator('section.panel', { has: page.getByRole('heading', { name: 'AI overview' }) })
-    await expect(panel.getByLabel(/Write an AI overview for published photos/)).not.toBeChecked()
+    await expect(panel.getByLabel(/^\s*Write AI overviews/)).not.toBeChecked()
     await expect(panel.getByText('Claude API key not set')).toBeVisible()
     await expect(panel.getByLabel('Model')).toHaveValue('claude-sonnet-5-6')
     await expect(panel.getByText('The model list appears once a key is saved.')).toBeVisible()

@@ -374,7 +374,7 @@ page's one Save like everything else:
 
 ## Calls made while building part 4 (the builder's, 2026-12-23)
 
-- **"Signed-in only" reads "Show overviews to the owner only"** on the page: the app has one
+- **"Signed-in only" reads "Hide overviews from visitors"** on the page: the app has one
   account.
 - **The Claude key's controls carry its name** ("Claude key", "Replace Claude key", "Remove
   Claude key"), so that the page's two keys can be told apart, also by a screen reader.

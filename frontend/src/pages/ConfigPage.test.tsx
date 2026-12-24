@@ -311,7 +311,7 @@ describe('ConfigPage', () => {
 
   // #348: the page never saves on its own, so what is not saved yet is always in view.
   describe('the AI overview panel (#385)', () => {
-    const box = () => screen.getByLabelText(/Write an AI overview for published photos/) as HTMLInputElement
+    const box = () => screen.getByLabelText(/^\s*Write AI overviews/) as HTMLInputElement
 
     it('sits between Catalogues and Solver', async () => {
       await mount()
@@ -464,7 +464,8 @@ describe('ConfigPage', () => {
       save.focus()
       fireEvent.click(save)
       await screen.findByText('The settings could not be saved.')
-      expect(document.activeElement).toBe(save)
+      // The focus comes back in an effect, which can land a moment after the words (#389).
+      await waitFor(() => expect(document.activeElement).toBe(save))
     })
 
     it('Discard puts every field back and sends nothing', async () => {

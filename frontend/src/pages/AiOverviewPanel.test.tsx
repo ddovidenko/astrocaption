@@ -103,7 +103,7 @@ describe('the AI overview panel: its fields', () => {
   it('shows each setting and reports an edit by its field', () => {
     const { onChange } = show()
     expect(screen.getByRole('heading', { name: 'AI overview' })).toBeTruthy()
-    fireEvent.click(screen.getByLabelText(/Write an AI overview for published photos/))
+    fireEvent.click(screen.getByLabelText(/^\s*Write AI overviews/))
     expect(onChange).toHaveBeenLastCalledWith('enabled', true)
     fireEvent.change(screen.getByLabelText('Claude key'), {
       target: { value: 'sk-x' },
@@ -111,7 +111,7 @@ describe('the AI overview panel: its fields', () => {
     expect(onChange).toHaveBeenLastCalledWith('key', 'sk-x')
     fireEvent.click(screen.getByLabelText(/Search the web/))
     expect(onChange).toHaveBeenLastCalledWith('webSearch', false)
-    fireEvent.click(screen.getByLabelText(/Show overviews to the owner only/))
+    fireEvent.click(screen.getByLabelText(/Hide overviews from visitors/))
     expect(onChange).toHaveBeenLastCalledWith('signedInOnly', true)
     const budget = screen.getByLabelText(/Monthly budget/) as HTMLInputElement
     expect([budget.value, budget.min, budget.max, budget.required]).toEqual(['5', '0', '1000', true])
@@ -124,8 +124,9 @@ describe('the AI overview panel: its fields', () => {
   it('says what is sent to Anthropic, what the month has cost, and how old the prices are', () => {
     show()
     expect(
-      screen.getByText(/sends each published photo's annotated preview and its label list to Anthropic/),
+      screen.getByText("To write one, the photo's annotated preview and its label list are sent to Anthropic."),
     ).toBeTruthy()
+    expect(screen.getByText(/^Saving this writes nothing by itself\. From then on a photo gets its overview when you publish it/)).toBeTruthy()
     expect(screen.getByText('This month: $1.20 of $5.00, 4 overviews, about $0.30 each.')).toBeTruthy()
     expect(screen.getByText('Prices as of 22 Dec 2026.')).toBeTruthy()
   })
