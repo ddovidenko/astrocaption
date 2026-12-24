@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import sqlite3
 from collections.abc import Sequence
 
 from pydantic import BaseModel, TypeAdapter
@@ -109,10 +110,22 @@ def keep_old_exports(db: Database) -> int:
     what the overview is written from. ``updated_at`` is left alone: nothing visible changed."""
     kept = 0
     for rec in db.exports_without_hash():
-        facts = label_facts(
-            db.get_annotations(rec.id), db.get_objects(rec.id), rec.width, rec.height
-        )
-        db.update_image(rec.id, {"exported_labels_json": facts_json(facts)}, stamp=False)
+        # One odd row must not keep the server from starting, nor the others from their
+        # list: it is logged and stays "export again", and the next start tries it anew.
+        try:
+            ann = db.get_annotations(rec.id)
+            if ann is None:  # nothing to take as drawn; [] would read as "no label on it"
+                log.warning("image %s: an old export with no annotations; left as it is", rec.id)
+                continue
+            facts = label_facts(ann, db.get_objects(rec.id), rec.width, rec.height)
+            db.update_image(rec.id, {"exported_labels_json": facts_json(facts)}, stamp=False)
+        except (ValueError, sqlite3.Error) as exc:
+            log.warning(
+                "image %s: its old export's labels do not read (%s); left as it is",
+                rec.id,
+                type(exc).__name__,
+            )
+            continue
         kept += 1
     return kept
 

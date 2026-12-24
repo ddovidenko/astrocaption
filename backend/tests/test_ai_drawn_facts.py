@@ -137,6 +137,46 @@ def test_keeping_old_exports_leaves_every_other_image_alone(
     assert rec_of(settings, never)[1].exported_labels_json is None
 
 
+def test_keeping_an_old_export_does_not_touch_its_modified_stamp(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image_id = exported(client, sample_jpeg)
+    db = too_old(settings, image_id)
+    db.update_image(image_id, {"updated_at": "2026-01-01T00:00:00+00:00"}, stamp=False)
+    assert keep_old_exports(db) == 1
+    assert rec_of(settings, image_id)[1].updated_at == "2026-01-01T00:00:00+00:00"
+
+
+def test_one_old_export_that_does_not_read_is_logged_and_the_rest_are_kept(
+    client: TestClient, settings: Settings, sample_jpeg: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A bad row must not keep the server from starting, nor the other photos from their list."""
+    bad = exported(client, sample_jpeg)
+    good = exported(client, sample_jpeg)
+    db = too_old(settings, bad)
+    too_old(settings, good)
+    with db.connect() as conn:
+        conn.execute("UPDATE objects SET catalog_names = 'not json' WHERE image_id = ?", (bad,))
+    with caplog.at_level(logging.WARNING, logger="app.ai.facts"):
+        assert keep_old_exports(db) == 1
+    assert rec_of(settings, bad)[1].exported_labels_json is None
+    assert rec_of(settings, good)[1].exported_labels_json is not None
+    assert bad in caplog.text
+
+
+def test_an_old_export_with_no_annotations_is_left_to_be_exported_again(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    """Not frozen as "an export with no label on it", which would never be looked at again."""
+    image_id = exported(client, sample_jpeg)
+    db = too_old(settings, image_id)
+    with db.connect() as conn:
+        conn.execute("DELETE FROM annotations WHERE image_id = ?", (image_id,))
+    assert keep_old_exports(db) == 0
+    db, rec = rec_of(settings, image_id)
+    assert rec.exported_labels_json is None and drawn_facts(db, rec) is None
+
+
 def test_the_app_keeps_old_exports_when_it_starts(
     client: TestClient, settings: Settings, sample_jpeg: Path, fake_solver: FakeSolver
 ) -> None:
