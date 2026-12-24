@@ -138,10 +138,10 @@ environment variable.
   call). Export saves the list it drew (`exported_labels_json`, a new column on `images`),
   and the overview is written from that. A photo exported before this column existed uses its
   current labels when the annotations still hash to `exported_hash`. An export that kept no
-  hash at all is given its label list once, at startup, from the labels as they are then
-  (owner's decision, 2026-12-23: on real data 26 of 54 published photos were in that state and
-  Write all left them out without a word; frozen once, not read live, so that later edits do
-  not move the text or start a run). When the hash differs, the
+  hash at all (before the first release) has to be exported again as well (owner's decision,
+  2026-12-23, after trying current labels for these: the catalogue backfill has since added
+  labels the picture does not show, on 9 of 27 such photos in the dev data). The config panel
+  counts the photos that need a new export. When the hash differs, the
   run fails with "Export this image again to write its overview." A photo with no enabled
   label gets no overview and no control.
 - One text block: the field centre (RA/Dec) and angular size from the calibration, and one

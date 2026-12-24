@@ -6,7 +6,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import sqlite3
 from collections.abc import Sequence
 
 from pydantic import BaseModel, TypeAdapter
@@ -83,8 +82,8 @@ def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
     """The labels as the image's export drew them, which is what an overview is written
     from: a visitor reads it beside that picture. None when that is not known and the image
     has to be exported again: it never was, or it was before the list was kept (schema 12)
-    and the document has changed since. (An export too old to compare, with no hash, has
-    its list filled in once by ``keep_old_exports``.) An empty list is an export with no label on it."""
+    and the document has changed since. An export too old to compare (before schema 5, no
+    hash) is not known either: the catalogue backfill has added labels to it since. An empty list is an export with no label on it."""
     if not rec.exported_at:
         return None
     if rec.exported_labels_json is not None:
@@ -96,38 +95,6 @@ def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
     if rec.exported_hash is None or db.annotations_hash(rec.id) != rec.exported_hash:
         return None
     return label_facts(db.get_annotations(rec.id), db.get_objects(rec.id), rec.width, rec.height)
-
-
-def keep_old_exports(db: Database) -> int:
-    """Give every export that is too old to compare the label list it lacks, from the image's
-    labels as they are now. How many were given one.
-
-    Such an export (before schema 5) kept neither its label list nor the hash that would show
-    whether the document changed since. Nothing says it did, and on an older gallery most
-    photos are in this state, so they are taken as drawn rather than sent back to be exported
-    one by one (owner's decision, 2026-12-23). Once, at startup: from then on the stored list
-    stands, as for any export, and a later edit, re-solve or catalogue update no longer moves
-    what the overview is written from. ``updated_at`` is left alone: nothing visible changed."""
-    kept = 0
-    for rec in db.exports_without_hash():
-        # One odd row must not keep the server from starting, nor the others from their
-        # list: it is logged and stays "export again", and the next start tries it anew.
-        try:
-            ann = db.get_annotations(rec.id)
-            if ann is None:  # nothing to take as drawn; [] would read as "no label on it"
-                log.warning("image %s: an old export with no annotations; left as it is", rec.id)
-                continue
-            facts = label_facts(ann, db.get_objects(rec.id), rec.width, rec.height)
-            db.update_image(rec.id, {"exported_labels_json": facts_json(facts)}, stamp=False)
-        except (ValueError, sqlite3.Error) as exc:
-            log.warning(
-                "image %s: its old export's labels do not read (%s); left as it is",
-                rec.id,
-                type(exc).__name__,
-            )
-            continue
-        kept += 1
-    return kept
 
 
 def labels_key(facts: Sequence[LabelFact]) -> str:

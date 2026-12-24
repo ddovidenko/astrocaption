@@ -885,11 +885,9 @@ caller of the writer. No public route queues anything: a visitor can never start
   as the editor holds them now, so the text matches the picture beside it. An export from
   before schema 12 uses the current labels while the document still matches `exported_hash`;
   when it does not, the job fails with `Export this image again to write its overview.` An
-  export too old to compare (before schema 5: no `exported_hash` either) is given its
-  `exported_labels` once, at startup and before the catalogue backfill, from the labels as
-  they are then (`keep_old_exports`): nothing says such a photo changed since, and most of an
-  older gallery is in that state. From then on its list stands as any export's does, so a later
-  edit, re-solve or catalogue update does not move what its overview is written from. A new overview
+  export too old to compare (before schema 5: no `exported_hash` either) fails the same way:
+  the catalogue backfill has added labels to such a photo since, so its current labels are
+  not what the picture shows. A new overview
   is wanted only when the set of printed and catalogue names changed, not when a label moved.
 - *When a run may start.* Only while the feature is on, the public gallery is on (nobody could
   read it otherwise, as with gallery copies), the image is published, and the month's spend is

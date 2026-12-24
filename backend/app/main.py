@@ -17,7 +17,6 @@ from fastapi.staticfiles import StaticFiles
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from . import __version__, catalog_backfill, spa
-from .ai.facts import keep_old_exports
 from .ai.overview_worker import OverviewWorker
 from .ai.writer import ClaudeWriter, OverviewWriter, list_models
 from .api import ai, auth, catalogues, config, docs, fonts, gallery, health, images, uploads
@@ -112,11 +111,6 @@ def create_app(
         moved = await asyncio.to_thread(db.reclassify_objects)
         if moved:
             log.info("object kinds: %d row(s) reclassified against the bundled names table", moved)
-        # Exports too old to compare keep the label list they lack, from the labels as they
-        # are before the backfill below can add to them (#385): what an overview is written from.
-        kept = await asyncio.to_thread(keep_old_exports, db)
-        if kept:
-            log.info("AI overviews: %d old export(s) now keep their label list", kept)
         # Images solved before the local catalogue (or before its current version) gain its
         # objects now, before any request is served (#17): additive, never contacts nova.
         report = await asyncio.to_thread(catalog_backfill.run, db, cfg)

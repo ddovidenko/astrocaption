@@ -1197,16 +1197,6 @@ class Database:
             ).fetchall()
         return [OverviewRow.model_validate(dict(r)) for r in rows]
 
-    def exports_without_hash(self) -> list[ImageRecord]:
-        """Exported images whose export kept neither its label list nor its hash (made
-        before schema 5), for ``ai.facts.keep_old_exports``."""
-        with self.connect() as conn:
-            rows = conn.execute(
-                f"SELECT {_LIGHT_COLUMNS} FROM images WHERE exported_at IS NOT NULL"
-                " AND exported_hash IS NULL AND exported_labels_json IS NULL ORDER BY rowid"
-            ).fetchall()
-        return [_row_to_image(r) for r in rows]
-
     def images_missing_overview(self) -> list[ImageRecord]:
         """Published, solved, exported images that have no text and no job that could still
         give them one, oldest first."""
