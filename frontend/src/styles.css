@@ -547,9 +547,46 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    the page says it instead (GalleryImagePage, COULD_NOT_LOAD). */
 .zoom-stage .openseadragon-message { display: none; }
 
+/* The AI overview (#385): a pill in the bar, and a panel beside the picture. The stage and
+   everything that floats over it give the panel its width, so the whole picture stays in
+   view and can be zoomed while it is read about. The panel itself never fades. */
+.viewer { --overview-w: clamp(340px, 33vw, 480px); }
+.viewer-overview { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0 0.85rem; border: 1px solid var(--border); border-radius: 999px; background: rgba(5, 7, 11, 0.35); color: var(--text); font-weight: 400; font-size: 1rem; white-space: nowrap; }
+.viewer-overview:hover { border-color: var(--muted); }
+.viewer-overview[aria-pressed='true'] { border-color: var(--accent); background: rgba(255, 213, 74, 0.16); }
+.viewer-overview .short { display: none; }
+.viewer-overview kbd { font: inherit; font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; }
+@media (min-width: 641px) {
+  .viewer.with-overview :is(.viewer-stage, .viewer-bar) { right: var(--overview-w); }
+  .viewer.with-overview :is(.viewer-zoom, .viewer-step.next) { right: calc(var(--overview-w) + 1rem); }
+  .viewer.with-overview :is(.viewer-note, .viewer-failed) { left: calc((100% - var(--overview-w)) / 2); }
+  /* The title needs the room more than the upload day does. */
+  .viewer.with-overview .viewer-what time { display: none; }
+}
+.overview-panel { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: var(--overview-w); display: flex; flex-direction: column; min-height: 0; background: #0d121b; border-left: 1px solid var(--border); touch-action: auto; }
+.overview-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.6rem 0.6rem 1.25rem; border-bottom: 1px solid var(--border); }
+.overview-panel h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.overview-panel h2:focus { outline: none; }
+.overview-close { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--muted); border-radius: 999px; font-weight: 400; font-size: 1.4rem; line-height: 1; }
+.overview-close:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.overview-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 1rem 1.25rem 1.5rem; line-height: 1.6; overflow-wrap: anywhere; }
+.overview-body > :first-child { margin-top: 0; }
+.overview-body h3 { margin: 1.4rem 0 0.4rem; font-size: 1rem; font-weight: 600; }
+.overview-body :is(p, ul, ol) { margin: 0 0 0.85rem; }
+.overview-body :is(ul, ol) { padding-left: 1.25rem; }
+.overview-body li { margin-bottom: 0.3rem; }
+.overview-body a { color: var(--accent); text-underline-offset: 2px; }
+.overview-body sup { font-size: 0.72em; line-height: 0; margin-left: 1px; }
+.overview-body sup a { text-decoration: none; padding: 0 1px; }
+.overview-sources { font-size: 0.9rem; }
+.overview-foot { margin-top: 1.5rem; padding-top: 0.85rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; }
+.overview-foot p { margin: 0 0 0.2rem; }
+.overview-status { color: var(--muted); }
+.overview-status:empty { display: none; }
+
 /* A finger needs 44 px whatever the window's width (a phone on its side, a tablet). */
 @media (pointer: coarse), (max-width: 640px) {
-  .viewer-switch, .viewer-download { min-height: 44px; }
+  .viewer-switch, .viewer-download, .viewer-overview { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .viewer-bar, .viewer-zoom, .viewer-step, .viewer-note, .viewer-switch .track, .viewer-switch .track::after { transition: none; }
@@ -558,6 +595,16 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .viewer-bar { gap: 0.5rem; padding-left: 0.6rem; padding-right: 0.6rem; }
   .viewer-what time, .viewer-back span, .viewer-switch kbd, .viewer-download small, .viewer-download .word { display: none; }
   .viewer-download, .viewer-back { min-width: 44px; justify-content: center; }
+  /* No room beside the picture: the overview is a sheet under it, and the picture keeps
+     the rest of the height. */
+  .viewer-overview { min-width: 44px; justify-content: center; padding: 0 0.7rem; }
+  .viewer-overview .word, .viewer-overview kbd { display: none; }
+  .viewer-overview .short { display: inline; }
+  .viewer.with-overview .viewer-stage { bottom: 60%; }
+  .viewer.with-overview .viewer-zoom { bottom: calc(60% + 1rem); }
+  .viewer.with-overview .viewer-step { top: 20%; }
+  .viewer.with-overview :is(.viewer-note, .viewer-failed) { left: 50%; bottom: calc(60% + 1.1rem); }
+  .overview-panel { top: auto; left: 0; width: auto; height: 60%; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; }
   .viewer-zoom .readout { min-width: 3.2rem; }
   .viewer-step { width: 44px; height: 44px; }
   .viewer-step.previous { left: 0.5rem; }
