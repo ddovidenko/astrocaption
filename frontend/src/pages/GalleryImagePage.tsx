@@ -207,6 +207,13 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     return true
   })
 
+  /** The picture as the server has it now. One that has no overview closes the panel, for
+   *  good: it does not come back by itself on the next picture that has one. */
+  const landed = useCallback((got: GalleryItem) => {
+    setItem(got)
+    if ((got.overview ?? 'none') === 'none') setOverviewOpen(false)
+  }, [])
+
   useEffect(() => {
     route.current = id
     // Another picture: what was looked into, or said, a moment ago was about the last one.
@@ -221,8 +228,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       .then((got) => {
         if (!cancelled) {
           stepping.current = null // landed
-          setItem(got)
-          if ((got.overview ?? 'none') === 'none') setOverviewOpen(false)
+          landed(got)
           setError(null)
         }
       })
@@ -236,7 +242,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, landed])
 
   useEffect(() => () => window.clearTimeout(noteTimer.current), [])
 
@@ -306,7 +312,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     readAgain(
       reading,
       (got) => {
-        setItem(got)
+        landed(got)
         counted()
       },
       counted,
@@ -338,7 +344,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       readAgain(
         was.id,
         (got) => {
-          setItem(got)
+          landed(got)
           const same = (a: TileSet | null, b: TileSet | null) => a?.url === b?.url
           if (same(got.zoom.annotated, was.zoom.annotated) && same(got.zoom.plain, was.zoom.plain)) patchy()
         },
@@ -392,7 +398,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     readAgain(item.id, tell, tell)
   }
 
-  const hasOverview = item !== null && (item.overview ?? 'none') !== 'none'
+  // Nothing of the picture is shown under an error, the panel included.
+  const hasOverview = !error && item !== null && (item.overview ?? 'none') !== 'none'
   const reading = overviewOpen && hasOverview
 
   /** Close the panel and hand the focus back to what opened it. */
@@ -403,9 +410,10 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
 
   /** This reader has no overview of the picture (any more): hidden from visitors meanwhile,
    *  or the picture unpublished. Nothing to say about it; the pill leaves with the panel. */
-  function overviewGone() {
+  function overviewGone(of: string) {
+    if (of !== item?.id) return // word of a picture stepped away from meanwhile
     setOverviewOpen(false)
-    setItem((now) => (now && now.id === item?.id ? { ...now, overview: 'none' } : now))
+    setItem((now) => (now && now.id === of ? { ...now, overview: 'none' } : now))
     back.current?.focus()
   }
 
@@ -423,8 +431,9 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       e.preventDefault()
       return
     }
-    // Inside the panel every other key is the text's: the arrows scroll it.
-    if (e.target instanceof Element && e.target.closest('.overview-panel')) return
+    // In the overview's text every other key is the text's: the arrows scroll it. Elsewhere
+    // in the panel (its heading, where the focus lands on opening) they stay the viewer's.
+    if (e.target instanceof Element && e.target.closest('.overview-body')) return
     // Left and right belong to whichever the visitor can be after: the next picture while this
     // one is whole in the window (or cannot be zoomed), another part of it once it is not.
     const whole = zoom === null || zoom.atMin || viewerFailed
@@ -673,7 +682,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       <p className={note.shown ? 'viewer-note shown' : 'viewer-note'} role="status">
         {note.text}
       </p>
-      {reading && <OverviewPanel of={item.id} onClose={closeOverview} onGone={overviewGone} />}
+      {reading && <OverviewPanel of={item.id} writing={item.overview === 'writing'} onClose={closeOverview} onGone={overviewGone} />}
     </section>
   )
 }

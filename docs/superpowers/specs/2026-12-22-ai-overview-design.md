@@ -404,8 +404,19 @@ page's one Save like everything else:
   left no text, and says "The overview could not be written."
 - **The page checks links itself**: only an `https://` address is drawn as a link, on top of
   the server's trusted-site rule.
-- **Keys pressed inside the panel are the text's**, except `O` and `Esc`: the arrows scroll
-  it and neither pan the photo nor step to the next one.
+- **Keys pressed in the overview's text are the text's**, except `O` and `Esc`: the arrows
+  scroll it. The text is focusable for that. On opening the focus goes to the panel's
+  heading, where the viewer's keys go on working, and a step to another photo does not move
+  the focus at all (review, 2026-12-23: moving it on each step killed the arrow keys).
+- **The side panel needs a window at least 900 px wide**; below that it is the sheet. Between
+  641 and about 1000 px the bar could not hold its controls beside a panel (review). With the
+  pill in the bar, the bar drops the upload day, key hints and download size below 900 px,
+  and beside an open panel; on a phone the place in the list too. A phone on its side gets
+  the sheet and little photo above it: accepted for now.
+- **A fitted photo is refitted, and a zoomed one is held to the new stage's limits**, after
+  OpenSeadragon's own resize handling.
+- **`onGone` names the photo**, and a later read of the item that finds no overview closes
+  the panel for good.
 - **A photo that was whole in the stage is fitted again when the stage changes shape** (the
   panel opening or closing, the window resized); a zoomed-in one keeps its place. OpenSeadragon
   alone rescales by the stage's diagonal, which left a small photo above a phone's sheet.

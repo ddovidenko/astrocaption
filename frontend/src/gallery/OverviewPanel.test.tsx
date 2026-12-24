@@ -128,6 +128,58 @@ describe('OverviewPanel (#385)', () => {
     expect(screen.queryByText('An open cluster in Taurus.')).toBeNull()
   })
 
+  it('a step to another photo leaves the focus where it is', async () => {
+    read.mockResolvedValue(READY)
+    const { rerender, onClose, onGone } = open('img-1')
+    await pass()
+    const arrow = document.createElement('button')
+    document.body.append(arrow)
+    arrow.focus()
+    rerender(<OverviewPanel of="img-2" onClose={onClose} onGone={onGone} />)
+    await pass()
+    expect(document.activeElement).toBe(arrow)
+    arrow.remove()
+  })
+
+  it('the text can be reached and scrolled from the keyboard', async () => {
+    read.mockResolvedValue(READY)
+    open()
+    await pass()
+    expect((document.querySelector('.overview-body') as HTMLElement).tabIndex).toBe(0)
+  })
+
+  it('Try again after a dropped poll still knows it was being written', async () => {
+    read
+      .mockResolvedValueOnce(WRITING)
+      .mockRejectedValueOnce(new ApiError(500, 'oops'))
+      .mockRejectedValue(new ApiError(404, 'Not found'))
+    const { onGone } = open()
+    await pass()
+    await pass(OVERVIEW_POLL_MS)
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be loaded.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByRole('status').textContent).toBe('') // asked again: the old answer is not left standing
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be written.')
+    expect(onGone).not.toHaveBeenCalled()
+  })
+
+  it('opened on a photo known to be having its text written, a 404 says it could not be written', async () => {
+    read.mockRejectedValue(new ApiError(404, 'Not found'))
+    const onGone = vi.fn()
+    render(<OverviewPanel of="img-1" writing onClose={vi.fn()} onGone={onGone} />)
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be written.')
+    expect(onGone).not.toHaveBeenCalled()
+  })
+
+  it('says whose overview is gone', async () => {
+    read.mockRejectedValue(new ApiError(404, 'Not found'))
+    const { onGone } = open('img-7')
+    await pass()
+    expect(onGone).toHaveBeenCalledExactlyOnceWith('img-7')
+  })
+
   it('closing stops the polling', async () => {
     read.mockResolvedValue(WRITING)
     const { unmount } = open()

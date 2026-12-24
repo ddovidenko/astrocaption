@@ -216,10 +216,14 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       // picture that was whole in it is fitted to the new one; a zoomed one keeps its place.
       // After OpenSeadragon's own handling of the resize, which comes right behind this event
       // and rescales the zoom by the change of the stage's diagonal.
-      if (current.current && fitted.current) {
+      const whole = fitted.current
+      if (current.current) {
         queueMicrotask(() => {
           if (viewer.current !== v || !current.current) return
-          v.viewport.goHome(true)
+          // Whole again; or at least not smaller than the new stage allows, which that
+          // rescale can leave a slightly zoomed picture.
+          if (whole) v.viewport.goHome(true)
+          else v.viewport.applyConstraints()
           report()
         })
       }

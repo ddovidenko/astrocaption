@@ -556,12 +556,17 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .viewer-overview[aria-pressed='true'] { border-color: var(--accent); background: rgba(255, 213, 74, 0.16); }
 .viewer-overview .short { display: none; }
 .viewer-overview kbd { font: inherit; font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; }
-@media (min-width: 641px) {
+/* Beside the picture only where the bar still has room for its title next to it. */
+@media (min-width: 900px) {
   .viewer.with-overview :is(.viewer-stage, .viewer-bar) { right: var(--overview-w); }
   .viewer.with-overview :is(.viewer-zoom, .viewer-step.next) { right: calc(var(--overview-w) + 1rem); }
   .viewer.with-overview :is(.viewer-note, .viewer-failed) { left: calc((100% - var(--overview-w)) / 2); }
-  /* The title needs the room more than the upload day does. */
-  .viewer.with-overview .viewer-what time { display: none; }
+  /* The title needs the room more than these do. */
+  .viewer.with-overview :is(.viewer-what time, .viewer-switch kbd, .viewer-overview kbd, .viewer-download small) { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  .viewer.with-overview :is(.viewer-back span, .viewer-download .word) { display: none; }
+  .viewer.with-overview :is(.viewer-download, .viewer-back) { min-width: 44px; justify-content: center; }
 }
 .overview-panel { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: var(--overview-w); display: flex; flex-direction: column; min-height: 0; background: #0d121b; border-left: 1px solid var(--border); touch-action: auto; }
 .overview-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.6rem 0.6rem 1.25rem; border-bottom: 1px solid var(--border); }
@@ -582,7 +587,22 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .overview-foot { margin-top: 1.5rem; padding-top: 0.85rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.85rem; }
 .overview-foot p { margin: 0 0 0.2rem; }
 .overview-status { color: var(--muted); }
-.overview-status:empty { display: none; }
+/* Empty, it stays in the page (a status that appears with its text may go unannounced). */
+.overview-status:empty { margin: 0; }
+.overview-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Narrower than that it is a sheet under the picture, which keeps the rest of the height. */
+@media (max-width: 899px) {
+  .viewer.with-overview .viewer-stage { bottom: 60%; }
+  .viewer.with-overview .viewer-zoom { bottom: calc(60% + 1rem); }
+  .viewer.with-overview .viewer-step { top: 20%; }
+  .viewer.with-overview :is(.viewer-note, .viewer-failed) { bottom: calc(60% + 1.1rem); }
+  .overview-panel { top: auto; left: 0; width: auto; height: 60%; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; }
+}
+/* With the pill the bar holds one thing more: below the width where it all fits, the upload
+   day, the key hints and the download's size make way for the title. */
+@media (max-width: 899px) {
+  .viewer-bar:has(.viewer-overview) :is(.viewer-what time, .viewer-switch kbd, .viewer-overview kbd, .viewer-download small) { display: none; }
+}
 
 /* A finger needs 44 px whatever the window's width (a phone on its side, a tablet). */
 @media (pointer: coarse), (max-width: 640px) {
@@ -595,16 +615,11 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .viewer-bar { gap: 0.5rem; padding-left: 0.6rem; padding-right: 0.6rem; }
   .viewer-what time, .viewer-back span, .viewer-switch kbd, .viewer-download small, .viewer-download .word { display: none; }
   .viewer-download, .viewer-back { min-width: 44px; justify-content: center; }
-  /* No room beside the picture: the overview is a sheet under it, and the picture keeps
-     the rest of the height. */
   .viewer-overview { min-width: 44px; justify-content: center; padding: 0 0.7rem; }
   .viewer-overview .word, .viewer-overview kbd { display: none; }
   .viewer-overview .short { display: inline; }
-  .viewer.with-overview .viewer-stage { bottom: 60%; }
-  .viewer.with-overview .viewer-zoom { bottom: calc(60% + 1rem); }
-  .viewer.with-overview .viewer-step { top: 20%; }
-  .viewer.with-overview :is(.viewer-note, .viewer-failed) { left: 50%; bottom: calc(60% + 1.1rem); }
-  .overview-panel { top: auto; left: 0; width: auto; height: 60%; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; }
+  /* On a phone the place in the list goes too: the title has almost nothing left. */
+  .viewer-bar:has(.viewer-overview) .viewer-count { display: none; }
   .viewer-zoom .readout { min-width: 3.2rem; }
   .viewer-step { width: 44px; height: 44px; }
   .viewer-step.previous { left: 0.5rem; }

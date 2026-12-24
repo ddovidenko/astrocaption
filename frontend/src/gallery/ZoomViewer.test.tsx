@@ -507,9 +507,12 @@ describe('ZoomViewer', () => {
     viewer.viewport.goHome.mockClear()
     viewer.zoom = 1.6
     viewer.fire('animation')
+    const before = viewer.constrained
     viewer.fire('resize')
     await Promise.resolve()
     expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+    // But never left smaller than the new stage allows: OpenSeadragon's rescale can do that.
+    expect(viewer.constrained).toBe(before + 1)
   })
 
   it('from the moment another picture is asked for, its zoom is unknown and the commands wait', async () => {
