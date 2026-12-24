@@ -62,7 +62,7 @@ describe('OverviewText (#385)', () => {
     expect(cite.getAttribute('target')).toBe('_blank')
     const sups = [...container.querySelectorAll('sup')]
     expect(sups.map((s) => s.textContent)).toEqual(['1', '2'])
-    expect(sups[1].querySelector('a')).toBeNull()
+    expect(sups[1]?.querySelector('a')).toBeNull()
   })
 
   it('sources are listed by number; none means no Sources heading', () => {
