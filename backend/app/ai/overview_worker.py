@@ -393,7 +393,23 @@ class OverviewWorker:
     def missing(self) -> list[str]:
         """The published photos an overview could be written for that have none and none on
         the way, oldest first."""
-        return [rec.id for rec in self.db.images_missing_overview() if drawn_facts(self.db, rec)]
+        return self._missing()[0]
+
+    def needs_export(self) -> int:
+        """How many published photos have no overview and cannot get one until they are
+        exported again: what their last export drew is not known."""
+        return self._missing()[1]
+
+    def _missing(self) -> tuple[list[str], int]:
+        writable: list[str] = []
+        unknown = 0
+        for rec in self.db.images_missing_overview():
+            facts = drawn_facts(self.db, rec)
+            if facts is None:
+                unknown += 1
+            elif facts:
+                writable.append(rec.id)
+        return writable, unknown
 
     def queue_missing(self) -> int:
         if not self.settings.ai_overview_on:

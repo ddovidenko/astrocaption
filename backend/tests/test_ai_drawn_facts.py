@@ -81,6 +81,22 @@ def test_an_old_export_whose_labels_changed_since_is_not_known(
     assert drawn_facts(db, rec) is None
 
 
+def too_old(settings: Settings, image_id: str) -> Database:
+    """As an export from before its fingerprint was kept: no label list, no hash."""
+    db, _ = rec_of(settings, image_id)
+    db.update_image(image_id, {"exported_labels_json": None, "exported_hash": None})
+    return db
+
+
+def test_an_export_too_old_to_compare_is_not_known(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image_id = exported(client, sample_jpeg)
+    db = too_old(settings, image_id)
+    _, rec = rec_of(settings, image_id)
+    assert drawn_facts(db, rec) is None
+
+
 def test_an_image_never_exported_is_not_known(
     client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:

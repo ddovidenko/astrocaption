@@ -137,7 +137,11 @@ environment variable.
 - The labels as they are drawn on that picture, not as the editor holds them now (builder's
   call). Export saves the list it drew (`exported_labels_json`, a new column on `images`),
   and the overview is written from that. A photo exported before this column existed uses its
-  current labels when the annotations still hash to `exported_hash`; when they do not, the
+  current labels when the annotations still hash to `exported_hash`. An export that kept no
+  hash at all (before the first release) has to be exported again as well (owner's decision,
+  2026-12-23, after trying current labels for these: the catalogue backfill has since added
+  labels the picture does not show, on 9 of 27 such photos in the dev data). The config panel
+  counts the photos that need a new export. When the hash differs, the
   run fails with "Export this image again to write its overview." A photo with no enabled
   label gets no overview and no control.
 - One text block: the field centre (RA/Dec) and angular size from the calibration, and one
@@ -371,6 +375,23 @@ page's one Save like everything else:
   the chosen model's output price while the month has no average yet.
 - **Six parts, not five:** the writer and parser (part 2) were split from the worker, storage
   and routes (part 3).
+
+## Calls made while building part 4 (the builder's, 2026-12-23)
+
+- **"Signed-in only" reads "Hide overviews from visitors"** on the page: the app has one
+  account.
+- **The Claude key's controls carry its name** ("Claude key", "Replace Claude key", "Remove
+  Claude key"), so that the page's two keys can be told apart, also by a screen reader.
+- **Write all is offered only while the feature is on and saved with a key**, so the cost it
+  names is that of the saved settings. It acts at once, apart from Save.
+- **A model that cannot search the web gets a note**; the switch is not forced off.
+- **A saved model the key's list lacks stays selected**, marked as not in the list, so that a
+  save never changes the model unasked.
+- **The model list is fetched on arrival and after each save**; it is not cached.
+- **Photos that need a new export are counted and named** under Write all (`needs_export` of
+  `GET /api/ai/missing`), so that none is left out without a word.
+- **The queue's notice heads the panel.** The same notice on the Images page comes with the
+  viewer part.
 
 ## Suggested split
 

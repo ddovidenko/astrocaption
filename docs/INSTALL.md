@@ -70,8 +70,8 @@ a new one inside the running container and logs every browser out; on a source c
 | Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off, a visitor's Catalogues page lists only the entries that have a published photo | off |
 | Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off hides each catalogue's total and percentage, not the count of photographed entries | on |
 | Show the version to visitors | `"show_version"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Site panel). On, the header shows the version as a link to the project on GitHub. Off, signed-out visitors get neither, and `/api/health` answers them with `"version": null`; the owner still sees it when signed in. A monitor that reads the version from `/api/health` needs it on | on |
-| AI overview: Claude API key | `ANTHROPIC_API_KEY` env, or `"anthropic_api_key"` in `data/config.json`. A secret: never shown again once saved. With it and `"ai_overview_enabled": true`, publishing a photo has its AI overview written (#385); the pages that show overviews are still being built | none |
-| AI overview: settings | `"ai_overview_enabled"` (`true`/`false`), `"ai_overview_model"` (a Claude model id), `"ai_overview_web_search"` (`true`/`false`), `"ai_overview_signed_in_only"` (`true`/`false`) and `"ai_overview_monthly_budget_usd"` (0 to 1000) in `data/config.json`; no environment variables. See "The AI overview and Anthropic" below | off, `claude-sonnet-5-6`, on, off, 5 |
+| AI overview: Claude API key | `ANTHROPIC_API_KEY` env, or `"anthropic_api_key"` in `data/config.json`. A secret: never shown again once saved. With it and `"ai_overview_enabled": true`, publishing a photo has its AI overview written (#385); the page that shows overviews to visitors is still being built. Also set on the config page, AI overview panel | none |
+| AI overview: settings | `"ai_overview_enabled"` (`true`/`false`), `"ai_overview_model"` (a Claude model id), `"ai_overview_web_search"` (`true`/`false`), `"ai_overview_signed_in_only"` (`true`/`false`) and `"ai_overview_monthly_budget_usd"` (0 to 1000) in `data/config.json`, or the config page's AI overview panel; no environment variables. See "The AI overview and Anthropic" below | off, `claude-sonnet-5-6`, on, off, 5 |
 | Data directory | `ASTROCAPTION_DATA_DIR` env | `/data` in the container |
 | Default label style | `"default_style"` object in `data/config.json`, or the config page | built-in defaults (size-relative for the four size fields) |
 | Default-enabled size | `ASTROCAPTION_MIN_LABEL_RADIUS_PERCENT` env, or `"min_label_radius_percent"`, or the config page: an object whose radius is at least this % of the image width starts drawn; 0 draws every object with a known size; applies to new solves and re-solves only | 0.4 (bounds 0–10) |
@@ -199,8 +199,11 @@ returned by the API; `GET /api/config` (owner-only) reports only whether one is 
 ### The AI overview and Anthropic (in progress, #385)
 
 The AI overview of a published photo is being built in parts: the server writes and stores
-overviews, and the pages that show them come next. Until the config page has its panel, the
-settings are edited in `data/config.json`. When it is switched on (`"ai_overview_enabled": true`
+overviews, and the pages that show them come next. Its settings are on the config page, in the
+AI overview panel: the switch, the Claude key, the model (listed from your key, with prices),
+web search, whether visitors see overviews, and the monthly budget, with what the month has
+cost so far. The same panel offers to write the overviews of photos that were published before
+you switched it on, naming the likely cost first. When it is switched on (`"ai_overview_enabled": true`
 and a key saved), each photo you publish, and each published photo you export again with
 other labels, has its annotated preview (at most 2048 px) and the list of
 its enabled labels are sent to Anthropic's API to have the overview written. Nothing else
@@ -212,6 +215,10 @@ from Anthropic's own usage figures and held to the monthly budget above.
 - Switching it on writes nothing for photos that are already published; only a publish, an
   export that changes which labels a published photo shows, or your own request does. Exporting
   such a photo again with a new font or colour alone writes nothing.
+- An overview is written from the labels that are on the published picture. A photo exported
+  before this feature existed whose annotations you edited afterwards has to be exported again
+  first; the panel says how many such photos there are. Photos last exported by a very old
+  version (before the first release, 0.1.0) count among them too.
 - Nothing is written while the public gallery is off, or once the month's budget is spent;
   what waits is written when the gallery is on again or the next month (UTC) starts.
 - A run that is cut off (a restart mid-run, a dropped connection) is still charged, as an

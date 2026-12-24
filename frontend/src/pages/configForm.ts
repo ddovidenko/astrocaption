@@ -32,7 +32,19 @@ export interface ConfigForm {
   cataloguesShowCompletion: boolean
   /** Visitors see the app's version (#384); no environment override. */
   showVersion: boolean
+  /** The AI overview (#385). Only the key has an environment override. */
+  aiEnabled: boolean
+  /** A new Claude key as typed; blank means unchanged, and removing it is a separate action. */
+  aiKey: string
+  aiModel: string
+  aiWebSearch: boolean
+  aiSignedInOnly: boolean
+  /** The monthly budget in dollars as typed; blank means unchanged, "0" is a value. */
+  aiBudget: string
 }
+
+export const MIN_AI_BUDGET_USD = 0
+export const MAX_AI_BUDGET_USD = 1000
 
 /** The partial update for a save: only what changed, never a locked field, and
  *  default_style as the whole override set (the server replaces it) only when it differs.
@@ -73,11 +85,20 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   }
   if (form.showVersion !== config.show_version) body.show_version = form.showVersion
   if (!locked('nova_api_key') && form.novaKey.trim()) body.nova_api_key = form.novaKey.trim()
+  if (form.aiEnabled !== config.ai_overview_enabled) body.ai_overview_enabled = form.aiEnabled
+  if (form.aiModel !== config.ai_overview_model) body.ai_overview_model = form.aiModel
+  if (form.aiWebSearch !== config.ai_overview_web_search) body.ai_overview_web_search = form.aiWebSearch
+  if (form.aiSignedInOnly !== config.ai_overview_signed_in_only) body.ai_overview_signed_in_only = form.aiSignedInOnly
+  const budget = form.aiBudget.trim()
+  if (budget !== '' && Number(budget) !== config.ai_overview_monthly_budget_usd) {
+    body.ai_overview_monthly_budget_usd = Number(budget)
+  }
+  if (!locked('anthropic_api_key') && form.aiKey.trim()) body.anthropic_api_key = form.aiKey.trim()
   return body
 }
 
 /** The config page's panels, in page order. */
-export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'Solver', 'Default labels'] as const
+export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'AI overview', 'Solver', 'Default labels'] as const
 export type ConfigPanel = (typeof CONFIG_PANELS)[number]
 
 /** Which panel shows each field of an update. A field added to `ConfigUpdate` fails the type
@@ -94,6 +115,12 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   watermark_font: 'Watermark',
   catalogues_show_missing: 'Catalogues',
   catalogues_show_completion: 'Catalogues',
+  anthropic_api_key: 'AI overview',
+  ai_overview_enabled: 'AI overview',
+  ai_overview_model: 'AI overview',
+  ai_overview_web_search: 'AI overview',
+  ai_overview_signed_in_only: 'AI overview',
+  ai_overview_monthly_budget_usd: 'AI overview',
   nova_api_key: 'Solver',
   min_label_radius_percent: 'Default labels',
   default_style: 'Default labels',

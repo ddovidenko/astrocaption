@@ -60,6 +60,9 @@ def seed(
     fields: dict[str, object] = {"published": published}
     if facts is not None:
         fields["exported_labels_json"] = facts_json(facts)
+    else:
+        # An export from before the list was kept, whose document has changed since.
+        fields["exported_hash"] = "as-exported"
     db.update_image(image_id, fields)
 
 
@@ -410,15 +413,21 @@ def test_missing_counts_what_has_no_overview_and_names_the_likely_cost(
     seed(settings, db, "img-2")
     seed(settings, db, "img-3", facts=[])  # nothing to write about
     seed(settings, db, "img-4", published=False)
-    seed(settings, db, "img-5", facts=None)  # would only fail: export it again first
+    seed(settings, db, "img-5", facts=None)  # an old export, edited since: export it first
+    db.update_image("img-5", {"exported_hash": "as-exported"})
     assert client.get("/api/ai/missing").json() == {
         "count": 2,
         "estimated_usd": pytest.approx(0.56),
+        "needs_export": 1,
     }
     assert client.post("/api/ai/missing").json() == {"queued": 2}
     wait_overview(client, {"ready"}, "img-1")
     wait_overview(client, {"ready"}, "img-2")
-    assert client.get("/api/ai/missing").json() == {"count": 0, "estimated_usd": 0.0}
+    assert client.get("/api/ai/missing").json() == {
+        "count": 0,
+        "estimated_usd": 0.0,
+        "needs_export": 1,
+    }
     assert client.post("/api/ai/missing").json() == {"queued": 0}
     assert len(writer.requests) == 2
 

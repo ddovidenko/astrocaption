@@ -19,6 +19,16 @@ const empty: StyleForm = {
   name_preference: '',
 }
 
+/** The AI overview's part of the form (#385), as the fixtures' saved config has it. */
+const aiForm = {
+  aiEnabled: false,
+  aiKey: '',
+  aiModel: 'claude-sonnet-5-6',
+  aiWebSearch: true,
+  aiSignedInOnly: false,
+  aiBudget: '5',
+}
+
 describe('config form helpers', () => {
   it('names the panels a pending update touches, in page order, each once', () => {
     expect(changedPanels({})).toEqual([])
@@ -27,6 +37,10 @@ describe('config form helpers', () => {
       'Catalogues',
       'Solver',
       'Default labels',
+    ])
+    expect(changedPanels({ nova_api_key: 'k', ai_overview_enabled: true, anthropic_api_key: 'a' })).toEqual([
+      'AI overview',
+      'Solver',
     ])
   })
 
@@ -95,6 +109,7 @@ describe('config form helpers', () => {
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
+      ...aiForm,
     }
 
     it('sends nothing when nothing changed', () => {
@@ -141,6 +156,27 @@ describe('config form helpers', () => {
     it('sends a typed key trimmed and never an empty one', () => {
       expect(buildUpdate({ ...form, novaKey: ' abc ' }, config)).toEqual({ nova_api_key: 'abc' })
       expect(buildUpdate({ ...form, novaKey: '   ' }, config)).toEqual({})
+    })
+
+    it('sends each AI overview setting only when it differs from what is saved (#385)', () => {
+      expect(buildUpdate({ ...form, aiEnabled: true }, config)).toEqual({ ai_overview_enabled: true })
+      expect(buildUpdate({ ...form, aiModel: 'claude-opus-5-6' }, config)).toEqual({ ai_overview_model: 'claude-opus-5-6' })
+      expect(buildUpdate({ ...form, aiWebSearch: false }, config)).toEqual({ ai_overview_web_search: false })
+      expect(buildUpdate({ ...form, aiSignedInOnly: true }, config)).toEqual({ ai_overview_signed_in_only: true })
+    })
+
+    it('sends the AI budget as a number, 0 included, and a blank or equal one as unchanged (#385)', () => {
+      expect(buildUpdate({ ...form, aiBudget: '7.5' }, config)).toEqual({ ai_overview_monthly_budget_usd: 7.5 })
+      expect(buildUpdate({ ...form, aiBudget: '0' }, config)).toEqual({ ai_overview_monthly_budget_usd: 0 })
+      expect(buildUpdate({ ...form, aiBudget: '' }, config)).toEqual({})
+      expect(buildUpdate({ ...form, aiBudget: '5.00' }, config)).toEqual({})
+    })
+
+    it('sends a typed Claude key trimmed, never an empty one, never a locked one (#385)', () => {
+      expect(buildUpdate({ ...form, aiKey: '  sk-x  ' }, config)).toEqual({ anthropic_api_key: 'sk-x' })
+      expect(buildUpdate({ ...form, aiKey: '  ' }, config)).toEqual({})
+      const locked = { ...config, locked: ['anthropic_api_key'], locked_by: { anthropic_api_key: 'ANTHROPIC_API_KEY' } }
+      expect(buildUpdate({ ...form, aiKey: 'sk-x' }, locked)).toEqual({})
     })
 
     it('sends default_style as the whole set only when it differs, keeping the stored font', () => {
@@ -204,6 +240,7 @@ describe('config form helpers', () => {
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
+      ...aiForm,
     }
 
     it('sends the flag only when it changed', () => {

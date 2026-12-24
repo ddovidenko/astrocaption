@@ -83,7 +83,9 @@ async def missing(settings: SettingsDep, db: DbDep, ai_worker: AiWorkerDep) -> A
     chosen model while nothing has been bought yet."""
     count = len(ai_worker.missing())
     each = likely_cost_usd(settings, db, datetime.now(UTC)) if count else 0.0
-    return AiMissingOut(count=count, estimated_usd=round(count * each, 2))
+    return AiMissingOut(
+        count=count, estimated_usd=round(count * each, 2), needs_export=ai_worker.needs_export()
+    )
 
 
 @router.post("/missing")

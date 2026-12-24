@@ -82,7 +82,8 @@ def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
     """The labels as the image's export drew them, which is what an overview is written
     from: a visitor reads it beside that picture. None when that is not known and the image
     has to be exported again: it never was, or it was before the list was kept (schema 12)
-    and the document has changed since. An empty list is an export with no label on it."""
+    and the document has changed since. An export too old to compare (before schema 5, no
+    hash) is not known either: the catalogue backfill has added labels to it since. An empty list is an export with no label on it."""
     if not rec.exported_at:
         return None
     if rec.exported_labels_json is not None:
