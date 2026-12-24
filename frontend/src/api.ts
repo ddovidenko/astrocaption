@@ -429,6 +429,39 @@ export interface GalleryItem {
   export_url: string | null
   /** The tile sets a visitor may zoom; null means none (yet): show the preview. */
   zoom: { annotated: TileSet | null; plain: TileSet | null }
+  /** Whether this reader has an AI overview to open (#385); absent from an older server. */
+  overview?: PublicOverview
+}
+
+/** What a reader may know of a photo's AI overview (#385): a text to read, a first one
+ *  being written right now, or nothing for them. */
+export type PublicOverview = 'ready' | 'writing' | 'none'
+
+/** The overview as the server parsed it: the page draws this structure and nothing else. */
+export interface OverviewSpan {
+  text: string
+  strong?: boolean
+  em?: boolean
+  href?: string | null
+  /** A citation marker: `text` is the number, `href` the source it stands for. */
+  cite?: number | null
+}
+export interface OverviewBlock {
+  type: 'heading' | 'paragraph' | 'list'
+  spans: OverviewSpan[]
+  items: OverviewSpan[][]
+}
+export interface OverviewSource {
+  n: number
+  url: string
+  title: string
+}
+export interface GalleryOverview {
+  state: 'ready' | 'writing'
+  blocks?: OverviewBlock[] | null
+  sources?: OverviewSource[] | null
+  written_at?: string | null
+  model?: string | null
 }
 
 export interface SolveHints {
@@ -784,6 +817,8 @@ export const api = {
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),
   galleryImage: (id: string) => request<GalleryItem>(`/api/gallery/${id}`, undefined, { sessionAware: false }),
+  /** A published photo's AI overview (#385); 404 when this reader has none. */
+  galleryOverview: (id: string) => request<GalleryOverview>(`/api/gallery/${id}/overview`, undefined, { sessionAware: false }),
   /** Where the image stands in the gallery list `filter` gives: the viewer's Previous and Next. */
   galleryNeighbours: (id: string, filter: PageQuery = {}) =>
     request<GalleryNeighbours>(paged(`/api/gallery/${id}/neighbours`, filter), undefined, { sessionAware: false }),

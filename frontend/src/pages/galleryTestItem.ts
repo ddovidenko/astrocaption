@@ -13,4 +13,5 @@ export const galleryItem: GalleryItem = {
   annotated_preview_url: '/api/gallery/img-1/files/annotated-preview?v=x',
   export_url: '/api/gallery/img-1/files/export?v=x',
   zoom: { annotated: null, plain: null },
+  overview: 'none',
 }

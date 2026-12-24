@@ -413,6 +413,30 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   proxy must forward `Host` (INSTALL), or every absolute link names the upstream address. The
   app sets the same title on the viewer when a visitor navigates to it in-app.
 
+- **The AI overview in the viewer** (#385, § 7): a photo whose item says `overview` is `ready`
+  or `writing` has a pill **AI overview** in the bar between Labels and Download (**AI** at
+  ≤ 640 px), a toggle with key `O`. In a window at least 900 px wide it opens a panel on the right (a third of the window,
+  340 to 480 px) and the stage, bar and controls give it that width, so the whole photo stays
+  in view and zoomable, and the bar drops its upload day, key hints and download size (below
+  1280 px the words of Gallery and Download too) to keep the title; narrower than 900 px it
+  is a sheet over the lower 60% with the photo above, and a bar with the pill in it drops
+  the same things (at ≤ 640 px the place in the list too). A window wider than 640 px but
+  no taller than 500 px (a phone on its side) has no height for a sheet: there the panel is
+  at the side too, 45% of the width, with a phone's compact bar. A
+  photo that was whole in the stage is fitted to the new one, a zoomed-in one keeps its place.
+  The panel has a heading, a close button, the scrolling text (headings, paragraphs, lists,
+  links in a new tab with `rel="noopener noreferrer"`, only `https://` ones), **Sources** when
+  there are any, and "Written by AI. It may contain mistakes." with the day it was written. It
+  never fades. `Esc` closes the panel first and leaves the viewer second; focus goes to the
+  panel's heading on opening (not on a step, which leaves it on the arrow) and back to the
+  pill on closing; the text is focusable, and while the focus is in it the other keys are
+  the text's (the arrows scroll it). A step to another photo keeps the panel open, or closes it when that photo
+  has none. While a first text is being written the panel says "The overview is being
+  written. This can take a minute or two." and asks again every 5 s; "The overview could not
+  be written." when that run fails; "The overview could not be loaded." with **Try again**
+  when the read fails. When the overview is no longer this reader's to see, the panel and the
+  pill leave without a word. The page only reads: nothing here starts an overview.
+
 ### 5.6 Catalogues
 
 A third section beside Images and Gallery (#302): which entries of a catalogue have been

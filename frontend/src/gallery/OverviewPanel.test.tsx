@@ -1,0 +1,200 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError, type GalleryOverview } from '../api'
+import OverviewPanel, { OVERVIEW_POLL_MS } from './OverviewPanel'
+
+vi.mock('../api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../api')>()
+  return { ...real, api: { ...real.api, galleryOverview: vi.fn() } }
+})
+
+const read = vi.mocked(api.galleryOverview)
+
+const READY: GalleryOverview = {
+  state: 'ready',
+  blocks: [{ type: 'paragraph', spans: [{ text: 'An open cluster in Taurus.' }], items: [] }],
+  sources: [],
+  written_at: '2026-12-23T16:20:00Z',
+  model: 'claude-sonnet-5-6',
+}
+const WRITING: GalleryOverview = { state: 'writing' }
+const WRITING_TEXT = 'The overview is being written. This can take a minute or two.'
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  read.mockReset()
+})
+
+/** Let pending answers land, and `ms` of timers run. */
+async function pass(ms = 0) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
+function open(of = 'img-1') {
+  const onClose = vi.fn()
+  const onGone = vi.fn()
+  const view = render(<OverviewPanel of={of} onClose={onClose} onGone={onGone} />)
+  return { onClose, onGone, ...view }
+}
+
+describe('OverviewPanel (#385)', () => {
+  it('shows the text once it is read, and the heading has the focus', async () => {
+    read.mockResolvedValue(READY)
+    open()
+    const heading = screen.getByRole('heading', { level: 2, name: 'AI overview' })
+    expect(document.activeElement).toBe(heading)
+    expect(screen.queryByText('An open cluster in Taurus.')).toBeNull()
+    await pass()
+    expect(read).toHaveBeenCalledWith('img-1')
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
+    expect(screen.getByText('Written by AI. It may contain mistakes.')).toBeTruthy()
+  })
+
+  it('while it is being written it says so and asks again every 5 s, then shows the text', async () => {
+    read.mockResolvedValueOnce(WRITING).mockResolvedValueOnce(WRITING).mockResolvedValue(READY)
+    open()
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe(WRITING_TEXT)
+    expect(read).toHaveBeenCalledTimes(1)
+    await pass(OVERVIEW_POLL_MS - 1)
+    expect(read).toHaveBeenCalledTimes(1)
+    await pass(1)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('status').textContent).toBe(WRITING_TEXT)
+    await pass(OVERVIEW_POLL_MS)
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
+    expect(screen.queryByText(WRITING_TEXT)).toBeNull()
+    await pass(OVERVIEW_POLL_MS * 3)
+    expect(read).toHaveBeenCalledTimes(3) // a text is not asked for again
+  })
+
+  it('a run that fails while it was being written says it could not be written', async () => {
+    read.mockResolvedValueOnce(WRITING).mockRejectedValue(new ApiError(404, 'Not found'))
+    const { onGone } = open()
+    await pass()
+    await pass(OVERVIEW_POLL_MS)
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be written.')
+    expect(onGone).not.toHaveBeenCalled()
+    await pass(OVERVIEW_POLL_MS * 3)
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('a 404 at the first read calls onGone and shows no error', async () => {
+    read.mockRejectedValue(new ApiError(404, 'Not found'))
+    const { onGone } = open()
+    await pass()
+    expect(onGone).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/could not/)).toBeNull()
+  })
+
+  it('another failure offers Try again, which reads again', async () => {
+    read.mockRejectedValueOnce(new ApiError(500, 'Traceback: /srv/app/secret.py')).mockResolvedValue(READY)
+    const { onGone } = open()
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be loaded.')
+    expect(screen.queryByText(/Traceback/)).toBeNull()
+    expect(onGone).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await pass()
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('a late answer for the previous photo is not drawn under the next', async () => {
+    let first: (got: GalleryOverview) => void = () => {}
+    read.mockImplementation((id: string) =>
+      id === 'img-1' ? new Promise((resolve) => (first = resolve)) : Promise.resolve(WRITING),
+    )
+    const { rerender, onClose, onGone } = open('img-1')
+    rerender(<OverviewPanel of="img-2" onClose={onClose} onGone={onGone} />)
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe(WRITING_TEXT)
+    await act(async () => first(READY))
+    expect(screen.queryByText('An open cluster in Taurus.')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(WRITING_TEXT)
+  })
+
+  it('the next photo starts empty, not with the previous text', async () => {
+    read.mockImplementation((id: string) => (id === 'img-1' ? Promise.resolve(READY) : new Promise(() => {})))
+    const { rerender, onClose, onGone } = open('img-1')
+    await pass()
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
+    rerender(<OverviewPanel of="img-2" onClose={onClose} onGone={onGone} />)
+    expect(screen.queryByText('An open cluster in Taurus.')).toBeNull()
+  })
+
+  it('a step to another photo leaves the focus where it is', async () => {
+    read.mockResolvedValue(READY)
+    const { rerender, onClose, onGone } = open('img-1')
+    await pass()
+    const arrow = document.createElement('button')
+    document.body.append(arrow)
+    arrow.focus()
+    rerender(<OverviewPanel of="img-2" onClose={onClose} onGone={onGone} />)
+    await pass()
+    expect(document.activeElement).toBe(arrow)
+    arrow.remove()
+  })
+
+  it('the text can be reached and scrolled from the keyboard', async () => {
+    read.mockResolvedValue(READY)
+    open()
+    await pass()
+    expect((document.querySelector('.overview-body') as HTMLElement).tabIndex).toBe(0)
+  })
+
+  it('Try again after a dropped poll still knows it was being written', async () => {
+    read
+      .mockResolvedValueOnce(WRITING)
+      .mockRejectedValueOnce(new ApiError(500, 'oops'))
+      .mockRejectedValue(new ApiError(404, 'Not found'))
+    const { onGone } = open()
+    await pass()
+    await pass(OVERVIEW_POLL_MS)
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be loaded.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByRole('status').textContent).toBe('') // asked again: the old answer is not left standing
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be written.')
+    expect(onGone).not.toHaveBeenCalled()
+  })
+
+  it('opened on a photo known to be having its text written, a 404 says it could not be written', async () => {
+    read.mockRejectedValue(new ApiError(404, 'Not found'))
+    const onGone = vi.fn()
+    render(<OverviewPanel of="img-1" writing onClose={vi.fn()} onGone={onGone} />)
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be written.')
+    expect(onGone).not.toHaveBeenCalled()
+  })
+
+  it('says whose overview is gone', async () => {
+    read.mockRejectedValue(new ApiError(404, 'Not found'))
+    const { onGone } = open('img-7')
+    await pass()
+    expect(onGone).toHaveBeenCalledExactlyOnceWith('img-7')
+  })
+
+  it('closing stops the polling', async () => {
+    read.mockResolvedValue(WRITING)
+    const { unmount } = open()
+    await pass()
+    expect(read).toHaveBeenCalledTimes(1)
+    unmount()
+    await pass(OVERVIEW_POLL_MS * 4)
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('the close button calls onClose', async () => {
+    read.mockResolvedValue(READY)
+    const { onClose } = open()
+    await pass()
+    fireEvent.click(screen.getByRole('button', { name: 'Close the overview' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})

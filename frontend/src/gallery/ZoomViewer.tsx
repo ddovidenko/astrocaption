@@ -94,6 +94,8 @@ export default function ZoomViewer(props: ZoomViewerProps) {
   // download on top): meanwhile the viewer still holds the previous picture, whose zoom is
   // not the new one's to show and which no command may move.
   const current = useRef(false)
+  /** Whether the picture was whole in the stage when its zoom was last read. */
+  const fitted = useRef(false)
 
   const report = useEffectEvent(() => {
     const v = viewer.current
@@ -106,6 +108,7 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       atMin: zoom <= v.viewport.getMinZoom() * 1.001,
       atMax: zoom >= v.viewport.getMaxZoom() * 0.999,
     }
+    fitted.current = state.atMin
     const telling = `${zoomLabel(state.share)} ${state.atMin} ${state.atMax}`
     if (telling === told.current) return
     told.current = telling
@@ -208,7 +211,24 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       if (!(typeof source === 'object' && source !== null && sliding.current.has(source))) openFailed()
     })
     v.addHandler('animation', () => report())
-    v.addHandler('resize', () => report())
+    v.addHandler('resize', () => {
+      // A stage of another shape (the AI overview opened beside it, the window resized): a
+      // picture that was whole in it is fitted to the new one; a zoomed one keeps its place.
+      // After OpenSeadragon's own handling of the resize, which comes right behind this event
+      // and rescales the zoom by the change of the stage's diagonal.
+      const whole = fitted.current
+      if (current.current) {
+        queueMicrotask(() => {
+          if (viewer.current !== v || !current.current) return
+          // Whole again; or at least not smaller than the new stage allows, which that
+          // rescale can leave a slightly zoomed picture.
+          if (whole) v.viewport.goHome(true)
+          else v.viewport.applyConstraints()
+          report()
+        })
+      }
+      report()
+    })
     // Counted here: OpenSeadragon's own `maxReached` comes one try early (it is set at the last
     // retry's number, and the tile is then asked for once more).
     v.addHandler('tile-load-failed', (event) => {

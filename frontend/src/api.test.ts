@@ -410,6 +410,24 @@ describe('catalogue calls (#302)', () => {
   })
 })
 
+describe('the gallery overview (#385)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads /api/gallery/{id}/overview', async () => {
+    const urls: string[] = []
+    const body = { state: 'writing' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url)
+        return new Response(JSON.stringify(body), { status: 200 })
+      }),
+    )
+    expect(await api.galleryOverview('img-1')).toEqual(body)
+    expect(urls).toEqual(['/api/gallery/img-1/overview'])
+  })
+})
+
 describe('a request that gets no answer (#336)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()

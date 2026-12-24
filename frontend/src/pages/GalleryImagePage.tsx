@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours, type TileSet } from '../api'
 import { dayLabel } from '../day'
 import { zoomLabel } from '../gallery/tileSource'
+import OverviewPanel from '../gallery/OverviewPanel'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
@@ -107,6 +108,11 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const [error, setError] = useState<string | null>(null)
   // Above the per-image part on purpose: the choice outlives a change of picture.
   const [labels, setLabels] = useState(true)
+  // The AI overview panel (#385). Kept across a step, so reading can go on from photo to
+  // photo; a photo that has none closes it.
+  const [overviewOpen, setOverviewOpen] = useState(false)
+  const pill = useRef<HTMLButtonElement>(null)
+  const back = useRef<HTMLAnchorElement>(null)
   // The picture whose unlabelled version has been asked for: by turning Labels off, or by the
   // pointer or the keyboard reaching the switch, which is the head start that hides most of the
   // download. It lies wholly under the annotated one, so until then nobody need fetch it (#342).
@@ -201,6 +207,13 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     return true
   })
 
+  /** The picture as the server has it now. One that has no overview closes the panel, for
+   *  good: it does not come back by itself on the next picture that has one. */
+  const landed = useCallback((got: GalleryItem) => {
+    setItem(got)
+    if ((got.overview ?? 'none') === 'none') setOverviewOpen(false)
+  }, [])
+
   useEffect(() => {
     route.current = id
     // Another picture: what was looked into, or said, a moment ago was about the last one.
@@ -215,7 +228,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       .then((got) => {
         if (!cancelled) {
           stepping.current = null // landed
-          setItem(got)
+          landed(got)
           setError(null)
         }
       })
@@ -229,7 +242,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, landed])
 
   useEffect(() => () => window.clearTimeout(noteTimer.current), [])
 
@@ -299,7 +312,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     readAgain(
       reading,
       (got) => {
-        setItem(got)
+        landed(got)
         counted()
       },
       counted,
@@ -331,7 +344,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       readAgain(
         was.id,
         (got) => {
-          setItem(got)
+          landed(got)
           const same = (a: TileSet | null, b: TileSet | null) => a?.url === b?.url
           if (same(got.zoom.annotated, was.zoom.annotated) && same(got.zoom.plain, was.zoom.plain)) patchy()
         },
@@ -385,9 +398,42 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     readAgain(item.id, tell, tell)
   }
 
+  // Nothing of the picture is shown under an error, the panel included.
+  const hasOverview = !error && item !== null && (item.overview ?? 'none') !== 'none'
+  const reading = overviewOpen && hasOverview
+
+  /** Close the panel and hand the focus back to what opened it. */
+  function closeOverview() {
+    setOverviewOpen(false)
+    pill.current?.focus()
+  }
+
+  /** This reader has no overview of the picture (any more): hidden from visitors meanwhile,
+   *  or the picture unpublished. Nothing to say about it; the pill leaves with the panel. */
+  function overviewGone(of: string) {
+    if (of !== item?.id) return // word of a picture stepped away from meanwhile
+    setOverviewOpen(false)
+    setItem((now) => (now && now.id === of ? { ...now, overview: 'none' } : now))
+    back.current?.focus()
+  }
+
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Ctrl/Cmd with +, − or 0 is the browser's own zoom, and a field keeps what is typed in it.
     if (e.ctrlKey || e.metaKey || e.altKey || isField(e.target)) return
+    if (reading && e.key === 'Escape') {
+      closeOverview()
+      e.preventDefault()
+      return
+    }
+    if (hasOverview && (e.key === 'o' || e.key === 'O')) {
+      if (reading) closeOverview()
+      else setOverviewOpen(true)
+      e.preventDefault()
+      return
+    }
+    // In the overview's text every other key is the text's: the arrows scroll it. Elsewhere
+    // in the panel (its heading, where the focus lands on opening) they stay the viewer's.
+    if (e.target instanceof Element && e.target.closest('.overview-body')) return
     // Left and right belong to whichever the visitor can be after: the next picture while this
     // one is whole in the window (or cannot be zoomed), another part of it once it is not.
     const whole = zoom === null || zoom.atMin || viewerFailed
@@ -447,6 +493,8 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   function swallowWakingClick(e: MouseEvent) {
     if (!wakingPress.current) return
     wakingPress.current = false
+    // The panel never fades, so a press in it woke nothing that could not be seen.
+    if (e.target instanceof Element && e.target.closest('.overview-panel')) return
     if (e.detail === 0) return
     e.preventDefault()
     e.stopPropagation()
@@ -504,7 +552,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   const noPicture = zoom === null
   return (
     <section
-      className={faded ? 'viewer idle' : 'viewer'}
+      className={['viewer', faded && 'idle', reading && 'with-overview'].filter(Boolean).join(' ')}
       onPointerDownCapture={() => {
         wakingPress.current = faded
       }}
@@ -534,7 +582,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
         </ViewerBoundary>
       </div>
       <div className="viewer-bar" {...hold}>
-        <Link className="viewer-back" to={list} aria-label="Back to the gallery" title="Back to the gallery (Esc)">
+        <Link ref={back} className="viewer-back" to={list} aria-label="Back to the gallery" title="Back to the gallery (Esc)">
           ← <span>Gallery</span>
         </Link>
         <div className="viewer-what">
@@ -563,6 +611,23 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
             <span className="track" aria-hidden="true" />
             Labels
             <kbd aria-hidden="true">L</kbd>
+          </button>
+        )}
+        {hasOverview && (
+          <button
+            ref={pill}
+            type="button"
+            className="viewer-overview"
+            aria-pressed={reading}
+            aria-expanded={reading}
+            aria-controls="viewer-overview"
+            aria-label="AI overview"
+            title="Read the AI overview (O)"
+            onClick={() => (reading ? closeOverview() : setOverviewOpen(true))}
+          >
+            <span className="word">AI overview</span>
+            <span className="short">AI</span>
+            <kbd aria-hidden="true">O</kbd>
           </button>
         )}
         {/* None while a watermarked copy of the download is still being made (#303). */}
@@ -617,6 +682,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       <p className={note.shown ? 'viewer-note shown' : 'viewer-note'} role="status">
         {note.text}
       </p>
+      {reading && <OverviewPanel of={item.id} writing={item.overview === 'writing'} onClose={closeOverview} onGone={overviewGone} />}
     </section>
   )
 }

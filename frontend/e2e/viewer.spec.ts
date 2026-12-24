@@ -34,6 +34,8 @@ test('the gallery viewer zooms a published image down to its own pixels', async 
       await expect(pub.getByTestId('zoom-stage').locator('canvas').first()).toBeVisible()
       await expect(pub.locator('#root > header')).toBeHidden()
       await expect(pub.getByRole('heading', { name: 'Orion' })).toBeVisible()
+      // No AI overview of it (#385): the bar is as it was.
+      await expect(pub.getByRole('button', { name: 'AI overview' })).toHaveCount(0)
       // The window is the page: nothing to scroll, and the stage reaches every edge.
       expect(await pub.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0)
       expect(await pub.getByTestId('zoom-stage').boundingBox()).toEqual({ x: 0, y: 0, width: 1280, height: 800 })

@@ -28,6 +28,23 @@ vi.mock('../gallery/ZoomViewer', () => ({
   },
 }))
 
+/** The panel reads and draws on its own (OverviewPanel.test.tsx); here it only shows whose
+ *  overview the page opened and lets a test press its close button or say the text is gone. */
+vi.mock('../gallery/OverviewPanel', () => ({
+  default: function Stand(props: { of: string; writing?: boolean; onClose(): void; onGone(of: string): void }) {
+    return (
+      <aside className="overview-panel" data-testid="overview-panel" data-of={props.of} data-writing={String(props.writing ?? false)}>
+        <button onClick={props.onClose}>Close the overview</button>
+        <button onClick={() => props.onGone(props.of)}>gone</button>
+        <button onClick={() => props.onGone('another')}>another gone</button>
+        <div className="overview-body" data-testid="overview-body">
+          <a href="https://example.org">a source</a>
+        </div>
+      </aside>
+    )
+  },
+}))
+
 /** A picture with no place in any list, which is all the tests before Previous / Next need. */
 const ALONE: GalleryNeighbours = { previous: null, next: null, position: null, total: 0 }
 
@@ -51,7 +68,12 @@ const item: GalleryItem = { ...galleryItem, zoom: { annotated: tiles, plain: nul
 /** A way to another picture without leaving the page, as Back/Forward (and, later, Next) are. */
 function Other() {
   const navigate = useNavigate()
-  return <button onClick={() => void navigate('/gallery/img-2')}>Other picture</button>
+  return (
+    <>
+      <button onClick={() => void navigate('/gallery/img-2')}>Other picture</button>
+      <button onClick={() => void navigate('/gallery/img-3')}>Third picture</button>
+    </>
+  )
 }
 
 /** Where the router is. */
@@ -981,3 +1003,204 @@ function Back() {
   const navigate = useNavigate()
   return <button onClick={() => void navigate(-1)}>Browser back</button>
 }
+
+describe('the AI overview (#385)', () => {
+  const withText: GalleryItem = { ...item, overview: 'ready' }
+  const pill = () => screen.queryByRole('button', { name: /AI overview/ })
+  const panel = () => screen.queryByTestId('overview-panel')
+
+  it('no pill for a photo without an overview, and O does nothing', async () => {
+    await open({ ...item, overview: 'none' })
+    expect(pill()).toBeNull()
+    key('o')
+    expect(panel()).toBeNull()
+    cleanup()
+    const older = { ...item } // a server from before the feature
+    delete older.overview
+    await open(older)
+    expect(pill()).toBeNull()
+  })
+
+  it('the pill is there while a first text is being written', async () => {
+    await open({ ...item, overview: 'writing' })
+    expect(pill()).toBeTruthy()
+  })
+
+  it('the pill opens the panel and is pressed; again closes it', async () => {
+    await open(withText)
+    expect(pill()!.getAttribute('aria-pressed')).toBe('false')
+    expect(pill()!.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(pill()!)
+    expect(panel()!.dataset.of).toBe('img-1')
+    expect(pill()!.getAttribute('aria-pressed')).toBe('true')
+    expect(pill()!.getAttribute('aria-expanded')).toBe('true')
+    expect(document.querySelector('.viewer')!.classList.contains('with-overview')).toBe(true)
+    fireEvent.click(pill()!)
+    expect(panel()).toBeNull()
+    expect(document.querySelector('.viewer')!.classList.contains('with-overview')).toBe(false)
+  })
+
+  it('the close button closes it and hands the focus back to the pill', async () => {
+    await open(withText)
+    fireEvent.click(pill()!)
+    fireEvent.click(screen.getByRole('button', { name: 'Close the overview' }))
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(pill())
+  })
+
+  it('O toggles the panel, but not while typing in a field', async () => {
+    await open(withText)
+    key('o')
+    expect(panel()).toBeTruthy()
+    key('O')
+    expect(panel()).toBeNull()
+    const field = document.createElement('input')
+    document.body.append(field)
+    fireEvent.keyDown(field, { key: 'o' })
+    expect(panel()).toBeNull()
+    field.remove()
+  })
+
+  it('Esc closes the panel first and goes back to the gallery second', async () => {
+    await open(withText)
+    key('o')
+    key('Escape')
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(pill())
+    expect(where()).toBe('/gallery/img-1')
+    key('Escape')
+    expect(await screen.findByText('The list')).toBeTruthy()
+  })
+
+  it('keys pressed in the text scroll it; anywhere else in the panel they are the viewer\'s', async () => {
+    await open(withText)
+    key('o')
+    const text = screen.getByTestId('overview-body')
+    fireEvent.keyDown(text, { key: 'ArrowDown' })
+    fireEvent.keyDown(text, { key: 'ArrowRight' })
+    fireEvent.keyDown(text, { key: '+' })
+    expect(seen.handle.pan).not.toHaveBeenCalled()
+    expect(seen.handle.zoomIn).not.toHaveBeenCalled()
+    expect(where()).toBe('/gallery/img-1')
+    // The panel's heading, where the focus lands on opening: the viewer's keys go on working.
+    fireEvent.keyDown(panel()!, { key: '+' })
+    fireEvent.keyDown(panel()!, { key: 'l' })
+    expect(seen.handle.zoomIn).toHaveBeenCalledOnce()
+    expect(labels().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('tells the panel when the text is still being written', async () => {
+    await open({ ...item, overview: 'writing' })
+    key('o')
+    expect(panel()!.dataset.writing).toBe('true')
+  })
+
+  it('a touch in the panel is never the press that only wakes the faded controls', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open(withText)
+    key('o')
+    fireEvent.pointerMove(document.body)
+    act(() => void vi.advanceTimersByTime(IDLE_MS))
+    const link = screen.getByRole('link', { name: 'a source' })
+    fireEvent.pointerDown(link)
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+    link.addEventListener('click', (e) => e.preventDefault(), { once: true }) // jsdom must not navigate
+    let reached = false
+    link.addEventListener('click', () => (reached = true), { once: true })
+    link.dispatchEvent(click)
+    expect(reached).toBe(true)
+  })
+
+  it('after a photo without an overview the panel stays closed on the next one that has it', async () => {
+    vi.mocked(api.galleryImage).mockImplementation((id) =>
+      Promise.resolve({ ...item, id, title: id, overview: id === 'img-2' ? 'none' : 'ready' }),
+    )
+    renderAt('/gallery/img-1')
+    await screen.findByTestId('zoom-stage')
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    fireEvent.click(screen.getByRole('button', { name: 'Third picture' }))
+    await screen.findByRole('heading', { name: 'img-3' })
+    expect(pill()).toBeTruthy()
+    expect(panel()).toBeNull()
+  })
+
+  it('word that another photo\'s overview is gone changes nothing here', async () => {
+    await open(withText)
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'another gone' }))
+    expect(panel()).toBeTruthy()
+    expect(pill()).toBeTruthy()
+  })
+
+  it('a later read of the photo that finds no overview closes the panel for good', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open(withText)
+    key('o')
+    vi.mocked(api.galleryImage).mockResolvedValue({ ...withText, overview: 'none' })
+    await act(async () => {
+      seen.props!.onTileError(true)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(panel()).toBeNull()
+    expect(pill()).toBeNull()
+    vi.mocked(api.galleryImage).mockResolvedValue({ ...withText, id: 'img-2', title: 'img-2' })
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    expect(panel()).toBeNull()
+  })
+
+  it('once the page says the picture is not published, Esc leaves at the first press', async () => {
+    await open(withText)
+    key('o')
+    vi.mocked(api.galleryImage).mockRejectedValue(new ApiError(404, 'Not found'))
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByText(/not published/i)
+    key('Escape')
+    expect(await screen.findByText('The list')).toBeTruthy()
+  })
+
+  it('stepping to a photo with an overview keeps the panel open on that photo', async () => {
+    vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve({ ...withText, id, title: id }))
+    renderAt('/gallery/img-1')
+    await screen.findByTestId('zoom-stage')
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    expect(panel()!.dataset.of).toBe('img-2')
+  })
+
+  it('stepping to a photo without one closes the panel, and it stays closed on the way back', async () => {
+    vi.mocked(api.galleryImage).mockImplementation((id) =>
+      Promise.resolve({ ...item, id, title: id, overview: id === 'img-1' ? 'ready' : 'none' }),
+    )
+    const view = renderAt('/gallery/img-1')
+    await screen.findByTestId('zoom-stage')
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    expect(panel()).toBeNull()
+    expect(pill()).toBeNull()
+    view.unmount()
+    renderAt('/gallery/img-1')
+    await screen.findByTestId('zoom-stage')
+    expect(panel()).toBeNull()
+  })
+
+  it('when the overview is gone the panel and the pill leave and nothing is said', async () => {
+    await open(withText)
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'gone' }))
+    expect(panel()).toBeNull()
+    expect(pill()).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Back to the gallery' }))
+  })
+
+  it('reading needs no zoom: the pill stays when the zoom viewer could not load', async () => {
+    await open(withText)
+    act(() => seen.props!.onOpenError())
+    expect(pill()).toBeTruthy()
+  })
+})

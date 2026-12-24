@@ -493,6 +493,28 @@ describe('ZoomViewer', () => {
   // picture is in, the viewer still holds the previous one: its zoom must not be shown as the
   // new picture's, and a key must not zoom or pan it (the new picture then opens fitted, and
   // the visitor's `1` is lost). On a slow CI runner the browser test pressed `1` in that gap.
+  // The stage changes shape when the AI overview opens beside or under it (#385), or the
+  // window is resized: a picture that was whole in it stays whole, a zoomed one stays put.
+  it('a fitted picture is fitted again when the stage changes size; a zoomed one is left alone', async () => {
+    await show()
+    const viewer = made[0]!
+    viewer.viewport.goHome.mockClear() // opening fits the picture
+    viewer.fire('resize')
+    // Not within the event: OpenSeadragon rescales the zoom right after raising it.
+    expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(viewer.viewport.goHome).toHaveBeenCalledExactlyOnceWith(true)
+    viewer.viewport.goHome.mockClear()
+    viewer.zoom = 1.6
+    viewer.fire('animation')
+    const before = viewer.constrained
+    viewer.fire('resize')
+    await Promise.resolve()
+    expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+    // But never left smaller than the new stage allows: OpenSeadragon's rescale can do that.
+    expect(viewer.constrained).toBe(before + 1)
+  })
+
   it('from the moment another picture is asked for, its zoom is unknown and the commands wait', async () => {
     const handle = { current: null as import('./ZoomViewer').ZoomViewerHandle | null }
     const { props, rerender } = await show({ ref: handle })
