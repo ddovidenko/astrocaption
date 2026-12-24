@@ -16,7 +16,7 @@ import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours,
 import { dayLabel } from '../day'
 import { zoomLabel } from '../gallery/tileSource'
 import OverviewPanel, { OVERVIEW_POLL_MS } from '../gallery/OverviewPanel'
-import { moving } from '../gallery/overviewOwner'
+import { askProblem, moving } from '../gallery/overviewOwner'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
@@ -128,6 +128,11 @@ export default function GalleryImagePage({
   const [averageUsd, setAverageUsd] = useState<number | null>(null)
   // Moved on each change of the owner's state, so that the panel reads the text again.
   const [fresh, setFresh] = useState(0)
+  // The owner's request for an overview, kept here and not in the panel: it outlives a panel
+  // closed while it is on its way. One at a time, whatever the photo; what went wrong is
+  // shown under the photo it was asked for, until the next press.
+  const [ask, setAsk] = useState<{ of: string; pending: boolean; problem: string | null } | null>(null)
+  const asking = useRef(false)
   const pill = useRef<HTMLButtonElement>(null)
   const back = useRef<HTMLAnchorElement>(null)
   // The picture whose unlabelled version has been asked for: by turning Labels off, or by the
@@ -479,13 +484,32 @@ export default function GalleryImagePage({
     return () => window.clearInterval(timer)
   }, [followId])
 
-  /** The owner asks for an overview of the shown picture (write, retry, regenerate). The
-   *  strip shows a refusal; here the answer becomes the picture's state. */
+  // Each time the panel opens the owner's state is asked for again: it may have moved on
+  // while the panel was closed, or from elsewhere (the Images page, the budget), and a
+  // state that is not on its way is not followed.
+  const opened = useEffectEvent(() => {
+    if (owner && shownId !== null) readOwner(shownId, false)
+  })
+  useEffect(() => {
+    if (overviewOpen) opened()
+  }, [overviewOpen])
+
+  /** The owner asks for an overview of the shown picture (write, retry, regenerate): one
+   *  request, whatever is pressed meanwhile. The answer becomes the picture's state. */
   async function askOverview() {
-    if (!item) return
+    if (!item || asking.current) return
     const of = item.id
-    const got = await api.requestOverview(of)
-    ownerState(of, got.overview ?? null)
+    asking.current = true
+    setAsk({ of, pending: true, problem: null })
+    try {
+      const got = await api.requestOverview(of)
+      setAsk(null)
+      ownerState(of, got.overview ?? null)
+    } catch (e) {
+      setAsk({ of, pending: false, problem: askProblem(e) })
+    } finally {
+      asking.current = false
+    }
   }
 
   /** Close the panel and hand the focus back to what opened it. */
@@ -775,7 +799,17 @@ export default function GalleryImagePage({
           writing={item.overview === 'writing'}
           onClose={closeOverview}
           onGone={overviewGone}
-          owner={own ? { state: own, averageUsd, onAsk: askOverview } : undefined}
+          owner={
+            own
+              ? {
+                  state: own,
+                  averageUsd,
+                  pending: ask?.pending ?? false,
+                  problem: ask?.of === item.id ? ask.problem : null,
+                  onAsk: () => void askOverview(),
+                }
+              : undefined
+          }
           fresh={fresh}
         />
       )}

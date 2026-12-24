@@ -1,4 +1,4 @@
-import type { ImageOverview } from '../api'
+import { ApiError, describeError, isSessionLossError, type ImageOverview } from '../api'
 import { usd } from '../pages/aiOverviewFormat'
 
 /** What the owner is told about a photo's AI overview (#385), on the Images page's card and in
@@ -69,6 +69,15 @@ export function ownerNote(
         ? { text: '', failed: false, action: 'Regenerate' }
         : { text: 'This photo has no AI overview yet.', failed: false, action: 'Write the overview' }
   }
+}
+
+/** What to say of a request that failed: a refusal (409) is the server's own sentence (the
+ *  budget is spent, export it again). Null for a session that ended, which the page answers
+ *  by going to the login. */
+export function askProblem(err: unknown): string | null {
+  if (isSessionLossError(err)) return null
+  if (err instanceof ApiError && err.status === 409) return err.message
+  return `Could not ask for the overview: ${describeError(err)}`
 }
 
 export function regenerateQuestion(averageUsd: number | null): string {

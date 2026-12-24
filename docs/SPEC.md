@@ -466,7 +466,10 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   failure as "Could not ask for the overview: …". While the panel is open and an overview is
   on its way (being written, or queued with nothing holding it) the page asks again every
   5 s; when its state moves on, the text and the item are read again. One that waits on a
-  reason is not followed.
+  reason is not followed; the state is asked for again each time the panel opens. One
+  request runs at a time, also across closing and reopening the panel, and a text that is
+  shown stays when a re-read of it fails. A step to a photo without a text closes the
+  panel for the owner too; the pill is there to open it again.
 
 ### 5.6 Catalogues
 

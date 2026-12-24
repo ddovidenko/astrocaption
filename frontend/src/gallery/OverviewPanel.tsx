@@ -34,7 +34,7 @@ export default function OverviewPanel({
    *  without a text is theirs to write one for. */
   onGone(of: string): void
   /** The signed-in owner's view of this photo's overview, and how to ask for one. */
-  owner?: { state: ImageOverview; averageUsd: number | null; onAsk(): Promise<void> }
+  owner?: { state: ImageOverview; averageUsd: number | null; pending: boolean; problem: string | null; onAsk(): void }
   /** A change makes the panel read the text again (the owner's state moved on). The text
    *  that is shown stays until the new answer lands. */
   fresh?: number
@@ -77,7 +77,9 @@ export default function OverviewPanel({
           else if (writingOf.current === of) setRead({ of, got: null, problem: 'written' })
           else gone(of)
         } else {
-          setRead({ of, got: null, problem: 'loaded' })
+          // A text that is being read (the owner's re-read after a change of state) stays:
+          // one lost request must not take it, and its strip, off the screen.
+          setRead((had) => (had?.of === of && had.got?.state === 'ready' ? had : { of, got: null, problem: 'loaded' }))
         }
       }
     }
@@ -126,7 +128,15 @@ export default function OverviewPanel({
       {/* Outside the scrolling body: it stays in view under a long text. Not before the read
           lands, nor when it failed: whether there is a text decides what the strip says. */}
       {owner && shown !== null && shown.problem !== 'loaded' && (
-        <OverviewOwner key={of} state={owner.state} hasText={text !== null} averageUsd={owner.averageUsd} onAsk={owner.onAsk} />
+        <OverviewOwner
+          key={of}
+          state={owner.state}
+          hasText={text !== null}
+          averageUsd={owner.averageUsd}
+          pending={owner.pending}
+          problem={owner.problem}
+          onAsk={owner.onAsk}
+        />
       )}
     </aside>
   )

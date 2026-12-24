@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, type ImageOverview } from '../api'
+import type { ImageOverview } from '../api'
 import OverviewOwner from './OverviewOwner'
 
 afterEach(cleanup)
@@ -13,54 +13,52 @@ const ov = (state: ImageOverview['state'], extra: Partial<ImageOverview> = {}): 
   ...extra,
 })
 
-/** An `onAsk` the test settles by hand. */
-function held() {
-  let resolve: () => void = () => {}
-  let reject: (e: unknown) => void = () => {}
-  const onAsk = vi.fn(
-    () =>
-      new Promise<void>((res, rej) => {
-        resolve = res
-        reject = rej
-      }),
+type Extra = { pending?: boolean; problem?: string | null; averageUsd?: number | null; onAsk?: () => void }
+
+function el(state: ImageOverview, hasText: boolean, extra: Extra = {}) {
+  return (
+    <OverviewOwner
+      state={state}
+      hasText={hasText}
+      averageUsd={extra.averageUsd === undefined ? 0.24 : extra.averageUsd}
+      pending={extra.pending ?? false}
+      problem={extra.problem ?? null}
+      onAsk={extra.onAsk ?? vi.fn()}
+    />
   )
-  return { onAsk, resolve: () => act(async () => resolve()), reject: (e: unknown) => act(async () => reject(e)) }
 }
-
-function strip(state: ImageOverview, hasText: boolean, onAsk: () => Promise<void> = vi.fn(async () => {}), averageUsd: number | null = 0.24) {
-  return render(<OverviewOwner state={state} hasText={hasText} averageUsd={averageUsd} onAsk={onAsk} />)
-}
-
+const strip = (state: ImageOverview, hasText: boolean, extra: Extra = {}) => render(el(state, hasText, extra))
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+const BUDGET_SPENT = "This month's AI overview budget is spent."
 
 describe('OverviewOwner (#385)', () => {
-  it('offers to write a first overview, once, and waits for the answer', async () => {
-    const ask = held()
-    strip(ov('none'), false, ask.onAsk)
+  it('offers to write a first overview, at one press', () => {
+    const onAsk = vi.fn()
+    strip(ov('none'), false, { onAsk })
     expect(screen.getByText('This photo has no AI overview yet.')).toBeTruthy()
     fireEvent.click(button('Write the overview'))
-    expect(ask.onAsk).toHaveBeenCalledTimes(1)
-    expect(button('Write the overview').disabled).toBe(true)
-    fireEvent.click(button('Write the overview'))
-    expect(ask.onAsk).toHaveBeenCalledTimes(1)
-    await ask.resolve()
-    expect(button('Write the overview').disabled).toBe(false)
+    expect(onAsk).toHaveBeenCalledTimes(1)
   })
 
-  it('says why one failed, as an error, and Retry asks once', async () => {
-    const ask = held()
-    strip(ov('failed', { failure: 'Claude returned no text.' }), false, ask.onAsk)
+  it('while a request is on its way the button is disabled and a press does nothing', () => {
+    const onAsk = vi.fn()
+    strip(ov('none'), false, { onAsk, pending: true })
+    expect(button('Write the overview').disabled).toBe(true)
+    fireEvent.click(button('Write the overview'))
+    expect(onAsk).not.toHaveBeenCalled()
+  })
+
+  it('says why one failed, as an error, and offers Retry', () => {
+    const onAsk = vi.fn()
+    strip(ov('failed', { failure: 'Claude returned no text.' }), false, { onAsk })
     expect(screen.getByText('The overview could not be written: Claude returned no text.').className).toBe('error')
     fireEvent.click(button('Retry'))
-    fireEvent.click(button('Retry'))
-    expect(ask.onAsk).toHaveBeenCalledTimes(1)
-    expect(button('Retry').disabled).toBe(true)
-    await ask.resolve()
+    expect(onAsk).toHaveBeenCalledTimes(1)
   })
 
   it('Regenerate asks first, naming the cost; Cancel puts the button back with nothing sent', () => {
-    const onAsk = vi.fn(async () => {})
-    strip(ov('ready'), true, onAsk)
+    const onAsk = vi.fn()
+    strip(ov('ready'), true, { onAsk })
     fireEvent.click(button('Regenerate'))
     expect(onAsk).not.toHaveBeenCalled()
     expect(screen.getByText('Write this overview again? It costs about $0.24 and replaces this text.')).toBeTruthy()
@@ -71,17 +69,17 @@ describe('OverviewOwner (#385)', () => {
     expect(onAsk).not.toHaveBeenCalled()
   })
 
-  it('confirming Regenerate asks once', async () => {
-    const ask = held()
-    strip(ov('ready'), true, ask.onAsk)
+  it('confirming Regenerate asks once and the question goes', () => {
+    const onAsk = vi.fn()
+    strip(ov('ready'), true, { onAsk })
     fireEvent.click(button('Regenerate'))
-    fireEvent.click(button('Regenerate'))
-    expect(ask.onAsk).toHaveBeenCalledTimes(1)
-    await ask.resolve()
+    fireEvent.click(button('Regenerate')) // the question's own answer
+    expect(onAsk).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('group', { name: 'Regenerate' })).toBeNull()
   })
 
   it('without an average the question says it counts towards the budget', () => {
-    strip(ov('ready'), true, vi.fn(async () => {}), null)
+    strip(ov('ready'), true, { averageUsd: null })
     fireEvent.click(button('Regenerate'))
     expect(screen.getByText("Write this overview again? It replaces this text and counts towards this month's budget.")).toBeTruthy()
   })
@@ -100,31 +98,18 @@ describe('OverviewOwner (#385)', () => {
     document.removeEventListener('keydown', beyond)
   })
 
-  it("shows a refusal as the server's sentence, until the next press", async () => {
-    const ask = held()
-    strip(ov('none'), false, ask.onAsk)
-    fireEvent.click(button('Write the overview'))
-    await ask.reject(new ApiError(409, "This month's AI overview budget is spent."))
-    expect(screen.getByRole('alert').textContent).toBe("This month's AI overview budget is spent.")
-    expect(button('Write the overview').disabled).toBe(false)
-    fireEvent.click(button('Write the overview'))
+  it('shows what the page says went wrong, as an alert, and not beside an open question', () => {
+    strip(ov('ready'), true, { problem: BUDGET_SPENT })
+    expect(screen.getByRole('alert').textContent).toBe(BUDGET_SPENT)
+    fireEvent.click(button('Regenerate'))
     expect(screen.queryByRole('alert')).toBeNull()
-    await ask.resolve()
-  })
-
-  it('says any other failure in plain words', async () => {
-    const ask = held()
-    strip(ov('none'), false, ask.onAsk)
-    fireEvent.click(button('Write the overview'))
-    await ask.reject(new ApiError(500, 'The server could not do that.'))
-    expect(screen.getByRole('alert').textContent).toBe('Could not ask for the overview: The server could not do that.')
   })
 
   it('says a queued or running one stands, with nothing to press', () => {
     const { rerender } = strip(ov('queued'), false)
     expect(screen.getByText('Waiting to be written.')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
-    rerender(<OverviewOwner state={ov('writing')} hasText averageUsd={null} onAsk={vi.fn(async () => {})} />)
+    rerender(el(ov('writing'), true))
     expect(screen.getByText('A new overview is being written.')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
@@ -134,18 +119,12 @@ describe('OverviewOwner (#385)', () => {
     expect(container.innerHTML).toBe('')
   })
 
-  it("forgets an open question and a refusal when the photo's state moves on", async () => {
-    const ask = held()
-    const { rerender } = strip(ov('ready'), true, ask.onAsk)
-    fireEvent.click(button('Regenerate'))
-    fireEvent.click(button('Regenerate'))
-    await ask.reject(new ApiError(409, "This month's AI overview budget is spent."))
-    expect(screen.getByRole('alert')).toBeTruthy()
+  it("forgets an open question when the photo's state moves on", () => {
+    const { rerender } = strip(ov('ready'), true)
     fireEvent.click(button('Regenerate'))
     expect(screen.getByRole('group', { name: 'Regenerate' })).toBeTruthy()
-    rerender(<OverviewOwner state={ov('failed', { failure: 'Claude returned no text.' })} hasText averageUsd={0.24} onAsk={ask.onAsk} />)
+    rerender(el(ov('failed', { failure: 'Claude returned no text.' }), true))
     expect(screen.queryByRole('group', { name: 'Regenerate' })).toBeNull()
-    expect(screen.queryByRole('alert')).toBeNull()
     expect(button('Retry')).toBeTruthy()
   })
 })

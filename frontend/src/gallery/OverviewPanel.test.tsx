@@ -204,9 +204,9 @@ describe('OverviewPanel for the owner (#385)', () => {
 
   function openAs(state: ImageOverview, extra: { fresh?: number; writing?: boolean } = {}) {
     const onGone = vi.fn()
-    const onAsk = vi.fn(async () => {})
+    const onAsk = vi.fn()
     const props = { of: 'img-1', onClose: vi.fn(), onGone }
-    const owner = { state, averageUsd: 0.24, onAsk }
+    const owner = { state, averageUsd: 0.24, pending: false, problem: null, onAsk }
     const view = render(<OverviewPanel {...props} owner={owner} {...extra} />)
     const again = (next: ImageOverview, fresh?: number) => view.rerender(<OverviewPanel {...props} owner={{ ...owner, state: next }} fresh={fresh} />)
     return { onGone, onAsk, again, ...view }
@@ -270,6 +270,18 @@ describe('OverviewPanel for the owner (#385)', () => {
     expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
     await act(async () => land(NEWER))
     expect(screen.getByText('A newer text.')).toBeTruthy()
+  })
+
+  it('a re-read that fails leaves a readable text, and its strip, in place', async () => {
+    read.mockResolvedValueOnce(READY).mockRejectedValue(new ApiError(500, 'The server could not do that.'))
+    const { again, container } = openAs(ov('ready'), { fresh: 0 })
+    await pass()
+    again(ov('queued'), 1)
+    await pass()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(container.querySelector('.overview-owner')!.textContent).toContain('A new overview is waiting to be written.')
   })
 
   it('shows no strip when the text could not be loaded', async () => {

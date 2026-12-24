@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
-import { ApiError, describeError, type ImageOverview } from '../api'
+import { useEffect, useState } from 'react'
+import type { ImageOverview } from '../api'
 import ConfirmInline from '../ConfirmInline'
 import { ownerNote, regenerateQuestion } from './overviewOwner'
 
 /** The owner's strip under a photo's AI overview in the gallery viewer (#385, SPEC § 5.5):
  *  what became of the newest attempt, and the one thing to do about it. Write the overview
  *  and Retry act at once; Regenerate replaces a text that is there, so it asks first. Nothing
- *  here starts an overview without a press. */
+ *  here starts an overview without a press.
+ *
+ *  The request itself is the page's: it outlives this strip (the panel can be closed while
+ *  one is on its way), so the page says whether one is pending and what went wrong. */
 export default function OverviewOwner({
   state,
   hasText,
   averageUsd,
+  pending,
+  problem,
   onAsk,
 }: {
   state: ImageOverview
@@ -18,23 +23,21 @@ export default function OverviewOwner({
   hasText: boolean
   /** What an overview has cost this month on average, for the question; null when unknown. */
   averageUsd: number | null
-  /** Asks the server; rejects with the error to show. */
-  onAsk(): Promise<void>
+  /** A request is on its way: nothing can be pressed. */
+  pending: boolean
+  /** What went wrong with the last request for this photo, as a sentence. */
+  problem: string | null
+  onAsk(): void
 }) {
-  const [pending, setPending] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  // The guard two quick presses share: `pending` is only true from the next render.
-  const asking = useRef(false)
 
-  // The photo's state moved on (the request was taken, a run ended): an open question and a
-  // refusal were about the state before.
+  // The photo's state moved on (the request was taken, a run ended): an open question was
+  // about the state before.
   const stamp = `${state.state}|${state.failure ?? ''}|${state.waiting ?? ''}`
   const [seen, setSeen] = useState(stamp)
   if (seen !== stamp) {
     setSeen(stamp)
     setConfirming(false)
-    setProblem(null)
   }
 
   // Escape answers the open question and nothing else: the viewer's own Escape (close the
@@ -51,24 +54,6 @@ export default function OverviewOwner({
     return () => document.removeEventListener('keydown', onKey, true)
   }, [confirming])
 
-  const ask = async () => {
-    if (asking.current) return
-    asking.current = true
-    setPending(true)
-    setProblem(null)
-    try {
-      await onAsk()
-      setConfirming(false)
-    } catch (e) {
-      setConfirming(false)
-      // A refusal is the server's own sentence (the budget is spent, export it again).
-      setProblem(e instanceof ApiError && e.status === 409 ? e.message : `Could not ask for the overview: ${describeError(e)}`)
-    } finally {
-      asking.current = false
-      setPending(false)
-    }
-  }
-
   const note = ownerNote(state, hasText)
   if (note.text === '' && note.action === null && problem === null) return null
 
@@ -79,7 +64,10 @@ export default function OverviewOwner({
         <ConfirmInline
           question={regenerateQuestion(averageUsd)}
           confirmLabel="Regenerate"
-          onConfirm={() => void ask()}
+          onConfirm={() => {
+            setConfirming(false)
+            onAsk()
+          }}
           onCancel={() => setConfirming(false)}
           disabled={pending}
         />
@@ -89,20 +77,14 @@ export default function OverviewOwner({
             type="button"
             className="secondary"
             disabled={pending}
-            onClick={() => {
-              if (note.action === 'Regenerate') {
-                setProblem(null)
-                setConfirming(true)
-              } else {
-                void ask()
-              }
-            }}
+            onClick={() => (note.action === 'Regenerate' ? setConfirming(true) : onAsk())}
           >
             {note.action}
           </button>
         )
       )}
-      {problem !== null && (
+      {/* Not beside an open question: it was about the press before. */}
+      {problem !== null && !confirming && (
         <p className="error" role="alert">
           {problem}
         </p>

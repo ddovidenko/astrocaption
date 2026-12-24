@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ImageOverview } from '../api'
-import { moving, overviewLine, ownerNote, regenerateQuestion } from './overviewOwner'
+import { ApiError, type ImageOverview } from '../api'
+import { askProblem, moving, overviewLine, ownerNote, regenerateQuestion } from './overviewOwner'
 
 function ov(state: ImageOverview['state'], extra: Partial<ImageOverview> = {}): ImageOverview {
   return { state, failure: null, waiting: null, ...extra }
@@ -125,5 +125,19 @@ describe('the question before regenerating (#385)', () => {
     expect(regenerateQuestion(null)).toBe(
       "Write this overview again? It replaces this text and counts towards this month's budget.",
     )
+  })
+})
+
+describe('what a request that failed says (#385)', () => {
+  it("is the server's sentence for a refusal", () => {
+    expect(askProblem(new ApiError(409, "This month's AI overview budget is spent."))).toBe("This month's AI overview budget is spent.")
+  })
+
+  it('is plain words for anything else', () => {
+    expect(askProblem(new ApiError(500, 'The server could not do that.'))).toBe('Could not ask for the overview: The server could not do that.')
+  })
+
+  it('is nothing for a session that ended: the page is on its way to the login', () => {
+    expect(askProblem(new ApiError(401, 'Not signed in.', true))).toBeNull()
   })
 })

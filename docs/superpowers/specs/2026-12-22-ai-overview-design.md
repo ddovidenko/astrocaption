@@ -445,6 +445,13 @@ page's one Save like everything else:
   appears once the text's read has landed, so it never says "no overview yet" over a text
   that is on its way.
 - **`Esc` with the Regenerate question open answers the question only.** The panel stays.
+- **The request belongs to the page, not the strip** (review, 2026-12-24): one at a time,
+  also when the panel is closed and reopened while it is on its way, and a refusal that
+  arrives meanwhile is still shown. The owner's state is asked for again each time the
+  panel opens, so a strip is never older than that; and a text on screen stays when a
+  re-read of it fails.
+- **A step to a photo without a text closes the panel for the owner as for a visitor.** The
+  pill comes back a moment later, once the photo is known to be theirs to write for.
 - **The notice on the Images page links to Config**, where the key and the budget are.
 - **Two buttons on a card can read "Retry"** (gallery copies, AI overview): each sits in its
   own line, beside what it retries.

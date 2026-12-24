@@ -30,7 +30,6 @@ vi.mock('../gallery/ZoomViewer', () => ({
 
 /** The panel reads and draws on its own (OverviewPanel.test.tsx); here it only shows whose
  *  overview the page opened and lets a test press its close button or say the text is gone. */
-const asked = vi.hoisted(() => ({ refused: null as unknown }))
 vi.mock('../gallery/OverviewPanel', () => ({
   OVERVIEW_POLL_MS: 5000,
   default: function Stand(props: {
@@ -38,7 +37,7 @@ vi.mock('../gallery/OverviewPanel', () => ({
     writing?: boolean
     onClose(): void
     onGone(of: string): void
-    owner?: { state: { state: string; waiting: string | null }; averageUsd: number | null; onAsk(): Promise<void> }
+    owner?: { state: { state: string; waiting: string | null }; averageUsd: number | null; pending: boolean; problem: string | null; onAsk(): void }
     fresh?: number
   }) {
     return (
@@ -50,9 +49,11 @@ vi.mock('../gallery/OverviewPanel', () => ({
         data-owner={props.owner?.state.state ?? ''}
         data-average={String(props.owner?.averageUsd ?? '')}
         data-fresh={String(props.fresh ?? 0)}
+        data-pending={String(props.owner?.pending ?? false)}
+        data-problem={props.owner?.problem ?? ''}
       >
         <button onClick={props.onClose}>Close the overview</button>
-        <button onClick={() => void props.owner?.onAsk().catch((e: unknown) => (asked.refused = e))}>ask</button>
+        <button onClick={() => props.owner?.onAsk()}>ask</button>
         <button onClick={() => props.onGone(props.of)}>gone</button>
         <button onClick={() => props.onGone('another')}>another gone</button>
         <div className="overview-body" data-testid="overview-body">
@@ -82,7 +83,6 @@ afterEach(() => {
   vi.mocked(api.ownerOverview).mockReset()
   vi.mocked(api.overviewAverage).mockReset()
   vi.mocked(api.requestOverview).mockReset()
-  asked.refused = null
   Object.values(seen.handle).forEach((fn) => fn.mockReset())
   seen.props = null
 })
@@ -1303,8 +1303,60 @@ describe("the AI overview for the photo's owner (#385)", () => {
     await waitFor(() => expect(pill()).toBeTruthy())
     key('o')
     fireEvent.click(screen.getByRole('button', { name: 'ask' }))
-    await waitFor(() => expect(asked.refused).toBe(refusal))
+    await waitFor(() => expect(panel()!.dataset.problem).toBe("This month's AI overview budget is spent."))
     expect(panel()!.dataset.owner).toBe('none')
+    expect(panel()!.dataset.pending).toBe('false')
+  })
+
+  it('one request at a time, also across closing and reopening the panel; a refusal is still shown', async () => {
+    let refuse: (e: unknown) => void = () => {}
+    vi.mocked(api.ownerOverview).mockResolvedValue(ov('none'))
+    vi.mocked(api.requestOverview).mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+    await open(bare, true)
+    await waitFor(() => expect(pill()).toBeTruthy())
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'ask' }))
+    fireEvent.click(screen.getByRole('button', { name: 'ask' }))
+    expect(panel()!.dataset.pending).toBe('true')
+    key('Escape')
+    key('o')
+    expect(panel()!.dataset.pending).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'ask' }))
+    expect(api.requestOverview).toHaveBeenCalledTimes(1)
+    await act(async () => refuse(new ApiError(409, "This month's AI overview budget is spent.")))
+    expect(panel()!.dataset.pending).toBe('false')
+    expect(panel()!.dataset.problem).toBe("This month's AI overview budget is spent.")
+    // The next press is a new request, and what went wrong before is forgotten.
+    fireEvent.click(screen.getByRole('button', { name: 'ask' }))
+    expect(api.requestOverview).toHaveBeenCalledTimes(2)
+    expect(panel()!.dataset.problem).toBe('')
+  })
+
+  it("what went wrong with one photo's request is not shown under another", async () => {
+    vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve({ ...bare, id, title: id }))
+    vi.mocked(api.ownerOverview).mockResolvedValue(ov('none'))
+    vi.mocked(api.requestOverview).mockRejectedValue(new ApiError(409, "This month's AI overview budget is spent."))
+    renderAt('/gallery/img-1', true)
+    await screen.findByTestId('zoom-stage')
+    await waitFor(() => expect(pill()).toBeTruthy())
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'ask' }))
+    await waitFor(() => expect(panel()!.dataset.problem).not.toBe(''))
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    await waitFor(() => expect(pill()).toBeTruthy())
+    key('o')
+    expect(panel()!.dataset.of).toBe('img-2')
+    expect(panel()!.dataset.problem).toBe('')
+  })
+
+  it("opening the panel asks again how the overview stands, so the strip is not a stale one", async () => {
+    vi.mocked(api.ownerOverview).mockResolvedValueOnce(ov('failed', { failure: NO_TEXT })).mockResolvedValue(ov('queued', { waiting: BUDGET }))
+    await open(withText, true)
+    await waitFor(() => expect(api.ownerOverview).toHaveBeenCalledTimes(1))
+    key('o')
+    await waitFor(() => expect(panel()!.dataset.owner).toBe('queued'))
+    expect(api.ownerOverview).toHaveBeenCalledTimes(2)
   })
 
   it('with the panel open it follows a queued overview, and reads the photo again once it lands', async () => {
@@ -1314,9 +1366,9 @@ describe("the AI overview for the photo's owner (#385)", () => {
     await waitFor(() => expect(pill()).toBeTruthy())
     key('o')
     expect(panel()!.dataset.fresh).toBe('0')
-    expect(api.ownerOverview).toHaveBeenCalledTimes(1)
+    expect(api.ownerOverview).toHaveBeenCalledTimes(2) // the photo, then the opening
     await pass(POLL)
-    expect(api.ownerOverview).toHaveBeenCalledTimes(2)
+    expect(api.ownerOverview).toHaveBeenCalledTimes(3)
     expect(panel()!.dataset.fresh).toBe('0') // still queued: nothing new to read
     expect(api.galleryImage).toHaveBeenCalledTimes(1)
 
@@ -1335,7 +1387,7 @@ describe("the AI overview for the photo's owner (#385)", () => {
 
   it('a poll that fails is skipped and tried again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    vi.mocked(api.ownerOverview).mockResolvedValueOnce(ov('writing')).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(ov('failed', { failure: NO_TEXT }))
+    vi.mocked(api.ownerOverview).mockResolvedValueOnce(ov('writing')).mockResolvedValueOnce(ov('writing')).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(ov('failed', { failure: NO_TEXT }))
     await open({ ...item, overview: 'writing' }, true)
     await waitFor(() => expect(api.ownerOverview).toHaveBeenCalledTimes(1))
     key('o')
@@ -1352,7 +1404,7 @@ describe("the AI overview for the photo's owner (#385)", () => {
     await waitFor(() => expect(pill()).toBeTruthy())
     key('o')
     await pass(POLL * 3)
-    expect(api.ownerOverview).toHaveBeenCalledTimes(1)
+    expect(api.ownerOverview).toHaveBeenCalledTimes(2) // the photo and the opening, no more
     cleanup()
 
     vi.mocked(api.ownerOverview).mockReset()
