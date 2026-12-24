@@ -215,9 +215,11 @@ from Anthropic's own usage figures and held to the monthly budget above.
 - Switching it on writes nothing for photos that are already published; only a publish, an
   export that changes which labels a published photo shows, or your own request does. Exporting
   such a photo again with a new font or colour alone writes nothing.
-- A photo whose annotations you edited after its last export, when that export was made
-  before this feature existed, has to be exported again first: the overview is written from
-  the labels that are on the published picture. The panel says how many such photos there are.
+- An overview is written from the labels that are on the published picture. A photo exported
+  before this feature existed whose annotations you edited afterwards has to be exported again
+  first; the panel says how many such photos there are. Photos exported by a very old version
+  (before the first release, 0.1.0) cannot be checked that way: when this version first starts they are taken as
+  they are then, so export any of those again if you changed its labels without exporting.
 - Nothing is written while the public gallery is off, or once the month's budget is spent;
   what waits is written when the gallery is on again or the next month (UTC) starts.
 - A run that is cut off (a restart mid-run, a dropped connection) is still charged, as an

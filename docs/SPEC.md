@@ -883,10 +883,13 @@ caller of the writer. No public route queues anything: a visitor can never start
   nothing; unpublishing leaves a row alone; a photo with no enabled label gets no overview.
 - *What it is written from.* The labels as the last export drew them (`exported_labels`), not
   as the editor holds them now, so the text matches the picture beside it. An export from
-  before schema 12 uses the current labels while the document still matches `exported_hash`,
-  and also when the export is so old that it kept no `exported_hash`: nothing then says the
-  document changed, and most of an older gallery is in that state. Only a hash that differs
-  is a known change: the job then fails with `Export this image again to write its overview.` A new overview
+  before schema 12 uses the current labels while the document still matches `exported_hash`;
+  when it does not, the job fails with `Export this image again to write its overview.` An
+  export too old to compare (before schema 5: no `exported_hash` either) is given its
+  `exported_labels` once, at startup and before the catalogue backfill, from the labels as
+  they are then (`keep_old_exports`): nothing says such a photo changed since, and most of an
+  older gallery is in that state. From then on its list stands as any export's does, so a later
+  edit, re-solve or catalogue update does not move what its overview is written from. A new overview
   is wanted only when the set of printed and catalogue names changed, not when a label moved.
 - *When a run may start.* Only while the feature is on, the public gallery is on (nobody could
   read it otherwise, as with gallery copies), the image is published, and the month's spend is

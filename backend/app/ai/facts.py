@@ -82,7 +82,8 @@ def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
     """The labels as the image's export drew them, which is what an overview is written
     from: a visitor reads it beside that picture. None when that is not known and the image
     has to be exported again: it never was, or it was before the list was kept (schema 12)
-    and the document is known to have changed since. An empty list is an export with no label on it."""
+    and the document has changed since. (An export too old to compare, with no hash, has
+    its list filled in once by ``keep_old_exports``.) An empty list is an export with no label on it."""
     if not rec.exported_at:
         return None
     if rec.exported_labels_json is not None:
@@ -91,11 +92,29 @@ def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
         except ValueError as exc:
             log.warning("image %s: its exported label list does not read: %s", rec.id, exc)
             return None
-    # Older still, the export kept no fingerprint either: nothing says the document changed
-    # since, so it is taken as drawn. Only a fingerprint that differs is a known change.
-    if rec.exported_hash is not None and db.annotations_hash(rec.id) != rec.exported_hash:
+    if rec.exported_hash is None or db.annotations_hash(rec.id) != rec.exported_hash:
         return None
     return label_facts(db.get_annotations(rec.id), db.get_objects(rec.id), rec.width, rec.height)
+
+
+def keep_old_exports(db: Database) -> int:
+    """Give every export that is too old to compare the label list it lacks, from the image's
+    labels as they are now. How many were given one.
+
+    Such an export (before schema 5) kept neither its label list nor the hash that would show
+    whether the document changed since. Nothing says it did, and on an older gallery most
+    photos are in this state, so they are taken as drawn rather than sent back to be exported
+    one by one (owner's decision, 2026-12-23). Once, at startup: from then on the stored list
+    stands, as for any export, and a later edit, re-solve or catalogue update no longer moves
+    what the overview is written from. ``updated_at`` is left alone: nothing visible changed."""
+    kept = 0
+    for rec in db.exports_without_hash():
+        facts = label_facts(
+            db.get_annotations(rec.id), db.get_objects(rec.id), rec.width, rec.height
+        )
+        db.update_image(rec.id, {"exported_labels_json": facts_json(facts)}, stamp=False)
+        kept += 1
+    return kept
 
 
 def labels_key(facts: Sequence[LabelFact]) -> str:

@@ -137,9 +137,11 @@ environment variable.
 - The labels as they are drawn on that picture, not as the editor holds them now (builder's
   call). Export saves the list it drew (`exported_labels_json`, a new column on `images`),
   and the overview is written from that. A photo exported before this column existed uses its
-  current labels when the annotations still hash to `exported_hash`, or when the export kept
-  no hash at all (owner's decision, 2026-12-23: on real data 26 of 54 published photos were in
-  that state and Write all left them out without a word); when the hash differs, the
+  current labels when the annotations still hash to `exported_hash`. An export that kept no
+  hash at all is given its label list once, at startup, from the labels as they are then
+  (owner's decision, 2026-12-23: on real data 26 of 54 published photos were in that state and
+  Write all left them out without a word; frozen once, not read live, so that later edits do
+  not move the text or start a run). When the hash differs, the
   run fails with "Export this image again to write its overview." A photo with no enabled
   label gets no overview and no control.
 - One text block: the field centre (RA/Dec) and angular size from the calibration, and one

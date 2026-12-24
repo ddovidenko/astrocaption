@@ -9,11 +9,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai.facts import LabelFact, drawn_facts, facts_json, label_facts
+from app.ai.facts import LabelFact, drawn_facts, facts_json, keep_old_exports, label_facts
 from app.config import Settings
 from app.db import Database
 from app.models import ImageRecord
-from tests.conftest import upload, wait_for_status
+from tests.conftest import FakeSolver, make_client, upload, wait_for_status
 
 
 def exported(client: TestClient, sample_jpeg: Path) -> str:
@@ -81,21 +81,70 @@ def test_an_old_export_whose_labels_changed_since_is_not_known(
     assert drawn_facts(db, rec) is None
 
 
-def test_an_export_too_old_to_compare_uses_the_current_labels(
-    client: TestClient, settings: Settings, sample_jpeg: Path
-) -> None:
-    """Before the export's fingerprint was kept nothing says the labels changed since: such a
-    photo is written from what it holds now, not sent back to be exported one by one."""
-    image_id = exported(client, sample_jpeg)
+def too_old(settings: Settings, image_id: str) -> Database:
+    """As an export from before its fingerprint was kept: no label list, no hash."""
     db, _ = rec_of(settings, image_id)
     db.update_image(image_id, {"exported_labels_json": None, "exported_hash": None})
-    off = switch_one_off(client, image_id)
+    return db
+
+
+def test_an_export_too_old_to_compare_is_not_known_until_its_labels_are_kept(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    image_id = exported(client, sample_jpeg)
+    db = too_old(settings, image_id)
+    _, rec = rec_of(settings, image_id)
+    assert drawn_facts(db, rec) is None
+
+
+def test_keeping_old_exports_freezes_their_labels_as_they_are_now(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    """Nothing says such a photo changed since its export, so it is taken as drawn: once.
+    What is edited afterwards is not on the published picture and must not move the text."""
+    image_id = exported(client, sample_jpeg)
+    db = too_old(settings, image_id)
+    _, rec = rec_of(settings, image_id)
+    now = label_facts(db.get_annotations(image_id), db.get_objects(image_id), rec.width, rec.height)
+    assert keep_old_exports(db) == 1
     db, rec = rec_of(settings, image_id)
-    facts = drawn_facts(db, rec)
-    assert facts == label_facts(
-        db.get_annotations(image_id), db.get_objects(image_id), rec.width, rec.height
-    )
-    assert facts and off  # and so without the label switched off since
+    assert drawn_facts(db, rec) == now and rec.exported_labels_json == facts_json(now)
+    assert rec.exported_hash is None  # the fingerprint is not made up after the fact
+    switch_one_off(client, image_id)
+    db, rec = rec_of(settings, image_id)
+    assert drawn_facts(db, rec) == now  # as kept, not as edited since
+    assert keep_old_exports(db) == 0  # once: a second start changes nothing
+    db, rec = rec_of(settings, image_id)
+    assert drawn_facts(db, rec) == now
+
+
+def test_keeping_old_exports_leaves_every_other_image_alone(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    current = exported(client, sample_jpeg)  # its list is kept already
+    hashed = exported(client, sample_jpeg)  # an old export that can be compared
+    never: str = upload(client, sample_jpeg)["id"]
+    wait_for_status(client, never, {"solved", "failed"})
+    db, before = rec_of(settings, current)
+    db.update_image(hashed, {"exported_labels_json": None})
+    stamps = {i: rec_of(settings, i)[1].updated_at for i in (current, hashed, never)}
+    assert keep_old_exports(db) == 0
+    for image_id in (current, hashed, never):
+        _, rec = rec_of(settings, image_id)
+        assert rec.updated_at == stamps[image_id]
+    assert rec_of(settings, current)[1].exported_labels_json == before.exported_labels_json
+    assert rec_of(settings, hashed)[1].exported_labels_json is None
+    assert rec_of(settings, never)[1].exported_labels_json is None
+
+
+def test_the_app_keeps_old_exports_when_it_starts(
+    client: TestClient, settings: Settings, sample_jpeg: Path, fake_solver: FakeSolver
+) -> None:
+    image_id = exported(client, sample_jpeg)
+    too_old(settings, image_id)
+    with make_client(settings, lambda: fake_solver):
+        _, rec = rec_of(settings, image_id)
+        assert rec.exported_labels_json is not None
 
 
 def test_an_image_never_exported_is_not_known(
