@@ -411,8 +411,10 @@ page's one Save like everything else:
 - **The side panel needs a window at least 900 px wide**; below that it is the sheet. Between
   641 and about 1000 px the bar could not hold its controls beside a panel (review). With the
   pill in the bar, the bar drops the upload day, key hints and download size below 900 px,
-  and beside an open panel; on a phone the place in the list too. A phone on its side gets
-  the sheet and little photo above it: accepted for now.
+  and beside an open panel; on a phone the place in the list too. A phone on its side
+  (wider than 640 px, no taller than 500 px) gets the side panel at 45% of the width with a
+  compact bar: the sheet left a strip of photo so thin that Next sat on the zoom control
+  (owner's smoke test, 2026-12-24).
 - **A fitted photo is refitted, and a zoomed one is held to the new stage's limits**, after
   OpenSeadragon's own resize handling.
 - **`onGone` names the photo**, and a later read of the item that finds no overview closes

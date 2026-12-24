@@ -420,7 +420,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   in view and zoomable, and the bar drops its upload day, key hints and download size (below
   1280 px the words of Gallery and Download too) to keep the title; narrower than 900 px it
   is a sheet over the lower 60% with the photo above, and a bar with the pill in it drops
-  the same things (at ≤ 640 px the place in the list too). A
+  the same things (at ≤ 640 px the place in the list too). A window wider than 640 px but
+  no taller than 500 px (a phone on its side) has no height for a sheet: there the panel is
+  at the side too, 45% of the width, with a phone's compact bar. A
   photo that was whole in the stage is fitted to the new one, a zoomed-in one keeps its place.
   The panel has a heading, a close button, the scrolling text (headings, paragraphs, lists,
   links in a new tab with `rel="noopener noreferrer"`, only `https://` ones), **Sources** when
