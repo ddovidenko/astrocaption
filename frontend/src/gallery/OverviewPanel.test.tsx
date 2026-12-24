@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type GalleryOverview } from '../api'
+import { api, ApiError, type GalleryOverview, type ImageOverview } from '../api'
 import OverviewPanel, { OVERVIEW_POLL_MS } from './OverviewPanel'
 
 vi.mock('../api', async (importOriginal) => {
@@ -196,5 +196,87 @@ describe('OverviewPanel (#385)', () => {
     await pass()
     fireEvent.click(screen.getByRole('button', { name: 'Close the overview' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('OverviewPanel for the owner (#385)', () => {
+  const ov = (state: ImageOverview['state'], extra: Partial<ImageOverview> = {}): ImageOverview => ({ state, failure: null, waiting: null, ...extra })
+
+  function openAs(state: ImageOverview, extra: { fresh?: number; writing?: boolean } = {}) {
+    const onGone = vi.fn()
+    const onAsk = vi.fn(async () => {})
+    const props = { of: 'img-1', onClose: vi.fn(), onGone }
+    const owner = { state, averageUsd: 0.24, onAsk }
+    const view = render(<OverviewPanel {...props} owner={owner} {...extra} />)
+    const again = (next: ImageOverview, fresh?: number) => view.rerender(<OverviewPanel {...props} owner={{ ...owner, state: next }} fresh={fresh} />)
+    return { onGone, onAsk, again, ...view }
+  }
+
+  it('a photo without a text is not "gone": the strip offers to write one', async () => {
+    read.mockRejectedValue(new ApiError(404, 'Not found.'))
+    const { onGone, onAsk } = openAs(ov('none'))
+    await pass()
+    expect(onGone).not.toHaveBeenCalled()
+    expect(screen.getByText('This photo has no AI overview yet.')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Write the overview' }))
+    expect(onAsk).toHaveBeenCalledTimes(1)
+    await pass()
+  })
+
+  it('shows no strip before the first read lands', async () => {
+    read.mockResolvedValue(READY)
+    const { container } = openAs(ov('ready'))
+    expect(container.querySelector('.overview-owner')).toBeNull()
+    await pass()
+    expect(container.querySelector('.overview-owner')).not.toBeNull()
+  })
+
+  it('under a text the strip offers Regenerate, outside the scrolling body', async () => {
+    read.mockResolvedValue(READY)
+    const { container } = openAs(ov('ready'))
+    await pass()
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
+    const strip = container.querySelector('footer.overview-owner')!
+    expect(strip.parentElement).toBe(container.querySelector('.overview-panel'))
+    expect(strip.closest('.overview-body')).toBeNull()
+    expect(strip.querySelector('button')!.textContent).toBe('Regenerate')
+  })
+
+  it('a run that failed and left no text is said by the strip, not twice', async () => {
+    read.mockResolvedValueOnce(WRITING).mockRejectedValue(new ApiError(404, 'Not found.'))
+    const { onGone, again } = openAs(ov('writing'), { writing: true })
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe(WRITING_TEXT)
+    await pass(OVERVIEW_POLL_MS)
+    again(ov('failed', { failure: 'Claude returned no text.' }), 1)
+    await pass()
+    expect(onGone).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(screen.getByText('The overview could not be written: Claude returned no text.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+  })
+
+  it('a change of `fresh` reads again and keeps the shown text until the answer lands', async () => {
+    const NEWER: GalleryOverview = { ...READY, blocks: [{ type: 'paragraph', spans: [{ text: 'A newer text.' }], items: [] }] }
+    let land: (got: GalleryOverview) => void = () => {}
+    read.mockResolvedValueOnce(READY).mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+    const { again } = openAs(ov('writing'), { fresh: 0 })
+    await pass()
+    expect(read).toHaveBeenCalledTimes(1)
+    again(ov('ready'), 1)
+    await pass()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
+    await act(async () => land(NEWER))
+    expect(screen.getByText('A newer text.')).toBeTruthy()
+  })
+
+  it('shows no strip when the text could not be loaded', async () => {
+    read.mockRejectedValue(new ApiError(500, 'The server could not do that.'))
+    const { container } = openAs(ov('ready'))
+    await pass()
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be loaded.')
+    expect(container.querySelector('.overview-owner')).toBeNull()
   })
 })
