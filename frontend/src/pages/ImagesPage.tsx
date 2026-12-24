@@ -22,6 +22,7 @@ import { dayLabel } from '../day'
 import { elapsed, exportOf, exportState, relativeTime } from '../exportStatus'
 import ConfirmInline from '../ConfirmInline'
 import { galleryLine, SERVER_LOG_HINT } from './galleryCopies'
+import { moving, overviewLine } from '../gallery/overviewOwner'
 import ListFilters from './ListFilters'
 import { EMPTY_QUERY, isFiltered, toPageQuery } from './listQuery'
 import ShowMore from './ShowMore'
@@ -57,6 +58,10 @@ export default function ImagesPage({
   // (the poll's cue), wherever in the list they are (#333).
   const [problems, setProblems] = useState<GalleryProblems | null>(null)
   const [retrying, setRetrying] = useState(false)
+  // Why the AI overview queue stands still for every photo (no credits, a refused key), in
+  // the server's words; null when it does not (#385).
+  const [aiNotice, setAiNotice] = useState<string | null>(null)
+  const noticeSeq = useRef(0)
   const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
   // When the list was last fetched: the clock the cards read the age of a solving row from
   // (#80), moved on by every refresh (every 3 s while a solve runs), never during a render.
@@ -88,6 +93,23 @@ export default function ImagesPage({
     setNext(page.next)
   }, [])
 
+  // The queue's notice rides along with every config reading, on its own: the list never
+  // waits on it, and a read that fails leaves the last one standing (the list and the cards
+  // are still right without it). Only the newest reading is applied.
+  const readAiNotice = useCallback((cfg: ConfigOut) => {
+    const mine = ++noticeSeq.current
+    if (!cfg.ai_overview_enabled) {
+      setAiNotice(null)
+      return
+    }
+    api.aiStatus().then(
+      (status) => {
+        if (mine === noticeSeq.current) setAiNotice(status.notice)
+      },
+      () => undefined,
+    )
+  }, [])
+
   // One refresh covers all three: a nova key added in config.json, or a config.json that
   // just broke, must reach the banners as promptly as the image rows do. It lists the query
   // the URL names now, not the one of the render that handed it out: a card action or an
@@ -105,6 +127,7 @@ export default function ImagesPage({
       if (mine !== seq.current) return
       applyPage(page)
       setConfig(cfg)
+      readAiNotice(cfg)
       setProblems(count)
       setNow(Date.now())
       setError(null)
@@ -118,7 +141,7 @@ export default function ImagesPage({
       }
       setError(pageError(err))
     }
-  }, [applyPage, refreshHealth, current, dropStart])
+  }, [applyPage, refreshHealth, current, dropStart, readAiNotice])
 
   // The config and the gallery count are fetched once; `refresh` and the poll keep them fresh
   // after that. A search changes neither, so the list below does not wait on them.
@@ -130,6 +153,8 @@ export default function ImagesPage({
         // Only where nothing is held yet: a refresh or a tick that began after this and
         // answered first has the newer reading, and this slow one must not put its own back.
         setConfig((held) => held ?? cfg)
+        // The same for the AI notice: only if no newer config reading asked for it already.
+        if (noticeSeq.current === 0) readAiNotice(cfg)
         setProblems((held) => held ?? count)
       })
       .catch((err: unknown) => {
@@ -138,7 +163,7 @@ export default function ImagesPage({
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [readAiNotice])
 
   // The list the URL names, from the page a followed Show more link names (#227): the first
   // load, and every search or chip change after it (the query is in the URL, so a change
@@ -240,6 +265,7 @@ export default function ImagesPage({
       const byId = new Map(rows.map((row) => [row.id, row]))
       setImages((current) => current.map((img) => byId.get(img.id) ?? img))
       setConfig(cfg)
+      readAiNotice(cfg)
       setNow(Date.now())
       setError(null)
       if (count) {
@@ -255,7 +281,7 @@ export default function ImagesPage({
       }
       setError(pageError(err))
     }
-  }, [refresh, refreshHealth, current])
+  }, [refresh, refreshHealth, current, readAiNotice])
 
   const busy = images.some(followed) || (problems?.preparing ?? 0) > 0
 
@@ -316,6 +342,12 @@ export default function ImagesPage({
           </button>
         </div>
       )}
+      {aiNotice !== null && (
+        <div className="notice error gallery-notice" role="status">
+          <span>AI overviews are paused. {aiNotice}</span>
+          <Link to="/config">Config</Link>
+        </div>
+      )}
       <ListFilters query={query} onChange={changeQuery} owner label="Search images" />
       {error && <p className="error">{error}</p>}
       <section className="images">
@@ -337,10 +369,15 @@ export default function ImagesPage({
   )
 }
 
-/** Whether the poll follows a card: a solve is running on it, or its gallery copies are being
- *  made (#333). */
+/** Whether the poll follows a card: a solve is running on it, its gallery copies are being
+ *  made (#333), or its AI overview is on its way (#385; one that waits on a reason, such as
+ *  next month's budget, is not: it can wait for weeks). */
 function followed(image: ImageOut): boolean {
-  return isBusy(image.solve_status) || image.gallery?.state === 'preparing'
+  return (
+    isBusy(image.solve_status) ||
+    image.gallery?.state === 'preparing' ||
+    (image.published && moving(image.overview))
+  )
 }
 
 /** The first `count` images of `where` as one page, from the followed page it starts at:
@@ -597,6 +634,8 @@ export function ImageCard({
   const setPublished = (published: boolean) => run(() => api.setPublished(image.id, published))
   const retryCopies = () => run(() => api.galleryRetry(image.id))
   const copies = image.published ? galleryLine(image.gallery) : null
+  const retryOverview = () => run(() => api.requestOverview(image.id))
+  const overview = image.published ? overviewLine(image.overview) : null
   const remove = () => {
     setConfirming(false)
     return run(async () => {
@@ -719,6 +758,18 @@ export function ImageCard({
             <span>{copies.text}</span>
             {copies.failed && (
               <button type="button" className="secondary" onClick={retryCopies} disabled={working}>
+                Retry
+              </button>
+            )}
+          </p>
+        )}
+        {overview && (
+          // The photo's AI overview (#385), in the manner of the copies line above: on its way
+          // is quiet, failed is an error with the reason and a way to try again.
+          <p className={overview.failed ? 'gallery-copies error' : 'gallery-copies meta'}>
+            <span>{overview.text}</span>
+            {overview.failed && (
+              <button type="button" className="secondary" onClick={retryOverview} disabled={working}>
                 Retry
               </button>
             )}

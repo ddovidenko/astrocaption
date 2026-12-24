@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type ConfigOut, type ImageOut } from '../api'
+import { api, ApiError, type ConfigOut, type ImageOut, type ImageOverview } from '../api'
 import ImagesPage from './ImagesPage'
 import { SEARCH_DEBOUNCE_MS } from './ListFilters'
 import Url from './testUrl'
@@ -10,7 +10,7 @@ import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn() } }
+  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn(), aiStatus: vi.fn(), requestOverview: vi.fn() } }
 })
 
 beforeEach(() => {
@@ -31,6 +31,8 @@ afterEach(() => {
   vi.mocked(api.galleryProblems).mockReset()
   vi.mocked(api.galleryRetry).mockReset()
   vi.mocked(api.galleryRetryAll).mockReset()
+  vi.mocked(api.aiStatus).mockReset()
+  vi.mocked(api.requestOverview).mockReset()
 })
 
 const health = healthFixture()
@@ -747,5 +749,160 @@ describe('ImagesPage gallery copies (#333)', () => {
     await tick(6000)
     expect(api.image).toHaveBeenCalledTimes(2)
     expect(api.galleryProblems).toHaveBeenCalledTimes(asked)
+  })
+})
+
+describe('ImagesPage AI overview line and notice (#385)', () => {
+  const on: ConfigOut = { ...config, ai_overview_enabled: true, anthropic_api_key_set: true }
+  const published = {
+    published: true,
+    exported_at: '2026-09-22T10:05:00Z',
+    exported_hash: 'h1',
+    gallery: { state: 'ok', effect: null } as ImageOut['gallery'],
+  }
+  const ov = (state: ImageOverview['state'], extra: Partial<ImageOverview> = {}): ImageOverview => ({ state, failure: null, waiting: null, ...extra })
+  const withOverview = (id: string, overview: ImageOverview | null) => image(id, { ...published, overview })
+  const NO_TEXT = 'Claude returned no text.'
+  const BUDGET = "Waiting for next month's budget."
+  // The card's line, not the page's notice ("AI overviews are paused.").
+  const line = () => screen.queryByText(/^AI overview[ :]/)
+
+  beforeEach(() => {
+    vi.mocked(api.config).mockResolvedValue(on)
+    vi.mocked(api.aiStatus).mockResolvedValue({ notice: null })
+  })
+
+  it('says an overview is being written, with nothing to press', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [withOverview('a', ov('writing'))], next: null })
+    vi.mocked(api.image).mockResolvedValue(withOverview('a', ov('writing')))
+    mount()
+    await tick(0)
+    const p = screen.getByText('AI overview: being written…').closest('p')!
+    expect(p.className).toBe('gallery-copies meta')
+    expect(within(p).queryByRole('button')).toBeNull()
+  })
+
+  it('says why one failed, as an error, and Retry asks for it again and refreshes', async () => {
+    vi.mocked(api.listImages)
+      .mockResolvedValueOnce({ items: [withOverview('a', ov('failed', { failure: NO_TEXT }))], next: null })
+      .mockResolvedValue({ items: [withOverview('a', ov('queued', { waiting: BUDGET }))], next: null })
+    vi.mocked(api.requestOverview).mockResolvedValue(withOverview('a', ov('queued', { waiting: BUDGET })))
+    mount()
+    await tick(0)
+    const p = screen.getByText(`AI overview could not be written: ${NO_TEXT}`).closest('p')!
+    expect(p.className).toBe('gallery-copies error')
+    fireEvent.click(within(p).getByRole('button', { name: 'Retry' }))
+    await tick(0)
+    expect(api.requestOverview).toHaveBeenCalledTimes(1)
+    expect(api.requestOverview).toHaveBeenCalledWith('a')
+    expect(screen.getByText(`AI overview queued. ${BUDGET}`)).toBeTruthy()
+  })
+
+  it("shows a refusal's sentence on the card", async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [withOverview('a', ov('failed', { failure: NO_TEXT }))], next: null })
+    vi.mocked(api.requestOverview).mockRejectedValue(new ApiError(409, "This month's AI overview budget is spent."))
+    mount()
+    await tick(0)
+    fireEvent.click(within(line()!.closest('p')!).getByRole('button', { name: 'Retry' }))
+    await tick(0)
+    expect(screen.getByText("This month's AI overview budget is spent.")).toBeTruthy()
+  })
+
+  it('says nothing for a ready overview, none, or a photo the feature does not cover', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({
+      items: [withOverview('a', ov('ready')), withOverview('b', ov('none')), withOverview('c', null), image('d', published)],
+      next: null,
+    })
+    mount()
+    await tick(0)
+    expect(titles()).toHaveLength(4)
+    expect(line()).toBeNull()
+  })
+
+  it('says nothing on an unpublished card, whatever its payload carries', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a', { overview: ov('writing') })], next: null })
+    vi.mocked(api.image).mockResolvedValue(image('a', { overview: ov('writing') }))
+    mount()
+    await tick(0)
+    expect(line()).toBeNull()
+  })
+
+  it('follows a card whose overview is on its way, and shows where it got to', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [withOverview('a', ov('queued'))], next: null })
+    vi.mocked(api.image).mockResolvedValue(withOverview('a', ov('ready')))
+    mount()
+    await tick(0)
+    expect(screen.getByText('AI overview: waiting to be written.')).toBeTruthy()
+    expect(api.image).not.toHaveBeenCalled()
+    await tick(3000)
+    expect(api.image).toHaveBeenCalledWith('a')
+    expect(line()).toBeNull()
+  })
+
+  it('does not follow a card that waits on a reason', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [withOverview('a', ov('queued', { waiting: BUDGET }))], next: null })
+    mount()
+    await tick(0)
+    expect(screen.getByText(`AI overview queued. ${BUDGET}`)).toBeTruthy()
+    await tick(9000)
+    expect(api.image).not.toHaveBeenCalled()
+  })
+
+  const aiNotice = () => screen.queryAllByRole('status').find((n) => n.textContent?.startsWith('AI overviews are paused.')) ?? null
+
+  it("heads the page with the queue's notice and a link to Config", async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
+    vi.mocked(api.aiStatus).mockResolvedValue({ notice: 'Anthropic refused the Claude API key.' })
+    mount()
+    await tick(0)
+    const notice = aiNotice()!
+    expect(notice.textContent).toContain('AI overviews are paused. Anthropic refused the Claude API key.')
+    expect(within(notice).getByRole('link', { name: 'Config' }).getAttribute('href')).toBe('/config')
+  })
+
+  it('shows no notice when the queue has none', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
+    mount()
+    await tick(0)
+    expect(api.aiStatus).toHaveBeenCalled()
+    expect(aiNotice()).toBeNull()
+  })
+
+  it('does not ask for the notice while the feature is off', async () => {
+    vi.mocked(api.config).mockResolvedValue(config)
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a', published)], next: null })
+    vi.mocked(api.setPublished).mockResolvedValue(image('a'))
+    mount()
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
+    await tick(0)
+    expect(api.aiStatus).not.toHaveBeenCalled()
+    expect(aiNotice()).toBeNull()
+  })
+
+  it('still lists when the notice cannot be read', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [withOverview('a', ov('ready'))], next: null })
+    vi.mocked(api.aiStatus).mockRejectedValue(new ApiError(500, 'The server could not do that.'))
+    mount()
+    await tick(0)
+    expect(titles()).toEqual(['a'])
+    expect(aiNotice()).toBeNull()
+    expect(screen.queryByText('The server could not do that.')).toBeNull()
+  })
+
+  it('a refresh that reads a cleared notice takes it down', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [withOverview('a', ov('failed', { failure: NO_TEXT }))], next: null })
+    let standing: string | null = 'Anthropic refused the Claude API key.'
+    vi.mocked(api.aiStatus).mockImplementation(async () => ({ notice: standing }))
+    vi.mocked(api.requestOverview).mockResolvedValue(withOverview('a', ov('queued')))
+    mount()
+    await tick(0)
+    expect(aiNotice()).not.toBeNull()
+    standing = null
+    fireEvent.click(within(line()!.closest('p')!).getByRole('button', { name: 'Retry' }))
+    await tick(0)
+    // The notice is read after the refresh's config answer, on its own: one more turn.
+    await tick(0)
+    expect(aiNotice()).toBeNull()
   })
 })
