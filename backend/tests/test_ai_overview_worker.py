@@ -63,6 +63,9 @@ def photo(
     publish_exported(settings, db, image_id, stamp=f"2026-12-0{n}T10:00:00Z")
     if facts is not None:
         db.update_image(image_id, {"exported_labels_json": facts_json(facts)})
+    else:
+        # An export from before the list was kept, whose document has changed since.
+        db.update_image(image_id, {"exported_hash": "as-exported"})
     if at is not None:
         assert db.queue_overview(image_id, at)
 

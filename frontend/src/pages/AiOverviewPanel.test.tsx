@@ -91,7 +91,7 @@ const on = { anthropic_api_key_set: true, ai_overview_enabled: true }
 beforeEach(() => {
   vi.mocked(api.aiModels).mockResolvedValue([SONNET, NEW])
   vi.mocked(api.aiStatus).mockResolvedValue({ notice: null })
-  vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0 })
+  vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0, needs_export: 0 })
   vi.mocked(api.writeAiMissing).mockResolvedValue({ queued: 0 })
 })
 afterEach(() => {
@@ -126,7 +126,11 @@ describe('the AI overview panel: its fields', () => {
     expect(
       screen.getByText("To write one, the photo's annotated preview and its label list are sent to Anthropic."),
     ).toBeTruthy()
-    expect(screen.getByText(/^Saving this writes nothing by itself\. From then on a photo gets its overview when you publish it/)).toBeTruthy()
+    expect(
+      screen.getByText(
+        /^Saving this writes nothing by itself\. From then on a photo gets its overview when you publish it/,
+      ),
+    ).toBeTruthy()
     expect(screen.getByText('This month: $1.20 of $5.00, 4 overviews, about $0.30 each.')).toBeTruthy()
     expect(screen.getByText('Prices as of 22 Dec 2026.')).toBeTruthy()
   })
@@ -274,7 +278,7 @@ describe('the AI overview panel: writing those that are missing', () => {
   })
 
   it('names the count and the cost, asks first, and writes them once', async () => {
-    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2, needs_export: 0 })
     let land!: (out: { queued: number }) => void
     vi.mocked(api.writeAiMissing).mockImplementation(() => new Promise((resolve) => (land = resolve)))
     show({ config: on })
@@ -289,17 +293,35 @@ describe('the AI overview panel: writing those that are missing', () => {
     fireEvent.click(confirm)
     fireEvent.click(confirm)
     expect(api.writeAiMissing).toHaveBeenCalledTimes(1)
-    vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0 })
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0, needs_export: 0 })
     land({ queued: 7 })
     expect(await screen.findByText(/^Queued 7\. They are written one at a time/)).toBeTruthy()
     await waitFor(() => expect(api.aiMissing).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(button()).toBeNull())
   })
 
+  it('says how many photos need a new export first, with or without any that can be written', async () => {
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 2, estimated_usd: 0.56, needs_export: 11 })
+    show({ config: on })
+    expect(
+      await screen.findByText('11 more published photos need a new export before an overview can be written.'),
+    ).toBeTruthy()
+    expect(button()).toBeTruthy()
+    cleanup()
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0, needs_export: 1 })
+    show({ config: on })
+    expect(
+      await screen.findByText('1 published photo needs a new export before an overview can be written.'),
+    ).toBeTruthy()
+    expect(button()).toBeNull()
+    expect(screen.queryByText('Those the budget does not reach this month wait for the next.')).toBeNull()
+  })
+
   it('writes nothing when the question is cancelled', async () => {
     vi.mocked(api.aiMissing).mockResolvedValue({
       count: 1,
       estimated_usd: 0.28,
+      needs_export: 0,
     })
     show({ config: on })
     fireEvent.click(
@@ -314,7 +336,7 @@ describe('the AI overview panel: writing those that are missing', () => {
   })
 
   it('has its status region in the page before there is anything to say, and speaks through it', async () => {
-    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2, needs_export: 0 })
     vi.mocked(api.writeAiMissing).mockResolvedValue({ queued: 7 })
     show({ config: on })
     const status = document.querySelector('.ai-result') as HTMLElement
@@ -330,7 +352,7 @@ describe('the AI overview panel: writing those that are missing', () => {
   })
 
   it('is held while the panel has unsaved changes: what is written follows what is saved', async () => {
-    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2, needs_export: 0 })
     const view = show({ config: on })
     fireEvent.click(await screen.findByRole('button', { name: 'Write overviews for all published photos' }))
     expect(screen.getByRole('button', { name: 'Write them' })).toBeTruthy()
@@ -346,7 +368,7 @@ describe('the AI overview panel: writing those that are missing', () => {
   })
 
   it('cannot be confirmed while a save is in flight', async () => {
-    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2, needs_export: 0 })
     const view = show({ config: on })
     fireEvent.click(await screen.findByRole('button', { name: 'Write overviews for all published photos' }))
     view.now({ busy: true })
@@ -357,7 +379,7 @@ describe('the AI overview panel: writing those that are missing', () => {
   })
 
   it('a question left open does not come back with the next config', async () => {
-    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2 })
+    vi.mocked(api.aiMissing).mockResolvedValue({ count: 7, estimated_usd: 2, needs_export: 0 })
     const view = show({ config: on })
     fireEvent.click(await screen.findByRole('button', { name: 'Write overviews for all published photos' }))
     view.saved({ ai_overview_enabled: false }) // switched off and saved: the section goes
@@ -371,6 +393,7 @@ describe('the AI overview panel: writing those that are missing', () => {
     vi.mocked(api.aiMissing).mockResolvedValue({
       count: 2,
       estimated_usd: 0.56,
+      needs_export: 0,
     })
     vi.mocked(api.writeAiMissing).mockRejectedValue(new ApiError(409, "This month's AI overview budget is spent."))
     show({ config: on })
@@ -389,6 +412,7 @@ describe('the AI overview panel: writing those that are missing', () => {
     vi.mocked(api.aiMissing).mockResolvedValue({
       count: 2,
       estimated_usd: 0.56,
+      needs_export: 0,
     })
     show({ config: on, busy: true })
     const write = (await screen.findByRole('button', {

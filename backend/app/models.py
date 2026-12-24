@@ -605,6 +605,9 @@ class AiMissingOut(BaseModel):
 
     count: int
     estimated_usd: float
+    #: Published photos left out of ``count`` because what their export drew is not known
+    #: (an export from before schema 12, edited since): they have to be exported again.
+    needs_export: int = 0
 
 
 class AiQueuedOut(BaseModel):

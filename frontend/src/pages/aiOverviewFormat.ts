@@ -30,3 +30,11 @@ export function missingLine(missing: AiMissingOut): string {
     `Writing ${one ? 'it' : 'them'} will cost about ${usd(missing.estimated_usd)}.`
   )
 }
+
+/** Those an overview cannot be written for until they are exported again; null when none. */
+export function needsExportLine(missing: AiMissingOut): string | null {
+  const n = missing.needs_export
+  if (n === 0) return null
+  const more = missing.count > 0 ? 'more ' : ''
+  return `${n} ${more}published ${n === 1 ? 'photo needs' : 'photos need'} a new export before an overview can be written.`
+}

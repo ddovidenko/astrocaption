@@ -69,7 +69,7 @@ beforeEach(() => {
   vi.mocked(api.fonts).mockResolvedValue([])
   // The AI overview panel's own reads (#385): nothing to list, nothing to say.
   vi.mocked(api.aiModels).mockResolvedValue([])
-  vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0 })
+  vi.mocked(api.aiMissing).mockResolvedValue({ count: 0, estimated_usd: 0, needs_export: 0 })
   vi.mocked(api.aiStatus).mockResolvedValue({ notice: null })
 })
 afterEach(() => {

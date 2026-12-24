@@ -256,6 +256,8 @@ export interface AiModelOut {
 export interface AiMissingOut {
   count: number
   estimated_usd: number
+  /** Published photos left out of `count`: their last export has to be made again first. */
+  needs_export: number
 }
 
 export interface FontOut {

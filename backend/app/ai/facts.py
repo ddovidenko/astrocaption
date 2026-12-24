@@ -82,7 +82,7 @@ def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
     """The labels as the image's export drew them, which is what an overview is written
     from: a visitor reads it beside that picture. None when that is not known and the image
     has to be exported again: it never was, or it was before the list was kept (schema 12)
-    and the document has changed since. An empty list is an export with no label on it."""
+    and the document is known to have changed since. An empty list is an export with no label on it."""
     if not rec.exported_at:
         return None
     if rec.exported_labels_json is not None:
@@ -91,7 +91,9 @@ def drawn_facts(db: Database, rec: ImageRecord) -> list[LabelFact] | None:
         except ValueError as exc:
             log.warning("image %s: its exported label list does not read: %s", rec.id, exc)
             return None
-    if rec.exported_hash is None or db.annotations_hash(rec.id) != rec.exported_hash:
+    # Older still, the export kept no fingerprint either: nothing says the document changed
+    # since, so it is taken as drawn. Only a fingerprint that differs is a known change.
+    if rec.exported_hash is not None and db.annotations_hash(rec.id) != rec.exported_hash:
         return None
     return label_facts(db.get_annotations(rec.id), db.get_objects(rec.id), rec.width, rec.height)
 

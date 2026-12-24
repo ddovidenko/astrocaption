@@ -883,8 +883,10 @@ caller of the writer. No public route queues anything: a visitor can never start
   nothing; unpublishing leaves a row alone; a photo with no enabled label gets no overview.
 - *What it is written from.* The labels as the last export drew them (`exported_labels`), not
   as the editor holds them now, so the text matches the picture beside it. An export from
-  before schema 12 uses the current labels while the document still matches `exported_hash`;
-  otherwise the job fails with `Export this image again to write its overview.` A new overview
+  before schema 12 uses the current labels while the document still matches `exported_hash`,
+  and also when the export is so old that it kept no `exported_hash`: nothing then says the
+  document changed, and most of an older gallery is in that state. Only a hash that differs
+  is a known change: the job then fails with `Export this image again to write its overview.` A new overview
   is wanted only when the set of printed and catalogue names changed, not when a label moved.
 - *When a run may start.* Only while the feature is on, the public gallery is on (nobody could
   read it otherwise, as with gallery copies), the image is published, and the month's spend is
@@ -1037,10 +1039,12 @@ Owner (cookie session):
   model it does not know. 409 `No Claude API key is saved.` or `Anthropic refused the Claude API
   key.`; 502 `The list of models could not be loaded from Anthropic.`, also when the reply
   could not be read or holds no model that can be offered (never an empty list).
-- `GET /ai/missing` (owner) → `{count, estimated_usd}`: the published photos with an export and
-  at least one label that have no overview and none on the way, and what writing them will
-  probably cost (the month's average per overview; with nothing bought yet, the trial's figure
-  for Sonnet 5.6 scaled by the chosen model's output price). `POST /ai/missing` → `{queued}`:
+- `GET /ai/missing` (owner) → `{count, estimated_usd, needs_export}`: the published photos with
+  an export and at least one label that have no overview and none on the way, and what writing
+  them will probably cost; `needs_export` counts those left out because what their export drew
+  is not known, which have to be exported again first. The cost is the month's average per
+  overview, or, with nothing bought yet, the trial's figure for Sonnet 5.6 scaled by the chosen
+  model's output price. `POST /ai/missing` → `{queued}`:
   queues them oldest first; the budget still decides for each as its turn comes. 409 `AI
   overviews are switched off.`
 - `GET /ai/status` (owner) → `{notice}`: what the whole queue waits on that the owner has to
@@ -1072,7 +1076,8 @@ Owner (cookie session):
   its price per million tokens, or "price unknown"; a saved model the list lacks stays selected
   and is marked as not in the key's list; without the list, or when it cannot be had, the saved
   id alone with the reason); `GET /ai/status`, whose notice heads the panel; and, while the
-  feature is on with a key, `GET /ai/missing`. When photos lack an overview it names how many
+  feature is on with a key, `GET /ai/missing`. It says how many published photos need a new
+  export before an overview can be written, when any do. When photos lack an overview it names how many
   and the likely cost and offers **Write overviews for all published photos**, which asks
   inline first and then sends one `POST /ai/missing`, at once and apart from Save, as Remove
   key is. It is held while the panel has unsaved changes or a save is running (what is written,

@@ -81,6 +81,23 @@ def test_an_old_export_whose_labels_changed_since_is_not_known(
     assert drawn_facts(db, rec) is None
 
 
+def test_an_export_too_old_to_compare_uses_the_current_labels(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    """Before the export's fingerprint was kept nothing says the labels changed since: such a
+    photo is written from what it holds now, not sent back to be exported one by one."""
+    image_id = exported(client, sample_jpeg)
+    db, _ = rec_of(settings, image_id)
+    db.update_image(image_id, {"exported_labels_json": None, "exported_hash": None})
+    off = switch_one_off(client, image_id)
+    db, rec = rec_of(settings, image_id)
+    facts = drawn_facts(db, rec)
+    assert facts == label_facts(
+        db.get_annotations(image_id), db.get_objects(image_id), rec.width, rec.height
+    )
+    assert facts and off  # and so without the label switched off since
+
+
 def test_an_image_never_exported_is_not_known(
     client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:

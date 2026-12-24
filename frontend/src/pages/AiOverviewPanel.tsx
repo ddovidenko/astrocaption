@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { api, pageError, type AiMissingOut, type AiModelOut, type ConfigOut } from '../api'
 import ConfirmInline from '../ConfirmInline'
 import { dayLabel } from '../day'
-import { missingLine, modelPrice, usageLine, usd } from './aiOverviewFormat'
+import { missingLine, modelPrice, needsExportLine, usageLine, usd } from './aiOverviewFormat'
 import { MAX_AI_BUDGET_USD, MIN_AI_BUDGET_USD } from './configForm'
 
 /** The panel's part of the config form, as the page holds it. */
@@ -253,32 +253,37 @@ export default function AiOverviewPanel({
         <p>Prices as of {dayLabel(config.ai_prices_as_of)}.</p>
       </div>
 
-      {missing !== null && missing.count > 0 && (
+      {missing !== null && (missing.count > 0 || missing.needs_export > 0) && (
         <div className="ai-missing">
-          <p>{missingLine(missing)}</p>
-          {asking ? (
-            <ConfirmInline
-              question={`Write ${missing.count} ${missing.count === 1 ? 'overview' : 'overviews'} for about ${usd(missing.estimated_usd)}?`}
-              confirmLabel="Write them"
-              onConfirm={() => void writeAll()}
-              onCancel={() => setAskedUnder(null)}
-              disabled={writing || busy}
-            />
-          ) : (
-            <button
-              type="button"
-              className="secondary"
-              disabled={busy || unsaved}
-              onClick={() => {
-                setWritten(null)
-                setWriteError(null)
-                setAskedUnder(config)
-              }}
-            >
-              Write overviews for all published photos
-            </button>
+          {missing.count > 0 && (
+            <>
+              <p>{missingLine(missing)}</p>
+              {asking ? (
+                <ConfirmInline
+                  question={`Write ${missing.count} ${missing.count === 1 ? 'overview' : 'overviews'} for about ${usd(missing.estimated_usd)}?`}
+                  confirmLabel="Write them"
+                  onConfirm={() => void writeAll()}
+                  onCancel={() => setAskedUnder(null)}
+                  disabled={writing || busy}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy || unsaved}
+                  onClick={() => {
+                    setWritten(null)
+                    setWriteError(null)
+                    setAskedUnder(config)
+                  }}
+                >
+                  Write overviews for all published photos
+                </button>
+              )}
+              <p className="field-note">{unsaved ? SAVE_FIRST_NOTE : WAITS_NOTE}</p>
+            </>
           )}
-          <p className="field-note">{unsaved ? SAVE_FIRST_NOTE : WAITS_NOTE}</p>
+          {missing.needs_export > 0 && <p className="field-note ai-needs-export">{needsExportLine(missing)}</p>}
         </div>
       )}
       {/* In the page before it has anything to say, so that a screen reader announces it (#351).

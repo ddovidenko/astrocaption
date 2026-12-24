@@ -137,7 +137,9 @@ environment variable.
 - The labels as they are drawn on that picture, not as the editor holds them now (builder's
   call). Export saves the list it drew (`exported_labels_json`, a new column on `images`),
   and the overview is written from that. A photo exported before this column existed uses its
-  current labels when the annotations still hash to `exported_hash`; when they do not, the
+  current labels when the annotations still hash to `exported_hash`, or when the export kept
+  no hash at all (owner's decision, 2026-12-23: on real data 26 of 54 published photos were in
+  that state and Write all left them out without a word); when the hash differs, the
   run fails with "Export this image again to write its overview." A photo with no enabled
   label gets no overview and no control.
 - One text block: the field centre (RA/Dec) and angular size from the calibration, and one
@@ -384,6 +386,8 @@ page's one Save like everything else:
 - **A saved model the key's list lacks stays selected**, marked as not in the list, so that a
   save never changes the model unasked.
 - **The model list is fetched on arrival and after each save**; it is not cached.
+- **Photos that need a new export are counted and named** under Write all (`needs_export` of
+  `GET /api/ai/missing`), so that none is left out without a word.
 - **The queue's notice heads the panel.** The same notice on the Images page comes with the
   viewer part.
 

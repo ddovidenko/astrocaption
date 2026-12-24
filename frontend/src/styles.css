@@ -160,6 +160,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .ai-missing { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .ai-missing p { margin: 0 0 0.6rem; }
 .ai-missing .field-note { margin: 0.6rem 0 0; }
+.ai-missing .ai-needs-export:first-child { margin-top: 0; }
 .ai-result { margin: 1rem 0 0; }
 .ai-result:empty { display: none; }
 .ai-result:focus { outline: none; } /* focused by script to be read out, not to be operated */
