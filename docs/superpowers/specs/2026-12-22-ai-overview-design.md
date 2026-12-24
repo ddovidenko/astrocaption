@@ -427,6 +427,28 @@ page's one Save like everything else:
 - **No Sources section when there are none.** A real run wrote its links inline and returned
   no citations.
 
+## Calls made while building part 5b (the builder's, 2026-12-24)
+
+- **Only Regenerate asks first.** Write the overview and Retry act at once, as the design
+  says; each costs about the same as a regeneration, but neither replaces a text.
+- **The card's waiting line reads "AI overview queued. " and the server's sentence.** The
+  design's example ("AI overview waiting for next month's budget.") was built from one
+  sentence; the server has three, and this wording takes any of them.
+- **The viewer learns the owner's state from `GET /api/images/{id}`**, once per photo shown,
+  and the month's average from `GET /api/config`. Both reads are made so that a session that
+  ended does not send the reader to the login page: the viewer then reads as a visitor's.
+- **An overview on its way is followed every 5 s while the panel is open; one that waits on
+  a reason is not**, in the viewer or on the Images page. It can wait for weeks, and the
+  page shows its state as of the last load.
+- **The strip sits under the text, outside its scroll**, and draws nothing when there is
+  nothing to say or do (a first overview being written: the panel's own line says it). It
+  appears once the text's read has landed, so it never says "no overview yet" over a text
+  that is on its way.
+- **`Esc` with the Regenerate question open answers the question only.** The panel stays.
+- **The notice on the Images page links to Config**, where the key and the budget are.
+- **Two buttons on a card can read "Retry"** (gallery copies, AI overview): each sits in its
+  own line, beside what it retries.
+
 ## Suggested split
 
 1. Settings, config API, price table with `make ai-prices` / `ai-prices-check`, schema 11,

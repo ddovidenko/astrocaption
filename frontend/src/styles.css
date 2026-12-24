@@ -602,6 +602,13 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 /* Empty, it stays in the page (a status that appears with its text may go unannounced). */
 .overview-status:empty { margin: 0; }
 .overview-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The owner's strip (#385): under the text and outside its scroll, so it stays in view. On a
+   phone it is the sheet's last row, clear of the home indicator. */
+.overview-owner { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem 1.25rem max(0.75rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 0.9rem; line-height: 1.4; overflow-wrap: anywhere; }
+.overview-owner > span.meta { display: inline; font-size: inherit; }
+.overview-owner > p { flex: 1 1 100%; margin: 0; }
+/* The question is about money, not about losing work: plain, with the answer still marked. */
+.overview-owner .confirm { color: inherit; }
 /* Narrower than that, in a window with the height for it, it is a sheet under the picture. */
 @media (max-width: 899px) and (min-height: 501px), (max-width: 640px) {
   .viewer.with-overview .viewer-stage { bottom: 60%; }
@@ -618,7 +625,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 
 /* A finger needs 44 px whatever the window's width (a phone on its side, a tablet). */
 @media (pointer: coarse), (max-width: 640px) {
-  .viewer-switch, .viewer-download, .viewer-overview { min-height: 44px; }
+  .viewer-switch, .viewer-download, .viewer-overview, .overview-owner button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .viewer-bar, .viewer-zoom, .viewer-step, .viewer-note, .viewer-switch .track, .viewer-switch .track::after { transition: none; }
