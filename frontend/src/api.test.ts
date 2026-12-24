@@ -428,6 +428,26 @@ describe('the gallery overview (#385)', () => {
   })
 })
 
+describe('the owner asks for an overview (#385)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('posts to the image and returns its payload', async () => {
+    const body = { id: 'a1', overview: { state: 'queued', failure: null, waiting: null } }
+    const calls: [string, string | undefined][] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push([url, init?.method])
+        return new Response(JSON.stringify(body), { status: 200 })
+      }),
+    )
+    expect(await api.requestOverview('a1')).toEqual(body)
+    expect(calls).toEqual([['/api/images/a1/overview', 'POST']])
+  })
+})
+
 describe('a request that gets no answer (#336)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
