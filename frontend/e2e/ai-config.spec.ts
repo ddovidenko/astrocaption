@@ -40,7 +40,7 @@ test("the AI overview panel saves a setting through the page's one Save", async 
     await budget.fill('7.5')
     await expect(page.getByText('Unsaved changes: AI overview')).toBeVisible()
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Saved.')).toBeVisible()
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.getByLabel(/Monthly budget/)).toHaveValue('7.5')
     await expect(page.getByText(/^This month: \$0\.00 of \$7\.50, no overviews yet\.$/)).toBeVisible()
