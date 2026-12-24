@@ -12,10 +12,11 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours, type TileSet } from '../api'
+import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours, type ImageOverview, type TileSet } from '../api'
 import { dayLabel } from '../day'
 import { zoomLabel } from '../gallery/tileSource'
-import OverviewPanel from '../gallery/OverviewPanel'
+import OverviewPanel, { OVERVIEW_POLL_MS } from '../gallery/OverviewPanel'
+import { moving } from '../gallery/overviewOwner'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
@@ -98,7 +99,15 @@ interface Step {
   side: 'previous' | 'next'
 }
 
-export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
+export default function GalleryImagePage({
+  siteTitle,
+  owner = false,
+}: {
+  siteTitle: string
+  /** The reader is signed in: they also see how each photo's AI overview stands and can ask
+   *  for one (#385). A visitor's viewer makes none of the owner's requests. */
+  owner?: boolean
+}) {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   // Kept here and not in the history entry: only the step just taken is passed over. A reload,
@@ -111,6 +120,14 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   // The AI overview panel (#385). Kept across a step, so reading can go on from photo to
   // photo; a photo that has none closes it.
   const [overviewOpen, setOverviewOpen] = useState(false)
+  // The owner's view of a photo's overview, and whose it is: only ever used under that photo.
+  // Null while unknown, while the feature does not cover the photo, and for a visitor. The
+  // ref is the same value for the callbacks that outlive a render.
+  const [mine, setMine] = useState<{ of: string; state: ImageOverview } | null>(null)
+  const mineNow = useRef<{ of: string; state: ImageOverview } | null>(null)
+  const [averageUsd, setAverageUsd] = useState<number | null>(null)
+  // Moved on each change of the owner's state, so that the panel reads the text again.
+  const [fresh, setFresh] = useState(0)
   const pill = useRef<HTMLButtonElement>(null)
   const back = useRef<HTMLAnchorElement>(null)
   // The picture whose unlabelled version has been asked for: by turning Labels off, or by the
@@ -208,10 +225,11 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
   })
 
   /** The picture as the server has it now. One that has no overview closes the panel, for
-   *  good: it does not come back by itself on the next picture that has one. */
+   *  good: it does not come back by itself on the next picture that has one. Not for its
+   *  owner, once known to be theirs to write one for: their panel has the strip. */
   const landed = useCallback((got: GalleryItem) => {
     setItem(got)
-    if ((got.overview ?? 'none') === 'none') setOverviewOpen(false)
+    if ((got.overview ?? 'none') === 'none' && mineNow.current?.of !== got.id) setOverviewOpen(false)
   }, [])
 
   useEffect(() => {
@@ -398,9 +416,77 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
     readAgain(item.id, tell, tell)
   }
 
+  /** What the server says of the owner's overview of `of` now. Dropped if the reader has
+   *  stepped to another picture meanwhile. A state that moved on (queued to written, written
+   *  to failed…) may have changed the text and what a visitor sees: the panel reads again,
+   *  and so does the page, for the pill. */
+  function ownerState(of: string, next: ImageOverview | null) {
+    if (route.current !== of) return
+    const before = mineNow.current
+    const was = before?.of === of ? before.state.state : null
+    mineNow.current = next ? { of, state: next } : null
+    setMine(mineNow.current)
+    if (was !== null && next !== null && next.state !== was) {
+      setFresh((n) => n + 1)
+      readAgain(of, landed)
+    }
+  }
+  /** `first`: the picture has just been shown, so a read that fails leaves it as a visitor
+   *  has it. A later look that fails changes nothing, and the next one asks again. */
+  const readOwner = useEffectEvent((of: string, first: boolean) => {
+    api.ownerOverview(of).then(
+      (got) => ownerState(of, got),
+      () => {
+        if (first) ownerState(of, null)
+      },
+    )
+  })
+
+  // Signed in, each picture is also asked about as its owner's. A read that fails (the
+  // session ended, the connection dropped) leaves the viewer as a visitor has it.
+  const shownId = item !== null && !error ? item.id : null
+  useEffect(() => {
+    if (!owner || shownId === null) return
+    readOwner(shownId, true)
+  }, [owner, shownId])
+  useEffect(() => {
+    if (!owner) return
+    let live = true
+    // For the question before Regenerate; without it the question names no price.
+    api.overviewAverage().then(
+      (usd) => {
+        if (live) setAverageUsd(usd)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [owner])
+
+  const own = owner && item !== null && mine?.of === item.id ? mine.state : null
   // Nothing of the picture is shown under an error, the panel included.
-  const hasOverview = !error && item !== null && (item.overview ?? 'none') !== 'none'
+  const hasOverview = !error && item !== null && ((item.overview ?? 'none') !== 'none' || own !== null)
   const reading = overviewOpen && hasOverview
+
+  // With the panel open, an overview on its way is followed until it lands or fails. One
+  // that waits on a reason (next month's budget) is not: it can wait for weeks. A look that
+  // fails is skipped; the next one asks again.
+  const followId = reading && item !== null && moving(own) ? item.id : null
+  useEffect(() => {
+    if (followId === null) return
+    const timer = window.setInterval(() => readOwner(followId, false), OVERVIEW_POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [followId])
+
+  /** The owner asks for an overview of the shown picture (write, retry, regenerate). The
+   *  strip shows a refusal; here the answer becomes the picture's state. */
+  async function askOverview() {
+    if (!item) return
+    const of = item.id
+    const got = await api.requestOverview(of)
+    ownerState(of, got.overview ?? null)
+  }
 
   /** Close the panel and hand the focus back to what opened it. */
   function closeOverview() {
@@ -412,6 +498,7 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
    *  or the picture unpublished. Nothing to say about it; the pill leaves with the panel. */
   function overviewGone(of: string) {
     if (of !== item?.id) return // word of a picture stepped away from meanwhile
+    if (own !== null) return // its owner's to write: the panel stays, with the strip
     setOverviewOpen(false)
     setItem((now) => (now && now.id === of ? { ...now, overview: 'none' } : now))
     back.current?.focus()
@@ -682,7 +769,16 @@ export default function GalleryImagePage({ siteTitle }: { siteTitle: string }) {
       <p className={note.shown ? 'viewer-note shown' : 'viewer-note'} role="status">
         {note.text}
       </p>
-      {reading && <OverviewPanel of={item.id} writing={item.overview === 'writing'} onClose={closeOverview} onGone={overviewGone} />}
+      {reading && (
+        <OverviewPanel
+          of={item.id}
+          writing={item.overview === 'writing'}
+          onClose={closeOverview}
+          onGone={overviewGone}
+          owner={own ? { state: own, averageUsd, onAsk: askOverview } : undefined}
+          fresh={fresh}
+        />
+      )}
     </section>
   )
 }

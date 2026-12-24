@@ -180,7 +180,7 @@ export default function App() {
               path="/gallery/:id"
               element={
                 <Guard health={health} requireAuth={false}>
-                  <GalleryImagePage siteTitle={health.site_title} />
+                  <GalleryImagePage siteTitle={health.site_title} owner={health.authenticated} />
                 </Guard>
               }
             />

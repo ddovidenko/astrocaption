@@ -766,6 +766,15 @@ export const api = {
   aiMissing: () => request<AiMissingOut>('/api/ai/missing'),
   writeAiMissing: () => request<{ queued: number }>('/api/ai/missing', json('POST')),
   aiStatus: () => request<{ notice: string | null }>('/api/ai/status'),
+  // Two owner reads made from the public viewer (#385). A session that ended there is no
+  // reason to send the reader to /login: the viewer then reads like a visitor's, so their
+  // 401 is an ordinary failure.
+  /** How this photo's overview stands for its owner; null while the feature does not cover it. */
+  ownerOverview: (id: string) =>
+    request<ImageOut>(`/api/images/${id}`, undefined, { sessionAware: false }).then((image) => image.overview ?? null),
+  /** What an overview has cost on average this month; null with none written yet. */
+  overviewAverage: () =>
+    request<ConfigOut>('/api/config', undefined, { sessionAware: false }).then((cfg) => cfg.ai_usage.average_usd),
   /** Queues an overview for a published photo; a 409 carries the reason as a sentence. */
   requestOverview: (id: string) => request<ImageOut>(`/api/images/${id}/overview`, json('POST')),
   /** The watermark as the server would stamp it, on a sample picture (#303): a JPEG. */

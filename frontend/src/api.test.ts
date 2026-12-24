@@ -446,6 +446,28 @@ describe('the owner asks for an overview (#385)', () => {
     expect(await api.requestOverview('a1')).toEqual(body)
     expect(calls).toEqual([['/api/images/a1/overview', 'POST']])
   })
+
+  it("reads the owner's view of a photo's overview from the image payload", async () => {
+    const overview = { state: 'failed', failure: 'Claude returned no text.', waiting: null }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url === '/api/images/a1' ? { id: 'a1', overview } : { id: 'a2' }), { status: 200 })))
+    expect(await api.ownerOverview('a1')).toEqual(overview)
+    expect(await api.ownerOverview('a2')).toBeNull() // a server from before the feature
+  })
+
+  it("reads the month's average cost from the config", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ai_usage: { average_usd: 0.24 } }), { status: 200 })))
+    expect(await api.overviewAverage()).toBe(0.24)
+  })
+
+  it('a session that ended under the public viewer does not send the reader to /login', async () => {
+    const lost = vi.fn()
+    setUnauthorizedHandler(lost)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'Not signed in.' }), { status: 401 })))
+    await expect(api.ownerOverview('a1')).rejects.toBeInstanceOf(ApiError)
+    await expect(api.overviewAverage()).rejects.toBeInstanceOf(ApiError)
+    expect(lost).not.toHaveBeenCalled()
+    setUnauthorizedHandler(null)
+  })
 })
 
 describe('a request that gets no answer (#336)', () => {
