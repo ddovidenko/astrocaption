@@ -28,7 +28,9 @@ import time
 import urllib.request
 from datetime import UTC, datetime
 
-from app.ai.prices import PRICES_PATH, PriceTableError, table_from
+# Not `app.ai.prices`: that reads the shipped file at import, and this must be able to start
+# (and rebuild the file) when it is missing or broken (#392).
+from app.ai.price_table import PRICES_PATH, PriceTableError, table_from
 
 URL = "https://platform.claude.com/docs/en/about-claude/pricing.md"
 SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing"
@@ -44,7 +46,10 @@ _COLUMNS = {
     "cache_read": "Cache hits and refreshes",
     "output": "Output tokens",
 }
-_PRICE = re.compile(r"\$(\d+(?:\.\d+)?)")
+#: The whole cell, once its footnote marks are off: "$0.20 / MTok". Anchored, so a price
+#: written another way ("$40,000 / MTok") is an error and not its first digits.
+_PRICE = re.compile(r"\$(\d+(?:\.\d+)?) */ *MTok")
+_NOTE = re.compile(r"<sup>.*?</sup>")
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _TIER = re.compile(r"\(for prompts (up to|over) ([\d,]+) tokens\)")
 _SEARCH = re.compile(r"\$(\d+(?:\.\d+)?) USD per 1,000 searches")
@@ -62,7 +67,7 @@ def _cells(line: str) -> list[str]:
 
 
 def _price(cell: str, model: str, column: str) -> float:
-    found = _PRICE.search(cell)
+    found = _PRICE.fullmatch(_NOTE.sub("", cell).strip())
     if found is None:
         raise PricingPageError(f"the pricing page gives no {column} price for {model}")
     return float(found.group(1))
@@ -105,9 +110,15 @@ def parse(markdown: str) -> dict[str, object]:
         if tier and tier.group(1) == "over":
             if model_id not in models:
                 raise PricingPageError(f"the pricing page has a higher tier for {name} alone")
+            if "over" in models[model_id]:
+                raise PricingPageError(f"the pricing page lists {name}'s higher tier twice")
             models[model_id]["over_prompt_tokens"] = int(tier.group(2).replace(",", ""))
             models[model_id]["over"] = rates
         else:
+            # A second row must not quietly replace the first (a reworded tier note would
+            # put a higher tier's rates in the base row's place).
+            if model_id in models:
+                raise PricingPageError(f"the pricing page lists {name} twice")
             models[model_id] = {"name": name, **rates}
     if len(models) < MIN_MODELS:
         raise PricingPageError(f"the pricing table lists only {len(models)} models")
@@ -170,6 +181,7 @@ def differences(shipped: dict[str, object], live: dict[str, object]) -> list[str
             found.append(f"{model_id} is on the page and not in the file")
             continue
         was_raw, now_raw = old[model_id], new[model_id]
+        was_raw = was_raw if isinstance(was_raw, dict) else {}
         if "over" in was_raw and "over" not in now_raw:
             # Said as a removal, so a rebuild refuses it like a model that went missing.
             found.append(f"{model_id}'s higher tier{_GONE}")
@@ -202,6 +214,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         shipped = json.loads(PRICES_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        shipped = {}
+    if not isinstance(shipped, dict):  # a file that is some other JSON: all of it differs
         shipped = {}
     changed = differences(shipped, live)
     for line in changed:

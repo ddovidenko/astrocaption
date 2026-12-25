@@ -255,9 +255,26 @@ def _from_env(e: Mapping[str, str], name: str) -> tuple[str | None, str | None]:
     """The value pinning ``name``, and the variable it came from; ``(None, None)`` when free."""
     for var in LOCKABLE[name]:
         value = e.get(var)
-        if value:
+        # A key variable that is set but blank is no key: it must not lock the field and
+        # leave the app without one (#392).
+        if value and (name not in _KEYS or value.strip()):
             return value, var
     return None, None
+
+
+#: The two secrets among the lockable fields.
+_KEYS = frozenset({"nova_api_key", "anthropic_api_key"})
+
+
+def _key(raw: object, name: str) -> str | None:
+    """An API key from the environment or config.json: a string with something in it. Any
+    other JSON value in the file is ignored with a warning, never stringified into a key."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        log.warning("ignoring %s in config.json: not a string", name)
+        return None
+    return raw.strip() or None
 
 
 def _upload_mb(raw: object) -> int:
@@ -343,7 +360,7 @@ def _ai_budget_usd(raw: object) -> float:
         and not isinstance(raw, bool)
         and MIN_AI_BUDGET_USD <= raw <= MAX_AI_BUDGET_USD
     ):
-        return float(raw)
+        return float(raw) + 0.0  # -0.0 is in range, and reads as 0
     log.warning(
         "ignoring ai_overview_monthly_budget_usd in config.json: not a number from %g to %g;"
         " using %g",
@@ -573,7 +590,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         data_dir=data_dir,
         fonts_dir=fonts_dir,
         static_dir=static_dir.resolve(),
-        nova_api_key=str(key).strip() if key else None,
+        nova_api_key=_key(key, "nova_api_key"),
         max_upload_mb=max_mb,
         site_title=str(title),
         public_gallery_enabled=gallery_on,
@@ -587,7 +604,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         catalogues_show_completion=_bool_from_config(
             cfg, "catalogues_show_completion", default=True
         ),
-        anthropic_api_key=(str(claude_key).strip() or None) if claude_key else None,
+        anthropic_api_key=_key(claude_key, "anthropic_api_key"),
         ai_overview_enabled=_bool_from_config(cfg, "ai_overview_enabled", default=False),
         ai_overview_model=_ai_model(cfg.get("ai_overview_model")),
         ai_overview_web_search=_bool_from_config(cfg, "ai_overview_web_search", default=True),

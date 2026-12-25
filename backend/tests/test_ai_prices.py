@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from app.ai.price_table import PriceTable, PriceTableError, table_from
 from app.ai.prices import TABLE, Usage, load_table
 
 
@@ -98,3 +99,22 @@ def test_a_malformed_table_is_refused(tmp_path: Path, text: str) -> None:
     bad.write_text(text)
     with pytest.raises(ValueError):
         load_table(bad)
+
+
+def test_a_number_too_large_for_a_float_is_not_a_price() -> None:
+    data = {
+        "as_of": "2026-12-22",
+        "source": "x",
+        "web_search_usd_per_1000": 10,
+        "models": {
+            "m": {"name": "M", "input": 10**400, "cache_write": 1, "cache_read": 1, "output": 1}
+        },
+    }
+    with pytest.raises(PriceTableError, match="m input is not a price"):
+        table_from(data)
+
+
+def test_an_empty_table_built_by_hand_says_so() -> None:
+    empty = PriceTable(as_of="", source="", web_search_usd_per_1000=0.0, models={})
+    with pytest.raises(PriceTableError, match="lists no models"):
+        empty.price_of("claude-sonnet-5-6")
