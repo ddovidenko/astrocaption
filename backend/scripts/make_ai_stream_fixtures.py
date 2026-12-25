@@ -36,7 +36,7 @@ def _event(data: dict[str, Any]) -> str:
 
 def stream_of(message: dict[str, Any]) -> bytes:
     """One recorded message as the events of its stream."""
-    start = {**message, "content": [], "stop_reason": None, "stop_sequence": None}
+    start: dict[str, Any] = {**message, "content": [], "stop_reason": None, "stop_sequence": None}
     start["usage"] = {**message["usage"], "output_tokens": 1, "server_tool_use": None}
     out = [_event({"type": "message_start", "message": start})]
     for index, block in enumerate(message["content"]):
