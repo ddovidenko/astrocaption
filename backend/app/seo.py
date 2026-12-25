@@ -1,9 +1,11 @@
-"""Head tags for the public routes (#187, #302): what a crawler or a link-preview bot reads
-before the SPA runs. Pure builders, plus the three lookups ``spa.py``'s routes call.
+"""Head tags for the public routes (#187, #302), and an image page's text (#391): what a
+crawler or a link-preview bot reads before the SPA runs. Pure builders, plus the three lookups
+``spa.py``'s routes call.
 
 This is the one public module that reads annotations and objects, and only for a published
 image: the description names the enabled labels as the export prints them, which the public
-export already shows.
+export already shows. The AI overview (#385) is only ever read here as a signed-out visitor
+would get it: the page goes to whoever asks, and to caches and crawlers.
 """
 
 from __future__ import annotations
@@ -15,20 +17,25 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
+from .ai.facts import drawn_facts
+from .ai.parse import Block, Span
+from .ai.view import OverviewOut, public_overview
 from .api.catalogues import find_collection, public_rows
 from .api.gallery import gallery_item, visible_image
 from .catalog.collections import Collection, collections
 from .catalogue_views import photos_of, summary
 from .config import Settings
 from .db import Database
-from .models import Annotations, ImageRecord, SolveObject
+from .models import ImageRecord
 from .public_files import listable
-from .render import ALIAS_SEP, label_text
+from .render import ALIAS_SEP
 from .storage import PREVIEW_MAX_PX, export_exists, fit_within
 
 log = logging.getLogger(__name__)
 
 MAX_NAMES = 8
+#: About what a search result shows of a description before it cuts it itself.
+MAX_DESCRIPTION = 155
 #: How many of the newest gallery rows the gallery page tries for its card image: the first
 #: with its files on disk wins, so a render dir emptied by hand does not cost the card.
 NEWEST_CANDIDATES = 3
@@ -39,6 +46,7 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 class Head:
     title: str  # unescaped; the shell template escapes it
     tags: str  # head lines, each ending in a newline, every value escaped
+    body: str = ""  # the page's text as HTML, every value escaped; the app replaces it
 
 
 def day_label(iso: str) -> str:
@@ -49,20 +57,6 @@ def day_label(iso: str) -> str:
     return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
 
 
-def label_names(ann: Annotations | None, objects: list[SolveObject]) -> list[str]:
-    """The enabled labels' text in label order, as the export prints it; a label whose
-    object is gone is skipped."""
-    if ann is None:
-        return []
-    by_id = {o.id: o for o in objects}
-    names: list[str] = []
-    for label in ann.labels:
-        obj = by_id.get(label.object_id)
-        if label.enabled and obj is not None:
-            names.append(label_text(obj, label, ann.style).primary)
-    return names
-
-
 def image_description(names: list[str], created_at: str) -> str:
     tail = f"Annotated astrophoto, uploaded {day_label(created_at)}."
     if not names:
@@ -71,6 +65,102 @@ def image_description(names: list[str], created_at: str) -> str:
     if len(names) > MAX_NAMES:
         shown += f" and {len(names) - MAX_NAMES} more"
     return f"{shown}. {tail}"
+
+
+def _plain(spans: list[Span]) -> str:
+    """A run of the overview as plain words: no source marks."""
+    return "".join(span.text for span in spans if span.cite is None)
+
+
+def overview_description(blocks: list[Block]) -> str | None:
+    """The overview's first paragraph as a description: whole if it fits, else cut at a
+    word with an ellipsis. None when it has no paragraph to offer."""
+    for block in blocks:
+        text = " ".join(_plain(block.spans).split()) if block.type == "paragraph" else ""
+        if not text:
+            continue
+        if len(text) <= MAX_DESCRIPTION:
+            return text
+        cut = text[:MAX_DESCRIPTION].rsplit(" ", 1)[0].rstrip(" ,;:.-")
+        return f"{cut}…"
+    return None
+
+
+def _esc(text: str) -> str:
+    return html.escape(text, quote=True)
+
+
+def _span_html(span: Span) -> str:
+    # As the page draws it (OverviewText.tsx): text, the three marks, and https links only.
+    out = _esc(span.text)
+    href = span.href if span.href and span.href.startswith("https://") else None
+    if span.cite is None:
+        if span.em:
+            out = f"<em>{out}</em>"
+        if span.strong:
+            out = f"<strong>{out}</strong>"
+    if href:
+        out = f'<a href="{_esc(href)}" rel="noopener noreferrer">{out}</a>'
+    return f"<sup>{out}</sup>" if span.cite is not None else out
+
+
+def _spans_html(spans: list[Span]) -> str:
+    return "".join(_span_html(span) for span in spans)
+
+
+def overview_html(overview: OverviewOut) -> str:
+    """A ready overview as the panel shows it, under its own heading."""
+    lines = ["<section>", "<h2>AI overview</h2>"]
+    for block in overview.blocks or []:
+        if block.type == "heading":
+            lines.append(f"<h3>{_spans_html(block.spans)}</h3>")
+        elif block.type == "list":
+            items = "".join(f"<li>{_spans_html(item)}</li>" for item in block.items)
+            lines.append(f"<ul>{items}</ul>")
+        else:
+            lines.append(f"<p>{_spans_html(block.spans)}</p>")
+    sources = [s for s in overview.sources or [] if s.url.startswith("https://")]
+    if sources:
+        lines.append("<h3>Sources</h3>")
+        items = "".join(
+            f'<li value="{s.n}"><a href="{_esc(s.url)}" rel="noopener noreferrer">'
+            f"{_esc(s.title or s.url)}</a></li>"
+            for s in sources
+        )
+        lines.append(f"<ol>{items}</ol>")
+    try:
+        written = f", {day_label(overview.written_at)}" if overview.written_at else ""
+    except ValueError:  # a day that does not read costs the day, not the page
+        written = ""
+    lines.append(f"<p>Written by AI{written}. It may contain mistakes.</p>")
+    lines.append("</section>")
+    return "\n".join(lines)
+
+
+def image_body(
+    rec: ImageRecord, picture: str, names: list[str], overview: OverviewOut | None
+) -> str:
+    """An image page without the app (#391): its title, the annotated preview, the overview
+    a visitor may read, and every enabled label. Plain HTML the app replaces when it starts,
+    so a visitor sees the viewer and a crawler reads what the viewer would show."""
+    w, h = fit_within(rec.width, rec.height, PREVIEW_MAX_PX)
+    lines = [
+        '<article class="page-text">',
+        f"<h1>{_esc(rec.title)}</h1>",
+        (
+            f'<p><img src="{_esc(picture)}" width="{w}" height="{h}" '
+            f'alt="{_esc(rec.title)}, annotated" /></p>'
+        ),
+        f"<p>Annotated astrophoto, uploaded {day_label(rec.created_at)}.</p>",
+    ]
+    if overview is not None and overview.state == "ready":
+        lines.append(overview_html(overview))
+    if names:
+        lines.append("<h2>Labelled in this photo</h2>")
+        lines.append("<ul>" + "".join(f"<li>{_esc(name)}</li>" for name in names) + "</ul>")
+    lines.append('<p><a href="/gallery">Gallery</a></p>')
+    lines.append("</article>")
+    return "\n".join(lines)
 
 
 def _meta(attr: str, name: str, value: str) -> str:
@@ -109,13 +199,24 @@ def image_head(
     rec: ImageRecord,
     names: list[str],
     settings: Settings | None = None,
+    overview: OverviewOut | None = None,
 ) -> Head:
+    """``overview`` is the one a signed-out visitor may read, if any: its opening is the
+    description, and its text is in the body."""
     url = f"{base}/gallery/{rec.id}"
-    description = image_description(names, rec.created_at)
+    ready = overview if overview is not None and overview.state == "ready" else None
+    description = (
+        ready is not None and overview_description(ready.blocks or [])
+    ) or image_description(names, rec.created_at)
     tags = _common(url, "article", rec.title, description, site_title) + _image_tags(
         base, rec, settings
     )
-    return Head(title=f"{rec.title} · {site_title}", tags=tags)
+    picture = gallery_item(rec, settings=settings).annotated_preview_url
+    return Head(
+        title=f"{rec.title} · {site_title}",
+        tags=tags,
+        body=image_body(rec, picture, names, ready),
+    )
 
 
 def gallery_head(
@@ -188,7 +289,11 @@ def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -
     if rec is None:
         return None
     try:
-        names = label_names(db.get_annotations(rec.id), db.get_objects(rec.id))
+        # The labels the published picture carries (#391). Where that is not on record (an
+        # export from before the list was kept, edited since), the page names none: the
+        # owner's edits since the last export are not on the picture, nor a visitor's to read.
+        drawn = drawn_facts(db, rec)
+        names = [fact.name for fact in drawn] if drawn is not None else []
     except (ValueError, TypeError, ValidationError):  # a corrupt objects row (#187)
         log.error(
             "head tags: image %s has an unreadable objects row; its description names no "
@@ -196,7 +301,21 @@ def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -
             rec.id,
         )
         names = []
-    return image_head(base, settings.site_title, rec, names, settings)
+    return image_head(
+        base, settings.site_title, rec, names, settings, _visitors_overview(settings, db, rec.id)
+    )
+
+
+def _visitors_overview(settings: Settings, db: Database, image_id: str) -> OverviewOut | None:
+    """The image's overview as a signed-out visitor gets it, whoever asks for the page: none
+    while the feature is off or the owner keeps overviews to themselves."""
+    if not settings.ai_overview_on:
+        return None
+    try:
+        return public_overview(db.get_overview(image_id), settings, signed_in=False)
+    except ValueError:
+        log.exception("head tags: the stored AI overview of %s does not read", image_id)
+        return None
 
 
 def catalogue_head_for(

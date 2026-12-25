@@ -1,8 +1,9 @@
 """The built frontend: static files plus the index.html fallback for client routes, with the
 head filled in by the server (#187).
 
-``frontend/index.html`` carries two literals Vite copies into the build: the title
-placeholder and a ``<!--app-head-->`` marker before ``</head>``. Every page gets
+``frontend/index.html`` carries three literals Vite copies into the build: the title
+placeholder, a ``<!--app-head-->`` marker before ``</head>`` and a ``<!--app-body-->`` marker
+inside the root element, where an image page gets its text for readers without the app (#391). Every page gets
 ``<title>{site title}</title>``; the public routes (``/``, ``/gallery``, ``/gallery/{id}``,
 ``/catalogues``, ``/catalogues/{key}``) also get the tags ``seo`` builds at the marker. The shell is read once at
 mount; a shell without the two literals (the pytest stub, a hand-edited file) is served as it
@@ -32,6 +33,9 @@ log = logging.getLogger(__name__)
 
 TITLE_PLACEHOLDER = "<title>AstroCaption</title>"
 HEAD_MARKER = "<!--app-head-->"
+#: Inside the app's root element: where a public page's own text goes (#391). The app clears
+#: the root when it starts, so the text is there for whoever reads the page without running it.
+BODY_MARKER = "<!--app-body-->"
 
 
 @dataclass(frozen=True)
@@ -58,8 +62,9 @@ class ShellTemplate:
         lead = text[text.rfind("\n", 0, marker) + 1 : marker]
         return cls(text, lead if lead.isspace() or not lead else "")
 
-    def render(self, title: str, tags: str = "") -> str:
+    def render(self, title: str, tags: str = "", body: str = "") -> str:
         page = self.text.replace(TITLE_PLACEHOLDER, f"<title>{html.escape(title)}</title>", 1)
+        page = page.replace(BODY_MARKER, body, 1)
         if not tags:  # the marker's whole line goes, not just the marker
             return page.replace(f"{self.indent}{HEAD_MARKER}\n", "", 1).replace(HEAD_MARKER, "", 1)
         # Only "\n" ends a head line: splitlines() would also break on U+2028, NEL, \v, \f
@@ -93,7 +98,7 @@ def mount(app: FastAPI, static_dir: Path) -> None:
             return HTMLResponse(template.render(settings_title))
         if found is None:
             return HTMLResponse(template.render(settings_title), status_code=miss)
-        return HTMLResponse(template.render(found.title, found.tags))
+        return HTMLResponse(template.render(found.title, found.tags, found.body))
 
     @app.api_route("/", methods=PUBLIC_METHODS, include_in_schema=False)
     async def root_page(request: Request, settings: SettingsDep, db: DbDep) -> HTMLResponse:

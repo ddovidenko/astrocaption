@@ -122,6 +122,12 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
       // Raw Markdown never reaches the page.
       const prose = await text.innerText()
       expect(prose).not.toMatch(/\*\*|^#+ |\]\(/m)
+      // The page as the server sends it carries the same text, and opens its description with
+      // it (#391): a crawler reads the overview without running the app.
+      const served = await (await pub.request.get(`/gallery/${id}`)).text()
+      expect(served).toContain('<h2>AI overview</h2>')
+      expect(served).toContain('The Pleiades and their borrowed glow')
+      expect(served).not.toMatch(/<meta name="description" content="[^"]*uploaded \d/)
       // Reading only: no owner control, and no owner route was asked for.
       await expect(text.getByRole('button', { name: /Regenerate|Retry|Write the overview/ })).toHaveCount(0)
       expect(asked.filter((p) => OWNER_ROUTES.some((r) => p.startsWith(r)))).toEqual([])
@@ -215,6 +221,12 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
       await expect(pub.getByRole('link', { name: /Download annotated image/ })).toBeVisible() // the viewer has loaded
       await expect(pub.getByRole('button', { name: 'AI overview' })).toHaveCount(0)
       expect((await pub.request.get(`/api/gallery/${id}/overview`)).status()).toBe(404)
+      // Nor is it in the page the server sends, to the visitor or to the signed-in owner.
+      for (const reader of [pub.request, page.request]) {
+        const served = await (await reader.get(`/gallery/${id}`)).text()
+        expect(served).toContain('<article class="page-text">')
+        expect(served).not.toContain('Pleiades')
+      }
       await page.goto(`/gallery/${id}`)
       await expect(page.getByRole('button', { name: 'AI overview' })).toBeVisible()
       await page.goto('/config')
