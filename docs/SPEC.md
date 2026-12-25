@@ -1187,7 +1187,7 @@ Owner (cookie session):
   are a status region that stays in the page, empty, so a screen reader announces them when they
   come (#351); when its buttons leave after use, the focus goes back to the field the owner was
   editing, or to the swatch when the edit was made in a colour picker (#360). While a save
-  runs the two buttons are `aria-disabled`, not `disabled`, and turn a press away: a browser
+  runs the two buttons, and each Remove key, are `aria-disabled`, not `disabled`, and turn a press away: a browser
   takes the focus off a button as it is disabled, and after a refused save it was left on
   the page body (#389). A colour picker draws over the bar, never under it. Leaving
   with unsaved changes asks first: a header link, Back or Forward opens an in-page question

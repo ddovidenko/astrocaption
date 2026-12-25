@@ -209,9 +209,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     back?.focus()
   }, [dirty, error])
 
-  // Remove key leaves once the key is gone, and a browser that takes the focus off a button as it
-  // is disabled has dropped it before that. It goes to the Key field, or back to the button when
-  // the removal was refused. Only a focus the button really held is handed on (a touch, or a
+  // Remove key leaves once the key is gone, and the focus would fall to the page body with it.
+  // It goes to the Key field, or stays on the button when the removal was refused (the button
+  // is `aria-disabled` while busy, never `disabled`, so the browser does not take the focus
+  // off it meanwhile: #389, #418). Only a focus the button really held is handed on (a touch, or a
   // click in Safari, gives it none: moving it would raise a phone's keyboard for nothing), and
   // only if the owner has not put it somewhere else meanwhile.
   const keySet = config?.nova_api_key_set
@@ -291,6 +292,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   /** Removing the key is its own action, done at once: nothing to stage, nothing to explain.
    *  Only the key changes, so the owner's unsaved edits elsewhere on the page stay put. */
   async function removeKey(field: KeyField) {
+    if (busy) return // the buttons only look disabled while something is being saved (#418)
     const nova = field === 'nova_api_key'
     removing.current = field
     removeHadFocus.current = document.activeElement === (nova ? removeButton : aiRemoveButton).current
@@ -556,7 +558,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
                 type="button"
                 className="secondary"
                 ref={removeButton}
-                disabled={busy}
+                aria-disabled={busy}
                 onClick={() => void removeKey('nova_api_key')}
               >
                 Remove key

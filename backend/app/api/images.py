@@ -836,6 +836,18 @@ def _render_export(
             scale=scale,
             preview_path=tmp_preview,
         )
+        # A set of tiles is known to be this export's by the file's modification time
+        # (`tiles.export_source`): the stamp beside it has one-second resolution. A file
+        # system's clock can be coarse enough for two exports in a row to get the same time
+        # (#418), so the new file is never left with a time that is not later than the old.
+        try:
+            before = final.stat().st_mtime_ns
+        except FileNotFoundError:
+            before = None
+        if before is not None:
+            made = tmp.stat()
+            if made.st_mtime_ns <= before:
+                os.utime(tmp, ns=(made.st_atime_ns, before + 1))
         # Both files swap in only after the full render succeeded, so they always match.
         os.replace(tmp, final)
         os.replace(tmp_preview, preview)
