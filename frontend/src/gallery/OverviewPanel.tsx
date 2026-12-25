@@ -25,6 +25,7 @@ export default function OverviewPanel({
   onGone,
   owner,
   fresh = 0,
+  hold = false,
 }: {
   of: string
   /** The page already knows a first text is being written for this photo. */
@@ -38,6 +39,9 @@ export default function OverviewPanel({
   /** A change makes the panel read the text again (the owner's state moved on). The text
    *  that is shown stays until the new answer lands. */
   fresh?: number
+  /** Not yet known whether this photo is its owner's to write for: nothing is read until it
+   *  is, so that a photo without a text is not taken for one with nothing to open. */
+  hold?: boolean
 }) {
   const [read, setRead] = useState<Read | null>(null)
   const [tries, setTries] = useState(0)
@@ -54,6 +58,7 @@ export default function OverviewPanel({
   }, [])
 
   useEffect(() => {
+    if (hold) return
     let live = true
     let timer = 0
     const ask = async () => {
@@ -88,7 +93,7 @@ export default function OverviewPanel({
       live = false
       window.clearTimeout(timer)
     }
-  }, [of, tries, fresh, mine])
+  }, [of, tries, fresh, mine, hold])
 
   const shown = read?.of === of ? read : null
   const text = shown?.got?.state === 'ready' ? shown.got : null

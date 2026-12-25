@@ -202,6 +202,9 @@ describe('OverviewPanel (#385)', () => {
 describe('OverviewPanel for the owner (#385)', () => {
   const ov = (state: ImageOverview['state'], extra: Partial<ImageOverview> = {}): ImageOverview => ({ state, failure: null, waiting: null, ...extra })
 
+  // The panel's own line; the strip's sentence is a status of its own.
+  const said = () => document.querySelector('.overview-status')!.textContent
+
   function openAs(state: ImageOverview, extra: { fresh?: number; writing?: boolean } = {}) {
     const onGone = vi.fn()
     const onAsk = vi.fn()
@@ -218,7 +221,7 @@ describe('OverviewPanel for the owner (#385)', () => {
     await pass()
     expect(onGone).not.toHaveBeenCalled()
     expect(screen.getByText('This photo has no AI overview yet.')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('')
+    expect(said()).toBe('')
     fireEvent.click(screen.getByRole('button', { name: 'Write the overview' }))
     expect(onAsk).toHaveBeenCalledTimes(1)
     await pass()
@@ -247,12 +250,12 @@ describe('OverviewPanel for the owner (#385)', () => {
     read.mockResolvedValueOnce(WRITING).mockRejectedValue(new ApiError(404, 'Not found.'))
     const { onGone, again } = openAs(ov('writing'), { writing: true })
     await pass()
-    expect(screen.getByRole('status').textContent).toBe(WRITING_TEXT)
+    expect(said()).toBe(WRITING_TEXT)
     await pass(OVERVIEW_POLL_MS)
     again(ov('failed', { failure: 'Claude returned no text.' }), 1)
     await pass()
     expect(onGone).not.toHaveBeenCalled()
-    expect(screen.getByRole('status').textContent).toBe('')
+    expect(said()).toBe('')
     expect(screen.getByText('The overview could not be written: Claude returned no text.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
   })
@@ -280,15 +283,28 @@ describe('OverviewPanel for the owner (#385)', () => {
     await pass()
     expect(read).toHaveBeenCalledTimes(2)
     expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toBe('')
+    expect(said()).toBe('')
     expect(container.querySelector('.overview-owner')!.textContent).toContain('A new overview is waiting to be written.')
+  })
+
+  it('held, it reads nothing; released, it reads', async () => {
+    read.mockResolvedValue(READY)
+    const props = { of: 'img-1', onClose: vi.fn(), onGone: vi.fn() }
+    const view = render(<OverviewPanel {...props} hold />)
+    await pass()
+    expect(read).not.toHaveBeenCalled()
+    expect(view.container.querySelector('.overview-body')!.getAttribute('aria-busy')).toBe('true')
+    view.rerender(<OverviewPanel {...props} />)
+    await pass()
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
   })
 
   it('shows no strip when the text could not be loaded', async () => {
     read.mockRejectedValue(new ApiError(500, 'The server could not do that.'))
     const { container } = openAs(ov('ready'))
     await pass()
-    expect(screen.getByRole('status').textContent).toBe('The overview could not be loaded.')
+    expect(said()).toBe('The overview could not be loaded.')
     expect(container.querySelector('.overview-owner')).toBeNull()
   })
 })

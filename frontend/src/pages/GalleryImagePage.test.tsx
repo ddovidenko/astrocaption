@@ -39,6 +39,7 @@ vi.mock('../gallery/OverviewPanel', () => ({
     onGone(of: string): void
     owner?: { state: { state: string; waiting: string | null }; averageUsd: number | null; pending: boolean; problem: string | null; onAsk(): void }
     fresh?: number
+    hold?: boolean
   }) {
     return (
       <aside
@@ -49,6 +50,7 @@ vi.mock('../gallery/OverviewPanel', () => ({
         data-owner={props.owner?.state.state ?? ''}
         data-average={String(props.owner?.averageUsd ?? '')}
         data-fresh={String(props.fresh ?? 0)}
+        data-hold={String(props.hold ?? false)}
         data-pending={String(props.owner?.pending ?? false)}
         data-problem={props.owner?.problem ?? ''}
       >
@@ -1344,8 +1346,7 @@ describe("the AI overview for the photo's owner (#385)", () => {
     await waitFor(() => expect(panel()!.dataset.problem).not.toBe(''))
     fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
     await screen.findByRole('heading', { name: 'img-2' })
-    await waitFor(() => expect(pill()).toBeTruthy())
-    key('o')
+    await waitFor(() => expect(panel()!.dataset.owner).toBe('none'))
     expect(panel()!.dataset.of).toBe('img-2')
     expect(panel()!.dataset.problem).toBe('')
   })
@@ -1427,12 +1428,89 @@ describe("the AI overview for the photo's owner (#385)", () => {
     fireEvent.click(screen.getByRole('button', { name: 'ask' }))
     fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
     await screen.findByRole('heading', { name: 'img-2' })
-    await waitFor(() => expect(pill()).toBeTruthy())
-    key('o')
+    await waitFor(() => expect(panel()!.dataset.owner).toBe('failed'))
     expect(panel()!.dataset.of).toBe('img-2')
-    expect(panel()!.dataset.owner).toBe('failed')
     await act(async () => land(answer(ov('queued'))))
     expect(panel()!.dataset.owner).toBe('failed')
+  })
+
+  it("a look that answers after the step away does not become the next photo's state either", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let land: (got: ImageOverview) => void = () => {}
+    let looks = 0
+    vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve({ ...bare, id, title: id }))
+    vi.mocked(api.ownerOverview).mockImplementation((id) => {
+      if (id !== 'img-1') return Promise.resolve(ov('failed', { failure: NO_TEXT }))
+      looks += 1
+      // The photo, then the opening; the third is the look that is slow to answer.
+      return looks < 3 ? Promise.resolve(ov('queued')) : new Promise((resolve) => (land = resolve))
+    })
+    renderAt('/gallery/img-1', true)
+    await screen.findByTestId('zoom-stage')
+    await waitFor(() => expect(pill()).toBeTruthy())
+    key('o')
+    await pass(POLL)
+    expect(looks).toBe(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    await waitFor(() => expect(panel()!.dataset.owner).toBe('failed'))
+    const reads = vi.mocked(api.galleryImage).mock.calls.length
+    await act(async () => land(ov('ready')))
+    expect(panel()!.dataset.owner).toBe('failed')
+    expect(panel()!.dataset.fresh).toBe('0')
+    expect(api.galleryImage).toHaveBeenCalledTimes(reads)
+  })
+
+  it('stepping to a photo without a text keeps the panel open for its owner, held until the photo is known', async () => {
+    let land: (got: ImageOverview | null) => void = () => {}
+    vi.mocked(api.galleryImage).mockImplementation((id) =>
+      Promise.resolve({ ...item, id, title: id, overview: id === 'img-1' ? 'ready' : 'none' }),
+    )
+    vi.mocked(api.ownerOverview).mockImplementation((id) =>
+      id === 'img-1' ? Promise.resolve(ov('ready')) : new Promise((resolve) => (land = resolve)),
+    )
+    renderAt('/gallery/img-1', true)
+    await screen.findByTestId('zoom-stage')
+    key('o')
+    await waitFor(() => expect(panel()!.dataset.owner).toBe('ready'))
+    expect(panel()!.dataset.hold).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    expect(panel()!.dataset.of).toBe('img-2')
+    expect(panel()!.dataset.hold).toBe('true')
+    expect(pill()).toBeTruthy()
+    await act(async () => land(ov('none')))
+    expect(panel()!.dataset.hold).toBe('false')
+    expect(panel()!.dataset.owner).toBe('none')
+  })
+
+  it('a photo the feature does not cover has no panel, and the panel is back on the next one that has a text', async () => {
+    vi.mocked(api.galleryImage).mockImplementation((id) =>
+      Promise.resolve({ ...item, id, title: id, overview: id === 'img-2' ? 'none' : 'ready' }),
+    )
+    vi.mocked(api.ownerOverview).mockImplementation((id) => Promise.resolve(id === 'img-2' ? null : ov('ready')))
+    renderAt('/gallery/img-1', true)
+    await screen.findByTestId('zoom-stage')
+    key('o')
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'img-2' })
+    await waitFor(() => expect(panel()).toBeNull())
+    expect(pill()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Third picture' }))
+    await screen.findByRole('heading', { name: 'img-3' })
+    expect(panel()!.dataset.of).toBe('img-3')
+  })
+
+  it('after a refusal the state is asked for again, and the refusal stays', async () => {
+    vi.mocked(api.ownerOverview).mockResolvedValueOnce(ov('failed', { failure: NO_TEXT })).mockResolvedValueOnce(ov('failed', { failure: NO_TEXT })).mockResolvedValue(ov('queued'))
+    vi.mocked(api.requestOverview).mockRejectedValue(new ApiError(409, 'An overview is already on its way.'))
+    await open(withText, true)
+    await waitFor(() => expect(api.ownerOverview).toHaveBeenCalledTimes(1))
+    key('o')
+    await waitFor(() => expect(api.ownerOverview).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: 'ask' }))
+    await waitFor(() => expect(panel()!.dataset.owner).toBe('queued'))
+    expect(panel()!.dataset.problem).toBe('An overview is already on its way.')
   })
 
   it("a re-read of the photo that finds no public text leaves the owner's panel open", async () => {

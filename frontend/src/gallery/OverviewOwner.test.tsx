@@ -114,6 +114,37 @@ describe('OverviewOwner (#385)', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it('after Cancel or Escape the focus is back on the button that asked', () => {
+    strip(ov('ready'), true)
+    fireEvent.click(button('Regenerate'))
+    fireEvent.click(button('Cancel'))
+    expect(document.activeElement).toBe(button('Regenerate'))
+    fireEvent.click(button('Regenerate'))
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(document.activeElement).toBe(button('Regenerate'))
+  })
+
+  it('after a press the focus rests on the strip, not on a button that goes or is disabled', () => {
+    const { container, rerender } = strip(ov('none'), false)
+    button('Write the overview').focus()
+    fireEvent.click(button('Write the overview'))
+    const footer = container.querySelector('footer')!
+    expect(document.activeElement).toBe(footer)
+    rerender(el(ov('queued'), false))
+    expect(document.activeElement).toBe(container.querySelector('footer'))
+    cleanup()
+
+    const again = strip(ov('ready'), true)
+    fireEvent.click(button('Regenerate'))
+    fireEvent.click(button('Regenerate'))
+    expect(document.activeElement).toBe(again.container.querySelector('footer'))
+  })
+
+  it('the sentence is a status, so a change of it is announced', () => {
+    strip(ov('queued'), true)
+    expect(screen.getByRole('status').textContent).toBe('A new overview is waiting to be written.')
+  })
+
   it('draws nothing when there is nothing to say or do', () => {
     const { container } = strip(ov('writing'), false)
     expect(container.innerHTML).toBe('')

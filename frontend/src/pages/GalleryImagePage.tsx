@@ -128,6 +128,8 @@ export default function GalleryImagePage({
   const [averageUsd, setAverageUsd] = useState<number | null>(null)
   // Moved on each change of the owner's state, so that the panel reads the text again.
   const [fresh, setFresh] = useState(0)
+  // The picture whose owner's state has been answered for (whatever the answer).
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null)
   // The owner's request for an overview, kept here and not in the panel: it outlives a panel
   // closed while it is on its way. One at a time, whatever the photo; what went wrong is
   // shown under the photo it was asked for, until the next press.
@@ -229,13 +231,17 @@ export default function GalleryImagePage({
     return true
   })
 
-  /** The picture as the server has it now. One that has no overview closes the panel, for
-   *  good: it does not come back by itself on the next picture that has one. Not for its
-   *  owner, once known to be theirs to write one for: their panel has the strip. */
-  const landed = useCallback((got: GalleryItem) => {
-    setItem(got)
-    if ((got.overview ?? 'none') === 'none' && mineNow.current?.of !== got.id) setOverviewOpen(false)
-  }, [])
+  /** The picture as the server has it now. For a visitor, one that has no overview closes
+   *  the panel, for good: it does not come back by itself on the next picture that has one.
+   *  The owner's panel stays as they left it: a picture without a text is theirs to write
+   *  one for, and closing it at each such step would have them open it again and again. */
+  const landed = useCallback(
+    (got: GalleryItem) => {
+      setItem(got)
+      if (!owner && (got.overview ?? 'none') === 'none') setOverviewOpen(false)
+    },
+    [owner],
+  )
 
   useEffect(() => {
     route.current = id
@@ -431,6 +437,7 @@ export default function GalleryImagePage({
     const was = before?.of === of ? before.state.state : null
     mineNow.current = next ? { of, state: next } : null
     setMine(mineNow.current)
+    setAnsweredFor(of)
     if (was !== null && next !== null && next.state !== was) {
       setFresh((n) => n + 1)
       readAgain(of, landed)
@@ -470,8 +477,11 @@ export default function GalleryImagePage({
   }, [owner])
 
   const own = owner && item !== null && mine?.of === item.id ? mine.state : null
+  // The owner stepped here with the panel open and the picture has no text for a visitor:
+  // until it is known whether it is theirs to write for, the panel waits, open and empty.
+  const waiting = owner && overviewOpen && item !== null && answeredFor !== item.id && (item.overview ?? 'none') === 'none'
   // Nothing of the picture is shown under an error, the panel included.
-  const hasOverview = !error && item !== null && ((item.overview ?? 'none') !== 'none' || own !== null)
+  const hasOverview = !error && item !== null && ((item.overview ?? 'none') !== 'none' || own !== null || waiting)
   const reading = overviewOpen && hasOverview
 
   // With the panel open, an overview on its way is followed until it lands or fails. One
@@ -507,6 +517,12 @@ export default function GalleryImagePage({
       ownerState(of, got.overview ?? null)
     } catch (e) {
       setAsk({ of, pending: false, problem: askProblem(e) })
+      // A refusal usually means the state moved on meanwhile (queued elsewhere, the budget
+      // spent): the strip should say how it stands now, beside why the press was refused.
+      api.ownerOverview(of).then(
+        (got) => ownerState(of, got),
+        () => undefined,
+      )
     } finally {
       asking.current = false
     }
@@ -811,6 +827,7 @@ export default function GalleryImagePage({
               : undefined
           }
           fresh={fresh}
+          hold={waiting}
         />
       )}
     </section>

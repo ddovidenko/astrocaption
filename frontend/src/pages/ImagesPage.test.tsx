@@ -906,3 +906,47 @@ describe('ImagesPage AI overview line and notice (#385)', () => {
     expect(aiNotice()).toBeNull()
   })
 })
+
+describe('ImagesPage AI overview: presses and readings in order (#385)', () => {
+  const on: ConfigOut = { ...config, ai_overview_enabled: true, anthropic_api_key_set: true }
+  const failed = image('a', {
+    published: true,
+    exported_at: '2026-09-22T10:05:00Z',
+    exported_hash: 'h1',
+    gallery: { state: 'ok', effect: null },
+    overview: { state: 'failed', failure: 'Claude returned no text.', waiting: null },
+  })
+
+  it('Retry pressed twice sends one request', async () => {
+    vi.mocked(api.config).mockResolvedValue(on)
+    vi.mocked(api.aiStatus).mockResolvedValue({ notice: null })
+    vi.mocked(api.listImages).mockResolvedValue({ items: [failed], next: null })
+    vi.mocked(api.requestOverview).mockReturnValue(new Promise(() => {}))
+    mount()
+    await tick(0)
+    const retry = () => within(screen.getByText(/^AI overview could not/).closest('p')!).getByRole('button', { name: 'Retry' }) as HTMLButtonElement
+    fireEvent.click(retry())
+    expect(retry().disabled).toBe(true)
+    fireEvent.click(retry())
+    expect(api.requestOverview).toHaveBeenCalledTimes(1)
+  })
+
+  it('an older reading of the notice that answers late does not replace a newer one', async () => {
+    vi.mocked(api.config).mockResolvedValue(on)
+    vi.mocked(api.listImages).mockResolvedValue({ items: [failed], next: null })
+    let late: (s: { notice: string | null }) => void = () => {}
+    vi.mocked(api.aiStatus)
+      .mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+      .mockResolvedValue({ notice: null })
+    vi.mocked(api.requestOverview).mockResolvedValue(failed)
+    mount()
+    await tick(0)
+    // A card action refreshes, which reads the notice again: that newer reading says none.
+    fireEvent.click(within(screen.getByText(/^AI overview could not/).closest('p')!).getByRole('button', { name: 'Retry' }))
+    await tick(0)
+    await tick(0)
+    expect(vi.mocked(api.aiStatus).mock.calls.length).toBeGreaterThan(1)
+    await act(async () => late({ notice: 'Anthropic refused the Claude API key.' }))
+    expect(screen.queryByText(/AI overviews are paused/)).toBeNull()
+  })
+})

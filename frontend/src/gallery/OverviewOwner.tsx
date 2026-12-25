@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ImageOverview } from '../api'
 import ConfirmInline from '../ConfirmInline'
 import { ownerNote, regenerateQuestion } from './overviewOwner'
@@ -30,6 +30,25 @@ export default function OverviewOwner({
   onAsk(): void
 }) {
   const [confirming, setConfirming] = useState(false)
+  const root = useRef<HTMLElement>(null)
+  const action = useRef<HTMLButtonElement>(null)
+  // The question was put away without an answer: the focus goes back to what asked it.
+  const [backToAction, setBackToAction] = useState(0)
+  useEffect(() => {
+    if (backToAction > 0) action.current?.focus()
+  }, [backToAction])
+
+  const cancel = () => {
+    setConfirming(false)
+    setBackToAction((n) => n + 1)
+  }
+  /** The pressed button is about to be disabled, then gone: the focus rests on the strip,
+   *  where the viewer's keys go on working and Tab goes on from here. */
+  const ask = () => {
+    root.current?.focus()
+    setConfirming(false)
+    onAsk()
+  }
 
   // The photo's state moved on (the request was taken, a run ended): an open question was
   // about the state before.
@@ -48,7 +67,7 @@ export default function OverviewOwner({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.stopPropagation()
-      setConfirming(false)
+      cancel()
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
@@ -58,17 +77,19 @@ export default function OverviewOwner({
   if (note.text === '' && note.action === null && problem === null) return null
 
   return (
-    <footer className="overview-owner">
-      {note.text !== '' && <span className={note.failed ? 'error' : 'meta'}>{note.text}</span>}
+    <footer className="overview-owner" ref={root} tabIndex={-1}>
+      {/* A status: what becomes of a press is said here, and must be announced. */}
+      {note.text !== '' && (
+        <span className={note.failed ? 'error' : 'meta'} role="status">
+          {note.text}
+        </span>
+      )}
       {confirming ? (
         <ConfirmInline
           question={regenerateQuestion(averageUsd)}
           confirmLabel="Regenerate"
-          onConfirm={() => {
-            setConfirming(false)
-            onAsk()
-          }}
-          onCancel={() => setConfirming(false)}
+          onConfirm={ask}
+          onCancel={cancel}
           disabled={pending}
         />
       ) : (
@@ -76,8 +97,9 @@ export default function OverviewOwner({
           <button
             type="button"
             className="secondary"
+            ref={action}
             disabled={pending}
-            onClick={() => (note.action === 'Regenerate' ? setConfirming(true) : onAsk())}
+            onClick={() => (note.action === 'Regenerate' ? setConfirming(true) : ask())}
           >
             {note.action}
           </button>
