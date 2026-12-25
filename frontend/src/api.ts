@@ -26,6 +26,16 @@ export interface GalleryProblems {
   preparing: number
 }
 
+/** How a published photo's AI overview stands, for its owner (#385). The state is the newest
+ *  job's, so a photo that has a text can read `failed` or `queued` while a new one is tried. */
+export interface ImageOverview {
+  state: 'none' | 'queued' | 'writing' | 'ready' | 'failed'
+  /** Why the newest attempt failed, as a sentence. */
+  failure: string | null
+  /** What a queued one waits on, as a sentence; null when it only waits its turn. */
+  waiting: string | null
+}
+
 export interface ImageOut {
   id: string
   title: string
@@ -46,6 +56,8 @@ export interface ImageOut {
   published: boolean
   /** Null when nothing of the image is public (not published, the gallery off…). */
   gallery: GalleryCopies | null
+  /** Null while AI overviews are off or the image is unpublished; absent from an older server. */
+  overview?: ImageOverview | null
   object_count: number
   exported_at: string | null
   /** The stored document's content hash (null until a solve stores one) and the hash of the
@@ -754,6 +766,17 @@ export const api = {
   aiMissing: () => request<AiMissingOut>('/api/ai/missing'),
   writeAiMissing: () => request<{ queued: number }>('/api/ai/missing', json('POST')),
   aiStatus: () => request<{ notice: string | null }>('/api/ai/status'),
+  // Two owner reads made from the public viewer (#385). A session that ended there is no
+  // reason to send the reader to /login: the viewer then reads like a visitor's, so their
+  // 401 is an ordinary failure.
+  /** How this photo's overview stands for its owner; null while the feature does not cover it. */
+  ownerOverview: (id: string) =>
+    request<ImageOut>(`/api/images/${id}`, undefined, { sessionAware: false }).then((image) => image.overview ?? null),
+  /** What an overview has cost on average this month; null with none written yet. */
+  overviewAverage: () =>
+    request<ConfigOut>('/api/config', undefined, { sessionAware: false }).then((cfg) => cfg.ai_usage.average_usd),
+  /** Queues an overview for a published photo; a 409 carries the reason as a sentence. */
+  requestOverview: (id: string) => request<ImageOut>(`/api/images/${id}/overview`, json('POST')),
   /** The watermark as the server would stamp it, on a sample picture (#303): a JPEG. */
   async watermarkSample(text: string, corner: WatermarkCorner, font: string): Promise<Blob> {
     const [res, body] = await send<Blob | string>('/api/config/watermark-sample', json('POST', { text, corner, font }), (r) =>

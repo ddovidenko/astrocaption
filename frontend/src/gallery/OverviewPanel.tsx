@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { api, ApiError, type GalleryOverview } from '../api'
+import { api, ApiError, type GalleryOverview, type ImageOverview } from '../api'
+import OverviewOwner from './OverviewOwner'
 import OverviewText from './OverviewText'
 
 /** How often the panel asks again while a first text is being written. */
@@ -15,19 +16,32 @@ type Read = { of: string; got: GalleryOverview | null; problem: 'written' | 'loa
 
 /** A published photo's AI overview in the gallery viewer (#385, SPEC § 5.5): it reads the
  *  text, waits while a first one is being written, and says so plainly when there is none
- *  to show. It only ever reads: nothing here can start an overview. */
+ *  to show. For a visitor it only ever reads. Signed in, the owner also gets a strip under
+ *  the text that says how the newest attempt stands and lets them ask for one. */
 export default function OverviewPanel({
   of,
   writing = false,
   onClose,
   onGone,
+  owner,
+  fresh = 0,
+  hold = false,
 }: {
   of: string
   /** The page already knows a first text is being written for this photo. */
   writing?: boolean
   onClose(): void
-  /** No overview for this reader (any more), and whose. */
+  /** No overview for this reader (any more), and whose. Never called for the owner: a photo
+   *  without a text is theirs to write one for. */
   onGone(of: string): void
+  /** The signed-in owner's view of this photo's overview, and how to ask for one. */
+  owner?: { state: ImageOverview; averageUsd: number | null; pending: boolean; problem: string | null; onAsk(): void }
+  /** A change makes the panel read the text again (the owner's state moved on). The text
+   *  that is shown stays until the new answer lands. */
+  fresh?: number
+  /** Not yet known whether this photo is its owner's to write for: nothing is read until it
+   *  is, so that a photo without a text is not taken for one with nothing to open. */
+  hold?: boolean
 }) {
   const [read, setRead] = useState<Read | null>(null)
   const [tries, setTries] = useState(0)
@@ -36,6 +50,7 @@ export default function OverviewPanel({
   // The photo last known to be having its text written: remembered across a failed poll
   // and Try again, so that a 404 afterwards is still read as a run that failed.
   const writingOf = useRef(writing ? of : null)
+  const mine = owner !== undefined
 
   // On opening only: a step to another photo leaves the focus on the arrow that made it.
   useEffect(() => {
@@ -43,6 +58,7 @@ export default function OverviewPanel({
   }, [])
 
   useEffect(() => {
+    if (hold) return
     let live = true
     let timer = 0
     const ask = async () => {
@@ -61,10 +77,14 @@ export default function OverviewPanel({
         if (e instanceof ApiError && e.status === 404) {
           // No overview for this reader. After "being written" that is a run that failed and
           // left no text; otherwise there is simply nothing here (any more) to open.
-          if (writingOf.current === of) setRead({ of, got: null, problem: 'written' })
+          // The owner is told what became of it by the strip, and can ask for one.
+          if (mine) setRead({ of, got: null, problem: null })
+          else if (writingOf.current === of) setRead({ of, got: null, problem: 'written' })
           else gone(of)
         } else {
-          setRead({ of, got: null, problem: 'loaded' })
+          // A text that is being read (the owner's re-read after a change of state) stays:
+          // one lost request must not take it, and its strip, off the screen.
+          setRead((had) => (had?.of === of && had.got?.state === 'ready' ? had : { of, got: null, problem: 'loaded' }))
         }
       }
     }
@@ -73,7 +93,7 @@ export default function OverviewPanel({
       live = false
       window.clearTimeout(timer)
     }
-  }, [of, tries])
+  }, [of, tries, fresh, mine, hold])
 
   const shown = read?.of === of ? read : null
   const text = shown?.got?.state === 'ready' ? shown.got : null
@@ -110,6 +130,19 @@ export default function OverviewPanel({
           </button>
         )}
       </div>
+      {/* Outside the scrolling body: it stays in view under a long text. Not before the read
+          lands, nor when it failed: whether there is a text decides what the strip says. */}
+      {owner && shown !== null && shown.problem !== 'loaded' && (
+        <OverviewOwner
+          key={of}
+          state={owner.state}
+          hasText={text !== null}
+          averageUsd={owner.averageUsd}
+          pending={owner.pending}
+          problem={owner.problem}
+          onAsk={owner.onAsk}
+        />
+      )}
     </aside>
   )
 }

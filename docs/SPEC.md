@@ -396,8 +396,23 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   its `preparing` is above zero, on screen or not; a changed `failed` number refreshes the
   list. A first failure while the page sits open with nothing preparing is seen at the next
   refresh.
+- **AI overviews on the Images page (#385, § 7).** While the feature is on, a published image's
+  card says how its overview stands on one line under the gallery copies line, from the
+  image's `overview`: "AI overview: being written…", "AI overview: waiting to be written.",
+  "AI overview queued. " and the sentence it waits on (next month's budget, the public
+  gallery being off), or, as an error with **Retry**, "AI overview could not be written: "
+  and the reason. A ready overview, none, and a photo the feature does not cover say
+  nothing. Retry sends `POST /images/{id}/overview`; a refusal is the card's error. A card
+  can show both Retry buttons, so each has a spoken name that says which ("Retry gallery
+  copies", "Retry AI overview") while the visible word stays Retry. The
+  3-second poll also follows a card whose overview is being written or queued with nothing
+  holding it, and not one that waits on a reason. What stops the whole queue (`GET
+  /ai/status`: no credits, a refused key) heads the page as "AI overviews are paused. " and
+  the sentence, with a link to **Config**; it is read with each reading of the config, and a
+  read that fails leaves the last one standing.
 - Routes: signed out, `/` is the gallery; `/gallery` and `/gallery/:id` work signed in and out,
-  so the owner sees exactly what visitors see; `/login` is unchanged.
+  so the owner sees what visitors see (plus, in the viewer, their own strip under an AI
+  overview, § 5.5 below); `/login` is unchanged.
 - Crawlers and link previews (#187): the server fills the shell's head for `/`, `/gallery` and
   `/gallery/{id}` before the app runs: `<title>` (`{title} · {site title}` on an image page),
   a description (the enabled labels' names as the export prints them, at most eight, then the
@@ -424,6 +439,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   no taller than 500 px (a phone on its side) has no height for a sheet: there the panel is
   at the side too, 45% of the width, with a phone's compact bar. A
   photo that was whole in the stage is fitted to the new one, a zoomed-in one keeps its place.
+  The panel slides in over a quarter second and the stage gives it room over the same time,
+  the photo refitted on each frame, so it glides to its new size (no motion under
+  `prefers-reduced-motion`).
   The panel has a heading, a close button, the scrolling text (headings, paragraphs, lists,
   links in a new tab with `rel="noopener noreferrer"`, only `https://` ones), **Sources** when
   there are any, and "Written by AI. It may contain mistakes." with the day it was written. It
@@ -435,7 +453,32 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   written. This can take a minute or two." and asks again every 5 s; "The overview could not
   be written." when that run fails; "The overview could not be loaded." with **Try again**
   when the read fails. When the overview is no longer this reader's to see, the panel and the
-  pill leave without a word. The page only reads: nothing here starts an overview.
+  pill leave without a word. For a visitor the page only reads: nothing there starts an
+  overview.
+- **The owner's side of the viewer** (#385): signed in, the viewer also asks how the photo's
+  overview stands (`GET /images/{id}`, its `overview`; and `GET /config` once, for the month's
+  average cost). A read that fails, a session that ended included, leaves the viewer as a
+  visitor has it, with no trip to the login page. The pill is then also there for a
+  published photo that has no overview, and the panel ends in a strip under the text, outside
+  its scroll: "This photo has no AI overview yet." with **Write the overview**; under a text
+  **Regenerate**, which asks first ("Write this overview again? It costs about $0.24 and
+  replaces this text.", the month's average, or "It replaces this text and counts towards
+  this month's budget." without one; `Esc` there cancels the question only); after a failure
+  the reason with **Retry** ("The overview could not be written: …", or "A new overview
+  could not be written: …" under a text that stays); "Waiting to be written.", the sentence
+  it waits on, or "A new overview is being written." with nothing to press. Each press sends
+  one `POST /images/{id}/overview`; a refusal is shown as the server's sentence, any other
+  failure as "Could not ask for the overview: …". While the panel is open and an overview is
+  on its way (being written, or queued with nothing holding it) the page asks again every
+  5 s; when its state moves on, the text and the item are read again. One that waits on a
+  reason is not followed; the state is asked for again each time the panel opens. One
+  request runs at a time, also across closing and reopening the panel, and a text that is
+  shown stays when a re-read of it fails. After a refusal the state is asked for again. A
+  step to a photo without a text does not close the owner's panel: it waits, open and
+  empty, until the photo is known to be theirs to write for, and only leaves on a photo the
+  feature does not cover (coming back on the next one that has something to show). After
+  the Regenerate question the focus returns to the button, or rests on the strip after a
+  press; the strip's sentence is a `status`.
 
 ### 5.6 Catalogues
 

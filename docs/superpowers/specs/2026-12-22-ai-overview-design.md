@@ -427,6 +427,41 @@ page's one Save like everything else:
 - **No Sources section when there are none.** A real run wrote its links inline and returned
   no citations.
 
+## Calls made while building part 5b (the builder's, 2026-12-24)
+
+- **Only Regenerate asks first.** Write the overview and Retry act at once, as the design
+  says; each costs about the same as a regeneration, but neither replaces a text.
+- **The card's waiting line reads "AI overview queued. " and the server's sentence.** The
+  design's example ("AI overview waiting for next month's budget.") was built from one
+  sentence; the server has three, and this wording takes any of them.
+- **The viewer learns the owner's state from `GET /api/images/{id}`**, once per photo shown,
+  and the month's average from `GET /api/config`. Both reads are made so that a session that
+  ended does not send the reader to the login page: the viewer then reads as a visitor's.
+- **An overview on its way is followed every 5 s while the panel is open; one that waits on
+  a reason is not**, in the viewer or on the Images page. It can wait for weeks, and the
+  page shows its state as of the last load.
+- **The strip sits under the text, outside its scroll**, and draws nothing when there is
+  nothing to say or do (a first overview being written: the panel's own line says it). It
+  appears once the text's read has landed, so it never says "no overview yet" over a text
+  that is on its way.
+- **`Esc` with the Regenerate question open answers the question only.** The panel stays.
+- **The request belongs to the page, not the strip** (review, 2026-12-24): one at a time,
+  also when the panel is closed and reopened while it is on its way, and a refusal that
+  arrives meanwhile is still shown. The owner's state is asked for again each time the
+  panel opens, so a strip is never older than that; and a text on screen stays when a
+  re-read of it fails.
+- **A step to a photo without a text keeps the owner's panel open** (owner's smoke test,
+  2026-12-24: closing it at each such photo was jarring). It waits until the photo is known
+  to be theirs to write for. A visitor's panel still closes there, for good.
+- **The panel slides in and the photo glides to its new size** over a quarter second (owner,
+  2026-12-24). Before, the stage changed width at once and for one frame the picture was
+  drawn squeezed into it.
+- **Focus after the Regenerate question** returns to the button, or rests on the strip after
+  a press; the strip's sentence is announced as a status; a refusal re-reads the state.
+- **The notice on the Images page links to Config**, where the key and the budget are.
+- **Two buttons on a card can read "Retry"** (gallery copies, AI overview): each sits in its
+  own line, beside what it retries.
+
 ## Suggested split
 
 1. Settings, config API, price table with `make ai-prices` / `ai-prices-check`, schema 11,

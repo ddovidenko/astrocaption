@@ -171,7 +171,7 @@ test('the Config page saves the two Catalogues switches', async ({ page }) => {
     await expect(page.getByLabel('Show completion to visitors')).toBeChecked()
     await missing.check()
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Saved.')).toBeVisible()
+    await expect(page.getByText('Saved.', { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.getByLabel('Show missing entries to visitors')).toBeChecked()
   } finally {
