@@ -15,6 +15,10 @@ const devProxy = process.env.E2E_DEV_PROXY === '1'
 const appPort = 8765
 const novaPort = process.env.FAKE_NOVA_PORT ?? '8901'
 const novaHost = process.env.FAKE_NOVA_HOST ?? '127.0.0.1'
+// The fake Anthropic (#385): the app under test is pointed at it with ANTHROPIC_BASE_URL, here
+// for the local uvicorn and in ci.yml for the container, so no spec can reach the real API.
+const anthropicPort = process.env.FAKE_ANTHROPIC_PORT ?? '8902'
+const anthropicHost = process.env.FAKE_ANTHROPIC_HOST ?? '127.0.0.1'
 // When this config starts the app, the spec must talk to that app and nothing else: a
 // stray E2E_BASE_URL pointing at a dev server would otherwise pass readiness and be driven
 // through setup and uploads against real data.
@@ -98,6 +102,14 @@ export default defineConfig({
       timeout: 15_000,
       stdout: 'pipe',
     },
+    {
+      command: 'node e2e/fake-anthropic.mjs',
+      url: `http://127.0.0.1:${anthropicPort}/`,
+      env: { FAKE_ANTHROPIC_PORT: anthropicPort, FAKE_ANTHROPIC_HOST: anthropicHost },
+      reuseExistingServer: false,
+      timeout: 15_000,
+      stdout: 'pipe',
+    },
     ...(startApp
       ? [
           {
@@ -112,6 +124,7 @@ export default defineConfig({
               `ASTROCAPTION_STATIC_DIR="${backend}/static"`,
               `NOVA_BASE_URL=http://127.0.0.1:${novaPort}`,
               'NOVA_API_KEY=fixture',
+              `ANTHROPIC_BASE_URL=http://127.0.0.1:${anthropicPort}`,
               ...appEnv(),
               `${backend}/.venv/bin/uvicorn app.main:app --port ${appPort}`,
             ].join(' '),

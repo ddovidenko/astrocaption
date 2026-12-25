@@ -27,7 +27,7 @@ make ai-prices    # rebuild backend/app/ai/prices.json (what Claude costs, for t
 make ai-prices-check   # fails when that page and the shipped table differ (network); a step of its own in audit.yml; fix with make ai-prices, a PR and a release
 make dev          # backend on :8000 (uvicorn --reload) + vite on :5173 with proxy
 make dev-service  # the same at boot, as a systemd unit (Linux/WSL); stop it before running make dev by hand
-make test         # pytest + vitest
+make test         # pytest + vitest + the checks of the browser suite's fake Anthropic (npm run test:fakes)
 make lint         # ruff + mypy + eslint + tsc --noEmit
 make build        # docker build -t astrocaption:local .
 make up           # docker compose up (uses ./data as volume)
@@ -46,7 +46,8 @@ make fonts               # refresh fonts/*.ttf + LICENSES from Google Fonts (net
 make favicons            # regenerate frontend/public/ icons from frontend/icon/icon-source.png
 make record-fixtures IMAGE=path.jpg [OUT=dir]   # record nova fixtures from a real solve into backend/tests/fixtures/nova/ or OUT (network, needs the key)
 make record-ai-fixtures DATA=dir IMAGE=<image id> [OUT=dir]   # record real Claude answers into backend/tests/fixtures/ai/ from a published image in a data dir, read-only (network; spends about $0.35 on the key in ANTHROPIC_API_KEY)
-make e2e          # Playwright: built frontend + uvicorn on a scratch data dir + a fake nova, and the Vite dev proxy (app env: frontend/e2e/app.env)
+make ai-stream-fixtures   # rebuild backend/tests/fixtures/ai/stream-overview-*.sse (what the browser suite's fake Anthropic serves) from the recorded answers; run it after make record-ai-fixtures
+make e2e          # Playwright: built frontend + uvicorn on a scratch data dir + a fake nova + a fake Anthropic, and the Vite dev proxy (app env: frontend/e2e/app.env)
 make e2e-fixture  # regenerate frontend/e2e/fixtures/field.jpg
 make screenshots  # regenerate docs/screenshots/*.png (README) from the e2e Orion fixture and the fake nova
 ```
@@ -72,7 +73,8 @@ If a Makefile target doesn't exist yet, create it rather than documenting a raw 
   a failed or never-finishing job (`POST /_fake/mode`) for the failure spec.
 - Never call Anthropic during tests. Use the recorded answers in `backend/tests/fixtures/ai/`
   (`make record-ai-fixtures`, which costs real money, re-records them); the writer is driven
-  through a fake sender (`backend/tests/ai_helpers.py`).
+  through a fake sender (`backend/tests/ai_helpers.py`), and the browser suite's app is pointed at
+  `frontend/e2e/fake-anthropic.mjs` with `ANTHROPIC_BASE_URL`.
 - Secrets (nova API key, password hash, session secret) live only in `data/config.json`
   and env vars. Never in the repo, never in logs, never returned by any API endpoint.
 - Public (logged-out) routes are read-only and must never expose the editor, the config,

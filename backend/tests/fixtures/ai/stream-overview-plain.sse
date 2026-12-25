@@ -1,0 +1,48 @@
+event: message_start
+data: {"type":"message_start","message":{"id":"msg_011CiGSF6ZkeVqG5cMbg9wXm","container":null,"content":[],"diagnostics":null,"model":"claude-sonnet-5-6","role":"assistant","stop_details":null,"stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"inference_geo":"global","input_tokens":4204,"output_tokens":1,"output_tokens_details":{"thinking_tokens":723},"server_tool_use":null,"service_tier":"standard","speed":"standard"}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"signature":"…","thinking":"","type":"thinking"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"## The Pleiades neighbourhood\n\nThis patch of Taurus holds one of the most famous sights in the sky, a young star cluster visible to the naked eye and known to cultures around the world. Its hot blue stars are currently lighting up a cloud of interstellar dust, producing the wispy blue glow around them.\n\n## M 45, the Pleiades\n\n[M 45](https://en.wikipedia.org/wiki/Pleiades), also called Mel 22 or th"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"e Seven Sisters, lies about 440 light-years away and is roughly 100 million years old. It has more than a thousand members, most far fainter than the familiar bright ones. The dust is not thought to be left over from the stars' birth. Instead, the cluster and an unrelated cloud happen to be passing through each other.\n\n## The Sisters and their parents\n\nThe brightest stars are named after the seven"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" daughters of Atlas and Pleione in Greek myth. They are hot, bluish-white stars of spectral type B.\n\n[Alcyone](https://en.wikipedia.org/wiki/Alcyone_(star)) (η Tauri, 25 Tau), low in the central region, is the brightest, a giant with fainter companions.\n\nThe parents stand together near the bottom. **Atlas** (27 Tau) is a multiple star. [Pleione](https://en.wikipedia.org/wiki/Pleione_(star)) (28 Ta"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"u) spins very rapidly and throws off gas into a surrounding disc, causing its brightness and spectrum to change over the years.\n\nTowards the top are **Electra** (17 Tau), one of the brightest members, and fainter **Celaeno** (16 Tau). **Taygeta** (q Tau, 19 Tau) is a multiple system. **Maia** (20 Tau) has unusual surface chemistry, with an excess of elements such as mercury and manganese.\n\n**Aster"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ope** (Sterope I, 21 Tau) and **Sterope II** (22 Tau) form a close-looking pair in the upper left. They share one sister's name. Farther out, **18 Tau** is a cluster member without a traditional proper name.\n\n[Merope](https://en.wikipedia.org/wiki/Merope_(star)) (23 Tau) sits right of centre. In one telling she is the faint \"lost Pleiad\", ashamed of having married a mortal, although she is easily "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"brighter than some of her sisters here.\n\n## The reflection nebulae\n\nThese clouds do not shine by their own light. Their fine dust [reflects starlight](https://en.wikipedia.org/wiki/Reflection_nebula), scattering blue more effectively than red.\n\n**NGC 1432**, the Maia Nebula, is the glow around Maia and its neighbours, with the designations LBN 771, LBN 770 and LBN 772 also attached to this nebulos"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ity.\n\n**NGC 1435**, the Merope Nebula, spreads around and to the upper right of Merope. Wilhelm Tempel discovered it in 1859. Its parallel streaks trace dust that has been combed into filaments, with magnetic fields and starlight thought to play a part.\n\n**IC 349**, Barnard's Merope Nebula, is a small, bright knot very close to Merope, easily lost in the star's glare. E. E. Barnard discovered it i"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"n 1890. At only a few hundredths of a light-year from the star, it is being reshaped by the intense radiation. Hubble Space Telescope images show striking streamers, as smaller dust grains are slowed by starlight more than larger ones.\n\n## IC 1990\n\nThis entry from the Index Catalogue, a supplement to the New General Catalogue, is marked just above and left of Alcyone. It is listed as a nebula, but"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" it is obscure and does not stand out clearly from the surrounding haze."}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"inference_geo":"global","input_tokens":4204,"output_tokens":1964,"output_tokens_details":{"thinking_tokens":723},"server_tool_use":null,"service_tier":"standard","speed":"standard"}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

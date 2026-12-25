@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Annotations, AnnotationsUpdate, ExportOut, HealthOut, ImageOut, ObjectOut, Page as ApiPage } from '../src/api'
@@ -85,6 +85,46 @@ export class FakeNova {
     // quietly turn every upload-count assertion into a comparison of two undefineds.
     expect(typeof body.uploads, `fake nova upload count in ${JSON.stringify(body)}`).toBe('number')
     return body
+  }
+}
+
+export const FAKE_ANTHROPIC_URL = `http://127.0.0.1:${process.env.FAKE_ANTHROPIC_PORT ?? '8902'}`
+/** The Claude key the fake Anthropic accepts (`KEY` in fake-anthropic.mjs); any other is refused. */
+export const CLAUDE_KEY = 'fixture-claude-key'
+
+export type FakeAnthropicMode = 'success' | 'refuse_key'
+
+export interface FakeAnthropicState {
+  mode: FakeAnthropicMode
+  /** POST /v1/messages requests answered with a stream since the last reset: overviews written. */
+  messages: number
+  /** What the last of them asked for; `labels` is how many labelled objects it listed. */
+  last: { model: string; web_search: boolean; has_image: boolean; labels: number } | null
+}
+
+/** The fake Anthropic's control surface (`/_fake/…` in fake-anthropic.mjs), reached directly. */
+export class FakeAnthropic {
+  constructor(private readonly request: APIRequestContext) {}
+
+  private async read(res: APIResponse, what: string): Promise<FakeAnthropicState> {
+    expect(res.status(), `fake anthropic ${what}`).toBe(200)
+    const body = (await res.json()) as FakeAnthropicState
+    expect(typeof body.messages, `fake anthropic count in ${JSON.stringify(body)}`).toBe('number')
+    return body
+  }
+
+  /** 'refuse_key' answers every API request 401, as a revoked key would. */
+  async mode(mode: FakeAnthropicMode): Promise<FakeAnthropicState> {
+    return this.read(await this.request.post(`${FAKE_ANTHROPIC_URL}/_fake/mode`, { data: { messages: mode } }), `mode ${mode}`)
+  }
+
+  async state(): Promise<FakeAnthropicState> {
+    return this.read(await this.request.get(`${FAKE_ANTHROPIC_URL}/_fake/state`), 'state')
+  }
+
+  /** Back to answering, with the count at zero. */
+  async reset(): Promise<FakeAnthropicState> {
+    return this.read(await this.request.post(`${FAKE_ANTHROPIC_URL}/_fake/reset`, { data: {} }), 'reset')
   }
 }
 
