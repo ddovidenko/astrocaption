@@ -128,6 +128,7 @@ def model_info(
     search: bool = True,
     lifecycle: str = "active",
     capabilities: bool = True,
+    effort: bool | None = True,
 ) -> ModelInfo:
     """One entry of the Models API's list, with every capability key it documents."""
     yes, no = {"supported": True}, {"supported": False}
@@ -143,9 +144,9 @@ def model_info(
             "compact_20260112": yes,
         },
         "effort": {
-            "supported": True,
-            "low": yes,
-            "medium": yes,
+            "supported": bool(effort),
+            "low": yes if effort else no,
+            "medium": yes if effort else no,
             "high": yes,
             "xhigh": yes,
             "max": yes,
@@ -163,7 +164,7 @@ def model_info(
             "types": {"adaptive": yes, "between_tools": yes, "disabled": no, "enabled": no},
         },
     }
-    return ModelInfo.model_validate(
+    info = ModelInfo.model_validate(
         {
             "type": "model",
             "id": model_id,
@@ -178,6 +179,10 @@ def model_info(
             "capabilities": caps if capabilities else None,
         }
     )
+    if effort is None and info.capabilities is not None:
+        # The reply says nothing of effort: the SDK does not validate what the API sent.
+        object.__delattr__(info.capabilities, "effort")
+    return info
 
 
 FACTS = [

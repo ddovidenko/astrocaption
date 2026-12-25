@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import anthropic
 import pytest
@@ -28,6 +29,8 @@ def test_the_models_the_key_can_use_with_prices(
                 model_info("claude-text-1", "Text only", image=False),
                 model_info("claude-old-1", "Old", lifecycle="deprecated"),
                 model_info("claude-bare-1", "No capabilities listed", capabilities=False),
+                # Would refuse the effort setting the writer sends with every photo (#392).
+                model_info("claude-plain-2", "No effort setting", effort=False),
                 model_info("claude-haiku-4-5-20251001", "Claude Haiku 4.5"),
             ]
 
@@ -176,3 +179,54 @@ def test_the_app_starts_with_the_real_lister(
 
     with owner_client(tmp_path, monkeypatch) as client:
         assert client.app.state.ai_models is list_models  # type: ignore[attr-defined]
+
+
+def _models_with(client: Any, *models: ModelInfo) -> Any:
+    async def lister(key: str) -> list[ModelInfo]:
+        return list(models)
+
+    client.app.state.ai_models = lister
+    return client.get("/api/ai/models")
+
+
+def test_the_effort_filter_stands_down_only_when_no_model_speaks_of_effort(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        client.put("/api/config", json={"anthropic_api_key": "sk-KEY"})
+        # No model says anything about effort (a reply in another shape): the picker is not
+        # emptied over it, and the log says the filter stood down (#392).
+        with caplog.at_level(logging.WARNING, logger="app.api.ai"):
+            got = _models_with(
+                client,
+                model_info("claude-sonnet-5-6", "Claude Sonnet 5.6", effort=None),
+                model_info("claude-haiku-5-5", "Claude Haiku 5.5", effort=None),
+            )
+        assert got.status_code == 200, got.text
+        assert [m["id"] for m in got.json()] == ["claude-sonnet-5-6", "claude-haiku-5-5"]
+        assert "says whether it takes an effort setting" in caplog.text
+        # One model that speaks of it is enough for the filter to hold: the silent one is
+        # not offered either.
+        got = _models_with(
+            client,
+            model_info("claude-sonnet-5-6", "Claude Sonnet 5.6"),
+            model_info("claude-quiet-1", "Says nothing", effort=None),
+            model_info("claude-plain-2", "No effort setting", effort=False),
+        )
+        assert [m["id"] for m in got.json()] == ["claude-sonnet-5-6"]
+        # Every model says no: none can be offered, which is the list not loading, never a
+        # picker full of models that would refuse each photo.
+        got = _models_with(client, model_info("claude-plain-2", "No effort setting", effort=False))
+        assert got.status_code == 502
+
+
+def test_a_model_that_supports_effort_without_listing_levels_is_offered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        client.put("/api/config", json={"anthropic_api_key": "sk-KEY"})
+        odd = model_info("claude-sonnet-5-6", "Claude Sonnet 5.6")
+        assert odd.capabilities is not None
+        object.__delattr__(odd.capabilities.effort, "medium")
+        got = _models_with(client, odd)
+        assert [m["id"] for m in got.json()] == ["claude-sonnet-5-6"]

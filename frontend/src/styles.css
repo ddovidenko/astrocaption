@@ -578,7 +578,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .viewer { --overview-w: clamp(340px, 33vw, 480px); }
 .viewer-overview { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0 0.85rem; border: 1px solid var(--border); border-radius: 999px; background: rgba(5, 7, 11, 0.35); color: var(--text); font-weight: 400; font-size: 1rem; white-space: nowrap; }
 .viewer-overview:hover { border-color: var(--muted); }
-.viewer-overview[aria-pressed='true'] { border-color: var(--accent); background: rgba(255, 213, 74, 0.16); }
+.viewer-overview[aria-expanded='true'] { border-color: var(--accent); background: rgba(255, 213, 74, 0.16); }
 .viewer-overview .short { display: none; }
 .viewer-overview kbd { font: inherit; font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; }
 /* Beside the picture where the bar still has room for its title next to it: a wide window,

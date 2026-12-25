@@ -264,3 +264,33 @@ def test_a_link_in_the_stored_text_is_served_as_data_not_markup(
     assert "<script>" in "".join(
         span["text"] for span in spans
     )  # kept as text, for React to escape
+
+
+def test_a_state_this_version_does_not_know_reads_as_no_overview_not_a_broken_page(
+    settings: Settings,
+    db: Database,
+    fake_solver: FakeSolver,
+    writer: FakeWriter,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A database a newer version wrote to: one such row used to fail the whole list (#392).
+    seed(settings, db)
+    seed(settings, db, "img-2")
+    give_text(db)
+    give_text(db, "img-2")
+    with app(settings, fake_solver, writer, signed_in=True) as owner:
+        with db.connect() as conn:
+            conn.execute("UPDATE ai_overviews SET state = 'archived' WHERE image_id = 'img-1'")
+        with caplog.at_level(logging.WARNING, logger="app.db"):
+            listed = owner.get("/api/gallery")
+            assert listed.status_code == 200, listed.text
+            states = {item["id"]: item["overview"] for item in listed.json()["items"]}
+            assert states == {"img-1": "none", "img-2": "ready"}
+            assert owner.get("/api/gallery/img-1/overview").status_code == 404
+            images = owner.get("/api/images")
+            assert images.status_code == 200, images.text
+            # Asking for one over it is refused in words: Write is not a button that does
+            # nothing.
+            asked = owner.post("/api/images/img-1/overview")
+            assert asked.status_code == 409 and "newer version" in asked.json()["detail"]
+        assert "img-1 is in a state this version does not know" in caplog.text

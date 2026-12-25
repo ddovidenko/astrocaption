@@ -464,7 +464,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
 
 - **The AI overview in the viewer** (#385, § 7): a photo whose item says `overview` is `ready`
   or `writing` has a pill **AI overview** in the bar between Labels and Download (**AI** at
-  ≤ 640 px), a toggle with key `O`. In a window at least 900 px wide it opens a panel on the right (a third of the window,
+  ≤ 640 px), a toggle with key `O` that says whether the panel is open (`aria-expanded`). In a window at least 900 px wide it opens a panel on the right (a third of the window,
   340 to 480 px) and the stage, bar and controls give it that width, so the whole photo stays
   in view and zoomable, and the bar drops its upload day, key hints and download size (below
   1280 px the words of Gallery and Download too) to keep the title; narrower than 900 px it
@@ -484,10 +484,12 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   pill on closing; the text is focusable, and while the focus is in it the other keys are
   the text's (the arrows scroll it). A step to another photo keeps the panel open, or closes it when that photo
   has none. While a first text is being written the panel says "The overview is being
-  written. This can take a minute or two." and asks again every 5 s; "The overview could not
+  written. This can take a minute or two." and asks again every 5 s (not while the tab is
+  out of sight; after ten minutes of asking it stops and says "The overview could not be loaded." with
+  **Try again**); "The overview could not
   be written." when that run fails; "The overview could not be loaded." with **Try again**
   when the read fails. When the overview is no longer this reader's to see, the panel and the
-  pill leave without a word. For a visitor the page only reads: nothing there starts an
+  pill leave without a word; if the keyboard's focus was in them it goes to "← Gallery". For a visitor the page only reads: nothing there starts an
   overview.
 - **The owner's side of the viewer** (#385): signed in, the viewer also asks how the photo's
   overview stands (`GET /images/{id}`, its `overview`; and `GET /config` once, for the month's
@@ -504,7 +506,10 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   one `POST /images/{id}/overview`; a refusal is shown as the server's sentence, any other
   failure as "Could not ask for the overview: …". While the panel is open and an overview is
   on its way (being written, or queued with nothing holding it) the page asks again every
-  5 s; when its state moves on, the text and the item are read again. One that waits on a
+  5 s, one look at a time (one that has not answered after three paces is given up on)
+  and none while the tab is out of sight, and stops after five looks in a row that got no
+  answer; when its state moves on, the text and the item are
+  read again. One that waits on a
   reason is not followed; the state is asked for again each time the panel opens. One
   request runs at a time, also across closing and reopening the panel, and a text that is
   shown stays when a re-read of it fails. After a refusal the state is asked for again. A
@@ -1161,7 +1166,9 @@ Owner (cookie session):
   (§ 7); `ai_prices_as_of` and `ai_usage` are read-only, `average_usd` is null until an overview
   has been written this month, and money is rounded to four places.
 - `GET /ai/models` (owner) → [{id, name, web_search, input_usd_per_mtok, output_usd_per_mtok}]:
-  the models the saved Claude key can use that are current and accept images, newest first,
+  the models the saved Claude key can use that are current, accept images and take the
+  effort setting the writer sends (`medium`; only if no model says anything about effort is
+  the list not narrowed by it, with a warning in the log), newest first,
   asked of Anthropic on each call. The two prices come from the shipped table and are null for a
   model it does not know. 409 `No Claude API key is saved.` or `Anthropic refused the Claude API
   key.`; 502 `The list of models could not be loaded from Anthropic.`, also when the reply
@@ -1171,7 +1178,8 @@ Owner (cookie session):
   them will probably cost; `needs_export` counts those left out because what their export drew
   is not known, which have to be exported again first. The cost is the month's average per
   overview, or, with nothing bought yet, the trial's figure for Sonnet 5.6 scaled by the chosen
-  model's output price. `POST /ai/missing` → `{queued}`:
+  model's output price. `POST /ai/missing` → `{queued, needs_export}` (those left out because
+  they must be exported again first):
   queues them oldest first; the budget still decides for each as its turn comes. 409 `AI
   overviews are switched off.`
 - `GET /ai/status` (owner) → `{notice}`: what the whole queue waits on that the owner has to
