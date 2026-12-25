@@ -451,7 +451,16 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the site title and `/gallery`) and, when the export carries labels, `about` with a
   `Thing` per label name. It is ASCII JSON with `<`, `>` and `&` written as escapes, so
   nothing in a title can end the script element. In `/sitemap.xml` each image's entry names
-  that same picture in an `<image:image><image:loc>` (the image sitemap extension). The other public pages carry no text yet.
+  that same picture in an `<image:image><image:loc>` (the image sitemap extension).
+- The list pages' text (#391), in the same root element: `/gallery` carries the site title
+  as `<h1>`, its description, a link to each of the newest 500 pictures a visitor may open
+  (its title, then the upload day; the sitemap lists every one) and a link to
+  `/catalogues`. `/` carries none: it is also the sign-in landing and the owner's page.
+  `/catalogues` and `/catalogues/{key}` carry the catalogue's name, its description, the
+  entries a visitor may see photographed, in catalogue order, each a link to the newest
+  picture that has it ("M 42 (Orion Nebula), in {title}"), and links to the other
+  catalogues and the gallery. Entries still missing are not listed, whatever the owner
+  shows visitors of them. The other public pages' text is below.
 
 - **The AI overview in the viewer** (#385, § 7): a photo whose item says `overview` is `ready`
   or `writing` has a pill **AI overview** in the bar between Labels and Download (**AI** at

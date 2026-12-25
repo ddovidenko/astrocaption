@@ -236,6 +236,19 @@ def test_image_head_escapes_the_owner_text() -> None:
     assert "<b>" not in head.tags
 
 
+def test_the_list_pages_escape_titles_in_their_text() -> None:
+    rec = _rec(title='<b>"M 42"</b> & co')
+    body = gallery_head(BASE, "A <Sky>", 1, rec, None, [rec]).body
+    assert "<h1>A &lt;Sky&gt;</h1>" in body
+    assert '<a href="/gallery/img1">&lt;b&gt;&quot;M 42&quot;&lt;/b&gt; &amp; co</a>' in body
+    assert gallery_head(BASE, "Sky", 0, None).body == ""  # no text asked for
+    assert "<ul>" not in gallery_head(BASE, "Sky", 0, None, None, []).body
+    messier = collections().collections[0]
+    page = catalogue_head(BASE, "Sky", messier, 1, 110, rec, None, {"M 42": [rec]}).body
+    assert "in &lt;b&gt;&quot;M 42&quot;&lt;/b&gt; &amp; co</li>" in page and "<b>" not in page
+    assert catalogue_head(BASE, "Sky", messier, 1, 110, rec).body == ""
+
+
 def test_gallery_head_counts_and_shows_the_newest() -> None:
     none = gallery_head(BASE, "Sky", 0, None)
     assert none.title == "Sky"
@@ -335,6 +348,17 @@ def test_image_page_carries_its_tags_and_the_gallery_lists_it(
             assert '<meta name="description" content="1 annotated astrophoto" />' in head
             assert '<link rel="canonical" href="http://testserver/gallery" />' in head
             assert f"/api/gallery/{image['id']}/files/annotated-preview?v=" in head
+        # The gallery page links to the picture in its own text (#391); `/`, which is also
+        # the sign-in landing, carries none.
+        listing = client.get("/gallery").text
+        assert '<div id="root"><article class="page-text">\n<h1>Test Site</h1>' in listing
+        assert "<p>1 annotated astrophoto.</p>" in listing
+        assert f'<li><a href="/gallery/{image["id"]}">Orion Field</a>, uploaded ' in listing
+        assert '<a href="/catalogues">Catalogues</a>' in listing
+        assert '<div id="root"></div>' in client.get("/").text
+        # A picture that is not published is not linked to.
+        hidden = exported_image(client, sample_jpeg)
+        assert hidden["id"] not in client.get("/gallery").text
 
 
 def test_catalogue_pages_carry_a_visitors_figures_and_newest_photo(
@@ -357,6 +381,23 @@ def test_catalogue_pages_carry_a_visitors_figures_and_newest_photo(
             assert '<link rel="canonical" href="http://testserver/catalogues/messier" />' in head
             assert f"/api/gallery/{image['id']}/files/annotated-preview?v=" in head, path
             assert HEAD_MARKER not in head
+        # The page's own text (#391): the photographed entries, each a link to its newest
+        # picture, and the way to the other catalogues. Never the unpublished picture.
+        page = client.get("/catalogues/messier").text
+        assert '<div id="root"><article class="page-text">\n<h1>Messier catalogue</h1>' in page
+        assert f"<p>{n} of 110 Messier objects photographed.</p>" in page
+        assert (
+            f'<li><a href="/gallery/{image["id"]}">M 42</a> (Orion Nebula), in Orion Field</li>'
+            in page
+        )
+        assert page.count("<li>") == n
+        assert (
+            '<a href="/catalogues/caldwell">Caldwell</a>' in page
+            and '<a href="/gallery">Gallery</a>' in page
+        )
+        assert page.count("/gallery/") == page.count(f"/gallery/{image['id']}")
+        bare = client.get("/catalogues/caldwell").text
+        assert "<h1>Caldwell catalogue</h1>" in bare and "<li>" not in bare
         empty = head_of(client.get("/catalogues/caldwell").text)
         assert "<title>Caldwell catalogue · Test Site</title>" in empty
         assert "The Caldwell catalogue in photographs." in empty and "og:image" not in empty

@@ -35,6 +35,12 @@ test('the built shell carries head tags for a published image', async ({ page })
     expect([data['@type'], data.name, data.url]).toEqual(['ImageObject', 'Orion', `${origin}/gallery/${id}`])
     expect(data.contentUrl).toContain(`${origin}/api/gallery/${id}/files/annotated-preview?v=`)
     expect(data.about?.map((thing) => thing.name)).toContain('M 42')
+    // The list pages link to it in their own text: the gallery by its title, the Messier
+    // page by the entry it holds.
+    const listing = await (await page.request.get('/gallery')).text()
+    expect(listing).toContain(`<li><a href="/gallery/${id}">Orion</a>, uploaded `)
+    const messier = await (await page.request.get('/catalogues/messier')).text()
+    expect(messier).toContain(`<li><a href="/gallery/${id}">M 42</a> (Orion Nebula), in Orion</li>`)
     // And the sitemap names the picture beside the page.
     const sitemap = await (await page.request.get('/sitemap.xml')).text()
     expect(sitemap).toContain(`<loc>${origin}/gallery/${id}</loc>`)
@@ -51,6 +57,11 @@ test('the built shell carries head tags for a published image', async ({ page })
     await expect(page).toHaveTitle(/^Orion · /)
     // The app has replaced the server's text with the viewer.
     await expect(page.locator('.page-text')).toHaveCount(0)
+    for (const path of ['/gallery', '/catalogues/messier']) {
+      await page.goto(path)
+      await expect(page.getByRole('navigation').first()).toBeVisible()
+      await expect(page.locator('.page-text')).toHaveCount(0)
+    }
   } finally {
     // Leave the shared data dir as it was found, whatever failed above (#116).
     await page.request.put(`/api/images/${id}/published`, { data: { published: false } })
