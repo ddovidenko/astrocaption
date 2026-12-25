@@ -1,7 +1,7 @@
 # Installing AstroCaption
 
-> First release (0.1.0). Everything below is what the image ships with; the roadmap is in
-> `SPEC.md` § 13.
+> Everything below describes the newest release, the one `latest` pulls. What each release
+> changed is on the [Releases](https://github.com/ddovidenko/astrocaption/releases) page.
 
 ## Requirements
 
@@ -442,7 +442,7 @@ in `compose.yml` stays:
 ```yaml
 services:
   app:
-    image: ghcr.io/ddovidenko/astrocaption:0.1.0
+    image: ghcr.io/ddovidenko/astrocaption:latest   # or a pinned X.Y.Z: "Releases, tags and upgrades"
     # no ports:
     networks: [proxy]
     volumes:
