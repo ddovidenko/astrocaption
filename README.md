@@ -4,8 +4,11 @@ Self-hosted web app that plate-solves a **finished, colour-graded** astrophoto (
 TIFF) with nova.astrometry.net and renders clean, legible annotations onto a full-resolution
 copy. Your original file is never modified.
 
-Status: **first release, 0.1.0.** One Docker container, SQLite, a single owner login, and an
-optional public gallery. The roadmap is in `docs/SPEC.md` § 13.
+[![Latest release](https://img.shields.io/github/v/release/ddovidenko/astrocaption)](https://github.com/ddovidenko/astrocaption/releases/latest)
+
+One Docker container, SQLite, a single owner login, and an optional public gallery. What each
+release changed is on the [Releases](https://github.com/ddovidenko/astrocaption/releases) page;
+what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/issues).
 
 ![The editor: a solved field with its labels, and the object list beside it](docs/screenshots/editor.png)
 
@@ -22,8 +25,10 @@ optional public gallery. The roadmap is in `docs/SPEC.md` § 13.
 - **Export.** The server renders the same layout onto a full-resolution copy with Pillow, matching
   the original JPEG's encoding, so the export looks like the browser preview, pixel for pixel
   within a small tolerance that the test suite enforces.
-- **Share.** Publish an export to the gallery, a read-only page for visitors; the editor, the
-  configuration and unpublished images stay behind the owner login.
+- **Share.** Publish an export to the gallery, a read-only page for visitors. Each photo opens in
+  a viewer that zooms down to the export's own pixels, with a switch for the labels and
+  Previous/Next between photos; an optional watermark goes on what visitors see and download.
+  The editor, the configuration and unpublished images stay behind the owner login.
 - **Explain (optional).** With your own Claude API key, each published photo gets a short AI-written
   overview of what its labels show, with sources, for visitors to read beside the picture. Off by
   default; it costs money on your Anthropic account and has a monthly budget (docs/INSTALL.md).

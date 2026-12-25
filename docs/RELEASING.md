@@ -16,6 +16,9 @@ Release with generated notes and that version's `compose.yml` attached.
    plus its lockfile with `npm --prefix frontend version X.Y.Z --no-git-tag-version`.
    `make check-version TAG=vX.Y.Z` is the same guard the workflow runs. Run `make screenshots`
    in the same PR: the README screenshots show the version in the page header.
+   Read the README's "What it does" against what this release adds and give anything a
+   visitor or a self-hoster would notice its sentence there. The README names no version
+   number (the badge reads the latest release), and `tests/test_docs.py` keeps it that way.
    Run `make audit` too: the image installs exactly `backend/requirements.txt`, so a fix that PyPI
    already has reaches self-hosters only through a `make lock UPGRADE=1` (or a Dependabot bump) in
    this PR. The weekly `audit` workflow runs the same check on Mondays and fails loudly.
