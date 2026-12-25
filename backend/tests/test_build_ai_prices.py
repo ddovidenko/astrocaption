@@ -48,6 +48,21 @@ def test_tiers_notes_and_retired_rows() -> None:
             "Claude Sonnet 5.6",
         ),
         (lambda s: "\n".join(x for x in s.splitlines() if "| Claude" not in x), "models"),
+        # A price written another way is not read as its first digits (#392).
+        (lambda s: s.replace(OPUS_56, "| Claude Opus 5.6 | $40,000 / MTok"), "Claude Opus 5.6"),
+        (lambda s: s.replace(OPUS_56, "| Claude Opus 5.6 | from $4 / MTok"), "Claude Opus 5.6"),
+        # A model listed twice: the second row would replace the first without a word. Here
+        # Haiku's higher tier, its note reworded, would have become its base price.
+        (
+            lambda s: s.replace("(for prompts over 100,000 tokens)", "(long prompts)"),
+            "Claude Haiku 5.5 twice",
+        ),
+        (
+            lambda s: s.replace(
+                "(for prompts up to 100,000 tokens)", "(for prompts over 200,000 tokens)"
+            ),
+            "higher tier for Claude Haiku 5.5 alone",
+        ),
     ],
 )
 def test_a_page_that_changed_shape_is_an_error(damage: Callable[[str], str], names: str) -> None:
@@ -163,3 +178,32 @@ def test_a_rebuild_never_drops_a_higher_tier_unless_told_to(
     )
     assert main(["--allow-removed"]) == 0
     assert load_table(out).models["claude-haiku-5-5"].over is None
+
+
+def test_a_higher_tier_given_twice_is_an_error() -> None:
+    page = FIXTURE.read_text()
+    row = next(line for line in page.splitlines() if "for prompts over 100,000 tokens" in line)
+    with pytest.raises(PricingPageError, match="higher tier twice"):
+        parse(page.replace(row, f"{row}\n{row}"))
+
+
+@pytest.mark.parametrize("broken", ["[1, 2]", '{"models": {"claude-opus-5-6": 7}}', "{not json"])
+def test_a_shipped_file_that_is_not_a_table_is_rebuilt_not_crashed_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], broken: str
+) -> None:
+    path = tmp_path / "prices.json"
+    path.write_text(broken)
+    monkeypatch.setattr(build_ai_prices, "PRICES_PATH", path)
+    monkeypatch.setattr(build_ai_prices, "fetch", lambda: FIXTURE.read_text())
+    assert main(["--check"]) == 1
+    assert "out of date" in capsys.readouterr().out
+    assert main([]) == 0
+    assert load_table(path).models
+
+
+def test_the_script_does_not_read_the_shipped_file_to_start() -> None:
+    # `app.ai.prices` loads prices.json at import: with that file missing or broken the
+    # script that rebuilds it could not start (#392).
+    source = Path(build_ai_prices.__file__).read_text()
+    assert "from app.ai.price_table import" in source
+    assert "from app.ai.prices import" not in source

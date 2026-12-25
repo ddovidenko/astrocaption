@@ -849,3 +849,40 @@ def test_a_bad_ai_setting_keeps_its_default_and_is_logged_by_key(
         s = load_settings(env_for(tmp_path))
     assert getattr(s, key) == Settings.__dataclass_fields__[key].default
     assert key in caplog.text and "SECRET" not in caplog.text
+
+
+@pytest.mark.parametrize("field", ["nova_api_key", "anthropic_api_key"])
+@pytest.mark.parametrize("value", [12345, True, ["k"], {"k": 1}])
+def test_a_key_in_config_json_that_is_not_a_string_is_no_key(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, field: str, value: object
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({field: value}))
+    with caplog.at_level(logging.WARNING, logger="app.config"):
+        s = load_settings(env_for(tmp_path))
+    assert getattr(s, field) is None and not getattr(s, f"{field}_set")
+    assert f"ignoring {field} in config.json: not a string" in caplog.text
+    assert "12345" not in caplog.text  # the value is never logged
+
+
+@pytest.mark.parametrize(
+    ("field", "var"), [("nova_api_key", "NOVA_API_KEY"), ("anthropic_api_key", "ANTHROPIC_API_KEY")]
+)
+def test_a_blank_key_variable_is_unset_it_neither_locks_the_field_nor_hides_the_files_key(
+    tmp_path: Path, field: str, var: str
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({field: " from-the-file "}))
+    s = load_settings(env_for(tmp_path, **{var: "   "}))
+    assert getattr(s, field) == "from-the-file" and field not in s.locked_by
+    pinned = load_settings(env_for(tmp_path, **{var: " from-the-env "}))
+    assert getattr(pinned, field) == "from-the-env" and pinned.locked_by[field] == var
+
+
+def test_a_blank_nova_key_falls_through_to_the_legacy_variable(tmp_path: Path) -> None:
+    s = load_settings(env_for(tmp_path, NOVA_API_KEY=" ", ASTROMETRY_API_KEY="legacy"))
+    assert s.nova_api_key == "legacy" and s.locked_by == {"nova_api_key": "ASTROMETRY_API_KEY"}
+
+
+def test_a_budget_of_minus_zero_reads_as_zero(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text('{"ai_overview_monthly_budget_usd": -0.0}')
+    budget = load_settings(env_for(tmp_path)).ai_overview_monthly_budget_usd
+    assert budget == 0.0 and str(budget) == "0.0"
