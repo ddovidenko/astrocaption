@@ -26,8 +26,11 @@ test('the model list needs the key', async () => {
   const body = await ok.json()
   assert.deepEqual(body.data.map((m) => m.id), ['claude-sonnet-5-6', 'claude-haiku-5-5'])
   assert.equal(body.has_more, false)
-  // What the app filters on: a current model that reads pictures.
-  assert.deepEqual(body.data.map((m) => [m.lifecycle, m.capabilities.image_input.supported]), [['active', true], ['active', true]])
+  // What the app filters on: a current model that reads pictures and takes the writer's effort.
+  assert.deepEqual(
+    body.data.map((m) => [m.lifecycle, m.capabilities.image_input.supported, m.capabilities.effort.medium.supported]),
+    [['active', true, true], ['active', true, true]],
+  )
   // The right key with no version header is a bad request, not a refused key.
   const unversioned = await fetch(`${base}/v1/models`, { headers: { authorization: KEY.authorization } })
   assert.equal(unversioned.status, 400)
