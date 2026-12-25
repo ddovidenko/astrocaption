@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx2>=2.0", "ruff>=0.5", "mypy>=1.10", "uv>=0.13", "pip-audit>=2.10"]
+dev = ["pytest>=8", "pytest-timeout>=2.3", "httpx2>=2.0", "ruff>=0.5", "mypy>=1.10", "uv>=0.13", "pip-audit>=2.10"]
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -43,4 +43,8 @@ exclude = ["\\.venv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# No test takes a tenth of this. A regression that leaves one waiting for ever (a worker that
+# never wakes, a queue never drained) fails that test with every thread's stack, where it
+# used to hang the whole run until CI gave up (#392).
+timeout = 120
 filterwarnings = ["error::DeprecationWarning:app"]

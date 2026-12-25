@@ -17,7 +17,7 @@ after(() => server.close())
 
 const post = (path, body, headers = KEY) =>
   fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
-const ask = (extra = {}) => ({ model: 'claude-sonnet-5-6', stream: true, messages: [{ role: 'user', content: 'hi' }], ...extra })
+const ask = (extra = {}) => ({ model: 'claude-sonnet-5-6', max_tokens: 1024, stream: true, messages: [{ role: 'user', content: 'hi' }], ...extra })
 const state = async () => (await fetch(`${base}/_fake/state`)).json()
 
 test('the model list needs the key', async () => {
@@ -28,8 +28,12 @@ test('the model list needs the key', async () => {
   assert.equal(body.has_more, false)
   // What the app filters on: a current model that reads pictures.
   assert.deepEqual(body.data.map((m) => [m.lifecycle, m.capabilities.image_input.supported]), [['active', true], ['active', true]])
+  // The right key with no version header is a bad request, not a refused key.
+  const unversioned = await fetch(`${base}/v1/models`, { headers: { authorization: KEY.authorization } })
+  assert.equal(unversioned.status, 400)
+  assert.equal((await unversioned.json()).error.type, 'invalid_request_error')
 
-  for (const headers of [{}, { 'anthropic-version': '2023-06-01' }, { authorization: 'Bearer other', 'anthropic-version': '2023-06-01' }, { authorization: KEY.authorization }]) {
+  for (const headers of [{}, { 'anthropic-version': '2023-06-01' }, { authorization: 'Bearer other', 'anthropic-version': '2023-06-01' }]) {
     const refused = await fetch(`${base}/v1/models`, { headers })
     assert.equal(refused.status, 401)
     assert.equal((await refused.json()).error.type, 'authentication_error')
@@ -72,12 +76,21 @@ test('the answer names every label the request listed, in one closing block', as
 
 test('a request the real API would refuse is refused', async () => {
   await post('/_fake/reset', {})
-  for (const body of [ask({ stream: false }), ask({ model: undefined }), ask({ messages: [] }), 'not json']) {
+  for (const body of [ask({ stream: false }), ask({ model: undefined }), ask({ messages: [] }), ask({ max_tokens: undefined }), ask({ max_tokens: 0 }), 'not json']) {
     const res = await post('/v1/messages', body)
     assert.equal(res.status, 400)
     assert.equal((await res.json()).error.type, 'invalid_request_error')
   }
   assert.equal((await post('/v1/messages', ask(), {})).status, 401)
+  // A model the key does not have, and a version header that is no version.
+  const unknown = await post('/v1/messages', ask({ model: 'claude-nonesuch-1' }))
+  assert.equal(unknown.status, 404)
+  assert.equal((await unknown.json()).error.type, 'not_found_error')
+  for (const version of ['latest', '']) {
+    const res = await post('/v1/messages', ask(), { ...KEY, 'anthropic-version': version })
+    assert.equal(res.status, 400)
+    assert.equal((await res.json()).error.type, 'invalid_request_error')
+  }
   assert.equal((await state()).messages, 0)
 })
 
