@@ -28,6 +28,8 @@ def test_the_models_the_key_can_use_with_prices(
                 model_info("claude-text-1", "Text only", image=False),
                 model_info("claude-old-1", "Old", lifecycle="deprecated"),
                 model_info("claude-bare-1", "No capabilities listed", capabilities=False),
+                # Would refuse the effort setting the writer sends with every photo (#392).
+                model_info("claude-plain-2", "No effort setting", effort=False),
                 model_info("claude-haiku-4-5-20251001", "Claude Haiku 4.5"),
             ]
 
@@ -176,3 +178,22 @@ def test_the_app_starts_with_the_real_lister(
 
     with owner_client(tmp_path, monkeypatch) as client:
         assert client.app.state.ai_models is list_models  # type: ignore[attr-defined]
+
+
+def test_models_are_not_all_dropped_when_none_lists_the_effort_capability(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A reply that does not carry the capability at all must not empty the picker (#392).
+    with owner_client(tmp_path, monkeypatch) as client:
+        client.put("/api/config", json={"anthropic_api_key": "sk-KEY"})
+
+        async def lister(key: str) -> list[ModelInfo]:
+            return [
+                model_info("claude-sonnet-5-6", "Claude Sonnet 5.6", effort=False),
+                model_info("claude-haiku-5-5", "Claude Haiku 5.5", effort=False),
+            ]
+
+        client.app.state.ai_models = lister  # type: ignore[attr-defined]
+        got = client.get("/api/ai/models")
+        assert got.status_code == 200, got.text
+        assert [m["id"] for m in got.json()] == ["claude-sonnet-5-6", "claude-haiku-5-5"]

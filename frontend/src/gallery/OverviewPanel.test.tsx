@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type GalleryOverview, type ImageOverview } from '../api'
-import OverviewPanel, { OVERVIEW_POLL_MS } from './OverviewPanel'
+import OverviewPanel, { OVERVIEW_POLL_MS, OVERVIEW_WAIT_MS } from './OverviewPanel'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
@@ -53,6 +53,39 @@ describe('OverviewPanel (#385)', () => {
     expect(read).toHaveBeenCalledWith('img-1')
     expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
     expect(screen.getByText('Written by AI. It may contain mistakes.')).toBeTruthy()
+  })
+
+  it('in a hidden tab it asks nothing, and asks again once back in sight (#392)', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    try {
+      read.mockResolvedValue(WRITING)
+      open()
+      await pass()
+      expect(read).toHaveBeenCalledTimes(1)
+      hidden.mockReturnValue(true)
+      await pass(OVERVIEW_POLL_MS * 4)
+      expect(read).toHaveBeenCalledTimes(1)
+      hidden.mockReturnValue(false)
+      await pass(OVERVIEW_POLL_MS)
+      expect(read).toHaveBeenCalledTimes(2)
+    } finally {
+      hidden.mockRestore()
+    }
+  })
+
+  it('a text still being written after ten minutes: it stops asking and offers Try again (#392)', async () => {
+    read.mockResolvedValue(WRITING)
+    open()
+    await pass()
+    await pass(OVERVIEW_WAIT_MS + OVERVIEW_POLL_MS)
+    const asked = read.mock.calls.length
+    expect(screen.getByRole('status').textContent).toBe('The overview could not be loaded.')
+    await pass(OVERVIEW_POLL_MS * 4)
+    expect(read).toHaveBeenCalledTimes(asked)
+    read.mockResolvedValue(READY)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await pass()
+    expect(screen.getByText('An open cluster in Taurus.')).toBeTruthy()
   })
 
   it('while it is being written it says so and asks again every 5 s, then shows the text', async () => {

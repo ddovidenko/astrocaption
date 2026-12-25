@@ -764,7 +764,7 @@ export const api = {
   /** The AI overview's owner routes (#385). A 409 carries a plain sentence (ApiError.message). */
   aiModels: () => request<AiModelOut[]>('/api/ai/models'),
   aiMissing: () => request<AiMissingOut>('/api/ai/missing'),
-  writeAiMissing: () => request<{ queued: number }>('/api/ai/missing', json('POST')),
+  writeAiMissing: () => request<{ queued: number; needs_export?: number }>('/api/ai/missing', json('POST')),
   aiStatus: () => request<{ notice: string | null }>('/api/ai/status'),
   // Two owner reads made from the public viewer (#385). A session that ended there is no
   // reason to send the reader to /login: the viewer then reads like a visitor's, so their

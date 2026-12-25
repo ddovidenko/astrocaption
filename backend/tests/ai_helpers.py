@@ -128,6 +128,7 @@ def model_info(
     search: bool = True,
     lifecycle: str = "active",
     capabilities: bool = True,
+    effort: bool = True,
 ) -> ModelInfo:
     """One entry of the Models API's list, with every capability key it documents."""
     yes, no = {"supported": True}, {"supported": False}
@@ -143,9 +144,9 @@ def model_info(
             "compact_20260112": yes,
         },
         "effort": {
-            "supported": True,
-            "low": yes,
-            "medium": yes,
+            "supported": effort,
+            "low": yes if effort else no,
+            "medium": yes if effort else no,
             "high": yes,
             "xhigh": yes,
             "max": yes,

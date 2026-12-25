@@ -420,7 +420,7 @@ def test_missing_counts_what_has_no_overview_and_names_the_likely_cost(
         "estimated_usd": pytest.approx(0.56),
         "needs_export": 1,
     }
-    assert client.post("/api/ai/missing").json() == {"queued": 2}
+    assert client.post("/api/ai/missing").json() == {"queued": 2, "needs_export": 1}
     wait_overview(client, {"ready"}, "img-1")
     wait_overview(client, {"ready"}, "img-2")
     assert client.get("/api/ai/missing").json() == {
@@ -428,7 +428,7 @@ def test_missing_counts_what_has_no_overview_and_names_the_likely_cost(
         "estimated_usd": 0.0,
         "needs_export": 1,
     }
-    assert client.post("/api/ai/missing").json() == {"queued": 0}
+    assert client.post("/api/ai/missing").json() == {"queued": 0, "needs_export": 1}
     assert len(writer.requests) == 2
 
 
@@ -452,7 +452,7 @@ def test_writing_all_past_the_budget_leaves_the_rest_waiting(
         seed(tight, db, f"img-{n}")
     writer = FakeWriter(usages=((Usage(input_tokens=100_000), True, True),))
     for c in owner(tight, fake_solver, writer):
-        assert c.post("/api/ai/missing").json() == {"queued": 3}
+        assert c.post("/api/ai/missing").json() == {"queued": 3, "needs_export": 0}
         wait_overview(c, {"ready"}, "img-1")
         time.sleep(0.05)
         states = [overview_of(c, f"img-{n}") for n in (2, 3)]

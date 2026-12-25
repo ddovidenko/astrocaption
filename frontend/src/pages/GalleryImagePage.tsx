@@ -46,6 +46,9 @@ export const NEIGHBOURS_RETRIES = 2
  *  from its previews; the page looks again this often, this many times, for the tiles. */
 export const TILES_RETRY_MS = 5000
 export const TILES_RETRIES = 12
+/** How many looks in a row at an overview on its way may go unanswered before the page stops
+ *  looking. */
+export const FOLLOW_FAILURES = 5
 
 const isField = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
@@ -140,6 +143,8 @@ export default function GalleryImagePage({
   const [ask, setAsk] = useState<{ of: string; pending: boolean; problem: string | null } | null>(null)
   const asking = useRef(false)
   const pill = useRef<HTMLButtonElement>(null)
+  // Whether the keyboard's focus was last in the overview's panel or on its pill.
+  const focusInOverview = useRef(false)
   const back = useRef<HTMLAnchorElement>(null)
   // The picture whose unlabelled version has been asked for: by turning Labels off, or by the
   // pointer or the keyboard reaching the switch, which is the head start that hides most of the
@@ -457,21 +462,26 @@ export default function GalleryImagePage({
   }
   /** `first`: the picture has just been shown, so a read that fails leaves it as a visitor
    *  has it. A later look that fails changes nothing, and the next one asks again. */
-  const readOwner = useEffectEvent((of: string, first: boolean) => {
+  /** Asks how the photo's overview stands. Resolves whether the answer came. */
+  const readOwner = useEffectEvent((of: string, first: boolean): Promise<boolean> =>
     api.ownerOverview(of).then(
-      (got) => ownerState(of, got),
+      (got) => {
+        ownerState(of, got)
+        return true
+      },
       () => {
         if (first) ownerState(of, null)
+        return false
       },
-    )
-  })
+    ),
+  )
 
   // Signed in, each picture is also asked about as its owner's. A read that fails (the
   // session ended, the connection dropped) leaves the viewer as a visitor has it.
   const shownId = item !== null && !error ? item.id : null
   useEffect(() => {
     if (!owner || shownId === null) return
-    readOwner(shownId, true)
+    void readOwner(shownId, true)
   }, [owner, shownId])
   useEffect(() => {
     if (!owner) return
@@ -500,9 +510,22 @@ export default function GalleryImagePage({
   // that waits on a reason (next month's budget) is not: it can wait for weeks. A look that
   // fails is skipped; the next one asks again.
   const followId = reading && item !== null && moving(own) ? item.id : null
+  // One look at a time (a slow answer is not overtaken by the next), none while the tab is
+  // out of sight, and after FOLLOW_FAILURES looks in a row that got no answer it stops: the
+  // state is asked for again when the panel next opens (#392).
   useEffect(() => {
     if (followId === null) return
-    const timer = window.setInterval(() => readOwner(followId, false), OVERVIEW_POLL_MS)
+    let looking = false
+    let failed = 0
+    const timer = window.setInterval(() => {
+      if (looking || document.hidden) return
+      looking = true
+      void readOwner(followId, false).then((answered) => {
+        looking = false
+        failed = answered ? 0 : failed + 1
+        if (failed >= FOLLOW_FAILURES) window.clearInterval(timer)
+      })
+    }, OVERVIEW_POLL_MS)
     return () => window.clearInterval(timer)
   }, [followId])
 
@@ -510,7 +533,7 @@ export default function GalleryImagePage({
   // while the panel was closed, or from elsewhere (the Images page, the budget), and a
   // state that is not on its way is not followed.
   const opened = useEffectEvent(() => {
-    if (owner && shownId !== null) readOwner(shownId, false)
+    if (owner && shownId !== null) void readOwner(shownId, false)
   })
   useEffect(() => {
     if (overviewOpen) opened()
@@ -539,6 +562,16 @@ export default function GalleryImagePage({
       asking.current = false
     }
   }
+
+  // The panel and its pill can leave on their own (a step to a photo without an overview)
+  // with the focus inside them, which would drop it on the page body: it goes to the way
+  // back instead, the one control that is always there (#392).
+  useEffect(() => {
+    if (hasOverview || !focusInOverview.current) return
+    focusInOverview.current = false
+    const at = document.activeElement
+    if (!at || at === document.body) back.current?.focus()
+  }, [hasOverview])
 
   /** Close the panel and hand the focus back to what opened it. */
   function closeOverview() {
@@ -723,7 +756,10 @@ export default function GalleryImagePage({
         wakingPress.current = faded
       }}
       onClickCapture={swallowWakingClick}
-      onFocus={(e: FocusEvent) => setFocused(keyboardFocused(e.target))}
+      onFocus={(e: FocusEvent) => {
+        focusInOverview.current = e.target.closest('.overview-panel, .viewer-overview') !== null
+        setFocused(keyboardFocused(e.target))
+      }}
       onBlur={() => setFocused(false)}
     >
       {/* `opening`: the viewer still holds the last picture, or nothing; the stand-in below
@@ -786,7 +822,6 @@ export default function GalleryImagePage({
             ref={pill}
             type="button"
             className="viewer-overview"
-            aria-pressed={reading}
             aria-expanded={reading}
             aria-controls="viewer-overview"
             aria-label="AI overview"

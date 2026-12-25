@@ -44,7 +44,13 @@ const model = (id, display_name, created_at) => ({
   max_tokens: 128_000,
   deprecated_at: null,
   retires_at: null,
-  capabilities: { image_input: yes, citations: yes, server_tools: { supported: true, web_search: yes } },
+  capabilities: {
+    image_input: yes,
+    citations: yes,
+    // The writer sends `output_config.effort`, and the app offers only models that take it.
+    effort: { supported: true, low: yes, medium: yes, high: yes, xhigh: yes, max: yes },
+    server_tools: { supported: true, web_search: yes },
+  },
 })
 const MODELS = [
   model('claude-sonnet-5-6', 'Claude Sonnet 5.6', '2026-10-01T00:00:00Z'),

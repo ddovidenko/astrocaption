@@ -612,6 +612,9 @@ class AiMissingOut(BaseModel):
 
 class AiQueuedOut(BaseModel):
     queued: int
+    #: Published photos not queued because they have to be exported again first (as in
+    #: ``AiMissingOut``).
+    needs_export: int = 0
 
 
 class AiStatusOut(BaseModel):

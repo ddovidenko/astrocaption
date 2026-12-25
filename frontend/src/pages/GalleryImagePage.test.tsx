@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useImperativeHandle } from 'react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1057,18 +1057,33 @@ describe('the AI overview (#385)', () => {
     expect(pill()).toBeTruthy()
   })
 
-  it('the pill opens the panel and is pressed; again closes it', async () => {
+  it('the pill opens the panel and says it is open; again closes it', async () => {
     await open(withText)
-    expect(pill()!.getAttribute('aria-pressed')).toBe('false')
+    // One state, the one a control that shows and hides a region has (#392).
+    expect(pill()!.hasAttribute('aria-pressed')).toBe(false)
     expect(pill()!.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(pill()!)
     expect(panel()!.dataset.of).toBe('img-1')
-    expect(pill()!.getAttribute('aria-pressed')).toBe('true')
     expect(pill()!.getAttribute('aria-expanded')).toBe('true')
     expect(document.querySelector('.viewer')!.classList.contains('with-overview')).toBe(true)
     fireEvent.click(pill()!)
     expect(panel()).toBeNull()
     expect(document.querySelector('.viewer')!.classList.contains('with-overview')).toBe(false)
+  })
+
+  it('a step to a photo without one takes the panel and the pill away, and the focus goes to the way back (#392)', async () => {
+    vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve(id === 'img-1' ? withText : { ...item, id, title: 'Pleiades', overview: 'none' }))
+    renderAt('/gallery/img-1')
+    await screen.findByTestId('zoom-stage')
+    fireEvent.click(pill()!)
+    const inside = within(panel()!).getByRole('link', { name: 'a source' })
+    inside.focus()
+    expect(document.activeElement).toBe(inside)
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'Pleiades' })
+    expect(panel()).toBeNull()
+    expect(pill()).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Back to the gallery' })))
   })
 
   it('the close button closes it and hands the focus back to the pill', async () => {
@@ -1400,6 +1415,44 @@ describe("the AI overview for the photo's owner (#385)", () => {
     expect(panel()!.dataset.owner).toBe('writing')
     await pass(POLL)
     expect(panel()!.dataset.owner).toBe('failed')
+  })
+
+  it('looks once at a time, not at all in a hidden tab, and gives up after five unanswered looks (#392)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    try {
+      vi.mocked(api.ownerOverview).mockResolvedValue(ov('writing'))
+      await open({ ...item, overview: 'writing' }, true)
+      await waitFor(() => expect(api.ownerOverview).toHaveBeenCalledTimes(1))
+      key('o')
+      await pass()
+      const opened = vi.mocked(api.ownerOverview).mock.calls.length // the photo and the opening
+
+      // A look that takes longer than the pace is not overtaken by the next one.
+      let land!: (got: ImageOverview) => void
+      vi.mocked(api.ownerOverview).mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+      await pass(POLL * 3)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 1)
+      await act(async () => land(ov('writing')))
+      await pass(POLL)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 2)
+
+      // Out of sight, nothing is asked; back in sight, it is again.
+      hidden.mockReturnValue(true)
+      await pass(POLL * 3)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 2)
+      hidden.mockReturnValue(false)
+      await pass(POLL)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3)
+
+      // Five looks in a row without an answer, and it stops looking.
+      vi.mocked(api.ownerOverview).mockRejectedValue(new TypeError('Failed to fetch'))
+      await pass(POLL * 12)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3 + 5)
+      expect(panel()!.dataset.owner).toBe('writing') // what was last known stays
+    } finally {
+      hidden.mockRestore()
+    }
   })
 
   it('does not follow one that waits on a reason, nor anything while the panel is closed', async () => {

@@ -5,6 +5,9 @@ import OverviewText from './OverviewText'
 
 /** How often the panel asks again while a first text is being written. */
 export const OVERVIEW_POLL_MS = 5000
+/** How long the panel goes on asking for a text that is being written. Far longer than one
+ *  takes: past it, something is stuck, and the reader is offered Try again. */
+export const OVERVIEW_WAIT_MS = 10 * 60 * 1000
 
 const WRITING = 'The overview is being written. This can take a minute or two.'
 const NOT_WRITTEN = 'The overview could not be written.'
@@ -61,13 +64,25 @@ export default function OverviewPanel({
     if (hold) return
     let live = true
     let timer = 0
+    const began = Date.now()
     const ask = async () => {
+      // Out of sight, nothing is asked for: it looks again, at the same pace, once back.
+      if (document.hidden) {
+        timer = window.setTimeout(() => void ask(), OVERVIEW_POLL_MS)
+        return
+      }
       try {
         const got = await api.galleryOverview(of)
         if (!live) return
         setRead({ of, got, problem: null })
         if (got.state === 'writing') {
           writingOf.current = of
+          if (Date.now() - began >= OVERVIEW_WAIT_MS) {
+            // Still "being written" after all this time: the panel stops asking and says
+            // so, with Try again (#392).
+            setRead({ of, got: null, problem: 'loaded' })
+            return
+          }
           timer = window.setTimeout(() => void ask(), OVERVIEW_POLL_MS)
         } else if (writingOf.current === of) {
           writingOf.current = null

@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ValidationError
 
@@ -28,6 +28,7 @@ from .models import (
     ImageRecord,
     Label,
     ObjectKind,
+    OverviewJobState,
     OverviewRow,
     SolveHints,
     SolveObject,
@@ -569,6 +570,22 @@ def _parse_json_column[T: BaseModel](row: sqlite3.Row, column: str, model: type[
         return None
 
 
+_OVERVIEW_STATES = frozenset(get_args(OverviewJobState))
+
+
+def _overview(row: sqlite3.Row) -> OverviewRow | None:
+    """An ``ai_overviews`` row, or None for one in a state this build does not know (a
+    database a newer version wrote to): read as no overview at all, where it used to fail
+    the whole page of cards it was on (#392)."""
+    if row["state"] not in _OVERVIEW_STATES:
+        log.warning(
+            "AI overview of %s is in a state this version does not know; reading it as none",
+            row["image_id"],
+        )
+        return None
+    return OverviewRow.model_validate(dict(row))
+
+
 def _row_to_image(row: sqlite3.Row) -> ImageRecord:
     data: dict[str, object] = dict(row)
     for name, (column, model) in JSON_COLUMNS.items():
@@ -1064,7 +1081,7 @@ class Database:
             row = conn.execute(
                 "SELECT * FROM ai_overviews WHERE image_id = ?", (image_id,)
             ).fetchone()
-        return OverviewRow.model_validate(dict(row)) if row else None
+        return _overview(row) if row else None
 
     def overviews_of(self, image_ids: Sequence[str]) -> dict[str, OverviewRow]:
         """The rows of these images without the text itself (a page of cards needs the
@@ -1077,7 +1094,8 @@ class Database:
                 f"SELECT {_OVERVIEW_LIGHT} FROM ai_overviews WHERE image_id IN ({_marks(ids)})",
                 ids,
             ).fetchall()
-        return {r["image_id"]: OverviewRow.model_validate(dict(r)) for r in rows}
+        found = ((r["image_id"], _overview(r)) for r in rows)
+        return {image_id: row for image_id, row in found if row is not None}
 
     def queue_overview(self, image_id: str, at: str) -> bool:
         """A new job for the image, its attempts and failure cleared; the text it has stays.

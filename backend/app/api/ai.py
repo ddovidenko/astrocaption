@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from ..ai.budget import likely_cost_usd
 from ..ai.overview_worker import Refused
 from ..ai.prices import TABLE
-from ..ai.writer import FAILURE_SENTENCES
+from ..ai.writer import EFFORT, FAILURE_SENTENCES
 from ..models import AiMissingOut, AiModelOut, AiQueuedOut, AiStatusOut
 from .deps import AiModelsDep, AiWorkerDep, DbDep, SettingsDep, require_owner
 
@@ -33,7 +33,8 @@ def _supports(capabilities: object, *path: str) -> bool:
 
 @router.get("/models")
 async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]:
-    """The key's current models that can read a picture, newest first, each with its price
+    """The key's current models that can read a picture and take the writer's effort
+    setting, newest first, each with its price
     from the shipped table (null when the table does not know the model)."""
     key = settings.anthropic_api_key
     if not key:
@@ -48,12 +49,24 @@ async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]
         # (a proxy's page): either way the list is not there.
         log.warning("AI models: the list could not be loaded", exc_info=exc)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, MODELS_NOT_LOADED) from exc
+    readers = [
+        model
+        for model in listed
+        if getattr(model, "lifecycle", None) == "active"
+        and _supports(getattr(model, "capabilities", None), "image_input")
+    ]
+    # A model that does not take the effort the writer sends would refuse every photo with a
+    # 400 that says nothing an owner can act on: it is not offered (#392). Should no model
+    # list that capability at all (a reply in a shape this version does not read), the
+    # picker is not emptied over it.
+    takes_effort = [
+        model
+        for model in readers
+        if _supports(getattr(model, "capabilities", None), "effort", EFFORT)
+    ]
     out: list[AiModelOut] = []
-    for model in listed:
+    for model in takes_effort or readers:
         caps = getattr(model, "capabilities", None)
-        current = getattr(model, "lifecycle", None) == "active"
-        if not current or not _supports(caps, "image_input"):
-            continue
         model_id = getattr(model, "id", None)
         if not isinstance(model_id, str) or not model_id:
             continue
@@ -93,7 +106,10 @@ async def write_missing(ai_worker: AiWorkerDep) -> AiQueuedOut:
     """Queue them all, oldest first. The budget still decides for each as its turn comes:
     those it does not reach this month wait for the next."""
     try:
-        return AiQueuedOut(queued=ai_worker.queue_missing())
+        queued = ai_worker.queue_missing()
+        # Those left out because they must be exported again first, so that "write all"
+        # does not pass over them without a word (#392).
+        return AiQueuedOut(queued=queued, needs_export=ai_worker.needs_export())
     except Refused as refused:
         raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence) from None
 
