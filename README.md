@@ -30,7 +30,8 @@ what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/is
   Previous/Next between photos (a swipe, on a phone); an optional watermark goes on what visitors see and download.
   The editor, the configuration and unpublished images stay behind the owner login.
 - **Explain (optional).** With your own Claude API key, each published photo gets a short AI-written
-  overview of what its labels show, with sources, for visitors to read beside the picture. Off by
+  overview of what its labels show, with sources, for visitors to read beside the picture and,
+  in the page's own HTML, for search engines. Off by
   default; it costs money on your Anthropic account and has a monthly budget (docs/INSTALL.md).
 - **Collect.** The Catalogues page lists every Messier, Caldwell, Sharpless and Barnard entry:
   your photo where a labelled image has it, a gap where none does, and how far along you are.
