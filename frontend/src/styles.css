@@ -498,6 +498,9 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    stage taken by the picture there would be no way to pinch it back (the editor's #57). */
 .viewer { --stage: #05070b; --glass: rgba(20, 27, 39, 0.9); position: relative; flex: 1; min-height: 0; background: var(--stage); overflow: hidden; touch-action: none; }
 .viewer-stage, .zoom-stage { position: absolute; inset: 0; }
+/* While a picture is opening the viewer's canvas may still hold the last one: it stays out of
+   sight, and the stand-in preview under it is what shows (#409). Still there for the finger. */
+.viewer-stage.opening .zoom-stage { opacity: 0; }
 .viewer-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 
 .viewer-bar, .viewer-zoom, .viewer-step { transition: opacity 0.25s, right 0.24s ease-out, bottom 0.24s ease-out, top 0.24s ease-out; }

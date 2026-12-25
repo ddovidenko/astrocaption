@@ -16,9 +16,6 @@ export const SETTLE_MS = 200
 /** On the sheet a finger must have gone this far before its swipe is read: less is a fingertip
  *  rolling as it lands, and the text is still the browser's to scroll. */
 export const SHEET_SLOP = 4
-/** How long a photo swiped away stays away while the next one is on its way. After that it
- *  comes back and waits in view, as it does after a press on an arrow. */
-export const PATIENCE_MS = 600
 /** The speed is read over the gesture's last stretch: a finger that stops before lifting has none. */
 const SPEED_WINDOW_MS = 100
 /** Where the overview is a sheet under the photo, as styles.css has it. */
@@ -88,9 +85,9 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
   const [root, setRoot] = useState<HTMLElement | null>(null)
   const held = useRef<Held | null>(null)
   // A step made by a swipe that has not landed yet: the photo has slid away, and the next one
-  // slides in from the other side when it arrives. `left`: the address has moved on since.
+  // slides in from the other side when it arrives. Until then the stage stays away, empty:
+  // the old photo coming back would look like the step had led to the same picture (#409). `left`: the address has moved on since.
   const slide = useRef<{ from: string; side: Side; left: boolean } | null>(null)
-  const patience = useRef(0)
   // Takes the listeners off the element the finger came down on.
   const unbind = useRef<(() => void) | null>(null)
   // What each of the two is on its way to finishing: the photo's settling must not take the
@@ -205,18 +202,15 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
       const width = el.clientWidth || window.innerWidth
       if (!opts.hasStep(side) || !lands(dx * way, width, speed(last.x - since.x) * way)) return settle(el, '')
       slide.current = { from: opts.shown ?? '', side, left: false }
-      // Without motion the photo goes back to rest and the step is the arrow's.
-      settle(el, still() ? '' : `translateX(${way * 100}%)`)
-      window.clearTimeout(patience.current)
-      patience.current = window.setTimeout(() => {
-        // Still on its way (a slow connection): the photo comes back, and the next one will
-        // simply take its place, as after an arrow.
-        if (!slide.current) return
-        slide.current = null
-        const back = stage()
-        if (back) settle(back, '')
-      }, PATIENCE_MS)
-      opts.onStep(side)
+      // The step is taken once the photo has left, so that it is still itself while it
+      // goes (the page may have the next one ready at once, #409). Without motion the photo
+      // goes back to rest and the step is the arrow's.
+      if (still()) {
+        settle(el, '')
+        opts.onStep(side)
+      } else {
+        settle(el, `translateX(${way * 100}%)`, () => opts.onStep(side))
+      }
     } else if (h.gesture === 'close') {
       const el = panel()
       if (!el) return
@@ -267,7 +261,6 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
       release()
       pending.forEach((id) => window.clearTimeout(id))
       pending.clear()
-      window.clearTimeout(patience.current)
       held.current = null
       slide.current = null
     }
@@ -282,7 +275,6 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
     if (!s || !el) return
     if (opts.shown !== null && opts.shown !== s.from) {
       slide.current = null
-      window.clearTimeout(patience.current)
       if (still()) return settle(el, '')
       halt(el)
       el.style.transition = 'none'
@@ -293,7 +285,6 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
       s.left = true
     } else if (s.left) {
       slide.current = null
-      window.clearTimeout(patience.current)
       settle(el, '')
     }
   })

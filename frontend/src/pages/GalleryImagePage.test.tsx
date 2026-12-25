@@ -1001,7 +1001,10 @@ describe('GalleryImagePage', () => {
       gallery(MIDDLE)
       renderAt('/gallery/b')
       await vi.waitFor(() => expect(fetched).toEqual(['/a/a']))
-      expect(api.galleryImage).not.toHaveBeenCalledWith('c')
+      // The previous one is read ahead too, for a step back to show it at once (#409); its
+      // pictures are not fetched.
+      await vi.waitFor(() => expect(api.galleryImage).toHaveBeenCalledWith('c'))
+      expect(fetched).toEqual(['/a/a'])
     })
 
     it("fetches the next picture's unlabelled preview ahead as well while the labels are off (#342)", async () => {
@@ -1602,7 +1605,7 @@ describe('finger swipes (#405)', () => {
     expect(where()).toBe('/gallery/b?q=orion')
   })
 
-  it('the photo follows the finger, leaves by that side, and the next one is at rest once it is there', async () => {
+  it('the photo follows the finger and leaves by that side; the step is taken once it has left', async () => {
     media({ motion: true })
     await at('/gallery/b')
     touch('touchStart', photo(), fingers([600, 300]))
@@ -1612,9 +1615,13 @@ describe('finger swipes (#405)', () => {
     expect(stage().style.transform).toBe('translateX(-300px)')
     touch('touchEnd', photo(), fingers())
     expect(stage().style.transform).toBe('translateX(-100%)')
-    expect(where()).toBe('/gallery/a')
-    await screen.findByRole('heading', { name: 'Picture a' })
-    expect(stage().style.transform).toBe('')
+    // Still itself while it goes.
+    expect(where()).toBe('/gallery/b')
+    expect(screen.getByRole('heading', { name: 'Picture b' })).toBeTruthy()
+    await waitFor(() => expect(where()).toBe('/gallery/a'))
+    // Read ahead, the next one is there in the same breath, and comes to rest.
+    expect(screen.getByRole('heading', { name: 'Picture a' })).toBeTruthy()
+    await waitFor(() => expect(stage().style.transform).toBe(''))
   })
 
   it('a short swipe springs back and steps nowhere', async () => {
@@ -1739,18 +1746,37 @@ describe('finger swipes (#405)', () => {
     expect(panel()!.style.transform).toBe('')
   })
 
-  it('a photo swiped away comes back if the next one is slow, and can be swiped again', async () => {
+  it('a photo swiped away stays away while a next one that was not read ahead is slow (#409)', async () => {
     media({ motion: true })
     await at('/gallery/b')
-    vi.mocked(api.galleryImage).mockReturnValue(new Promise(() => {})) // never answers
+    // Nothing was read ahead this time, and the picture itself takes its time.
+    let answer: (got: GalleryItem) => void = () => {}
+    vi.mocked(api.galleryImage).mockImplementation(
+      (id) => (id === 'b' ? Promise.resolve({ ...item, id, title: 'Picture b' }) : new Promise((resolve) => (answer = resolve))),
+    )
+    cleanup()
+    renderAt('/gallery/b')
+    await screen.findByTestId('zoom-stage')
+    await act(async () => {})
+    act(() => seen.props!.onZoom({ share: 0.3, atMin: true, atMax: false }))
     swipe(photo(), [600, 300], [560, 300], [200, 300])
-    expect(where()).toBe('/gallery/a')
+    await waitFor(() => expect(where()).toBe('/gallery/a'))
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    // Not back with the old photo, which would look like a step onto the same picture.
     expect(stage().style.transform).toBe('translateX(-100%)')
+    await act(async () => answer({ ...item, id: 'a', title: 'Picture a' }))
+    expect(screen.getByRole('heading', { name: 'Picture a' })).toBeTruthy()
     await waitFor(() => expect(stage().style.transform).toBe(''))
-    touch('touchStart', photo(), fingers([600, 300]))
-    touch('touchMove', photo(), fingers([500, 300]))
-    expect(stage().style.transform).toBe('translateX(-30px)') // nowhere known to step to yet
-    touch('touchEnd', photo(), fingers())
+  })
+
+  it('while a picture is opening the viewer is out of sight and the stand-in shows', async () => {
+    media()
+    await open()
+    expect(stage().classList.contains('opening')).toBe(true)
+    expect(document.querySelector('.viewer-fallback')).toBeTruthy()
+    act(() => seen.props!.onZoom({ share: 0.3, atMin: true, atMax: false }))
+    expect(stage().classList.contains('opening')).toBe(false)
+    expect(document.querySelector('.viewer-fallback')).toBeNull()
   })
 
   it('a swipe begun on the stand-in preview ends although the preview has left the page', async () => {
