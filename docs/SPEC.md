@@ -444,7 +444,14 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   label names as before. The overview is always read as a signed-out visitor would get it,
   whoever asks for the page: none while the feature is off, while "Hide overviews from
   visitors" is on, while a first text is being written, or when the stored text does not
-  read (logged; the page is served without it). A written day that does not read is left out. The other public pages carry no text yet.
+  read (logged; the page is served without it). A written day that does not read is left out.
+  The head of an image page also carries one JSON-LD line (#391), a schema.org
+  `ImageObject`: `name`, `description` (the page's), `url`, `contentUrl` (the annotated
+  preview, as `og:image`), `width`, `height`, `uploadDate`, `isPartOf` (a `WebSite` with
+  the site title and `/gallery`) and, when the export carries labels, `about` with a
+  `Thing` per label name. It is ASCII JSON with `<`, `>` and `&` written as escapes, so
+  nothing in a title can end the script element. In `/sitemap.xml` each image's entry names
+  that same picture in an `<image:image><image:loc>` (the image sitemap extension). The other public pages carry no text yet.
 
 - **The AI overview in the viewer** (#385, § 7): a photo whose item says `overview` is `ready`
   or `writing` has a pill **AI overview** in the bar between Labels and Download (**AI** at

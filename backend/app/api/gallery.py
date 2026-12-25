@@ -448,13 +448,20 @@ async def sitemap(request: Request, settings: SettingsDep, db: DbDep) -> Respons
             if not listable(settings, rec):
                 continue  # not in the gallery yet (#303): no page to send a crawler to
             assert rec.exported_at  # export_exists checked it
+            # The page's picture, for image search (#391): the annotated preview, under the
+            # address the gallery gives it (the stamped copy while a watermark is on).
+            picture = xml_escape(
+                base_url(request) + gallery_item(rec, settings=settings).annotated_preview_url
+            )
             urls.append(
                 f"  <url><loc>{base}/gallery/{rec.id}</loc>"
-                f"<lastmod>{xml_escape(rec.exported_at)}</lastmod></url>"
+                f"<lastmod>{xml_escape(rec.exported_at)}</lastmod>"
+                f"<image:image><image:loc>{picture}</image:loc></image:image></url>"
             )
     body = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+        ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
         + "".join(f"{url}\n" for url in urls)
         + "</urlset>\n"
     )

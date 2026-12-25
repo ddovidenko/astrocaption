@@ -11,6 +11,7 @@ would get it: the page goes to whoever asks, and to caches and crawlers.
 from __future__ import annotations
 
 import html
+import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -193,6 +194,37 @@ def _common(url: str, kind: str, title: str, description: str, site_title: str) 
     )
 
 
+def structured_data(data: dict[str, object]) -> str:
+    """One JSON-LD head line (#391). The JSON is ASCII, and the three characters that could
+    end the script element or open markup are written as escapes, which JSON reads back."""
+    text = json.dumps(data, ensure_ascii=True, separators=(",", ":"))
+    text = text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return f'<script type="application/ld+json">{text}</script>\n'
+
+
+def image_data(
+    base: str, site_title: str, rec: ImageRecord, picture: str, description: str, names: list[str]
+) -> dict[str, object]:
+    """The photo as schema.org's ImageObject: what the page says in words, for a search
+    engine that reads structured data. ``about`` names the labelled objects."""
+    w, h = fit_within(rec.width, rec.height, PREVIEW_MAX_PX)
+    data: dict[str, object] = {
+        "@context": "https://schema.org",
+        "@type": "ImageObject",
+        "name": rec.title,
+        "description": description,
+        "url": f"{base}/gallery/{rec.id}",
+        "contentUrl": base + picture,
+        "width": w,
+        "height": h,
+        "uploadDate": rec.created_at,
+        "isPartOf": {"@type": "WebSite", "name": site_title, "url": f"{base}/gallery"},
+    }
+    if names:
+        data["about"] = [{"@type": "Thing", "name": name} for name in names]
+    return data
+
+
 def image_head(
     base: str,
     site_title: str,
@@ -208,10 +240,12 @@ def image_head(
     description = (
         ready is not None and overview_description(ready.blocks or [])
     ) or image_description(names, rec.created_at)
-    tags = _common(url, "article", rec.title, description, site_title) + _image_tags(
-        base, rec, settings
-    )
     picture = gallery_item(rec, settings=settings).annotated_preview_url
+    tags = (
+        _common(url, "article", rec.title, description, site_title)
+        + _image_tags(base, rec, settings)
+        + structured_data(image_data(base, site_title, rec, picture, description, names))
+    )
     return Head(
         title=f"{rec.title} · {site_title}",
         tags=tags,
