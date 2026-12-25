@@ -54,7 +54,7 @@ input[type='number'] { width: 7rem; }
 button, a.button { background: var(--accent); color: #111; border: 0; border-radius: 4px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
 button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled, button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 /* A link styled as a button: it does not inherit the form control's typography, so say it here. */
 a.button { text-decoration: none; display: inline-block; font-family: inherit; font-size: 0.85rem; line-height: 1.15; }
 .error { color: var(--danger); }

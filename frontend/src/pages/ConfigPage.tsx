@@ -264,6 +264,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
 
   function save(e: React.FormEvent) {
     e.preventDefault()
+    if (busy) return // one save at a time: the button only looks disabled (#389)
     void saveNow()
   }
 
@@ -281,6 +282,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
 
   /** Back to what is saved, at once: nothing is lost that Save had not been asked to keep. */
   function discard() {
+    if (busy) return // what is being saved is not put back under the save
     adopt(config!)
     setError(null)
     setSaved(null)
@@ -606,10 +608,14 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         </span>
         {dirty && (
           <>
-            <button type="button" className="secondary" disabled={busy} onClick={discard}>
+            {/* `aria-disabled`, not `disabled`, while a save runs: a browser takes the focus
+                off a button as it is disabled and leaves it on the page body, where it stays
+                if the save is refused and the button comes back (#389). The presses are
+                turned away in `save` and `discard`. */}
+            <button type="button" className="secondary" aria-disabled={busy} onClick={discard}>
               Discard
             </button>
-            <button type="submit" disabled={busy}>
+            <button type="submit" aria-disabled={busy}>
               Save changes
             </button>
           </>
