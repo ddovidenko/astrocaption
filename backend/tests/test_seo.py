@@ -3,11 +3,14 @@ robots (SPEC § 5.5, § 8; #187)."""
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree
+from xml.sax.saxutils import escape as xml_escape
 
 import pytest
 from fastapi.testclient import TestClient
@@ -175,6 +178,14 @@ def test_image_head_is_pinned() -> None:
             '<meta property="og:image:width" content="2048" />\n'
             '<meta property="og:image:height" content="1365" />\n'
             '<meta name="twitter:card" content="summary_large_image" />\n'
+            '<script type="application/ld+json">{"@context":"https://schema.org","@type":"ImageObject",'
+            '"name":"Orion Field",'
+            '"description":"M 42 \\u00b7 NGC 1977. Annotated astrophoto, uploaded 22 Sep 2026.",'
+            '"url":"https://sky.example.test/gallery/img1",'
+            '"contentUrl":"https://sky.example.test/api/gallery/img1/files/annotated-preview?v=2026-10-01T12%3A00%3A00%2B00%3A00",'
+            '"width":2048,"height":1365,"uploadDate":"2026-09-22T10:00:00+00:00",'
+            '"isPartOf":{"@type":"WebSite","name":"Sky","url":"https://sky.example.test/gallery"},'
+            '"about":[{"@type":"Thing","name":"M 42"},{"@type":"Thing","name":"NGC 1977"}]}</script>\n'
         ),
         body=(
             '<article class="page-text">\n'
@@ -195,6 +206,20 @@ def test_image_body_escapes_the_owner_text_and_lists_no_labels_when_there_are_no
     assert 'alt="M&lt;42&gt; &amp; &quot;friends&quot;, annotated"' in body
     assert "<li>&lt;b&gt;</li>" in body and "<b>" not in body
     assert "Labelled in this photo" not in image_head(BASE, "Sky", _rec(), []).body
+
+
+def test_structured_data_cannot_end_its_script_or_open_markup() -> None:
+    head = image_head(BASE, 'A "Sky" & <more>', _rec(title="</script><b>M 42</b> & co"), ["<i>"])
+    line = next(ln for ln in head.tags.split("\n") if ln.startswith("<script"))
+    inner = line.removeprefix('<script type="application/ld+json">').removesuffix("</script>")
+    assert "<" not in inner and ">" not in inner and "&" not in inner
+    data = json.loads(inner)
+    assert data["name"] == "</script><b>M 42</b> & co"
+    assert data["isPartOf"]["name"] == 'A "Sky" & <more>'
+    assert data["about"] == [{"@type": "Thing", "name": "<i>"}]
+    # No labels, no `about`.
+    bare = image_head(BASE, "Sky", _rec(), []).tags
+    assert '"about"' not in bare
 
 
 def test_image_head_escapes_the_owner_text() -> None:
@@ -578,23 +603,33 @@ def test_sitemap_lists_the_gallery_and_every_published_image_newest_first(
         second = published_image(client, sample_jpeg)
         gone = published_image(client, sample_jpeg)
         (settings.renders_dir / gone["id"] / "annotated.jpg").unlink()
+
+        def picture(image: dict[str, Any]) -> str:
+            # Each page's picture, for image search (#391): the address the gallery gives it.
+            item = client.get(f"/api/gallery/{image['id']}").json()
+            return xml_escape("http://testserver" + item["annotated_preview_url"])
+
         with caplog.at_level(logging.WARNING, logger="app.api.gallery"):
             resp = client.get("/sitemap.xml")
         assert resp.status_code == 200
+        ElementTree.fromstring(resp.text)  # well-formed, namespace and all
         assert resp.headers["content-type"].startswith("application/xml")
         assert resp.headers["cache-control"] == "public, no-cache"
         assert resp.text == (
             '<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+            ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
             "  <url><loc>http://testserver/gallery</loc></url>\n"
             "  <url><loc>http://testserver/catalogues/messier</loc></url>\n"
             "  <url><loc>http://testserver/catalogues/caldwell</loc></url>\n"
             "  <url><loc>http://testserver/catalogues/sharpless</loc></url>\n"
             "  <url><loc>http://testserver/catalogues/barnard</loc></url>\n"
             f"  <url><loc>http://testserver/gallery/{second['id']}</loc>"
-            f"<lastmod>{second['exported_at']}</lastmod></url>\n"
+            f"<lastmod>{second['exported_at']}</lastmod>"
+            f"<image:image><image:loc>{picture(second)}</image:loc></image:image></url>\n"
             f"  <url><loc>http://testserver/gallery/{first['id']}</loc>"
-            f"<lastmod>{first['exported_at']}</lastmod></url>\n"
+            f"<lastmod>{first['exported_at']}</lastmod>"
+            f"<image:image><image:loc>{picture(first)}</image:loc></image:image></url>\n"
             "</urlset>\n"
         )
         assert messages(caplog, "app.api.gallery") == [

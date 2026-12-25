@@ -28,6 +28,17 @@ test('the built shell carries head tags for a published image', async ({ page })
     expect(html).toContain(`<meta property="og:image" content="${origin}/api/gallery/${id}/files/annotated-preview?v=`)
     expect(html).toContain(`<link rel="canonical" href="${origin}/gallery/${id}" />`)
     expect(html).not.toContain('<!--app-head-->')
+    // Structured data (#391): one JSON-LD line that reads, naming the page and its picture.
+    const ld = html.match(/<script type="application\/ld\+json">(.*)<\/script>/)
+    expect(ld).not.toBeNull()
+    const data = JSON.parse(ld![1]!) as { '@type': string; name: string; url: string; contentUrl: string; about?: { name: string }[] }
+    expect([data['@type'], data.name, data.url]).toEqual(['ImageObject', 'Orion', `${origin}/gallery/${id}`])
+    expect(data.contentUrl).toContain(`${origin}/api/gallery/${id}/files/annotated-preview?v=`)
+    expect(data.about?.map((thing) => thing.name)).toContain('M 42')
+    // And the sitemap names the picture beside the page.
+    const sitemap = await (await page.request.get('/sitemap.xml')).text()
+    expect(sitemap).toContain(`<loc>${origin}/gallery/${id}</loc>`)
+    expect(sitemap).toContain(`<image:loc>${origin}/api/gallery/${id}/files/annotated-preview?v=`)
     // The page's own text, in the root the app takes over (#391): for a reader without the app.
     expect(html).toContain('<div id="root"><article class="page-text">')
     expect(html).toContain('<h1>Orion</h1>')
