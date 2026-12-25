@@ -70,7 +70,7 @@ a new one inside the running container and logs every browser out; on a source c
 | Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off, a visitor's Catalogues page lists only the entries that have a published photo | off |
 | Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off hides each catalogue's total and percentage, not the count of photographed entries | on |
 | Show the version to visitors | `"show_version"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Site panel). On, the header shows the version as a link to the project on GitHub. Off, signed-out visitors get neither, and `/api/health` answers them with `"version": null`; the owner still sees it when signed in. A monitor that reads the version from `/api/health` needs it on | on |
-| AI overview: Claude API key | `ANTHROPIC_API_KEY` env, or `"anthropic_api_key"` in `data/config.json`. A secret: never shown again once saved. With it and `"ai_overview_enabled": true`, publishing a photo has its AI overview written (#385); the page that shows overviews to visitors is still being built. Also set on the config page, AI overview panel | none |
+| AI overview: Claude API key | `ANTHROPIC_API_KEY` env, or `"anthropic_api_key"` in `data/config.json`. A secret: never shown again once saved. With it and `"ai_overview_enabled": true`, publishing a photo has its AI overview written. Also set on the config page, AI overview panel | none |
 | AI overview: settings | `"ai_overview_enabled"` (`true`/`false`), `"ai_overview_model"` (a Claude model id), `"ai_overview_web_search"` (`true`/`false`), `"ai_overview_signed_in_only"` (`true`/`false`) and `"ai_overview_monthly_budget_usd"` (0 to 1000) in `data/config.json`, or the config page's AI overview panel; no environment variables. See "The AI overview and Anthropic" below | off, `claude-sonnet-5-6`, on, off, 5 |
 | Data directory | `ASTROCAPTION_DATA_DIR` env | `/data` in the container |
 | Default label style | `"default_style"` object in `data/config.json`, or the config page | built-in defaults (size-relative for the four size fields) |
@@ -196,37 +196,69 @@ The file is re-read whenever it changes, so every setting in it is live without 
 `/api/health` reports any parse error in the file. The key itself is never logged and never
 returned by the API; `GET /api/config` (owner-only) reports only whether one is set.
 
-### The AI overview and Anthropic (in progress, #385)
+### The AI overview and Anthropic
 
-The AI overview of a published photo is being built in parts: the server writes and stores
-overviews, and the pages that show them come next. Its settings are on the config page, in the
-AI overview panel: the switch, the Claude key, the model (listed from your key, with prices),
-web search, whether visitors see overviews, and the monthly budget, with what the month has
-cost so far. The same panel offers to write the overviews of photos that were published before
-you switched it on, naming the likely cost first. When it is switched on (`"ai_overview_enabled": true`
-and a key saved), each photo you publish, and each published photo you export again with
-other labels, has its annotated preview (at most 2048 px) and the list of
-its enabled labels are sent to Anthropic's API to have the overview written. Nothing else
-leaves the server: not the original upload, not the title, not the other settings. It needs a
-Claude API key with credits on the account, and, for web search, web search left allowed in
-the Claude Console (it is unless an administrator switched it off). What it costs is counted
-from Anthropic's own usage figures and held to the monthly budget above.
+An AI overview is a short text about a published photo, written by Anthropic's Claude from
+the picture and its labels: what the labelled objects are and how they relate. Visitors read
+it in the gallery viewer, in a panel beside the photo (a sheet from the bottom on a phone),
+under the line "Written by AI. It may contain mistakes." It is **off by default** and costs
+money on your own Anthropic account.
 
-- Switching it on writes nothing for photos that are already published; only a publish, an
-  export that changes which labels a published photo shows, or your own request does. Exporting
-  such a photo again with a new font or colour alone writes nothing.
-- An overview is written from the labels that are on the published picture. A photo exported
-  before this feature existed whose annotations you edited afterwards has to be exported again
-  first; the panel says how many such photos there are. Photos last exported by a very old
-  version (before the first release, 0.1.0) count among them too.
-- Nothing is written while the public gallery is off, or once the month's budget is spent;
-  what waits is written when the gallery is on again or the next month (UTC) starts.
-- A run that is cut off (a restart mid-run, a dropped connection) is still charged, as an
-  estimate, because Anthropic bills for it.
-- An overview is written from the labels as your last export drew them. A photo exported
-  before this version whose labels you have edited since asks for a new export first.
-- Upgrading migrates the database to schema 12 on start (one new table and one new column;
-  nothing existing is changed). As always, an older version cannot open the migrated database.
+**Switching it on.** Config page, AI overview panel: paste a Claude API key (from the Claude
+Console; the account needs credits), save, pick a model from the list your key offers (each
+with its price), tick "Write AI overviews" and save. The key is stored in `data/config.json`
+and never shown again; with `ANTHROPIC_API_KEY` in the environment the field is locked.
+
+**What is sent to Anthropic, and when.** For each overview: the photo's annotated preview (at
+most 2048 px) and the list of its enabled labels (names, kinds, rough positions, the field's
+position and size). Nothing else leaves the server: not the original upload, not the title,
+not your other settings. An overview is written when
+
+- you publish a photo while the feature is on;
+- you export a published photo again and the export changed *which labels* it shows (a new
+  font or colour alone writes nothing);
+- you ask: **Write the overview**, **Regenerate** or **Retry** in the viewer when signed in,
+  **Retry** on the Images page, or **Write overviews for all published photos** in the panel,
+  which names the count and the likely cost first.
+
+Switching the feature on writes nothing by itself. Visitors can only read; nothing a visitor
+does causes a request to Anthropic.
+
+**What it costs.** In our trial with Claude Sonnet 5.6 an overview cost about $0.03 without
+web search and about $0.28 with it. The panel shows the month's spend, the number of
+overviews and their average. Costs are counted from Anthropic's own usage figures with a price
+table shipped in the app (a release updates it when Anthropic's prices change). The **monthly
+budget** (default $5, calendar month, UTC) is a hard stop: once it is reached nothing new is
+written, what waits is written when the next month starts, and 0 writes nothing. A run that
+is cut off (a restart mid-run, a dropped connection) is still charged, as an estimate,
+because Anthropic bills for it.
+
+**Web search.** On by default: Claude may make up to 4 searches, restricted to NASA, ESA,
+ESO, NOIRLab, Wikipedia, SIMBAD/NED and arXiv, and the overview then ends in a Sources list.
+Links to any other site are dropped. It needs web search left allowed in the Claude Console
+(it is unless an administrator switched it off). Off, overviews are written from the model's
+own knowledge, at about a tenth of the cost.
+
+**Hiding overviews from visitors.** "Hide overviews from visitors" keeps writing them but
+shows them only to you when signed in.
+
+**Good to know.**
+
+- An overview is written from the labels as your last export drew them, since a visitor reads
+  it beside that picture. A photo exported before this feature existed whose annotations you
+  edited afterwards, or one last exported by a version older than 0.1.0, has to be exported
+  again first; the panel says how many such photos there are.
+- Nothing is written while the public gallery is off.
+- When Anthropic refuses the key or the account has no credits, the queue pauses and the
+  Images page and the panel say so. Once the account is fixed, saving a key, a Retry or the
+  queue's own hourly look resumes it.
+- A failed overview is tried once more after 5 minutes, then waits for your Retry.
+- `ANTHROPIC_BASE_URL`, if set in the environment, is honoured by the Anthropic library: every
+  request, with your key, the picture and the labels, then goes to that address instead of
+  Anthropic's. Leave it unset unless you run a proxy you trust.
+- Upgrading from a version before this feature migrates the database to schema 12 on start
+  (two new tables and one new column; nothing existing is changed). As always, an older
+  version cannot open the migrated database.
 
 ## Data directory layout
 

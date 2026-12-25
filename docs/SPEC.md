@@ -1351,7 +1351,8 @@ Public repo. Using GitHub Pro where useful:
   checks required and up to date, linear history, admins included, no force pushes or deletions.
 - **Actions**:
   - `ci.yml` on PR: lint, backend tests, frontend tests, docker build (no push), and a browser
-    smoke test against the built image with a fake nova.
+    smoke test against the built image with a fake nova and a fake Anthropic (`frontend/e2e/fake-anthropic.mjs`,
+    reached through `ANTHROPIC_BASE_URL`; § 5.5's AI overview is driven end to end by `ai-overview.spec.ts`).
   - `release.yml` on tag `v*`: refuse the tag unless it equals the version in `backend/pyproject.toml`,
     `backend/app/__init__.py` and `frontend/package.json` (`make check-version TAG=…`); build and smoke
     the amd64 image (size cap, `/api/health` reports the tag's version); then build amd64 + arm64,

@@ -478,3 +478,20 @@ page's one Save like everything else:
 - How a `ready` text and a newer queued one are held for the same image.
 - Whether the model list is cached, and for how long.
 - Names of modules and of the fixed failure codes.
+
+## Calls made while building part 6 (the builder's, 2026-12-24)
+
+- **The fake Anthropic's streams are derived, not recorded:** `make ai-stream-fixtures` builds
+  them from the two recorded answers, and a test replays each through the SDK to the same
+  overview and charge. Text arrives in deltas with its citations; every other block arrives
+  whole, which the SDK accepts and the writer never reads.
+- **The fake closes its answer with the labels the request sent.** The app rejects an answer
+  that leaves out most of a photo's labels, and the recorded answers are about the Pleiades
+  while the browser suite's photo is Orion. The text a browser test reads is therefore a real
+  answer plus one synthetic list.
+- **The fake refuses what the real API would** (a missing or wrong key, no version header, a
+  body without a model, messages or `stream`), and has checks of its own.
+- **This SDK sends the key as a bearer token**, so that is the header the fake requires.
+- **`ANTHROPIC_BASE_URL` is how the suite reaches the fake.** The SDK reads it in production
+  too, so INSTALL says what it does and to leave it unset.
+- **Seven parts in the end:** 5 was split into the reading panel and the owner's actions (5b).

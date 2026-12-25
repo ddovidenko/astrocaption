@@ -37,6 +37,12 @@ frontend/src/App.tsx ──fetch──▶ /api/images ...           (backend/app
 | `app/watermark.py` | The owner's mark on visitor copies (#303): `stamp` draws one line of text onto a decoded picture in place (only the patch under the mark is touched), `active_watermark` and `watermark_digest` say whether there is one and name it. Outside both renderers; the parity contract does not know it. |
 | `app/public_files.py` | The stamped copies under `renders/<id>/public/`: the two 2048 px previews and the full-size download, each a directory swapped in whole with a `meta.json`. "Exists" is what the gallery asks, "current" what the worker asks. |
 | `app/tile_worker.py` | Background queue that cuts the tiles of published images, one picture at a time: the annotated set from the export and, while `public_plain_zoom` is on, the `plain` set from the original; it removes the plain sets when the setting goes off. With a watermark its queue has two stages, every waiting image's stamped previews before any full-size work, and the tiles are cut from stamped pictures. Holds an `asyncio.Lock` that `POST /images/{id}/export` also takes, so a cut and an export never hold two full-size pictures at once; the lock wakes waiters in order, so a waiting export runs before the rest of the queue. |
+| `app/ai/facts.py`, `prompt.py` | What Claude is told about a photo (#385): the enabled labels as the export drew them (`drawn_facts`, kept in `images.exported_labels_json`), the key that says whether an overview is stale (`labels_key`), and the prompt. |
+| `app/ai/writer.py` | The one place that talks to the Anthropic SDK: sends the annotated preview and the label list, streams the answer, resumes a paused search turn, rejects an answer that is empty or leaves out most labels, and maps every failure to a fixed code and sentence. Reports each response's usage as it goes. |
+| `app/ai/parse.py` | Claude's Markdown and citations → the fixed structure the page draws (headings, paragraphs, lists, links, sources). Only `https` links to the trusted sites survive. |
+| `app/ai/prices.py`, `prices.json`, `budget.py` | The shipped price table (`make ai-prices`), cost of a response from its token and search counts, and the calendar-month (UTC) budget over the `ai_usage` table. |
+| `app/ai/overview_worker.py` | Background queue, one overview at a time, over the `ai_overviews` table (a text and its newest job share a row): what queues a photo (publish, an export with other labels, the owner's request), what holds the queue (feature or gallery off, budget, an account failure), one retry after 5 minutes, charging of cut-off runs, crash recovery. |
+| `app/ai/view.py`, `app/api/ai.py` | What each reader may know: the owner's state per image, the public `ready`/`writing`/`none`; the owner routes (model list, missing count, write-all, status notice). |
 | `app/objects.py` | nova annotations → objects in original pixels; splits star names; stable ids. |
 | `app/catalog/` | OpenNGC-derived `names.json` (CC BY-SA 4.0) adding Messier/Caldwell/common names to NGC/IC designations, and OpenNGC's object types, folded into the kind (galaxy / nebula / cluster) that `ObjectOut.kind` reports. `objects.json` (CDS tables, `CDS-ATTRIBUTION.md`): Sharpless, Barnard, LDN, LBN, PGC ≥ 1′ with positions and sizes, plus a five-row supplement of Messier and Caldwell objects nothing else reports (#302), looked up through the WCS. `collections.json` (OpenNGC, CC BY-SA 4.0, and the same CDS tables; loaded by `collections.py`): the entry lists of Messier, Caldwell, Sharpless and Barnard for the Catalogues section. |
 | `app/wcs.py` | The stored WCS header parsed; TAN+SIP projection both ways, stdlib only. |
@@ -140,6 +146,18 @@ stored job back to Solved without a second upload. It needs the fake to misbehav
 (`POST /_fake/mode` with `success`, `failure` or `timeout`; `GET /_fake/state` reports the mode and
 the upload count) and needs the app's solve deadline to be seconds rather than 15 minutes, so
 uvicorn and the CI container both take their environment from `frontend/e2e/app.env`.
+
+`ai-overview.spec.ts` (#385) needs a second stand-in: `frontend/e2e/fake-anthropic.mjs`, which the
+app reaches through `ANTHROPIC_BASE_URL` (set in `playwright.config.ts` for the local uvicorn and in
+`ci.yml` for the container), so no spec can reach Anthropic. It serves a model list and, for a
+messages request, a stream built from a real recorded answer (`make ai-stream-fixtures` derives
+`backend/tests/fixtures/ai/stream-overview-*.sse` from the recorded JSON; `test_ai_stream_fixtures.py`
+replays them through the SDK and fails while one is stale), closed with a list of the labels the
+request sent, because the app rejects an answer that leaves most of a photo's labels out. Unlike the
+fake nova it refuses what the real API would (no key, no version header, a body without a model,
+messages or `stream`), and `e2e/fake-anthropic.check.mjs` (`npm run test:fakes`, part of `make test`)
+checks the fake itself. `POST /_fake/mode` with `refuse_key` plays a revoked key; the spec resets the
+fake and puts the feature off, the key away and the photo unpublished when it ends.
 
 Every spec imports `test`/`expect` from `frontend/e2e/fixtures.ts` rather than from Playwright:
 two automatic fixtures there fail a test on any uncaught page error and reset the fake nova's mode
