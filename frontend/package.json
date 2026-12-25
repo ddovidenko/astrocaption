@@ -8,6 +8,7 @@
     "build": "tsc --noEmit -p tsconfig.build.json && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:fakes": "node --test e2e/fake-anthropic.check.mjs",
     "lint": "eslint . && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.e2e.json",
     "e2e": "playwright test"
   },

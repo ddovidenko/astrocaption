@@ -141,6 +141,7 @@ test-backend: $(VENV)/.installed
 
 test-frontend: $(NODE_MODULES)
 	$(NPM) test --silent
+	$(NPM) run test:fakes --silent
 
 lint: lint-backend lint-frontend ## ruff + mypy + eslint + tsc --noEmit
 
@@ -220,7 +221,7 @@ record-ai-fixtures: $(VENV)/.installed ## Record real Claude answers into backen
 	@test -n "$(DATA)" -a -n "$(IMAGE)" || { echo "usage: make record-ai-fixtures DATA=<data dir> IMAGE=<image id> [OUT=dir]"; exit 2; }
 	cd backend && .venv/bin/python -m scripts.record_ai_fixtures "$(abspath $(DATA))" "$(IMAGE)" $(if $(OUT),"$(abspath $(OUT))",)
 
-e2e: install ## Browser smoke test: built frontend + uvicorn on a scratch data dir + a fake nova + the Vite dev proxy
+e2e: install ## Browser smoke test: built frontend + uvicorn on a scratch data dir + a fake nova + a fake Anthropic + the Vite dev proxy
 	$(NPM) run build
 	cd frontend && npx playwright install chromium
 	E2E_START_APP=1 E2E_DEV_PROXY=1 $(NPM) run e2e
