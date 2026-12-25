@@ -1176,6 +1176,10 @@ Owner (cookie session):
   overviews are switched off.`
 - `GET /ai/status` (owner) → `{notice}`: what the whole queue waits on that the owner has to
   know of (an account problem, or costs that could not be recorded), as its sentence, or null.
+  The config page is one 680 px column of panels; in a window at least 1200 px wide the
+  panels, the password's included, flow into two balanced columns in the page's own order,
+  down the first and then the second, each panel whole and the password's button under its
+  panel (#397). The unsaved-changes bar stays pinned to the foot, in the middle of the page.
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is
