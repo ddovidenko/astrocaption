@@ -1182,7 +1182,10 @@ Owner (cookie session):
   nothing to save, and the form is unsaved exactly when a save would send something. Its words
   are a status region that stays in the page, empty, so a screen reader announces them when they
   come (#351); when its buttons leave after use, the focus goes back to the field the owner was
-  editing, or to the swatch when the edit was made in a colour picker (#360). A colour picker draws over the bar, never under it. Leaving
+  editing, or to the swatch when the edit was made in a colour picker (#360). While a save
+  runs the two buttons are `aria-disabled`, not `disabled`, and turn a press away: a browser
+  takes the focus off a button as it is disabled, and after a refused save it was left on
+  the page body (#389). A colour picker draws over the bar, never under it. Leaving
   with unsaved changes asks first: a header link, Back or Forward opens an in-page question
   (**Stay**, **Leave without saving**, **Save and leave**, which leaves only if the save
   lands), and closing or reloading the tab gets the browser's own warning. When the question

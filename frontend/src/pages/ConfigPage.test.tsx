@@ -464,8 +464,34 @@ describe('ConfigPage', () => {
       save.focus()
       fireEvent.click(save)
       await screen.findByText('The settings could not be saved.')
-      // The focus comes back in an effect, which can land a moment after the words (#389).
       await waitFor(() => expect(document.activeElement).toBe(save))
+    })
+
+    it('while a save runs the buttons only look disabled, so the focus has nowhere to fall (#389)', async () => {
+      // A browser (and jsdom, at its next frame) takes the focus off a button that becomes
+      // disabled and leaves it on the body: after a refused save it was lost for good.
+      let refuse!: (reason: Error) => void
+      vi.mocked(api.updateConfig).mockReturnValue(new Promise((_, reject) => (refuse = reject)))
+      const { title } = await mount()
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement
+      const discard = screen.getByRole('button', { name: 'Discard' }) as HTMLButtonElement
+      save.focus()
+      fireEvent.click(save)
+      await screen.findByText('Saving…')
+      expect([save.disabled, save.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+      expect([discard.disabled, discard.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+      // Long enough for a frame to pass: the focus is still on the button.
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(document.activeElement).toBe(save)
+      // Pressed again, or Discard, meanwhile: nothing more is sent, nothing is put back.
+      fireEvent.click(save)
+      fireEvent.click(discard)
+      expect(api.updateConfig).toHaveBeenCalledTimes(1)
+      expect(title.value).toBe('New sky')
+      await act(async () => refuse(new ApiError(500, 'The settings could not be saved.')))
+      expect(document.activeElement).toBe(save)
+      expect(save.getAttribute('aria-disabled')).toBe('false')
     })
 
     it('Discard puts every field back and sends nothing', async () => {
