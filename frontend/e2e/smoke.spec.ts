@@ -129,7 +129,7 @@ test('first run: setup, sign in, solve, export, edit, config, sign out', async (
   await expect(page).toHaveURL(/\/config$/)
   await page.getByLabel('Site title').fill('Renamed sky')
   await page.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByText('Saved.')).toBeVisible()
+  await expect(page.getByText('Saved.', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Renamed sky')
 
   // Password change (#43): the changing session stays signed in, and the change is reverted so
