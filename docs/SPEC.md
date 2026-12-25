@@ -528,8 +528,13 @@ photographed and which are still missing.
   past a quarter of the stage's width, or on a flick (faster than 0.4 px/ms over at least
   24 px), it slides off that way and the step is the arrow's: to the left is Next, to the
   right Previous, and the picture stepped to slides in from the other side. Short of that
-  it springs back. A picture that takes more than 0.6 s to arrive finds the old one back in
-  view, waiting as after an arrow, and takes its place without a slide. Where the list ends, or while a step's neighbours are being read, it
+  it springs back. The step is taken once the picture has left, so it is still itself
+  while it goes. Both neighbours are read ahead (their items; the next one's preview too),
+  so the picture stepped to is usually there at once; one that is not leaves the stage
+  empty until it arrives, and the old picture never comes back in its place (#409: that
+  looked like a step onto the same picture). While any picture is opening, the viewer's
+  canvas, which may still hold the last one, is out of sight and the stand-in preview
+  shows. Where the list ends, or while a step's neighbours are being read, it
   follows by three tenths of the finger's travel and springs back. The first 10 px are a
   tap's wobble. A second finger ends the swipe (it is a pinch, the picture's), and a
   zoomed-in picture is never swiped: the finger pans it. So that a swipe has nothing to

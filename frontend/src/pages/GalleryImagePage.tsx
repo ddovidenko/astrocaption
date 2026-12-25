@@ -114,6 +114,9 @@ export default function GalleryImagePage({
   // Kept here and not in the history entry: only the step just taken is passed over. A reload,
   // or Back to a picture unpublished since, says that it is not published.
   const stepping = useRef<Step | null>(null)
+  // The neighbours as last read ahead: a step to one of them shows it at once, without
+  // waiting for it to be read again (it still is, and what comes back takes its place).
+  const ahead = useRef(new Map<string, GalleryItem>())
   const [item, setItem] = useState<GalleryItem | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Above the per-image part on purpose: the choice outlives a change of picture.
@@ -285,16 +288,24 @@ export default function GalleryImagePage({
         .then((found) => {
           if (cancelled) return
           setAround({ of: `${id} ${search}`, found })
-          if (found.next === null) return
-          // The likeliest next thing a visitor asks for: have its previews in the browser's
-          // cache by then. Only a head start, so a failure here is nobody's concern.
-          api
-            .galleryImage(found.next)
-            .then((ahead) => {
-              if (cancelled) return
-              headStart(ahead)
-            })
-            .catch(() => {})
+          // Both neighbours are read ahead, so that a step shows the picture at once (#409).
+          // The next one is the likeliest a visitor asks for: its previews are fetched into
+          // the browser's cache as well. Only a head start, so a failure is nobody's concern.
+          const known = ahead.current
+          for (const other of [...known.keys()]) {
+            if (other !== found.next && other !== found.previous) known.delete(other)
+          }
+          for (const other of [found.next, found.previous]) {
+            if (other === null) continue
+            api
+              .galleryImage(other)
+              .then((got) => {
+                if (cancelled) return
+                known.set(other, got)
+                if (other === found.next) headStart(got)
+              })
+              .catch(() => {})
+          }
         })
         .catch((err: unknown) => {
           if (cancelled) return
@@ -556,12 +567,23 @@ export default function GalleryImagePage({
     stepping.current = { to: other, from: id, side }
     void navigate(pictureAt(other), { replace: true })
   }
+  /** The same by a swipe: the photo has slid away, and one that was read ahead is shown at
+   *  once, to slide in without a wait (#409). */
+  function swipeStep(side: Side) {
+    const other = neighbours?.[side]
+    const got = other ? ahead.current.get(other) : undefined
+    if (got) {
+      landed(got)
+      setError(null)
+    }
+    step(side)
+  }
   const swipes = useSwipes({
     whole,
     shown: item?.id ?? null,
     route: id,
     hasStep: (side) => Boolean(neighbours?.[side]),
-    onStep: step,
+    onStep: swipeStep,
     canOpen: hasOverview && !reading,
     onOpen: () => setOverviewOpen(true),
     onClose: closeOverview,
@@ -704,7 +726,9 @@ export default function GalleryImagePage({
       onFocus={(e: FocusEvent) => setFocused(keyboardFocused(e.target))}
       onBlur={() => setFocused(false)}
     >
-      <div className="viewer-stage">
+      {/* `opening`: the viewer still holds the last picture, or nothing; the stand-in below
+          is what there is to see (#409). */}
+      <div className={noPicture ? 'viewer-stage opening' : 'viewer-stage'}>
         {/* Under the viewer until it has drawn: while its code and the previews load, and for
             good if the code never arrives. */}
         {noPicture && <img className="viewer-fallback" src={item.annotated_preview_url} alt="" />}
