@@ -687,7 +687,7 @@ describe('ImagesPage gallery copies (#333)', () => {
     vi.mocked(api.image).mockResolvedValue(failed('a'))
     mount()
     await tick(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry gallery copies' }))
     await tick(0)
     expect(screen.getByText(PREPARING)).toBeTruthy()
     expect(notice()).toBeNull()
@@ -782,6 +782,18 @@ describe('ImagesPage AI overview line and notice (#385)', () => {
     expect(within(p).queryByRole('button')).toBeNull()
   })
 
+  it('names its Retry apart from the gallery copies one for a screen reader', async () => {
+    const both = image('a', { ...published, gallery: { state: 'failed', effect: 'no_zoom' }, overview: ov('failed', { failure: NO_TEXT }) })
+    vi.mocked(api.listImages).mockResolvedValue({ items: [both], next: null })
+    mount()
+    await tick(0)
+    const copies = screen.getByRole('button', { name: 'Retry gallery copies' })
+    const overview = screen.getByRole('button', { name: 'Retry AI overview' })
+    expect(copies).not.toBe(overview)
+    expect(copies.textContent).toBe('Retry')
+    expect(overview.textContent).toBe('Retry')
+  })
+
   it('says why one failed, as an error, and Retry asks for it again and refreshes', async () => {
     vi.mocked(api.listImages)
       .mockResolvedValueOnce({ items: [withOverview('a', ov('failed', { failure: NO_TEXT }))], next: null })
@@ -791,7 +803,7 @@ describe('ImagesPage AI overview line and notice (#385)', () => {
     await tick(0)
     const p = screen.getByText(`AI overview could not be written: ${NO_TEXT}`).closest('p')!
     expect(p.className).toBe('gallery-copies error')
-    fireEvent.click(within(p).getByRole('button', { name: 'Retry' }))
+    fireEvent.click(within(p).getByRole('button', { name: 'Retry AI overview' }))
     await tick(0)
     expect(api.requestOverview).toHaveBeenCalledTimes(1)
     expect(api.requestOverview).toHaveBeenCalledWith('a')
@@ -803,7 +815,7 @@ describe('ImagesPage AI overview line and notice (#385)', () => {
     vi.mocked(api.requestOverview).mockRejectedValue(new ApiError(409, "This month's AI overview budget is spent."))
     mount()
     await tick(0)
-    fireEvent.click(within(line()!.closest('p')!).getByRole('button', { name: 'Retry' }))
+    fireEvent.click(within(line()!.closest('p')!).getByRole('button', { name: 'Retry AI overview' }))
     await tick(0)
     expect(screen.getByText("This month's AI overview budget is spent.")).toBeTruthy()
   })
@@ -899,7 +911,7 @@ describe('ImagesPage AI overview line and notice (#385)', () => {
     await tick(0)
     expect(aiNotice()).not.toBeNull()
     standing = null
-    fireEvent.click(within(line()!.closest('p')!).getByRole('button', { name: 'Retry' }))
+    fireEvent.click(within(line()!.closest('p')!).getByRole('button', { name: 'Retry AI overview' }))
     await tick(0)
     // The notice is read after the refresh's config answer, on its own: one more turn.
     await tick(0)
@@ -924,7 +936,7 @@ describe('ImagesPage AI overview: presses and readings in order (#385)', () => {
     vi.mocked(api.requestOverview).mockReturnValue(new Promise(() => {}))
     mount()
     await tick(0)
-    const retry = () => within(screen.getByText(/^AI overview could not/).closest('p')!).getByRole('button', { name: 'Retry' }) as HTMLButtonElement
+    const retry = () => within(screen.getByText(/^AI overview could not/).closest('p')!).getByRole('button', { name: 'Retry AI overview' }) as HTMLButtonElement
     fireEvent.click(retry())
     expect(retry().disabled).toBe(true)
     fireEvent.click(retry())
@@ -942,7 +954,7 @@ describe('ImagesPage AI overview: presses and readings in order (#385)', () => {
     mount()
     await tick(0)
     // A card action refreshes, which reads the notice again: that newer reading says none.
-    fireEvent.click(within(screen.getByText(/^AI overview could not/).closest('p')!).getByRole('button', { name: 'Retry' }))
+    fireEvent.click(within(screen.getByText(/^AI overview could not/).closest('p')!).getByRole('button', { name: 'Retry AI overview' }))
     await tick(0)
     await tick(0)
     expect(vi.mocked(api.aiStatus).mock.calls.length).toBeGreaterThan(1)

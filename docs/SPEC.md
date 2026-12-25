@@ -402,7 +402,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   "AI overview queued. " and the sentence it waits on (next month's budget, the public
   gallery being off), or, as an error with **Retry**, "AI overview could not be written: "
   and the reason. A ready overview, none, and a photo the feature does not cover say
-  nothing. Retry sends `POST /images/{id}/overview`; a refusal is the card's error. The
+  nothing. Retry sends `POST /images/{id}/overview`; a refusal is the card's error. A card
+  can show both Retry buttons, so each has a spoken name that says which ("Retry gallery
+  copies", "Retry AI overview") while the visible word stays Retry. The
   3-second poll also follows a card whose overview is being written or queued with nothing
   holding it, and not one that waits on a reason. What stops the whole queue (`GET
   /ai/status`: no credits, a refused key) heads the page as "AI overviews are paused. " and

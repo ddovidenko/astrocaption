@@ -757,7 +757,7 @@ export function ImageCard({
           <p className={copies.failed ? 'gallery-copies error' : 'gallery-copies meta'} title={copies.failed ? SERVER_LOG_HINT : undefined}>
             <span>{copies.text}</span>
             {copies.failed && (
-              <button type="button" className="secondary" onClick={retryCopies} disabled={working}>
+              <button type="button" className="secondary" onClick={retryCopies} disabled={working} aria-label="Retry gallery copies">
                 Retry
               </button>
             )}
@@ -766,10 +766,11 @@ export function ImageCard({
         {overview && (
           // The photo's AI overview (#385), in the manner of the copies line above: on its way
           // is quiet, failed is an error with the reason and a way to try again.
+          // A card can carry both Retry buttons, so each has a spoken name that says which.
           <p className={overview.failed ? 'gallery-copies error' : 'gallery-copies meta'}>
             <span>{overview.text}</span>
             {overview.failed && (
-              <button type="button" className="secondary" onClick={retryOverview} disabled={working}>
+              <button type="button" className="secondary" onClick={retryOverview} disabled={working} aria-label="Retry AI overview">
                 Retry
               </button>
             )}

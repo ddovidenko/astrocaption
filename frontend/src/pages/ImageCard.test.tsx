@@ -269,14 +269,14 @@ describe('ImageCard gallery copies (#333)', () => {
   it('says nothing of the copies of an image that is not published, whatever state it carries (#355)', () => {
     renderCard(image({ ...exported, published: false, gallery: { state: 'failed', effect: 'hidden' } }))
     expect(document.querySelector('.gallery-copies')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retry gallery copies' })).toBeNull()
   })
 
   it('says quietly that the copies are being made, with nothing to press', () => {
     renderCard(image({ ...published, gallery: { state: 'preparing', effect: 'no_zoom' } }))
     const line = screen.getByText('Preparing the gallery copies…')
     expect(line.closest('p')?.className).toBe('gallery-copies meta')
-    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retry gallery copies' })).toBeNull()
   })
 
   it('says what visitors lack when the copies could not be made, and Retry asks again', async () => {
@@ -287,20 +287,20 @@ describe('ImageCard gallery copies (#333)', () => {
     expect(line?.className).toBe('gallery-copies error')
     expect(line?.getAttribute('title')).toBe('The server log has the details.')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry gallery copies' }))
     expect(api.galleryRetry).toHaveBeenCalledExactlyOnceWith('img-1')
-    expect((screen.getByRole('button', { name: 'Retry' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Retry gallery copies' }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Unpublish' }) as HTMLButtonElement).disabled).toBe(true)
     expect(onChange).not.toHaveBeenCalled()
     done(image(published))
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Retry' }) as HTMLButtonElement).disabled).toBe(false))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Retry gallery copies' }) as HTMLButtonElement).disabled).toBe(false))
   })
 
   it('shows the sentence of a refused retry on the card', async () => {
     vi.mocked(api.galleryRetry).mockRejectedValue(new ApiError(409, 'Publish the image first.'))
     renderCard(image({ ...published, gallery: { state: 'failed', effect: 'no_zoom' } }))
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry gallery copies' }))
     expect(await screen.findByText('Publish the image first.')).toBeTruthy()
   })
 
