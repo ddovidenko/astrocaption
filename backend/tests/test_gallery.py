@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import logging
+import os
 import shutil
 import threading
 import time
@@ -456,6 +457,24 @@ def test_an_export_of_a_published_image_recuts(
     meta = wait_for_tiles(client, settings, image["id"])
     assert meta.source != first.source
     assert meta.width == again.json()["width"] == image["width"] // 2
+
+
+def test_a_new_export_is_never_as_old_as_the_one_it_replaces(
+    client: TestClient, settings: Settings, sample_jpeg: Path
+) -> None:
+    # A coarse file-system clock gave two exports in a row the same modification time, which
+    # with the same one-second stamp left the old tiles looking current (#418).
+    image = exported_image(client, sample_jpeg)
+    set_published(client, image["id"], True)
+    first = wait_for_tiles(client, settings, image["id"])
+    final = settings.renders_dir / image["id"] / "annotated.jpg"
+    ahead = final.stat().st_mtime_ns + 5_000_000_000  # the clock "stands still" for the next one
+    os.utime(final, ns=(ahead, ahead))
+    again = client.post(f"/api/images/{image['id']}/export", json={"scale": 0.5})
+    assert again.status_code == 200, again.text
+    assert final.stat().st_mtime_ns > ahead
+    meta = wait_for_tiles(client, settings, image["id"])
+    assert meta.source != first.source and meta.width == image["width"] // 2
 
 
 def test_an_export_of_an_unpublished_image_cuts_nothing(

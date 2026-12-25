@@ -190,7 +190,7 @@ export default function AiOverviewPanel({
             />
           </label>
           {keySet && (
-            <button type="button" className="secondary" ref={removeButtonRef} disabled={busy} onClick={onRemoveKey}>
+            <button type="button" className="secondary" ref={removeButtonRef} aria-disabled={busy} onClick={onRemoveKey}>
               Remove Claude key
             </button>
           )}

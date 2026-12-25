@@ -566,6 +566,33 @@ describe('ConfigPage', () => {
       await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Key')))
     })
 
+    it('while a key is being removed its button only looks disabled, and keeps the focus (#418)', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
+      await mount()
+      let land!: (got: typeof config) => void
+      let refuse!: (reason: Error) => void
+      vi.mocked(api.updateConfig).mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)))
+      const remove = screen.getByRole('button', { name: 'Remove key' }) as HTMLButtonElement
+      remove.focus()
+      fireEvent.click(remove)
+      await screen.findByText('Saving…')
+      expect([remove.disabled, remove.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+      await new Promise((resolve) => setTimeout(resolve, 60)) // a frame passes
+      expect(document.activeElement).toBe(remove)
+      fireEvent.click(remove) // pressed again meanwhile: nothing more is sent
+      expect(api.updateConfig).toHaveBeenCalledTimes(1)
+      // Refused: the focus is where it was, on the button.
+      await act(async () => refuse(new ApiError(500, 'The key could not be removed.')))
+      expect(document.activeElement).toBe(remove)
+      // Removed, after a wait of several frames: the button leaves and the Key field has it.
+      vi.mocked(api.updateConfig).mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+      fireEvent.click(remove)
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      await act(async () => land({ ...config, nova_api_key_set: false }))
+      await screen.findByText('Key removed.')
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Key')))
+    })
+
     it('Remove key pressed without taking the focus (a touch, Safari) does not move it (#360)', async () => {
       vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
       await mount()

@@ -174,7 +174,10 @@ describe('the AI overview panel: its fields', () => {
 
   it('holds its buttons while a save is in flight', () => {
     show({ config: withKey, busy: true })
-    expect((screen.getByRole('button', { name: 'Remove Claude key' }) as HTMLButtonElement).disabled).toBe(true)
+    // It only looks disabled (the page turns the press away): a button that is really
+    // disabled loses the keyboard's focus to the page body (#389, #418).
+    const remove = screen.getByRole('button', { name: 'Remove Claude key' }) as HTMLButtonElement
+    expect([remove.disabled, remove.getAttribute('aria-disabled')]).toEqual([false, 'true'])
   })
 })
 
