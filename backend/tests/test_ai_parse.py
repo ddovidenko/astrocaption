@@ -140,6 +140,48 @@ def test_a_citation_marker_survives_inside_bold_and_at_a_block_edge() -> None:
     ]
 
 
+def cite_at(doc: ParsedOverview) -> list[tuple[str, list[str]]]:
+    """Each block's kind and its spans, a citation shown as "[n]"."""
+    return [
+        (b.type, [f"[{x.cite}]" if x.cite is not None else x.text for x in b.spans])
+        for b in doc.blocks
+    ]
+
+
+def test_a_citation_stays_with_the_words_it_cites_not_the_next_paragraph() -> None:
+    src = ((f"{W}X", "X"),)
+    # The cited text ends in a blank line: the marker ends its paragraph, not the next one.
+    doc = parse([Piece("First fact.\n\n", src), Piece("Second fact.")])
+    assert cite_at(doc) == [("paragraph", ["First fact.", "[1]"]), ("paragraph", ["Second fact."])]
+    # It ends in a heading: the marker is on the prose before the heading, not in it and not
+    # on what follows.
+    doc = parse([Piece("First fact.\n\n## Next\n", src), Piece("Second fact.")])
+    assert cite_at(doc) == [
+        ("paragraph", ["First fact.", "[1]"]),
+        ("heading", ["Next"]),
+        ("paragraph", ["Second fact."]),
+    ]
+    # Only a heading to cite: it stays where it was.
+    doc = parse([Piece("## Title\n", src), Piece("Text.")])
+    assert cite_at(doc)[0] == ("heading", ["Title", "[1]"])
+    # A list item is prose too.
+    doc = parse([Piece("- one\n- two\n\n", src), Piece("After.")])
+    assert [[x.cite for x in item] for item in doc.blocks[0].items] == [[None], [None, 1]]
+
+
+def test_a_line_of_digits_is_text_not_a_citation_line() -> None:
+    doc = parse([Piece("The year was\n1990", ((f"{W}X", "X"),)), Piece("\nand on.")])
+    assert doc.plain_text() == "The year was 1990 and on."
+    assert cite_at(doc) == [("paragraph", ["The year was 1990", "[1]", " and on."])]
+
+
+def test_a_long_run_of_one_character_pieces_does_not_add_up() -> None:
+    started = time.perf_counter()
+    doc = one("!" * 400_000)
+    assert time.perf_counter() - started < 1.0
+    assert doc.plain_text() == "!" * 400_000 and len(doc.blocks[0].spans) == 1
+
+
 def test_a_citation_that_lands_inside_a_link_or_an_image_moves_after_it() -> None:
     cite = ((f"{W}X", "X"),)
     doc = parse([Piece("See [the Pleiades", cite), Piece(f" cluster]({W}Pleiades) and ![a", cite)])

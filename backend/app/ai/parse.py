@@ -164,11 +164,20 @@ def _inline(
     em: bool = False,
 ) -> list[Span]:
     spans: list[Span] = []
+    # Plain text is collected and joined once: appended to the last span piece by piece, a
+    # long run of one-character pieces ("!!!!…") took quadratic time on the event loop.
+    held: list[str] = []
 
     def plain(piece: str) -> None:
-        _add(spans, Span(text=piece, strong=strong, em=em))
+        held.append(piece)
+
+    def settle() -> None:
+        if held:
+            _add(spans, Span(text="".join(held), strong=strong, em=em))
+            held.clear()
 
     def cites(numbers: list[int]) -> None:
+        settle()
         for number in numbers:
             if number in urls:
                 spans.append(
@@ -204,6 +213,7 @@ def _inline(
                 label, url, end = link
                 label, cited = _without_markers(label.replace("*", ""))
                 if is_trusted(url):
+                    settle()
                     spans.append(Span(text=label, strong=strong, em=em, href=url))
                 else:
                     plain(label)
@@ -213,6 +223,7 @@ def _inline(
         if ch == "*" and not strong and text.startswith("**", i):
             end = _closer(text, i, "**")
             if end > 0:
+                settle()
                 for span in _inline(text[i + 2 : end], urls, budget, strong=True, em=em):
                     _add(spans, span)
                 i = end + 2
@@ -223,6 +234,7 @@ def _inline(
         if ch == "*" and not em and not text.startswith("**", i):
             end = _closer(text, i, "*")
             if end > 0 and not text.startswith("**", end):
+                settle()
                 for span in _inline(text[i + 1 : end], urls, budget, strong=strong, em=True):
                     _add(spans, span)
                 i = end + 1
@@ -233,6 +245,7 @@ def _inline(
             j += 1
         plain(text[i:j])
         i = j
+    settle()
     return spans
 
 
@@ -252,7 +265,7 @@ def _blocks(text: str, urls: dict[int, str]) -> list[Block]:
 
     for raw in text.splitlines():
         line = raw.strip()
-        if not line.strip(_OPEN + _CLOSE + "0123456789") and _OPEN in line and (paragraph or items):
+        if line and not _MARKER.sub("", line) and (paragraph or items):
             # A line of citation markers alone belongs to the text before it.
             (paragraph if paragraph else items)[-1] += line
             continue
@@ -273,13 +286,31 @@ def _blocks(text: str, urls: dict[int, str]) -> list[Block]:
     return [block for block in blocks if block.spans or block.items]
 
 
+def _cited(text: str, markers: str) -> str:
+    """``text`` with its citation markers where the cited words end. That is the end of the
+    text, unless it ends in blank lines or a heading: put there, the markers would open the
+    next paragraph or sit in the heading, so they go to the end of the last line of prose
+    before those. A text with no prose at all keeps them on its last line that has anything
+    (its heading), and never hands them to the text that follows."""
+    if not markers:
+        return text
+    lines = text.split("\n")
+    filled = [at for at, line in enumerate(lines) if line.strip()]
+    prose = [at for at in filled if not _HEADING.fullmatch(lines[at].strip())]
+    at = prose[-1] if prose else filled[-1] if filled else len(lines) - 1
+    if at == len(lines) - 1:
+        return text + markers  # the common case, trailing spaces and all
+    lines[at] = lines[at].rstrip() + markers
+    return "\n".join(lines)
+
+
 def parse(pieces: Sequence[Piece]) -> ParsedOverview:
     """The answer's text blocks, in order, as the structure the page draws. Never raises."""
     numbers: dict[str, int] = {}
     sources: list[Source] = []
     parts: list[str] = []
     for piece in pieces:
-        parts.append(piece.text.replace(_OPEN, "").replace(_CLOSE, ""))
+        text = piece.text.replace(_OPEN, "").replace(_CLOSE, "")
         cited: list[int] = []
         for url, title in piece.citations:
             if not is_trusted(url):
@@ -289,6 +320,6 @@ def parse(pieces: Sequence[Piece]) -> ParsedOverview:
                 sources.append(Source(n=numbers[url], url=url, title=title or url))
             if numbers[url] not in cited:
                 cited.append(numbers[url])
-        parts.extend(f"{_OPEN}{n}{_CLOSE}" for n in cited)
+        parts.append(_cited(text, "".join(f"{_OPEN}{n}{_CLOSE}" for n in cited)))
     urls = {n: url for url, n in numbers.items()}
     return ParsedOverview(blocks=_blocks("".join(parts), urls), sources=sources)

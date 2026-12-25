@@ -214,6 +214,16 @@ def _code_for(exc: anthropic.APIError) -> FailureCode:
     """The fixed code for an SDK error, most specific first. "No credits" and "web search
     disabled" have no class or code of their own in the API, so they are known by a phrase;
     a rewording lands in ``other``, which is safe."""
+    said = ""
+    if isinstance(exc, anthropic.APIStatusError):
+        said = (exc.api_message or exc.message or "").lower()
+    # Before the status classes: "web search is not enabled" answered with a 403 is still
+    # the Console setting, not a refused key (#392).
+    if (
+        isinstance(exc, anthropic.BadRequestError | anthropic.PermissionDeniedError)
+        and "web search" in said
+    ):
+        return "search_disabled"
     if isinstance(exc, anthropic.AuthenticationError | anthropic.PermissionDeniedError):
         return "key_refused"
     if isinstance(exc, anthropic.NotFoundError):
@@ -221,11 +231,8 @@ def _code_for(exc: anthropic.APIError) -> FailureCode:
     if isinstance(exc, anthropic.RateLimitError):
         return "rate_limited"
     if isinstance(exc, anthropic.APIStatusError):
-        said = (exc.api_message or exc.message or "").lower()
         if exc.status_code == 402 or exc.type == "billing_error" or "credit balance" in said:
             return "no_credits"
-        if isinstance(exc, anthropic.BadRequestError) and "web search" in said:
-            return "search_disabled"
         return "other"
     if isinstance(exc, anthropic.APIConnectionError):  # includes the SDK's own timeout
         return "unreachable"
@@ -290,7 +297,13 @@ def _judge(message: Message, facts: Sequence[LabelFact]) -> Written:
     if not prose.strip():
         log.warning("AI overview failed: empty (stop reason %s)", message.stop_reason)
         raise OverviewFailure("empty")
-    missing = [fact.name for fact in facts if not _names(fact.name, prose)]
+    # A name the owner wrote with paired asterisks reads as emphasis, and the prose then has
+    # it without them (#392).
+    missing = [
+        fact.name
+        for fact in facts
+        if not (_names(fact.name, prose) or _names(fact.name.replace("*", ""), prose))
+    ]
     if (len(facts) - len(missing)) * 2 < len(facts):
         log.warning(
             "AI overview failed: incomplete (%d of %d labels are not named: %s)",
@@ -352,7 +365,7 @@ class ClaudeWriter:
             partial.append((usage, exact))
 
         try:
-            async with asyncio.timeout(self._deadline):
+            async with asyncio.timeout(self._deadline) as deadline:
                 return await self._run(key, request, on_usage, progress)
         except asyncio.CancelledError:
             # Stopped from outside (the worker shutting down). The cancellation goes on; the
@@ -362,9 +375,15 @@ class ClaudeWriter:
             raise
         except OverviewFailure:
             raise
-        except TimeoutError:
-            code: FailureCode = "timed_out"
-            log.warning("AI overview failed: %s after %g s", code, self._deadline)
+        except TimeoutError as exc:
+            code: FailureCode
+            if deadline.expired():
+                code = "timed_out"
+                log.warning("AI overview failed: %s after %g s", code, self._deadline)
+            else:
+                # A timeout from inside one request (a socket's), not the overall deadline.
+                code = "unreachable"
+                log.warning("AI overview failed: %s (a request timed out)", code, exc_info=exc)
         except NotAStream as exc:
             code = "unreachable"
             log.warning("AI overview failed: %s (the reply was no stream)", code, exc_info=exc)
