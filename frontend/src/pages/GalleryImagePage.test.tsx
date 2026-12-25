@@ -1723,6 +1723,49 @@ describe('finger swipes (#405)', () => {
     expect(panel()).toBeNull()
   })
 
+  it('a fingertip that rolls a pixel down as it lands on the text still reads on', async () => {
+    media()
+    await open(withText)
+    key('o')
+    const text = screen.getByTestId('overview-body')
+    touch('touchStart', text, fingers([200, 600]))
+    const wobble = createEvent.touchMove(text, { ...fingers([200, 601]), cancelable: true })
+    fireEvent(text, wobble)
+    expect(wobble.defaultPrevented).toBe(false) // the browser's to scroll yet
+    const up = createEvent.touchMove(text, { ...fingers([200, 540]), cancelable: true })
+    fireEvent(text, up)
+    expect(up.defaultPrevented).toBe(false)
+    touch('touchEnd', text, fingers())
+    expect(panel()!.style.transform).toBe('')
+  })
+
+  it('a photo swiped away comes back if the next one is slow, and can be swiped again', async () => {
+    media({ motion: true })
+    await at('/gallery/b')
+    vi.mocked(api.galleryImage).mockReturnValue(new Promise(() => {})) // never answers
+    swipe(photo(), [600, 300], [560, 300], [200, 300])
+    expect(where()).toBe('/gallery/a')
+    expect(stage().style.transform).toBe('translateX(-100%)')
+    await waitFor(() => expect(stage().style.transform).toBe(''))
+    touch('touchStart', photo(), fingers([600, 300]))
+    touch('touchMove', photo(), fingers([500, 300]))
+    expect(stage().style.transform).toBe('translateX(-30px)') // nowhere known to step to yet
+    touch('touchEnd', photo(), fingers())
+  })
+
+  it('a swipe begun on the stand-in preview ends although the preview has left the page', async () => {
+    media()
+    await open()
+    const preview = document.querySelector('.viewer-fallback')!
+    touch('touchStart', preview, fingers([600, 300]))
+    touch('touchMove', preview, fingers([400, 300]))
+    expect(stage().style.transform).toBe('translateX(-60px)')
+    act(() => seen.props!.onZoom({ share: 0.3, atMin: true, atMax: false }))
+    expect(preview.isConnected).toBe(false)
+    touch('touchEnd', preview, fingers())
+    expect(stage().style.transform).toBe('')
+  })
+
   it('at the side the panel is not swiped away', async () => {
     media({ sheet: false })
     await open(withText)

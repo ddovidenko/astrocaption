@@ -13,6 +13,12 @@ export const OPEN_MIN = 48
 export const RESIST = 0.3
 /** How long the photo or the sheet takes to finish what the finger began. */
 export const SETTLE_MS = 200
+/** On the sheet a finger must have gone this far before its swipe is read: less is a fingertip
+ *  rolling as it lands, and the text is still the browser's to scroll. */
+export const SHEET_SLOP = 4
+/** How long a photo swiped away stays away while the next one is on its way. After that it
+ *  comes back and waits in view, as it does after a press on an arrow. */
+export const PATIENCE_MS = 600
 /** The speed is read over the gesture's last stretch: a finger that stops before lifting has none. */
 const SPEED_WINDOW_MS = 100
 /** Where the overview is a sheet under the photo, as styles.css has it. */
@@ -84,6 +90,9 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
   // A step made by a swipe that has not landed yet: the photo has slid away, and the next one
   // slides in from the other side when it arrives. `left`: the address has moved on since.
   const slide = useRef<{ from: string; side: Side; left: boolean } | null>(null)
+  const patience = useRef(0)
+  // Takes the listeners off the element the finger came down on.
+  const unbind = useRef<(() => void) | null>(null)
   // What each of the two is on its way to finishing: the photo's settling must not take the
   // sheet's closing with it, nor the other way round.
   const timers = useRef(new Map<HTMLElement, number>())
@@ -149,9 +158,9 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
     const dx = touch.clientX - h.x
     const dy = touch.clientY - h.y
     if (h.gesture === null) {
-      // On the sheet the first move decides: a browser that has begun to scroll the text
-      // cannot be stopped afterwards. The photo has no scrolling to race with.
-      if (h.zone === 'stage' && Math.max(Math.abs(dx), Math.abs(dy)) < SLOP) return
+      // On the sheet almost the first move decides: a browser that has begun to scroll the
+      // text cannot be stopped afterwards. The photo has no scrolling to race with.
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < (h.zone === 'stage' ? SLOP : SHEET_SLOP)) return
       h.gesture = gestureFor(h.zone, dx, dy, asSheet(), opts.canOpen)
       if (h.gesture === null || (h.zone !== 'stage' && !e.cancelable)) return void (held.current = null)
     }
@@ -198,6 +207,15 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
       slide.current = { from: opts.shown ?? '', side, left: false }
       // Without motion the photo goes back to rest and the step is the arrow's.
       settle(el, still() ? '' : `translateX(${way * 100}%)`)
+      window.clearTimeout(patience.current)
+      patience.current = window.setTimeout(() => {
+        // Still on its way (a slow connection): the photo comes back, and the next one will
+        // simply take its place, as after an arrow.
+        if (!slide.current) return
+        slide.current = null
+        const back = stage()
+        if (back) settle(back, '')
+      }, PATIENCE_MS)
       opts.onStep(side)
     } else if (h.gesture === 'close') {
       const el = panel()
@@ -212,21 +230,44 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
   useEffect(() => {
     if (!root) return
     const pending = timers.current
-    const onStart = (e: TouchEvent) => start(e)
+    const release = () => {
+      unbind.current?.()
+      unbind.current = null
+    }
     const onMove = (e: TouchEvent) => move(e)
-    const onEnd = (e: TouchEvent) => end(e)
-    const onCancel = () => drop()
+    const onEnd = (e: TouchEvent) => {
+      // Fingers may remain (one of two lifted): the gesture was dropped when the second landed.
+      if (e.touches.length === 0) release()
+      end(e)
+    }
+    const onCancel = () => {
+      release()
+      drop()
+    }
+    const onStart = (e: TouchEvent) => {
+      release()
+      start(e)
+      const target = e.target
+      if (!held.current || !(target instanceof Element)) return
+      // The rest of a touch goes to the element it began on, and reaches the viewer only by
+      // bubbling: not at all once that element has left the page (the preview that stands in
+      // until the viewer has drawn). So the rest is listened for there.
+      target.addEventListener('touchmove', onMove as EventListener, { passive: false })
+      target.addEventListener('touchend', onEnd as EventListener)
+      target.addEventListener('touchcancel', onCancel)
+      unbind.current = () => {
+        target.removeEventListener('touchmove', onMove as EventListener)
+        target.removeEventListener('touchend', onEnd as EventListener)
+        target.removeEventListener('touchcancel', onCancel)
+      }
+    }
     root.addEventListener('touchstart', onStart, { passive: true })
-    root.addEventListener('touchmove', onMove, { passive: false })
-    root.addEventListener('touchend', onEnd)
-    root.addEventListener('touchcancel', onCancel)
     return () => {
       root.removeEventListener('touchstart', onStart)
-      root.removeEventListener('touchmove', onMove)
-      root.removeEventListener('touchend', onEnd)
-      root.removeEventListener('touchcancel', onCancel)
+      release()
       pending.forEach((id) => window.clearTimeout(id))
       pending.clear()
+      window.clearTimeout(patience.current)
       held.current = null
       slide.current = null
     }
@@ -241,6 +282,7 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
     if (!s || !el) return
     if (opts.shown !== null && opts.shown !== s.from) {
       slide.current = null
+      window.clearTimeout(patience.current)
       if (still()) return settle(el, '')
       halt(el)
       el.style.transition = 'none'
@@ -251,6 +293,7 @@ export function useSwipes(opts: SwipeOptions): (el: HTMLElement | null) => void 
       s.left = true
     } else if (s.left) {
       slide.current = null
+      window.clearTimeout(patience.current)
       settle(el, '')
     }
   })

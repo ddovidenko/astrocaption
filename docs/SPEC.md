@@ -510,7 +510,8 @@ photographed and which are still missing.
   past a quarter of the stage's width, or on a flick (faster than 0.4 px/ms over at least
   24 px), it slides off that way and the step is the arrow's: to the left is Next, to the
   right Previous, and the picture stepped to slides in from the other side. Short of that
-  it springs back. Where the list ends, or while a step's neighbours are being read, it
+  it springs back. A picture that takes more than 0.6 s to arrive finds the old one back in
+  view, waiting as after an arrow, and takes its place without a slide. Where the list ends, or while a step's neighbours are being read, it
   follows by three tenths of the finger's travel and springs back. The first 10 px are a
   tap's wobble. A second finger ends the swipe (it is a pinch, the picture's), and a
   zoomed-in picture is never swiped: the finger pans it. So that a swipe has nothing to
@@ -520,6 +521,7 @@ photographed and which are still missing.
   up of 48 px or more on such a picture opens it, on a photo that has the pill; a swipe
   down on the sheet's header, or on its text while that is scrolled to its top, closes it,
   the sheet following the finger and closing past a quarter of its height or on a flick.
+  The sheet reads a swipe once the finger has gone 4 px.
   Elsewhere in the text a finger scrolls, and a panel at the side is not swiped. No slide
   under `prefers-reduced-motion`: the step and the closing happen at once. A mouse drag
   swipes nothing.
