@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
+from .ai.facts import drawn_facts
 from .ai.parse import Block, Span
 from .ai.view import OverviewOut, public_overview
 from .api.catalogues import find_collection, public_rows
@@ -141,7 +142,10 @@ def overview_html(overview: OverviewOut) -> str:
             for s in sources
         )
         lines.append(f"<ol>{items}</ol>")
-    written = f", {day_label(overview.written_at)}" if overview.written_at else ""
+    try:
+        written = f", {day_label(overview.written_at)}" if overview.written_at else ""
+    except ValueError:  # a day that does not read costs the day, not the page
+        written = ""
     lines.append(f"<p>Written by AI{written}. It may contain mistakes.</p>")
     lines.append("</section>")
     return "\n".join(lines)
@@ -299,7 +303,14 @@ def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -
     if rec is None:
         return None
     try:
-        names = label_names(db.get_annotations(rec.id), db.get_objects(rec.id))
+        # The labels the published picture carries, where that is on record: the owner's
+        # edits since the last export are not on it, and are not a visitor's to read (#391).
+        drawn = drawn_facts(db, rec)
+        names = (
+            [fact.name for fact in drawn]
+            if drawn is not None
+            else label_names(db.get_annotations(rec.id), db.get_objects(rec.id))
+        )
     except (ValueError, TypeError, ValidationError):  # a corrupt objects row (#187)
         log.error(
             "head tags: image %s has an unreadable objects row; its description names no "

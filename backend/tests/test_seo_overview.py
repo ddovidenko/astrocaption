@@ -11,12 +11,13 @@ from typing import Any
 
 import pytest
 
+from app.ai.facts import facts_json
 from app.ai.parse import Block, Piece, Source, Span, parse
 from app.ai.view import OverviewOut
 from app.config import Settings
 from app.db import Database
 from app.seo import MAX_DESCRIPTION, overview_description, overview_html
-from tests.ai_helpers import FakeWriter
+from tests.ai_helpers import FACTS, FakeWriter
 from tests.conftest import FakeSolver, ai_settings
 from tests.test_ai_overview_gallery import app, give_text, seed
 from tests.test_seo import head_of, write_shell
@@ -219,3 +220,25 @@ def test_a_stored_text_that_no_longer_reads_costs_the_overview_not_the_page(
     assert resp.status_code == 200
     assert '<article class="page-text">' in resp.text and "AI overview" not in resp.text
     assert any("does not read" in r.message for r in caplog.records if r.name == "app.seo")
+
+
+def test_a_written_day_that_does_not_read_costs_the_day_only() -> None:
+    out = OverviewOut(state="ready", blocks=[_para(Span(text="Text."))], written_at="yesterday")
+    assert "<p>Written by AI. It may contain mistakes.</p>" in overview_html(out)
+
+
+def test_the_page_names_the_labels_of_the_published_export_not_later_edits(
+    settings: Settings, db: Database, fake_solver: FakeSolver, writer: FakeWriter, tmp_path: Path
+) -> None:
+    shelled = with_shell(settings, tmp_path)
+    seed(shelled, db)  # the export's own list: tests.ai_helpers.FACTS
+    exported = [fact.name for fact in FACTS]
+    assert exported
+    with app(shelled, fake_solver, writer) as visitor:
+        before = visitor.get("/gallery/img-1").text
+        for name in exported:
+            assert f"<li>{name}</li>" in before
+        # The owner's document moves on without a new export: the page does not follow.
+        db.update_image("img-1", {"exported_labels_json": facts_json(FACTS[:1])})
+        after = visitor.get("/gallery/img-1").text
+        assert after.count("<li>") == 1 and f"<li>{exported[0]}</li>" in after

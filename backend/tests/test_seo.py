@@ -466,6 +466,14 @@ def test_a_corrupt_objects_row_degrades_to_a_nameless_description(
             conn.execute(
                 "UPDATE objects SET catalog_names = 'not json' WHERE image_id = ?", (image["id"],)
             )
+        # The export's own label list is on record (schema 12): the page reads that, and
+        # the broken row costs it nothing.
+        assert "M 42" in head_of(client.get(f"/gallery/{image['id']}").text)
+        # An export from before the list was kept is read from the document and its objects.
+        with Database(settings.db_path).connect() as conn:
+            conn.execute(
+                "UPDATE images SET exported_labels_json = NULL WHERE id = ?", (image["id"],)
+            )
         with caplog.at_level(logging.ERROR, logger="app.seo"):
             resp = client.get(f"/gallery/{image['id']}")
         assert resp.status_code == 200

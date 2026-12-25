@@ -433,7 +433,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   as an `<img>` with its size, the upload day, the AI overview a signed-out visitor may
   read (§ 7: its headings, paragraphs, lists, `https://` links, **Sources**, and "Written
   by AI, {day}. It may contain mistakes.") under "AI overview", every enabled label's name
-  under "Labelled in this photo", and a link to `/gallery`. The app clears the root when it
+  under "Labelled in this photo", and a link to `/gallery`. The names here and in the
+  description are those the published export carries (its stored label list, § 7), not the
+  owner's edits since; an export from before that list was kept is read from the document. The app clears the root when it
   starts, so a visitor sees the viewer, and what the text says is what the viewer shows.
   Every value is escaped; nothing the model or the owner wrote is markup. With a ready
   overview the description (and `og:description`) is its first paragraph without source
@@ -441,7 +443,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   label names as before. The overview is always read as a signed-out visitor would get it,
   whoever asks for the page: none while the feature is off, while "Hide overviews from
   visitors" is on, while a first text is being written, or when the stored text does not
-  read (logged; the page is served without it). The other public pages carry no text yet.
+  read (logged; the page is served without it). A written day that does not read is left out. The other public pages carry no text yet.
 
 - **The AI overview in the viewer** (#385, § 7): a photo whose item says `overview` is `ready`
   or `writing` has a pill **AI overview** in the bar between Labels and Download (**AI** at
