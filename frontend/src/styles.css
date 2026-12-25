@@ -495,7 +495,11 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .viewer-stage, .zoom-stage { position: absolute; inset: 0; }
 .viewer-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 
-.viewer-bar, .viewer-zoom, .viewer-step { transition: opacity 0.25s; }
+.viewer-bar, .viewer-zoom, .viewer-step { transition: opacity 0.25s, right 0.24s ease-out, bottom 0.24s ease-out, top 0.24s ease-out; }
+/* The AI overview's panel slides in and the stage gives it room over the same quarter second
+   (#385): the picture is refitted on every frame of it, so it glides to its new size and does
+   not jump there. */
+.viewer-stage { transition: right 0.24s ease-out, bottom 0.24s ease-out; }
 .viewer.idle :is(.viewer-bar, .viewer-zoom, .viewer-step) { opacity: 0; pointer-events: none; }
 .viewer a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -582,6 +586,9 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 }
 .overview-panel { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: var(--overview-w); display: flex; flex-direction: column; min-height: 0; background: #0d121b; border-left: 1px solid var(--border); touch-action: auto; }
 .overview-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.6rem 0.6rem 1.25rem; border-bottom: 1px solid var(--border); }
+@keyframes overview-in { from { transform: translateX(100%); } }
+@keyframes overview-up { from { transform: translateY(100%); } }
+.overview-panel { animation: overview-in 0.24s ease-out; }
 .overview-panel h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
 .overview-panel h2:focus { outline: none; }
 .overview-close { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--muted); border-radius: 999px; font-weight: 400; font-size: 1.4rem; line-height: 1; }
@@ -615,7 +622,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .viewer.with-overview .viewer-zoom { bottom: calc(60% + 1rem); }
   .viewer.with-overview .viewer-step { top: 20%; }
   .viewer.with-overview :is(.viewer-note, .viewer-failed) { bottom: calc(60% + 1.1rem); }
-  .overview-panel { top: auto; left: 0; width: auto; height: 60%; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; }
+  .overview-panel { top: auto; left: 0; width: auto; height: 60%; border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; animation-name: overview-up; }
 }
 /* With the pill the bar holds one thing more: below the width where it all fits, the upload
    day, the key hints and the download's size make way for the title. */
@@ -628,7 +635,8 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .viewer-switch, .viewer-download, .viewer-overview, .overview-owner button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .viewer-bar, .viewer-zoom, .viewer-step, .viewer-note, .viewer-switch .track, .viewer-switch .track::after { transition: none; }
+  .viewer-bar, .viewer-zoom, .viewer-step, .viewer-stage, .viewer-note, .viewer-switch .track, .viewer-switch .track::after { transition: none; }
+  .overview-panel { animation: none; }
 }
 @media (max-width: 640px) {
   .viewer-bar { gap: 0.5rem; padding-left: 0.6rem; padding-right: 0.6rem; }

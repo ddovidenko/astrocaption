@@ -450,8 +450,14 @@ page's one Save like everything else:
   arrives meanwhile is still shown. The owner's state is asked for again each time the
   panel opens, so a strip is never older than that; and a text on screen stays when a
   re-read of it fails.
-- **A step to a photo without a text closes the panel for the owner as for a visitor.** The
-  pill comes back a moment later, once the photo is known to be theirs to write for.
+- **A step to a photo without a text keeps the owner's panel open** (owner's smoke test,
+  2026-12-24: closing it at each such photo was jarring). It waits until the photo is known
+  to be theirs to write for. A visitor's panel still closes there, for good.
+- **The panel slides in and the photo glides to its new size** over a quarter second (owner,
+  2026-12-24). Before, the stage changed width at once and for one frame the picture was
+  drawn squeezed into it.
+- **Focus after the Regenerate question** returns to the button, or rests on the strip after
+  a press; the strip's sentence is announced as a status; a refusal re-reads the state.
 - **The notice on the Images page links to Config**, where the key and the budget are.
 - **Two buttons on a card can read "Retry"** (gallery copies, AI overview): each sits in its
   own line, beside what it retries.

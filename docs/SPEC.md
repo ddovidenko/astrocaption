@@ -437,6 +437,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   no taller than 500 px (a phone on its side) has no height for a sheet: there the panel is
   at the side too, 45% of the width, with a phone's compact bar. A
   photo that was whole in the stage is fitted to the new one, a zoomed-in one keeps its place.
+  The panel slides in over a quarter second and the stage gives it room over the same time,
+  the photo refitted on each frame, so it glides to its new size (no motion under
+  `prefers-reduced-motion`).
   The panel has a heading, a close button, the scrolling text (headings, paragraphs, lists,
   links in a new tab with `rel="noopener noreferrer"`, only `https://` ones), **Sources** when
   there are any, and "Written by AI. It may contain mistakes." with the day it was written. It
@@ -468,8 +471,12 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   5 s; when its state moves on, the text and the item are read again. One that waits on a
   reason is not followed; the state is asked for again each time the panel opens. One
   request runs at a time, also across closing and reopening the panel, and a text that is
-  shown stays when a re-read of it fails. A step to a photo without a text closes the
-  panel for the owner too; the pill is there to open it again.
+  shown stays when a re-read of it fails. After a refusal the state is asked for again. A
+  step to a photo without a text does not close the owner's panel: it waits, open and
+  empty, until the photo is known to be theirs to write for, and only leaves on a photo the
+  feature does not cover (coming back on the next one that has something to show). After
+  the Regenerate question the focus returns to the button, or rests on the strip after a
+  press; the strip's sentence is a `status`.
 
 ### 5.6 Catalogues
 
