@@ -228,8 +228,10 @@ does causes a request to Anthropic.
 web search and about $0.28 with it. The panel shows the month's spend, the number of
 overviews and their average. Costs are counted from Anthropic's own usage figures with a price
 table shipped in the app (a release updates it when Anthropic's prices change). The **monthly
-budget** (default $5, calendar month, UTC) is a hard stop: once it is reached nothing new is
-written, what waits is written when the next month starts, and 0 writes nothing. A run that
+budget** (default $5, calendar month, UTC) is checked before each overview: once it is reached
+nothing new is started, what waits is written when the next month starts, and 0 writes
+nothing. The one overview being written when the budget is reached is finished, so a month
+can end up to one overview over. A run that
 is cut off (a restart mid-run, a dropped connection) is still charged, as an estimate,
 because Anthropic bills for it.
 
@@ -249,10 +251,14 @@ shows them only to you when signed in.
   edited afterwards, or one last exported by a version older than 0.1.0, has to be exported
   again first; the panel says how many such photos there are.
 - Nothing is written while the public gallery is off.
-- When Anthropic refuses the key or the account has no credits, the queue pauses and the
-  Images page and the panel say so. Once the account is fixed, saving a key, a Retry or the
-  queue's own hourly look resumes it.
-- A failed overview is tried once more after 5 minutes, then waits for your Retry.
+- When the account itself is the problem (Anthropic refuses the key, there are no credits,
+  web search is switched off in the Console, or the key cannot use the chosen model), the
+  queue pauses and the Images page and the panel say so. The photos that were waiting stay
+  queued and have no button of their own. The queue tries again by itself within the hour,
+  and at once when you save a change on the config page (re-entering the key counts), ask
+  for any other overview, or restart the app.
+- An overview that fails for another reason is tried once more after 5 minutes, then waits
+  for your Retry. One that timed out is not tried again by itself.
 - `ANTHROPIC_BASE_URL`, if set in the environment, is honoured by the Anthropic library: every
   request, with your key, the picture and the labels, then goes to that address instead of
   Anthropic's. Leave it unset unless you run a proxy you trust.

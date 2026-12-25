@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { ConfigOut, ImageOut } from '../src/api'
 import { expect, test } from './fixtures'
-import { CLAUDE_KEY, FakeAnthropic, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
+import { CLAUDE_KEY, FAKE_ANTHROPIC_URL, FakeAnthropic, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
 
 // The AI overview (#385, SPEC § 5.5) from end to end in a real browser, against the fake
 // Anthropic (fake-anthropic.mjs): nothing here reaches the real API or costs anything. The
@@ -28,6 +28,17 @@ async function save(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible()
 }
+
+/** No published photo lacks an overview, by the route's own count: the page's button for them
+ *  being absent could also mean the count has not arrived yet. */
+async function expectNothingMissing(page: Page): Promise<void> {
+  const res = await page.request.get('/api/ai/missing')
+  expect(res.status(), 'GET /api/ai/missing').toBe(200)
+  expect(((await res.json()) as { count: number }).count).toBe(0)
+  await expect(aiPanel(page).getByRole('button', { name: 'Write overviews for all published photos' })).toHaveCount(0)
+}
+
+const OWNER_ROUTES = ['/api/images', '/api/config', '/api/ai']
 
 const aiPanel = (page: Page) => page.locator('section.panel', { has: page.getByRole('heading', { name: 'AI overview' }) })
 
@@ -67,7 +78,7 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
       expect([cfg.anthropic_api_key_set, cfg.ai_overview_enabled]).toEqual([true, true])
       // Saving wrote nothing, and nothing published is waiting to be written.
       expect((await fake.state()).messages).toBe(0)
-      await expect(panel.getByRole('button', { name: 'Write overviews for all published photos' })).toHaveCount(0)
+      await expectNothingMissing(page)
     })
 
     await test.step('publishing the photo writes its overview', async () => {
@@ -113,7 +124,7 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
       expect(prose).not.toMatch(/\*\*|^#+ |\]\(/m)
       // Reading only: no owner control, and no owner route was asked for.
       await expect(text.getByRole('button', { name: /Regenerate|Retry|Write the overview/ })).toHaveCount(0)
-      expect(asked.filter((p) => p.startsWith('/api/images') || p.startsWith('/api/config') || p.startsWith('/api/ai'))).toEqual([])
+      expect(asked.filter((p) => OWNER_ROUTES.some((r) => p.startsWith(r)))).toEqual([])
     })
 
     await test.step('the owner regenerates it, after being asked', async () => {
@@ -127,7 +138,7 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
       await text.getByRole('button', { name: 'Regenerate' }).click()
       await expect.poll(async () => (await fake.state()).messages, { timeout: 60_000 }).toBe(2)
       await expect.poll(async () => (await image(page.request, id)).overview?.state, { timeout: 60_000 }).toBe('ready')
-      // The text was readable throughout, and the strip offers Regenerate again.
+      // The text is still there once the new one has landed, and the strip offers Regenerate again.
       await expect(text.getByRole('heading', { name: 'The Pleiades and their borrowed glow' })).toBeVisible()
       await expect(text.getByRole('button', { name: 'Regenerate' })).toBeVisible()
     })
@@ -135,8 +146,10 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
     await test.step('the config page counts both', async () => {
       await page.goto('/config')
       const panel = aiPanel(page)
-      await expect(panel.getByText(/^This month: \$0\.\d\d of \$5\.00, 2 overviews, about \$0\.\d\d each\.$/)).toBeVisible()
-      await expect(panel.getByRole('button', { name: 'Write overviews for all published photos' })).toHaveCount(0)
+      // Whatever the price table says they cost: two were written, and both are on the books.
+      await expect(panel.getByText(/^This month: \$\d+\.\d\d of \$5\.00, 2 overviews, about \$\d+\.\d\d each\.$/)).toBeVisible()
+      expect((await config(page.request)).ai_usage.month_spend_usd).toBeGreaterThan(0)
+      await expectNothingMissing(page)
     })
 
     await test.step('hidden from visitors, the visitor has no pill and the owner still has', async () => {
@@ -172,11 +185,13 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
       await pub.goto(`/gallery/${id}`)
       await pub.getByRole('button', { name: 'AI overview' }).click()
       await expect(pub.getByRole('heading', { name: 'The Pleiades and their borrowed glow' })).toBeVisible()
+      // In all of this the visitor's browser never asked an owner route.
+      expect(asked.filter((p) => OWNER_ROUTES.some((r) => p.startsWith(r)))).toEqual([])
     })
   } finally {
-    await visitor.close()
+    await visitor.close().catch((e: unknown) => console.error(`[restore] closing the visitor failed: ${String(e)}`))
     // Later specs expect the feature off, no key, and Orion unpublished.
-    await restore('fake anthropic reset', () => page.request.post(`http://127.0.0.1:${process.env.FAKE_ANTHROPIC_PORT ?? '8902'}/_fake/reset`, { data: {} }))
+    await restore('fake anthropic reset', () => page.request.post(`${FAKE_ANTHROPIC_URL}/_fake/reset`, { data: {} }))
     await restore('PUT /api/config', () =>
       page.request.put('/api/config', { data: { ai_overview_enabled: false, ai_overview_signed_in_only: false, anthropic_api_key: null } }),
     )

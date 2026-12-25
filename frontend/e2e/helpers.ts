@@ -98,8 +98,7 @@ export interface FakeAnthropicState {
   mode: FakeAnthropicMode
   /** POST /v1/messages requests answered with a stream since the last reset: overviews written. */
   messages: number
-  /** What the last of them asked for. */
-  /** `labels`: how many labelled objects the request listed. */
+  /** What the last of them asked for; `labels` is how many labelled objects it listed. */
   last: { model: string; web_search: boolean; has_image: boolean; labels: number } | null
 }
 

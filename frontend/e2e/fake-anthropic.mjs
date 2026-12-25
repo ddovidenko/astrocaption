@@ -54,7 +54,7 @@ const MODES = ['success', 'refuse_key']
 
 const error = (status, type, message) => ({ status, type: 'application/json', body: JSON.stringify({ type: 'error', error: { type, message } }) })
 const ok = (body) => ({ status: 200, type: 'application/json', body: JSON.stringify(body) })
-const REFUSED = error(401, 'authentication_error', 'invalid x-api-key')
+const REFUSED = error(401, 'authentication_error', 'invalid API key')
 
 /** Loads the streams once, so a missing fixture fails at start with a plain message. */
 function loadStreams() {
@@ -76,7 +76,8 @@ function labelsOf(asked) {
     for (const part of Array.isArray(message.content) ? message.content : []) {
       if (part?.type !== 'text' || typeof part.text !== 'string') continue
       for (const line of part.text.split('\n')) {
-        const hit = /^- (.+?) \(/.exec(line)
+        // Greedy up to the bracket that opens "(kind; where of the frame": a name may hold brackets.
+        const hit = /^- (.+) \([^();]+; [^();]+ of the frame/.exec(line)
         if (hit) names.push(hit[1])
       }
     }
