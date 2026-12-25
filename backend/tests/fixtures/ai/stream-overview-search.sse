@@ -1,0 +1,321 @@
+event: message_start
+data: {"type":"message_start","message":{"id":"msg_011CiGSD2aLjU5qoaZZTa2VN","container":{"id":"container_013PAYczUEkH46Lw5Q1n2G7a","expires_at":"2026-12-22T09:18:21.318933Z","skills":null},"content":[],"diagnostics":null,"model":"claude-sonnet-5-6","role":"assistant","stop_details":null,"stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"inference_geo":"global","input_tokens":135938,"output_tokens":1,"output_tokens_details":{"thinking_tokens":1302},"server_tool_use":null,"service_tier":"standard","speed":"standard"}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"id":"srvtoolu_01Ca9bqX2PoTWJg7FjvxDyb3","caller":{"type":"direct"},"input":{"code":"import asyncio,json\nqs=[\"Pleiades M45 NASA distance light-years age cluster Messier 45\",\"Merope Nebula NGC 1435 Tempel discovery reflection nebula\",\"IC 349 Barnard's Merope Nebula Hubble 0.06 light-year Merope\",\"NGC 1432 Maia Nebula\",\"IC 1990 nebula Pleiades\",\"Pleiades reflection nebula chance encounter interstellar cloud not leftover\",\"Alcyone Atlas Pleione star Be star binary Pleiades\",\"Maia Electra Taygeta Celaeno Sterope star Pleiades spectral type\",\"18 Tauri star Pleiades\",\"Pleiades distance parallax Gaia 2025 Greater Pleiades complex\"]\nrs=await asyncio.gather(*[web_search({\"query\":q}) for q in qs])\nfor q,r in zip(qs,rs):\n    print(\"\\n#\",q)\n    for x in r[:4]:\n        print(\"-\",x.get(\"title\"),x.get(\"url\"),\"\\n \",x.get(\"content\",\"\")[:900].replace(\"\\n\",\" \"))"},"name":"code_execution","type":"server_tool_use"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"content":{"content":[],"encrypted_stdout":"Eo4BCioIFxgCIiRlOGQwOWFjZC02NTQwLTQwYTItYTJjMy0yYjZhYmYwNDVlZDISDCeXSHsBXrkZZKLpCxoMWl5IonXO+Lvu5RhMIjAuI2dNrPJ9ytmYIcYNZ8p0U2XvmnTovrjWrrbk7mrHKOpEowfFmrxDpjVeQxzagVgqEkDs8Q5fkb9PjZlKQScD+etNTBgD","return_code":1,"stderr":"Server tool use limit exceeded during code execution.","type":"encrypted_code_execution_result"},"tool_use_id":"srvtoolu_01Ca9bqX2PoTWJg7FjvxDyb3","type":"code_execution_tool_result"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1}
+
+event: content_block_start
+data: {"type":"content_block_start","index":2,"content_block":{"signature":"…","thinking":"","type":"thinking"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":2}
+
+event: content_block_start
+data: {"type":"content_block_start","index":3,"content_block":{"id":"srvtoolu_017KoEzQqEVN5icW3yNg7civ","caller":{"type":"direct"},"input":{"query":"NASA Messier 45 Pleiades distance light-years reflection nebula"},"name":"web_search","type":"server_tool_use"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":3}
+
+event: content_block_start
+data: {"type":"content_block_start","index":4,"content_block":{"caller":{"type":"direct"},"content":[{"encrypted_content":"…","page_age":"140 days ago","title":"Messier 45 (The Pleiades) - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-45/"},{"encrypted_content":"…","page_age":"210 days ago","title":"Pleiades","type":"web_search_result","url":"https://en.wikipedia.org/wiki/Messier_45"},{"encrypted_content":"…","page_age":"145 days ago","title":"APOD: 2007 November 18 - M45: The Pleiades Star Cluster - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-article/apod-2007-november-18-m45-the-pleiades-star-cluster/"},{"encrypted_content":"…","page_age":null,"title":"12 Name ________________________________ This is the Pleiades star cluster.","type":"web_search_result","url":"https://science.gsfc.nasa.gov/attic/spacemath.gsfc.nasa.gov/universe/2page12.pdf"},{"encrypted_content":"…","page_age":null,"title":"APOD: 2019 November 7 - Messier 45: The Daughters of Atlas and Pleione","type":"web_search_result","url":"https://apod.nasa.gov/rjn/apod/ap191107.html"},{"encrypted_content":"…","page_age":null,"title":"APOD Search Results for \"Pleiades\"","type":"web_search_result","url":"https://apod.nasa.gov/cgi-bin/apod/apod_search?tquery=Pleiades"},{"encrypted_content":"…","page_age":"145 days ago","title":"APOD: 1996 September 03 - The Pleiades Star Cluster - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-article/apod-1996-september-03-the-pleiades-star-cluster/"},{"encrypted_content":"…","page_age":null,"title":"M45, Pleiades","type":"web_search_result","url":"https://noirlab.edu/public/images/noao0315a/"},{"encrypted_content":"…","page_age":"145 days ago","title":"APOD: 2000 February 27 - The Pleiades Star Cluster - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-article/apod-2000-february-27-the-pleiades-star-cluster/"},{"encrypted_content":"…","page_age":"145 days ago","title":"APOD: 2009 November 3 - Seven Sisters Versus California - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-article/apod-2009-november-3-seven-sisters-versus-california/"}],"tool_use_id":"srvtoolu_017KoEzQqEVN5icW3yNg7civ","type":"web_search_tool_result"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":4}
+
+event: content_block_start
+data: {"type":"content_block_start","index":5,"content_block":{"signature":"…","thinking":"","type":"thinking"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":5}
+
+event: content_block_start
+data: {"type":"content_block_start","index":6,"content_block":{"id":"srvtoolu_01N1J5Ewtw1mSvB4acSqWdYq","caller":{"type":"direct"},"input":{"query":"IC 349 Barnard's Merope Nebula Hubble, NGC 1435 Tempel 1859 discovery"},"name":"web_search","type":"server_tool_use"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":6}
+
+event: content_block_start
+data: {"type":"content_block_start","index":7,"content_block":{"id":"srvtoolu_01BYn6ceZjNe4DZzjvtaAWra","caller":{"type":"direct"},"input":{"query":"IC 1990 Pleiades IC object near Alcyone catalogue nebula"},"name":"web_search","type":"server_tool_use"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":7}
+
+event: content_block_start
+data: {"type":"content_block_start","index":8,"content_block":{"caller":{"type":"direct"},"content":[{"encrypted_content":"…","page_age":"614 days ago","title":"NGC 1435","type":"web_search_result","url":"https://en.wikipedia.org/wiki/NGC_1435"},{"encrypted_content":"…","page_age":"101 days ago","title":"IC 349","type":"web_search_result","url":"https://en.wikipedia.org/wiki/IC_349"},{"encrypted_content":"…","page_age":"1245 days ago","title":"Barnard's Merope Nebula - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-detail/37597023665-4b92781d06-o/"},{"encrypted_content":"…","page_age":"491 days ago","title":"Ghostly Reflections in the Pleiades - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/asset/hubble/ghostly-reflections-in-the-pleiades/"},{"encrypted_content":"…","page_age":"595 days ago","title":"Ghostly Reflections in the Pleiades - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/missions/hubble/ghostly-reflections-in-the-pleiades/"},{"encrypted_content":"…","page_age":"834 days ago","title":"NOAO Highlights! Director's Office SCience OPErations ...","type":"web_search_result","url":"https://noirlab.edu/public/media/archives/noaonewsletter/pdf/noaonewsletter056.pdf"},{"encrypted_content":"…","page_age":"145 days ago","title":"APOD: 1999 March 01 - Reflection Nebula NGC 1435 - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-article/apod-1999-march-01-reflection-nebula-ngc-1435/"},{"encrypted_content":"…","page_age":"2610 days ago","title":"A ghost in the Pleiades","type":"web_search_result","url":"https://www.esa.int/About_Us/ESAC/A_ghost_in_the_Pleiades"},{"encrypted_content":"…","page_age":null,"title":"IC 11 = NGC 281. IC 11 is one of Barnard's discoveries that he sent directly","type":"web_search_result","url":"http://ned.ipac.caltech.edu/Library/Archive/HGCorwin/ngcic/icnotes.all"},{"encrypted_content":"…","page_age":"2612 days ago","title":"ESA - A ghost in the Pleiades","type":"web_search_result","url":"https://www.esa.int/ESA_Multimedia/Images/2019/10/A_ghost_in_the_Pleiades"}],"tool_use_id":"srvtoolu_01N1J5Ewtw1mSvB4acSqWdYq","type":"web_search_tool_result"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":8}
+
+event: content_block_start
+data: {"type":"content_block_start","index":9,"content_block":{"caller":{"type":"direct"},"content":[{"encrypted_content":"…","page_age":"75 days ago","title":"Maia (star)","type":"web_search_result","url":"https://en.wikipedia.org/wiki/Maia_(star)"},{"encrypted_content":"…","page_age":"1245 days ago","title":"Barnard's Merope Nebula - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-detail/37597023665-4b92781d06-o/"},{"encrypted_content":"…","page_age":"109 days ago","title":"Reflection nebula","type":"web_search_result","url":"https://en.wikipedia.org/wiki/Reflection_nebula"},{"encrypted_content":"…","page_age":"15 days ago","title":"Taurus (constellation)","type":"web_search_result","url":"https://en.wikipedia.org/wiki/Taurus_(constellation)"},{"encrypted_content":"…","page_age":"491 days ago","title":"Ghostly Reflections in the Pleiades - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/asset/hubble/ghostly-reflections-in-the-pleiades/"},{"encrypted_content":"…","page_age":"153 days ago","title":"Hubble’s Messier Catalog - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/"},{"encrypted_content":"…","page_age":"614 days ago","title":"NGC 1435","type":"web_search_result","url":"https://en.wikipedia.org/wiki/NGC_1435"},{"encrypted_content":"…","page_age":"101 days ago","title":"IC 349","type":"web_search_result","url":"https://en.wikipedia.org/wiki/IC_349"},{"encrypted_content":"…","page_age":"2610 days ago","title":"A ghost in the Pleiades","type":"web_search_result","url":"https://www.esa.int/About_Us/ESAC/A_ghost_in_the_Pleiades"},{"encrypted_content":"…","page_age":"140 days ago","title":"Messier 45 (The Pleiades) - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-45/"}],"tool_use_id":"srvtoolu_01BYn6ceZjNe4DZzjvtaAWra","type":"web_search_tool_result"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":9}
+
+event: content_block_start
+data: {"type":"content_block_start","index":10,"content_block":{"signature":"…","thinking":"","type":"thinking"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":10}
+
+event: content_block_start
+data: {"type":"content_block_start","index":11,"content_block":{"id":"srvtoolu_01ExiZYTteUA3XvNw8K1SKd2","caller":{"type":"direct"},"input":{"query":"\"IC 1990\" Corwin notes Pleiades nebula Barnard identification"},"name":"web_search","type":"server_tool_use"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":11}
+
+event: content_block_start
+data: {"type":"content_block_start","index":12,"content_block":{"caller":{"type":"direct"},"content":[{"encrypted_content":"…","page_age":"23 days ago","title":"Pleiadi (astronomia)","type":"web_search_result","url":"https://it.wikipedia.org/wiki/Pleiadi_(astronomia)"},{"encrypted_content":"…","page_age":null,"title":"Caltech","type":"web_search_result","url":"http://ned.ipac.caltech.edu/Library/Archive/HGCorwin/misc/icnotes.4"},{"encrypted_content":"…","page_age":"491 days ago","title":"Ghostly Reflections in the Pleiades - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/asset/hubble/ghostly-reflections-in-the-pleiades/"},{"encrypted_content":"…","page_age":"1245 days ago","title":"Barnard's Merope Nebula - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/image-detail/37597023665-4b92781d06-o/"},{"encrypted_content":"…","page_age":"834 days ago","title":"NOAO Newsletter - December 1998 - Number 56 - NOAO Highlights!","type":"web_search_result","url":"https://noirlab.edu/public/media/archives/noaonewsletter/pdf/noaonewsletter056.pdf"},{"encrypted_content":"…","page_age":null,"title":"Caltech","type":"web_search_result","url":"http://ned.ipac.caltech.edu/Library/Archive/HGCorwin/misc/ngcnotes.6"},{"encrypted_content":"…","page_age":"595 days ago","title":"Ghostly Reflections in the Pleiades - NASA Science","type":"web_search_result","url":"https://science.nasa.gov/missions/hubble/ghostly-reflections-in-the-pleiades/"},{"encrypted_content":"…","page_age":"2610 days ago","title":"A ghost in the Pleiades","type":"web_search_result","url":"https://www.esa.int/About_Us/ESAC/A_ghost_in_the_Pleiades"},{"encrypted_content":"…","page_age":null,"title":"Ghostly reflections in the Pleiades","type":"web_search_result","url":"https://esahubble.org/images/opo0036a/"},{"encrypted_content":"…","page_age":"13 days ago","title":"Horsehead Nebula","type":"web_search_result","url":"https://en.wikipedia.org/wiki/Horsehead_Nebula"}],"tool_use_id":"srvtoolu_01ExiZYTteUA3XvNw8K1SKd2","type":"web_search_tool_result"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":12}
+
+event: content_block_start
+data: {"type":"content_block_start","index":13,"content_block":{"signature":"…","thinking":"","type":"thinking"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":13}
+
+event: content_block_start
+data: {"type":"content_block_start","index":14,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":14,"delta":{"type":"text_delta","text":"## The Pleiades and their borrowed glow\n\nThis patch of Taurus holds M 45, the Seven Sisters, one of the nearest and best-known star clusters. Its hot blue stars are lighting up a cloud of dust, giving a close view of how starlight and interstellar material interact.\n\n## M 45, the cluster (Pleiades, Mel 22)\n\nThe cluster is "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":14}
+
+event: content_block_start
+data: {"type":"content_block_start","index":15,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":15,"delta":{"type":"text_delta","text":"roughly 444 light-years"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":15,"delta":{"type":"citations_delta","citation":{"cited_text":"At a **distance of about 444 light-years**, it is among the nearest star clusters to Earth and the nearest Messier object to Earth, being the most obv...","encrypted_index":"…","title":"Pleiades","type":"web_search_result_location","url":"https://en.wikipedia.org/wiki/Messier_45"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":15}
+
+event: content_block_start
+data: {"type":"content_block_start","index":16,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":16,"delta":{"type":"text_delta","text":" away. You can pick out a handful of its stars by eye, but the full membership "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":16}
+
+event: content_block_start
+data: {"type":"content_block_start","index":17,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":17,"delta":{"type":"text_delta","text":"exceeds a thousand"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":17,"delta":{"type":"citations_delta","citation":{"cited_text":"The cluster contains more than 1,000 statistically confirmed members, not counting the number that would be added if all binary stars could be resolve...","encrypted_index":"…","title":"Pleiades","type":"web_search_result_location","url":"https://en.wikipedia.org/wiki/Messier_45"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":17}
+
+event: content_block_start
+data: {"type":"content_block_start","index":18,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":18,"delta":{"type":"text_delta","text":". Current estimates put its age near "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":18}
+
+event: content_block_start
+data: {"type":"content_block_start","index":19,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":19,"delta":{"type":"text_delta","text":"125 million years"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":19,"delta":{"type":"citations_delta","citation":{"cited_text":"# Pleiades\n- **Right ascension**: 03^h 46^m 38.0^s\n- **Declination**: +24° 10′ 41″\n- **Distance**: 444 ly on average (136.2±1.2 pc)\n- **Apparent magni...","encrypted_index":"…","title":"Pleiades","type":"web_search_result_location","url":"https://en.wikipedia.org/wiki/Messier_45"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":19}
+
+event: content_block_start
+data: {"type":"content_block_start","index":20,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":20,"delta":{"type":"text_delta","text":", young by stellar standards. It won't last forever: gravitational tugs from its surroundings should scatter it in "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":20}
+
+event: content_block_start
+data: {"type":"content_block_start","index":21,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":21,"delta":{"type":"text_delta","text":"about 250 million years"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":21,"delta":{"type":"citations_delta","citation":{"cited_text":"Calculations suggest that the cluster will take approximately 250 million years to disperse, because of gravitational interactions with giant molecula...","encrypted_index":"…","title":"Pleiades","type":"web_search_result_location","url":"https://en.wikipedia.org/wiki/Messier_45"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":21}
+
+event: content_block_start
+data: {"type":"content_block_start","index":22,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":22,"delta":{"type":"text_delta","text":". [Read more](https://en.wikipedia.org/wiki/Messier_45).\n\n## The named stars\n\nIn Greek myth the sisters were "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":22}
+
+event: content_block_start
+data: {"type":"content_block_start","index":23,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":23,"delta":{"type":"text_delta","text":"children of Atlas and Pleione"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":23,"delta":{"type":"citations_delta","citation":{"cited_text":"In Greek myth, the Pleiades were seven daughters of the astronomical titan Atlas and sea-nymph Pleione. ","encrypted_index":"…","title":"APOD: 2019 November 7 - Messier 45: The Daughters of Atlas and Pleione","type":"web_search_result_location","url":"https://apod.nasa.gov/rjn/apod/ap191107.html"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":23}
+
+event: content_block_start
+data: {"type":"content_block_start","index":24,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":24,"delta":{"type":"text_delta","text":". The parents sit together near the bottom of the frame. **Atlas** is "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":24}
+
+event: content_block_start
+data: {"type":"content_block_start","index":25,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":25,"delta":{"type":"text_delta","text":"really a triple star"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":25,"delta":{"type":"citations_delta","citation":{"cited_text":"Later work consistently argued that the *Hipparcos* distance measurement for the Pleiades was erroneous: In particular, distances derived to the clust...","encrypted_index":"…","title":"Pleiades","type":"web_search_result_location","url":"https://en.wikipedia.org/wiki/Messier_45"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":25}
+
+event: content_block_start
+data: {"type":"content_block_start","index":26,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":26,"delta":{"type":"text_delta","text":". **Pleione** varies in brightness and is surrounded by a disc of gas.\n\n**Alcyone**, the cluster's brightest star, has a little triangle of fainter companions beside it. **Electra** and **Maia**, toward the top, come next among the sisters, followed by **Merope**, wrapped in bright wisps. **Taygeta** and **Celaeno** are fainter. **Asterope** (Sterope I) and **Sterope II** form a close pair at uppe"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":26,"delta":{"type":"text_delta","text":"r left that shares one sister's name.\n\n**18 Tau**, farther to the upper left, has no mythological name but is another blue "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":26}
+
+event: content_block_start
+data: {"type":"content_block_start","index":27,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":27,"delta":{"type":"text_delta","text":"B-type star"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":27,"delta":{"type":"citations_delta","citation":{"cited_text":"| B8IVep |\n| Celeno | 16 Tauri | 5,44 | B7IV |\n| Asterope | 21 e 22 Tauri | 5,64;6,41 | B8Ve/B9V |\n| –  | 18 Tauri | 5,65 | B8V |\n\n## Nebulosità a rif...","encrypted_index":"…","title":"Pleiadi (astronomia)","type":"web_search_result_location","url":"https://it.wikipedia.org/wiki/Pleiadi_(astronomia)"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":27}
+
+event: content_block_start
+data: {"type":"content_block_start","index":28,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":28,"delta":{"type":"text_delta","text":", at about magnitude 5.7.\n\n## The nebulae: NGC 1432 and NGC 1435\n\nThese are *reflection nebulae*: dust "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":28}
+
+event: content_block_start
+data: {"type":"content_block_start","index":29,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":29,"delta":{"type":"text_delta","text":"scattering light from nearby stars"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":29,"delta":{"type":"citations_delta","citation":{"cited_text":"The energy from the nearby stars is insufficient to ionize the gas of the nebula to create an emission nebula, but is sufficient to make the dust visi...","encrypted_index":"…","title":"Reflection nebula","type":"web_search_result_location","url":"https://en.wikipedia.org/wiki/Reflection_nebula"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":29}
+
+event: content_block_start
+data: {"type":"content_block_start","index":30,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":30,"delta":{"type":"text_delta","text":", rather than gas glowing on its own. That is why they look blue, like the stars illuminating them.\n\n**NGC 1432**, the [Maia Nebula](https://en.wikipedia.org/wiki/Maia_(star)) (with LBN 771, LBN 770 and LBN 772), is the haze around Maia. Its large circle takes in much of the upper left.\n\n**NGC 1435**, the [Merope Nebula](https://en.wikipedia.org/wiki/NGC_1435), spreads around and beyond Merope. Wi"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":30,"delta":{"type":"text_delta","text":"lhelm Tempel "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":30}
+
+event: content_block_start
+data: {"type":"content_block_start","index":31,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":31,"delta":{"type":"text_delta","text":"discovered it in 1859"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":31,"delta":{"type":"citations_delta","citation":{"cited_text":"It was **discovered on October 19, 1859 by the German astronomer Wilhelm Tempel**. ","encrypted_index":"…","title":"NGC 1435","type":"web_search_result_location","url":"https://en.wikipedia.org/wiki/NGC_1435"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":31}
+
+event: content_block_start
+data: {"type":"content_block_start","index":32,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":32,"delta":{"type":"text_delta","text":" with a small refracting telescope.\n\nThe stars were not born from this dust. The cluster and cloud are [strangers that happen to be crossing paths](https://science.nasa.gov/image-article/apod-1999-march-01-reflection-nebula-ngc-1435/).\n\n## IC 349, Barnard's Merope Nebula\n\nThis small, bright knot lies so close to Merope, about "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":32}
+
+event: content_block_start
+data: {"type":"content_block_start","index":33,"content_block":{"citations":[],"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":33,"delta":{"type":"text_delta","text":"0.06 light-year"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":33,"delta":{"type":"citations_delta","citation":{"cited_text":"IC 349 is so bright because it lies extremely close to Merope — only about 3,500 times the separation of Earth from the Sun, or about 0.06 light-year ...","encrypted_index":"…","title":"Barnard's Merope Nebula - NASA Science","type":"web_search_result_location","url":"https://science.nasa.gov/image-detail/37597023665-4b92781d06-o/"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":33}
+
+event: content_block_start
+data: {"type":"content_block_start","index":34,"content_block":{"citations":null,"text":"","type":"text"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":34,"delta":{"type":"text_delta","text":", that the star's glare hides it. Don't expect to make it out here: it is far smaller than the circles around Merope. E. E. Barnard found it in 1890 using the 36-inch telescope at Lick Observatory. Hubble later revealed [streaming wisps](https://www.esa.int/About_Us/ESAC/A_ghost_in_the_Pleiades), shaped as the pressure of Merope's light sorts the dust grains by size.\n\n## IC 1990\n\nThis entry from t"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":34,"delta":{"type":"text_delta","text":"he Index Catalogue, a supplement to the New General Catalogue, is marked just above and left of Alcyone. It is listed as a nebula, but I found no reliable description of it as a separate object, and nothing at the marker stands out clearly from the surrounding haze."}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":34}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"inference_geo":"global","input_tokens":135938,"output_tokens":3342,"output_tokens_details":{"thinking_tokens":1302},"server_tool_use":{"web_fetch_requests":0,"web_search_requests":4},"service_tier":"standard","speed":"standard"}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
