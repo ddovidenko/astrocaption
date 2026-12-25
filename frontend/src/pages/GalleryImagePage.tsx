@@ -510,20 +510,35 @@ export default function GalleryImagePage({
   // that waits on a reason (next month's budget) is not: it can wait for weeks. A look that
   // fails is skipped; the next one asks again.
   const followId = reading && item !== null && moving(own) ? item.id : null
-  // One look at a time (a slow answer is not overtaken by the next), none while the tab is
-  // out of sight, and after FOLLOW_FAILURES looks in a row that got no answer it stops: the
-  // state is asked for again when the panel next opens (#392).
+  // One look at a time (a slow answer is not overtaken by the next; one that never comes is
+  // given up on after three paces), none while the tab is out of sight, and after
+  // FOLLOW_FAILURES looks in a row that got no answer it stops: the state is asked for again
+  // when the panel next opens (#392).
   useEffect(() => {
     if (followId === null) return
-    let looking = false
+    let look = 0 // the look under way, or 0
+    let since = 0
     let failed = 0
+    const unanswered = () => {
+      failed += 1
+      if (failed >= FOLLOW_FAILURES) window.clearInterval(timer)
+    }
     const timer = window.setInterval(() => {
-      if (looking || document.hidden) return
-      looking = true
+      if (document.hidden) return
+      if (look !== 0) {
+        // A request that never settles (the laptop slept, the network changed under it)
+        // must not stop the looking for good: after three paces it counts as unanswered.
+        if (Date.now() - since < OVERVIEW_POLL_MS * 3) return
+        unanswered()
+        if (failed >= FOLLOW_FAILURES) return
+      }
+      const mine = (look = Date.now() + Math.random())
+      since = Date.now()
       void readOwner(followId, false).then((answered) => {
-        looking = false
-        failed = answered ? 0 : failed + 1
-        if (failed >= FOLLOW_FAILURES) window.clearInterval(timer)
+        if (look !== mine) return // given up on, and counted, already
+        look = 0
+        if (answered) failed = 0
+        else unanswered()
       })
     }, OVERVIEW_POLL_MS)
     return () => window.clearInterval(timer)
@@ -760,7 +775,13 @@ export default function GalleryImagePage({
         focusInOverview.current = e.target.closest('.overview-panel, .viewer-overview') !== null
         setFocused(keyboardFocused(e.target))
       }}
-      onBlur={() => setFocused(false)}
+      onBlur={(e: FocusEvent) => {
+        // The focus left for nowhere (a press on the photo) with its element still in the
+        // page: it is no longer in the overview. An element that leaves the page with the
+        // focus fires no such event, which is the case the effect above is for.
+        if (e.relatedTarget === null && e.target.isConnected) focusInOverview.current = false
+        setFocused(false)
+      }}
     >
       {/* `opening`: the viewer still holds the last picture, or nothing; the stand-in below
           is what there is to see (#409). */}

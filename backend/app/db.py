@@ -1083,6 +1083,15 @@ class Database:
             ).fetchone()
         return _overview(row) if row else None
 
+    def overview_is_foreign(self, image_id: str) -> bool:
+        """Whether the image has an overview row in a state this build does not know (a
+        database a newer version wrote to), which every reader takes for no overview."""
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT state FROM ai_overviews WHERE image_id = ?", (image_id,)
+            ).fetchone()
+        return row is not None and row["state"] not in _OVERVIEW_STATES
+
     def overviews_of(self, image_ids: Sequence[str]) -> dict[str, OverviewRow]:
         """The rows of these images without the text itself (a page of cards needs the
         states, not kilobytes of prose each)."""

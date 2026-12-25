@@ -64,7 +64,8 @@ export default function OverviewPanel({
     if (hold) return
     let live = true
     let timer = 0
-    const began = Date.now()
+    // Time spent asking, not time on the clock: minutes in a hidden tab are not waited.
+    let waited = 0
     const ask = async () => {
       // Out of sight, nothing is asked for: it looks again, at the same pace, once back.
       if (document.hidden) {
@@ -77,7 +78,8 @@ export default function OverviewPanel({
         setRead({ of, got, problem: null })
         if (got.state === 'writing') {
           writingOf.current = of
-          if (Date.now() - began >= OVERVIEW_WAIT_MS) {
+          waited += OVERVIEW_POLL_MS
+          if (waited >= OVERVIEW_WAIT_MS) {
             // Still "being written" after all this time: the panel stops asking and says
             // so, with Try again (#392).
             setRead({ of, got: null, problem: 'loaded' })

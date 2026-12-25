@@ -89,6 +89,9 @@ class Refused(Exception):
 NOT_PUBLISHED = "Publish the image before writing its overview."
 NO_LABELS = "This image has no labels to write about."
 BUDGET_SPENT = "This month's AI overview budget is spent."
+FOREIGN_STATE = (
+    "This photo's overview was left by a newer version of AstroCaption; update to change it."
+)
 
 
 def _stamp(moment: datetime) -> str:
@@ -387,6 +390,10 @@ class OverviewWorker:
             raise Refused(NO_LABELS)
         if not budget.under_budget(settings, self.db, self._now()):
             raise Refused(BUDGET_SPENT)
+        if self.db.overview_is_foreign(image_id):
+            # Read as "none" everywhere, but there is a row, and queueing over it would
+            # change nothing: said, so that Write is not a button that does nothing (#392).
+            raise Refused(FOREIGN_STATE)
         self.db.queue_overview(image_id, _stamp(self._now()))
         self.wake()
 

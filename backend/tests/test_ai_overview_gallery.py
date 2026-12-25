@@ -289,4 +289,8 @@ def test_a_state_this_version_does_not_know_reads_as_no_overview_not_a_broken_pa
             assert owner.get("/api/gallery/img-1/overview").status_code == 404
             images = owner.get("/api/images")
             assert images.status_code == 200, images.text
+            # Asking for one over it is refused in words: Write is not a button that does
+            # nothing.
+            asked = owner.post("/api/images/img-1/overview")
+            assert asked.status_code == 409 and "newer version" in asked.json()["detail"]
         assert "img-1 is in a state this version does not know" in caplog.text

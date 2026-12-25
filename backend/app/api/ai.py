@@ -31,6 +31,20 @@ def _supports(capabilities: object, *path: str) -> bool:
     return getattr(node, "supported", None) is True
 
 
+def _says_effort(model: object) -> bool:
+    return getattr(getattr(model, "capabilities", None), "effort", None) is not None
+
+
+def _takes_effort(model: object) -> bool:
+    """Whether the model takes the writer's effort level: it says so for that level, or says
+    it supports effort and lists no levels (an older shape of the reply)."""
+    caps = getattr(model, "capabilities", None)
+    level = getattr(getattr(caps, "effort", None), EFFORT, None)
+    if level is None:
+        return _supports(caps, "effort")
+    return getattr(level, "supported", None) is True
+
+
 @router.get("/models")
 async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]:
     """The key's current models that can read a picture and take the writer's effort
@@ -56,16 +70,20 @@ async def models(settings: SettingsDep, lister: AiModelsDep) -> list[AiModelOut]
         and _supports(getattr(model, "capabilities", None), "image_input")
     ]
     # A model that does not take the effort the writer sends would refuse every photo with a
-    # 400 that says nothing an owner can act on: it is not offered (#392). Should no model
-    # list that capability at all (a reply in a shape this version does not read), the
-    # picker is not emptied over it.
-    takes_effort = [
-        model
-        for model in readers
-        if _supports(getattr(model, "capabilities", None), "effort", EFFORT)
-    ]
+    # 400 that says nothing an owner can act on: it is not offered (#392). Only when no
+    # model says anything about effort at all (a reply in a shape this version does not
+    # read) is the list left as it is, and the log says so.
+    takes_effort = [model for model in readers if _takes_effort(model)]
+    if not any(_says_effort(model) for model in readers):
+        if readers:
+            log.warning(
+                "AI models: none of the %d models says whether it takes an effort setting;"
+                " offering them all",
+                len(readers),
+            )
+        takes_effort = readers
     out: list[AiModelOut] = []
-    for model in takes_effort or readers:
+    for model in takes_effort:
         caps = getattr(model, "capabilities", None)
         model_id = getattr(model, "id", None)
         if not isinstance(model_id, str) or not model_id:

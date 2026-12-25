@@ -73,6 +73,23 @@ describe('OverviewPanel (#385)', () => {
     }
   })
 
+  it('minutes in a hidden tab are not part of the ten: back in sight, it goes on waiting (#392)', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    try {
+      read.mockResolvedValue(WRITING)
+      open()
+      await pass()
+      hidden.mockReturnValue(true)
+      await pass(OVERVIEW_WAIT_MS + OVERVIEW_POLL_MS)
+      hidden.mockReturnValue(false)
+      await pass(OVERVIEW_POLL_MS * 2)
+      expect(screen.getByRole('status').textContent).toBe(WRITING_TEXT)
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    } finally {
+      hidden.mockRestore()
+    }
+  })
+
   it('a text still being written after ten minutes: it stops asking and offers Try again (#392)', async () => {
     read.mockResolvedValue(WRITING)
     open()

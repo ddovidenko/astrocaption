@@ -485,7 +485,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   the text's (the arrows scroll it). A step to another photo keeps the panel open, or closes it when that photo
   has none. While a first text is being written the panel says "The overview is being
   written. This can take a minute or two." and asks again every 5 s (not while the tab is
-  out of sight; after ten minutes it stops and says "The overview could not be loaded." with
+  out of sight; after ten minutes of asking it stops and says "The overview could not be loaded." with
   **Try again**); "The overview could not
   be written." when that run fails; "The overview could not be loaded." with **Try again**
   when the read fails. When the overview is no longer this reader's to see, the panel and the
@@ -506,8 +506,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   one `POST /images/{id}/overview`; a refusal is shown as the server's sentence, any other
   failure as "Could not ask for the overview: …". While the panel is open and an overview is
   on its way (being written, or queued with nothing holding it) the page asks again every
-  5 s, one look at a time and none while the tab is out of sight, and stops after five
-  looks in a row that got no answer; when its state moves on, the text and the item are
+  5 s, one look at a time (one that has not answered after three paces is given up on)
+  and none while the tab is out of sight, and stops after five looks in a row that got no
+  answer; when its state moves on, the text and the item are
   read again. One that waits on a
   reason is not followed; the state is asked for again each time the panel opens. One
   request runs at a time, also across closing and reopening the panel, and a text that is
@@ -1166,8 +1167,8 @@ Owner (cookie session):
   has been written this month, and money is rounded to four places.
 - `GET /ai/models` (owner) → [{id, name, web_search, input_usd_per_mtok, output_usd_per_mtok}]:
   the models the saved Claude key can use that are current, accept images and take the
-  effort setting the writer sends (`medium`; if no model lists that capability at all, the
-  list is not narrowed by it), newest first,
+  effort setting the writer sends (`medium`; only if no model says anything about effort is
+  the list not narrowed by it, with a warning in the log), newest first,
   asked of Anthropic on each call. The two prices come from the shipped table and are null for a
   model it does not know. 409 `No Claude API key is saved.` or `Anthropic refused the Claude API
   key.`; 502 `The list of models could not be loaded from Anthropic.`, also when the reply

@@ -1086,6 +1086,23 @@ describe('the AI overview (#385)', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Back to the gallery' })))
   })
 
+  it('a focus that had already left the overview for nowhere is not moved when the panel leaves', async () => {
+    vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve(id === 'img-1' ? withText : { ...item, id, title: 'Pleiades', overview: 'none' }))
+    renderAt('/gallery/img-1')
+    await screen.findByTestId('zoom-stage')
+    fireEvent.click(pill()!)
+    const inside = within(panel()!).getByRole('link', { name: 'a source' })
+    inside.focus()
+    // A press on the photo: the focus goes to the page body, and no element gets it.
+    act(() => inside.blur())
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.click(screen.getByRole('button', { name: 'Other picture' }))
+    await screen.findByRole('heading', { name: 'Pleiades' })
+    expect(panel()).toBeNull()
+    await act(async () => {})
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('the close button closes it and hands the focus back to the pill', async () => {
     await open(withText)
     fireEvent.click(pill()!)
@@ -1437,18 +1454,28 @@ describe("the AI overview for the photo's owner (#385)", () => {
       await pass(POLL)
       expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 2)
 
+      // A look that never settles is given up on after three paces, and the next one asks.
+      vi.mocked(api.ownerOverview).mockReturnValueOnce(new Promise(() => {}))
+      await pass(POLL) // the look that hangs
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3)
+      await pass(POLL * 2)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3)
+      await pass(POLL)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 4)
+      const hung = 2 // the hung look and the one after it
+
       // Out of sight, nothing is asked; back in sight, it is again.
       hidden.mockReturnValue(true)
       await pass(POLL * 3)
-      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 2)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 2 + hung)
       hidden.mockReturnValue(false)
       await pass(POLL)
-      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3 + hung)
 
       // Five looks in a row without an answer, and it stops looking.
       vi.mocked(api.ownerOverview).mockRejectedValue(new TypeError('Failed to fetch'))
       await pass(POLL * 12)
-      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3 + 5)
+      expect(api.ownerOverview).toHaveBeenCalledTimes(opened + 3 + hung + 5)
       expect(panel()!.dataset.owner).toBe('writing') // what was last known stays
     } finally {
       hidden.mockRestore()
