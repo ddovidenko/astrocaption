@@ -123,6 +123,54 @@ test('a long unbroken title never widens the page', async ({ page, browser }) =>
 
 // A phone (#169): the owner's pages, the editor and the visitor's pages at 390 px, the width of
 // most iPhones in portrait. Nothing may need a horizontal scroll.
+// The config page on a wide window (#397, SPEC § 8): its panels flow into two balanced columns,
+// the password's included; narrower than 1200 px it is the one 680 px column it always was.
+test('the config page is two balanced columns from 1200 px, one column below', async ({ page }) => {
+  await ensureSetUpAndSignedIn(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/config')
+  await expect(page.getByLabel('Site title')).toBeVisible()
+  const panel = (name: string) => page.locator('section.panel', { has: page.getByRole('heading', { name, exact: true }) })
+  const box = async (of: Locator) => (await of.boundingBox())!
+  const names = ['Site', 'Watermark', 'Catalogues', 'AI overview', 'Solver', 'Default labels', 'Password']
+
+  const wide = await Promise.all(names.map((name) => box(panel(name))))
+  const lefts = [...new Set(wide.map((b) => Math.round(b.x)))].sort((a, b) => a - b)
+  expect(lefts).toHaveLength(2)
+  // The page's own order, down the first column and then the second.
+  const columns = wide.map((b) => lefts.indexOf(Math.round(b.x)))
+  expect(columns).toEqual([...columns].sort())
+  expect(columns[0]).toBe(0)
+  expect(columns.at(-1)).toBe(1)
+  // Balanced: neither column is more than a panel taller than the other.
+  const foot = (column: number) => Math.max(...wide.filter((_, i) => columns[i] === column).map((b) => b.y + b.height))
+  const tallest = Math.max(...wide.map((b) => b.height))
+  expect(Math.abs(foot(0) - foot(1))).toBeLessThan(tallest)
+  // The password's button stays under its own panel.
+  const button = await box(page.getByRole('button', { name: 'Change password' }))
+  const password = wide.at(-1)!
+  expect(Math.round(button.x)).toBe(Math.round(password.x))
+  expect(button.y).toBeGreaterThan(password.y + password.height)
+  expect(button.y - (password.y + password.height)).toBeLessThan(60)
+  await expectNoHorizontalOverflow(page, 'config page, two columns')
+
+  // The bar is still pinned to the foot of the window, in the middle of the page.
+  await page.getByLabel('Site title').fill('Changed for the bar')
+  const bar = await box(page.locator('.unsaved-bar'))
+  const main = await box(page.locator('main'))
+  expect(Math.abs(bar.x + bar.width / 2 - (main.x + main.width / 2))).toBeLessThan(1)
+  expect(bar.y + bar.height).toBeLessThan(900)
+  await page.getByRole('button', { name: 'Discard' }).click()
+
+  for (const width of [1200, 1199]) {
+    await page.setViewportSize({ width, height: 900 })
+    const all = await Promise.all(names.map((name) => box(panel(name))))
+    expect(new Set(all.map((b) => Math.round(b.x))).size, `columns at ${width} px`).toBe(width >= 1200 ? 2 : 1)
+    if (width < 1200) expect(Math.round(all[0]!.width)).toBe(680)
+    await expectNoHorizontalOverflow(page, `config page at ${width} px`)
+  }
+})
+
 test.describe('phone width', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
 

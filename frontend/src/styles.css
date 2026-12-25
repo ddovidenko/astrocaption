@@ -103,6 +103,19 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
 a { color: var(--accent); }
 /* Config page: one reading column, a steady vertical rhythm, and the label preview as the one loud element. */
 form.config { display: grid; gap: 1.5rem; max-width: 680px; margin: 0 auto; width: 100%; }
+/* On a wide window the panels flow into two balanced columns (#397): the page is getting long.
+   The columns are `main`'s, and the two forms step aside (`display: contents`), so that the
+   settings' panels and the password's balance as one run. Each panel stays whole, the
+   password's button stays under its panel, and the reading order is still the page's own:
+   down the first column, then the second. Anything else in `main` (a notice, "Loading…")
+   runs across both. */
+@media (min-width: 1200px) {
+  main:has(> form.config) { display: block; max-width: 1440px; columns: 2; column-gap: 1.5rem; }
+  main:has(> form.config) > form.config { display: contents; }
+  main:has(> form.config) > :not(form.config) { column-span: all; margin-bottom: 1.5rem; }
+  main > form.config > * { break-inside: avoid; margin-bottom: 1.5rem; }
+  main > form.config > .panel + :not(.panel, .unsaved-bar) { break-before: avoid; }
+}
 /* Unsaved changes (#348): a bar pinned to the window's foot for as long as the form differs from
    what is saved, as wide as the reading column. Its arrival is the signal, so it is absent, not
    greyed, while there is nothing to save. `main` grows by the bar's height so neither the form's
