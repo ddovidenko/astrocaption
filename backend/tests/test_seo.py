@@ -25,7 +25,7 @@ from app.seo import (
     image_head,
     label_names,
 )
-from app.spa import HEAD_MARKER, TITLE_PLACEHOLDER, ShellTemplate
+from app.spa import BODY_MARKER, HEAD_MARKER, TITLE_PLACEHOLDER, ShellTemplate
 from tests.conftest import login, make_client, make_settings
 from tests.test_gallery import exported_image, published_image, set_published
 
@@ -37,7 +37,7 @@ SHELL = (
     f"    {TITLE_PLACEHOLDER}\n"
     '    <link rel="icon" href="/favicon.ico" />\n'
     f"    {HEAD_MARKER}\n"
-    '  </head>\n  <body><div id="root"></div></body>\n</html>\n'
+    '  </head>\n  <body><div id="root"><!--app-body--></div></body>\n</html>\n'
 )
 
 
@@ -85,12 +85,15 @@ def test_template_breaks_head_lines_on_newlines_only(tmp_path: Path) -> None:
 
 
 def test_the_built_shell_carries_the_placeholder_and_the_marker() -> None:
-    # frontend/index.html and spa.py agree on two literals; Vite copies them into the build.
+    # frontend/index.html and spa.py agree on three literals; Vite copies them into the build.
     template = ShellTemplate.load(REPO_ROOT / "frontend")
     assert template is not None
-    page = template.render("Sky", '<meta name="x" />\n')
+    page = template.render("Sky", '<meta name="x" />\n', "<article>text</article>")
     assert "<title>Sky</title>" in page and '<meta name="x" />' in page
-    assert TITLE_PLACEHOLDER not in page and HEAD_MARKER not in page
+    assert '<div id="root"><article>text</article></div>' in page
+    assert TITLE_PLACEHOLDER not in page and HEAD_MARKER not in page and BODY_MARKER not in page
+    # A page with no text of its own leaves the root empty for the app.
+    assert '<div id="root"></div>' in template.render("Sky")
 
 
 def test_template_without_the_markers_is_served_verbatim_with_a_warning(
@@ -192,7 +195,25 @@ def test_image_head_is_pinned() -> None:
             '<meta property="og:image:height" content="1365" />\n'
             '<meta name="twitter:card" content="summary_large_image" />\n'
         ),
+        body=(
+            '<article class="page-text">\n'
+            "<h1>Orion Field</h1>\n"
+            '<p><img src="/api/gallery/img1/files/annotated-preview?v=2026-10-01T12%3A00%3A00%2B00%3A00" width="2048" height="1365" alt="Orion Field, annotated" /></p>\n'
+            "<p>Annotated astrophoto, uploaded 22 Sep 2026.</p>\n"
+            "<h2>Labelled in this photo</h2>\n"
+            "<ul><li>M 42</li><li>NGC 1977</li></ul>\n"
+            '<p><a href="/gallery">Gallery</a></p>\n'
+            "</article>"
+        ),
     )
+
+
+def test_image_body_escapes_the_owner_text_and_lists_no_labels_when_there_are_none() -> None:
+    body = image_head(BASE, "Sky", _rec(title='M<42> & "friends"'), ["<b>"]).body
+    assert "<h1>M&lt;42&gt; &amp; &quot;friends&quot;</h1>" in body
+    assert 'alt="M&lt;42&gt; &amp; &quot;friends&quot;, annotated"' in body
+    assert "<li>&lt;b&gt;</li>" in body and "<b>" not in body
+    assert "Labelled in this photo" not in image_head(BASE, "Sky", _rec(), []).body
 
 
 def test_image_head_escapes_the_owner_text() -> None:
@@ -291,7 +312,10 @@ def test_image_page_carries_its_tags_and_the_gallery_lists_it(
             in head
         )
         assert TITLE_PLACEHOLDER not in head and HEAD_MARKER not in head
-        assert '<div id="root"></div>' in resp.text
+        # The page's own text, for a reader without the app (#391); no overview here.
+        assert '<div id="root"><article class="page-text">\n<h1>Orion Field</h1>' in resp.text
+        assert "<li>M 42</li>" in resp.text and "AI overview" not in resp.text
+        assert BODY_MARKER not in resp.text
         # The viewer's links carry the list's filter (#303); the page is one page whatever
         # list led to it.
         filtered = client.get(f"/gallery/{image['id']}", params={"q": "orion", "kind": "nebula"})

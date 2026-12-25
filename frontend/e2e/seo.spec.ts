@@ -3,7 +3,8 @@ import { ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled
 
 // What a crawler or a link-preview bot gets without running the app (#187): the real built
 // shell carries the title, description, canonical link and preview-card image of a published
-// image, and the app keeps that title once it runs. The sitemap, robots and the 404 shell are
+// image and, in the body, the page's own text (#391); the app keeps that title once it runs
+// and puts the viewer in the text's place. The sitemap, robots and the 404 shell are
 // pinned in backend/tests/test_seo.py; they run no frontend code. Built bundle (`make e2e`).
 test('the built shell carries head tags for a published image', async ({ page }) => {
   await ensureSetUpAndSignedIn(page)
@@ -27,11 +28,18 @@ test('the built shell carries head tags for a published image', async ({ page })
     expect(html).toContain(`<meta property="og:image" content="${origin}/api/gallery/${id}/files/annotated-preview?v=`)
     expect(html).toContain(`<link rel="canonical" href="${origin}/gallery/${id}" />`)
     expect(html).not.toContain('<!--app-head-->')
+    // The page's own text, in the root the app takes over (#391): for a reader without the app.
+    expect(html).toContain('<div id="root"><article class="page-text">')
+    expect(html).toContain('<h1>Orion</h1>')
+    expect(html).toContain('<li>M 42</li>')
+    expect(html).not.toContain('<!--app-body-->')
 
     // The app still loads on a direct hit and keeps the same title once it runs.
     await page.goto(`/gallery/${id}`)
     await expect(page.getByRole('link', { name: /^Download annotated image/ })).toBeVisible()
     await expect(page).toHaveTitle(/^Orion · /)
+    // The app has replaced the server's text with the viewer.
+    await expect(page.locator('.page-text')).toHaveCount(0)
   } finally {
     // Leave the shared data dir as it was found, whatever failed above (#116).
     await page.request.put(`/api/images/${id}/published`, { data: { published: false } })

@@ -427,6 +427,21 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   `/api/health`, which the preview-card image and a rendering crawler need. Behind nginx the
   proxy must forward `Host` (INSTALL), or every absolute link names the upstream address. The
   app sets the same title on the viewer when a visitor navigates to it in-app.
+- An image page's text (#391): for `/gallery/{id}` the server also writes the page's own
+  text into the app's root element (the `<!--app-body-->` marker in `frontend/index.html`),
+  for a crawler or a reader without JavaScript: the title as `<h1>`, the annotated preview
+  as an `<img>` with its size, the upload day, the AI overview a signed-out visitor may
+  read (§ 7: its headings, paragraphs, lists, `https://` links, **Sources**, and "Written
+  by AI, {day}. It may contain mistakes.") under "AI overview", every enabled label's name
+  under "Labelled in this photo", and a link to `/gallery`. The app clears the root when it
+  starts, so a visitor sees the viewer, and what the text says is what the viewer shows.
+  Every value is escaped; nothing the model or the owner wrote is markup. With a ready
+  overview the description (and `og:description`) is its first paragraph without source
+  marks, whole up to 155 characters, else cut at a word with "…"; without one it is the
+  label names as before. The overview is always read as a signed-out visitor would get it,
+  whoever asks for the page: none while the feature is off, while "Hide overviews from
+  visitors" is on, while a first text is being written, or when the stored text does not
+  read (logged; the page is served without it). The other public pages carry no text yet.
 
 - **The AI overview in the viewer** (#385, § 7): a photo whose item says `overview` is `ready`
   or `writing` has a pill **AI overview** in the bar between Labels and Download (**AI** at

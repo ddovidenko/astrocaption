@@ -244,6 +244,11 @@ own knowledge, at about a tenth of the cost.
 **Hiding overviews from visitors.** "Hide overviews from visitors" keeps writing them but
 shows them only to you when signed in.
 
+**Search engines.** A published photo's page carries its overview as plain text in the HTML
+the server sends, and opens its description with it, so a search engine can read it without
+running the app. While "Hide overviews from visitors" is on, or the feature is off, the text
+is in no page the server sends, to anyone.
+
 **Good to know.**
 
 - An overview is written from the labels as your last export drew them, since a visitor reads
