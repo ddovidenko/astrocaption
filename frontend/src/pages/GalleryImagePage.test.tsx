@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useImperativeHandle } from 'react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,6 +54,7 @@ vi.mock('../gallery/OverviewPanel', () => ({
         data-pending={String(props.owner?.pending ?? false)}
         data-problem={props.owner?.problem ?? ''}
       >
+        <header data-testid="overview-header">The sheet's header</header>
         <button onClick={props.onClose}>Close the overview</button>
         <button onClick={() => props.owner?.onAsk()}>ask</button>
         <button onClick={() => props.onGone(props.of)}>gone</button>
@@ -1541,6 +1542,193 @@ describe("the AI overview for the photo's owner (#385)", () => {
     expect(panel()).toBeNull()
     expect(where()).toBe('/gallery/img-1')
     key('O')
+    expect(panel()).toBeTruthy()
+  })
+})
+
+describe('finger swipes (#405)', () => {
+  const SHEET = '(max-width: 899px) and (min-height: 501px), (max-width: 640px)'
+  /** A phone held upright (the overview is a sheet) or a wide window (it is at the side), and
+   *  no motion unless asked for, so that what a swipe leads to is there at once. */
+  function media({ sheet = true, motion = false } = {}) {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === SHEET ? sheet : q.includes('reduced-motion') ? !motion : false, media: q }))
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  function gallery() {
+    vi.mocked(api.galleryImage).mockImplementation((id) =>
+      Promise.resolve({ ...item, id, title: `Picture ${id}`, preview_url: `/p/${id}`, annotated_preview_url: `/a/${id}` }),
+    )
+    const around: Partial<Record<string, GalleryNeighbours>> = {
+      b: { previous: 'c', next: 'a', position: 2, total: 3 },
+      a: { previous: 'b', next: null, position: 3, total: 3 },
+    }
+    vi.mocked(api.galleryNeighbours).mockImplementation((id) => Promise.resolve(around[id] ?? ALONE))
+  }
+  async function at(path: string) {
+    gallery()
+    renderAt(path)
+    await screen.findByTestId('zoom-stage')
+    await act(async () => {})
+    act(() => seen.props!.onZoom({ share: 0.3, atMin: true, atMax: false }))
+  }
+  const stage = () => document.querySelector<HTMLElement>('.viewer-stage')!
+  const photo = () => screen.getByTestId('zoom-stage')
+  const fingers = (...at: [number, number][]) => ({ touches: at.map(([clientX, clientY], identifier) => ({ identifier, clientX, clientY })) })
+  /** A touch event `ms` after the last one: fired in one breath they would all read as a flick. */
+  let clock = 0
+  function touch(type: 'touchStart' | 'touchMove' | 'touchEnd', el: Element, init: object, ms = 300) {
+    const event = createEvent[type](el, init)
+    Object.defineProperty(event, 'timeStamp', { value: (clock += ms) })
+    fireEvent(el, event)
+  }
+  /** One finger down on `el`, moved slowly through the points given, and lifted. */
+  function swipe(el: Element, from: [number, number], ...to: [number, number][]) {
+    touch('touchStart', el, fingers(from))
+    for (const point of to) touch('touchMove', el, fingers(point))
+    touch('touchEnd', el, fingers())
+  }
+  const panel = () => screen.queryByTestId('overview-panel')
+  const withText: GalleryItem = { ...item, overview: 'ready' }
+
+  it('a swipe to the left steps to the next picture, to the right to the previous one', async () => {
+    media()
+    await at('/gallery/b?q=orion')
+    swipe(photo(), [600, 300], [560, 300], [200, 300])
+    expect(where()).toBe('/gallery/a?q=orion')
+    await screen.findByRole('heading', { name: 'Picture a' })
+    act(() => seen.props!.onZoom({ share: 0.3, atMin: true, atMax: false }))
+    swipe(photo(), [200, 300], [240, 300], [600, 300])
+    expect(where()).toBe('/gallery/b?q=orion')
+  })
+
+  it('the photo follows the finger, leaves by that side, and the next one is at rest once it is there', async () => {
+    media({ motion: true })
+    await at('/gallery/b')
+    touch('touchStart', photo(), fingers([600, 300]))
+    touch('touchMove', photo(), fingers([595, 300]))
+    expect(stage().style.transform).toBe('') // within a tap's wobble
+    touch('touchMove', photo(), fingers([300, 310]))
+    expect(stage().style.transform).toBe('translateX(-300px)')
+    touch('touchEnd', photo(), fingers())
+    expect(stage().style.transform).toBe('translateX(-100%)')
+    expect(where()).toBe('/gallery/a')
+    await screen.findByRole('heading', { name: 'Picture a' })
+    expect(stage().style.transform).toBe('')
+  })
+
+  it('a short swipe springs back and steps nowhere', async () => {
+    media()
+    await at('/gallery/b')
+    swipe(photo(), [600, 300], [560, 300], [500, 300])
+    expect(where()).toBe('/gallery/b')
+    expect(stage().style.transform).toBe('')
+  })
+
+  it('a quick flick steps without going far, unless the finger rested before it lifted', async () => {
+    media()
+    await at('/gallery/b')
+    touch('touchStart', photo(), fingers([600, 300]))
+    touch('touchMove', photo(), fingers([580, 300]), 20)
+    touch('touchMove', photo(), fingers([540, 300]), 20)
+    touch('touchEnd', photo(), fingers(), 400)
+    expect(where()).toBe('/gallery/b')
+    touch('touchStart', photo(), fingers([600, 300]))
+    touch('touchMove', photo(), fingers([580, 300]), 20)
+    touch('touchMove', photo(), fingers([540, 300]), 20)
+    touch('touchEnd', photo(), fingers(), 10)
+    expect(where()).toBe('/gallery/a')
+  })
+
+  it('where the list ends the photo resists and stays', async () => {
+    media()
+    await at('/gallery/a')
+    touch('touchStart', photo(), fingers([600, 300]))
+    touch('touchMove', photo(), fingers([200, 300]))
+    expect(stage().style.transform).toBe('translateX(-120px)')
+    touch('touchEnd', photo(), fingers())
+    expect(where()).toBe('/gallery/a')
+    expect(stage().style.transform).toBe('')
+  })
+
+  it('a zoomed-in photo is the finger\'s to pan: no step', async () => {
+    media()
+    await at('/gallery/b')
+    act(() => seen.props!.onZoom({ share: 0.6, atMin: false, atMax: false }))
+    swipe(photo(), [600, 300], [560, 300], [200, 300])
+    expect(where()).toBe('/gallery/b')
+    expect(stage().style.transform).toBe('')
+  })
+
+  it('a second finger makes it a pinch: the photo goes back and nothing steps', async () => {
+    media()
+    await at('/gallery/b')
+    touch('touchStart', photo(), fingers([600, 300]))
+    touch('touchMove', photo(), fingers([200, 300]))
+    touch('touchStart', photo(), fingers([200, 300], [400, 500]))
+    expect(stage().style.transform).toBe('')
+    touch('touchMove', photo(), fingers([100, 300], [500, 500]))
+    touch('touchEnd', photo(), fingers())
+    expect(where()).toBe('/gallery/b')
+  })
+
+  it('a swipe up on the photo opens the overview where it is a sheet', async () => {
+    media()
+    await open(withText)
+    swipe(photo(), [200, 500], [200, 480], [200, 470]) // not far enough
+    expect(panel()).toBeNull()
+    swipe(photo(), [200, 500], [200, 480], [205, 400])
+    expect(panel()).toBeTruthy()
+  })
+
+  it('not where it opens at the side, and not on a photo without one', async () => {
+    media({ sheet: false })
+    await open(withText)
+    swipe(photo(), [200, 500], [200, 480], [200, 300])
+    expect(panel()).toBeNull()
+    cleanup()
+    media()
+    await open({ ...item, overview: 'none' })
+    swipe(photo(), [200, 500], [200, 480], [200, 300])
+    expect(panel()).toBeNull()
+  })
+
+  it('a swipe down on the sheet\'s header closes it; a short one leaves it open', async () => {
+    media()
+    await open(withText)
+    key('o')
+    const header = screen.getByTestId('overview-header')
+    touch('touchStart', header, fingers([200, 400]))
+    touch('touchMove', header, fingers([200, 460]))
+    expect(panel()!.style.transform).toBe('translateY(60px)')
+    touch('touchEnd', header, fingers())
+    expect(panel()).toBeTruthy()
+    expect(panel()!.style.transform).toBe('')
+    swipe(header, [200, 400], [200, 460], [200, 700])
+    expect(panel()).toBeNull()
+  })
+
+  it('the text closes it only from its top, and only downwards', async () => {
+    media()
+    await open(withText)
+    key('o')
+    const text = screen.getByTestId('overview-body')
+    swipe(text, [200, 600], [200, 560], [200, 200]) // upwards: reading on
+    expect(panel()).toBeTruthy()
+    text.scrollTop = 40
+    swipe(text, [200, 400], [200, 460], [200, 700]) // scrolled: back towards the top
+    expect(panel()).toBeTruthy()
+    text.scrollTop = 0
+    swipe(text, [200, 400], [200, 460], [200, 700])
+    expect(panel()).toBeNull()
+  })
+
+  it('at the side the panel is not swiped away', async () => {
+    media({ sheet: false })
+    await open(withText)
+    key('o')
+    const header = screen.getByTestId('overview-header')
+    swipe(header, [200, 400], [200, 460], [200, 700])
     expect(panel()).toBeTruthy()
   })
 })

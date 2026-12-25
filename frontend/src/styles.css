@@ -585,7 +585,8 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .viewer.with-overview .viewer-zoom .readout { min-width: 3.2rem; }
 }
 .overview-panel { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: var(--overview-w); display: flex; flex-direction: column; min-height: 0; background: #0d121b; border-left: 1px solid var(--border); touch-action: auto; }
-.overview-panel > header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.6rem 0.6rem 1.25rem; border-bottom: 1px solid var(--border); }
+/* touch-action: a finger on the header drags the sheet down to close it (#405). */
+.overview-panel > header { touch-action: none; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0.6rem 0.6rem 1.25rem; border-bottom: 1px solid var(--border); }
 @keyframes overview-in { from { transform: translateX(100%); } }
 @keyframes overview-up { from { transform: translateY(100%); } }
 .overview-panel { animation: overview-in 0.24s ease-out; }

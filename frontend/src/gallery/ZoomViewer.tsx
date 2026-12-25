@@ -15,7 +15,8 @@ export interface ZoomViewerHandle {
   fit(): void
   /** As far in as the sharpest layer goes (the picture's own pixels once it is tiled). */
   actual(): void
-  /** A quarter of what is in view, in the direction given (each of -1, 0, 1). */
+  /** A quarter of what is in view, in the direction given (each of -1, 0, 1). Nothing while
+   *  the picture is whole in the stage. */
   pan(dx: number, dy: number): void
 }
 
@@ -109,6 +110,11 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       atMax: zoom >= v.viewport.getMaxZoom() * 0.999,
     }
     fitted.current = state.atMin
+    // A picture that is whole in the stage has nowhere to go, but OpenSeadragon would let a
+    // finger or the mouse slide it about in whatever room the stage has left over. There a
+    // drag is the page's (a swipe to the next picture, #405), and the picture stays put.
+    // Options the viewer reads at each drag; its type only has them as options.
+    Object.assign(v, { panHorizontal: !state.atMin, panVertical: !state.atMin })
     const telling = `${zoomLabel(state.share)} ${state.atMin} ${state.atMax}`
     if (telling === told.current) return
     told.current = telling
@@ -211,6 +217,16 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       if (!(typeof source === 'object' && source !== null && sliding.current.has(source))) openFailed()
     })
     v.addHandler('animation', () => report())
+    // Pinched or wheeled all the way out about a point off to one side, the picture comes to
+    // rest whole but off the middle of the stage, where no drag can now move it: once the
+    // move has ended it goes to the middle.
+    v.addHandler('animation-finish', () => {
+      if (!current.current || !fitted.current) return
+      const home = v.viewport.getHomeBounds()
+      const at = v.viewport.getBounds()
+      const off = Math.max(Math.abs(at.x - home.x) / home.width, Math.abs(at.y - home.y) / home.height)
+      if (off > 0.001) v.viewport.goHome()
+    })
     v.addHandler('resize', () => {
       // A stage of another shape (the AI overview opened beside it, the window resized): a
       // picture that was whole in it is fitted to the new one; a zoomed one keeps its place.
@@ -397,7 +413,8 @@ export default function ZoomViewer(props: ZoomViewerProps) {
       },
       pan: (dx, dy) => {
         const viewport = held()
-        if (!viewport) return
+        // Whole in the stage, the picture has nowhere to go (and would only be put back).
+        if (!viewport || fitted.current) return
         const view = viewport.getBounds()
         viewport.panBy(new OpenSeadragon.Point((dx * view.width) / 4, (dy * view.height) / 4))
         viewport.applyConstraints()
