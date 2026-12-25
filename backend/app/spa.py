@@ -3,7 +3,8 @@ head filled in by the server (#187).
 
 ``frontend/index.html`` carries three literals Vite copies into the build: the title
 placeholder, a ``<!--app-head-->`` marker before ``</head>`` and a ``<!--app-body-->`` marker
-inside the root element, where an image page gets its text for readers without the app (#391). Every page gets
+inside the root element, where the gallery, an image page and a catalogue page get their
+text for readers without the app (#391). Every page gets
 ``<title>{site title}</title>``; the public routes (``/``, ``/gallery``, ``/gallery/{id}``,
 ``/catalogues``, ``/catalogues/{key}``) also get the tags ``seo`` builds at the marker. The shell is read once at
 mount; a shell without the two literals (the pytest stub, a hand-edited file) is served as it
@@ -111,7 +112,7 @@ def mount(app: FastAPI, static_dir: Path) -> None:
     @app.api_route("/gallery", methods=PUBLIC_METHODS, include_in_schema=False)
     async def gallery_page(request: Request, settings: SettingsDep, db: DbDep) -> HTMLResponse:
         def head() -> seo.Head | None:
-            return seo.gallery_head_for(settings, db, base_url(request))
+            return seo.gallery_head_for(settings, db, base_url(request), text=True)
 
         return shell(request, settings.site_title, head, miss=404)
 

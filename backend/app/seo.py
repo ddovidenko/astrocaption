@@ -40,6 +40,9 @@ MAX_DESCRIPTION = 155
 #: How many of the newest gallery rows the gallery page tries for its card image: the first
 #: with its files on disk wins, so a render dir emptied by hand does not cost the card.
 NEWEST_CANDIDATES = 3
+#: How many of the newest pictures the gallery page's own text links to. The sitemap lists
+#: every one; this is the page for a reader without the app, and each one costs a file check.
+MAX_LISTED = 500
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -253,13 +256,64 @@ def image_head(
     )
 
 
+def gallery_body(site_title: str, description: str, listed: list[ImageRecord]) -> str:
+    """The gallery page without the app (#391): a link to every picture a visitor may open,
+    newest first, by its title. The app replaces it when it starts."""
+    lines = ['<article class="page-text">', f"<h1>{_esc(site_title)}</h1>"]
+    lines.append(f"<p>{_esc(description)}.</p>")
+    if listed:
+        items = "".join(
+            f'<li><a href="/gallery/{_esc(rec.id)}">{_esc(rec.title)}</a>, '
+            f"uploaded {day_label(rec.created_at)}</li>"
+            for rec in listed
+        )
+        lines.append(f"<ul>{items}</ul>")
+    lines.append('<p><a href="/catalogues">Catalogues</a></p>')
+    lines.append("</article>")
+    return "\n".join(lines)
+
+
+def catalogue_body(
+    collection: Collection,
+    description: str,
+    photos: dict[str, list[ImageRecord]],
+    others: list[Collection],
+) -> str:
+    """A catalogue page without the app (#391): its photographed entries in catalogue order,
+    each a link to the newest picture that has it. The entries still missing are not listed:
+    whether a visitor sees those is the owner's choice, and they lead nowhere."""
+    lines = ['<article class="page-text">', f"<h1>{_esc(collection.title)} catalogue</h1>"]
+    lines.append(f"<p>{_esc(description)}</p>")
+    items = []
+    for entry in collection.entries:
+        recs = photos.get(entry.designation)
+        if not recs:
+            continue
+        name = f" ({_esc(entry.name)})" if entry.name else ""
+        items.append(
+            f'<li><a href="/gallery/{_esc(recs[0].id)}">{_esc(entry.designation)}</a>{name}, '
+            f"in {_esc(recs[0].title)}</li>"
+        )
+    if items:
+        lines.append("<ul>" + "".join(items) + "</ul>")
+    links = " · ".join(
+        f'<a href="/catalogues/{_esc(other.key)}">{_esc(other.title)}</a>' for other in others
+    )
+    lines.append(f'<p>{links} · <a href="/gallery">Gallery</a></p>')
+    lines.append("</article>")
+    return "\n".join(lines)
+
+
 def gallery_head(
     base: str,
     site_title: str,
     count: int,
     newest: ImageRecord | None,
     settings: Settings | None = None,
+    listed: list[ImageRecord] | None = None,
 ) -> Head:
+    """``listed``: the pictures the page's own text links to, or None for a page that
+    carries none (``/``, which is also the sign-in landing)."""
     if count == 0:
         description = "Annotated astrophotos"
     elif count == 1:
@@ -269,7 +323,8 @@ def gallery_head(
     tags = _common(f"{base}/gallery", "website", site_title, description, site_title)
     if newest is not None:
         tags += _image_tags(base, newest, settings)
-    return Head(title=site_title, tags=tags)
+    body = "" if listed is None else gallery_body(site_title, description, listed)
+    return Head(title=site_title, tags=tags, body=body)
 
 
 def catalogue_head(
@@ -280,9 +335,11 @@ def catalogue_head(
     total: int | None,
     newest: ImageRecord | None,
     settings: Settings | None = None,
+    photos: dict[str, list[ImageRecord]] | None = None,
 ) -> Head:
     """A catalogue page's head (#302). ``total`` is None while the owner hides completion from
-    visitors; ``newest`` is the card image, the newest photo a visitor may see."""
+    visitors; ``newest`` is the card image, the newest photo a visitor may see. ``photos``:
+    the entries a visitor may see photographed, for the page's own text (#391)."""
     name = f"{collection.title} catalogue"
     if photographed == 0:
         description = f"The {collection.title} catalogue in photographs."
@@ -295,13 +352,26 @@ def catalogue_head(
     tags = _common(url, "website", name, description, site_title)
     if newest is not None:
         tags += _image_tags(base, newest, settings)
-    return Head(title=f"{name} · {site_title}", tags=tags)
+    body = (
+        ""
+        if photos is None
+        else catalogue_body(collection, description, photos, list(collections().collections))
+    )
+    return Head(title=f"{name} · {site_title}", tags=tags, body=body)
 
 
-def gallery_head_for(settings: Settings, db: Database, base: str) -> Head | None:
-    """The gallery page's head, or None while the gallery is off."""
+def gallery_head_for(
+    settings: Settings, db: Database, base: str, *, text: bool = False
+) -> Head | None:
+    """The gallery page's head, or None while the gallery is off. With ``text``, the page's
+    own text as well: links to the newest pictures a visitor may open."""
     if not settings.public_gallery_enabled:
         return None
+    listed = (
+        [rec for rec in db.published_images(limit=MAX_LISTED) if listable(settings, rec)]
+        if text
+        else None
+    )
     newest = None
     for rec in db.published_images(limit=NEWEST_CANDIDATES):
         if listable(settings, rec):
@@ -311,7 +381,9 @@ def gallery_head_for(settings: Settings, db: Database, base: str) -> Head | None
             log.warning(
                 "head tags: skipping published image %s: its export files are missing", rec.id
             )
-    return gallery_head(base, settings.site_title, db.count_published_images(), newest, settings)
+    return gallery_head(
+        base, settings.site_title, db.count_published_images(), newest, settings, listed
+    )
 
 
 def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -> Head | None:
@@ -368,5 +440,12 @@ def catalogue_head_for(
     figures = summary(collection, photos, with_total=settings.catalogues_show_completion)
     newest = next((row.image for row in rows if row.designation in photos), None)
     return catalogue_head(
-        base, settings.site_title, collection, figures.photographed, figures.total, newest, settings
+        base,
+        settings.site_title,
+        collection,
+        figures.photographed,
+        figures.total,
+        newest,
+        settings,
+        photos,
     )
