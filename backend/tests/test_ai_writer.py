@@ -201,6 +201,17 @@ def test_no_labels_means_nothing_to_miss() -> None:
             True,
         ),
         (
+            # The same sentence under a 403 is still the Console setting, not the key (#392).
+            status_error(
+                anthropic.PermissionDeniedError,
+                403,
+                "permission_error",
+                "Web search is not enabled for this organization.",
+            ),
+            "search_disabled",
+            True,
+        ),
+        (
             status_error(anthropic.BadRequestError, 400, "invalid_request_error", "messages: bad"),
             "other",
             False,
@@ -220,6 +231,24 @@ def test_errors_map_to_fixed_codes_and_say_nothing_of_theirs(
     assert "sk-KEY" not in caplog.text
     assert code in caplog.text  # the failure is logged once, by its code
     assert failed.partial is None
+
+
+def test_a_timeout_inside_a_request_is_not_the_overall_deadline(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # A socket's own TimeoutError, long before the deadline: the service was out of reach,
+    # which is tried again; "timed_out" is the whole overview taking too long (#392).
+    with caplog.at_level(logging.WARNING):
+        failed = failure(FakeSender(TimeoutError("read timed out"), partial=Usage(input_tokens=5)))
+    assert failed.code == "unreachable" and failed.partial == Usage(input_tokens=5)
+    assert "a request timed out" in caplog.text and "timed_out" not in caplog.text
+
+
+def test_a_label_the_owner_wrote_with_asterisks_is_still_found() -> None:
+    # "*M 45*" in the answer reads as emphasis, so the prose has the name without them.
+    starred = [fact.model_copy(update={"name": f"*{fact.name}*"}) for fact in REQ.facts]
+    text = " and ".join(fact.name for fact in starred)
+    write(FakeSender(message(f"All about {text}.")), dataclasses.replace(REQ, facts=starred))
 
 
 def test_a_dropped_connection_keeps_the_usage_its_stream_had_seen() -> None:
