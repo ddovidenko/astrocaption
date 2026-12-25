@@ -26,9 +26,9 @@ from .catalog.collections import Collection, collections
 from .catalogue_views import photos_of, summary
 from .config import Settings
 from .db import Database
-from .models import Annotations, ImageRecord, SolveObject
+from .models import ImageRecord
 from .public_files import listable
-from .render import ALIAS_SEP, label_text
+from .render import ALIAS_SEP
 from .storage import PREVIEW_MAX_PX, export_exists, fit_within
 
 log = logging.getLogger(__name__)
@@ -55,20 +55,6 @@ def day_label(iso: str) -> str:
     if d.tzinfo is not None:
         d = d.astimezone(UTC)
     return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
-
-
-def label_names(ann: Annotations | None, objects: list[SolveObject]) -> list[str]:
-    """The enabled labels' text in label order, as the export prints it; a label whose
-    object is gone is skipped."""
-    if ann is None:
-        return []
-    by_id = {o.id: o for o in objects}
-    names: list[str] = []
-    for label in ann.labels:
-        obj = by_id.get(label.object_id)
-        if label.enabled and obj is not None:
-            names.append(label_text(obj, label, ann.style).primary)
-    return names
 
 
 def image_description(names: list[str], created_at: str) -> str:
@@ -303,14 +289,11 @@ def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -
     if rec is None:
         return None
     try:
-        # The labels the published picture carries, where that is on record: the owner's
-        # edits since the last export are not on it, and are not a visitor's to read (#391).
+        # The labels the published picture carries (#391). Where that is not on record (an
+        # export from before the list was kept, edited since), the page names none: the
+        # owner's edits since the last export are not on the picture, nor a visitor's to read.
         drawn = drawn_facts(db, rec)
-        names = (
-            [fact.name for fact in drawn]
-            if drawn is not None
-            else label_names(db.get_annotations(rec.id), db.get_objects(rec.id))
-        )
+        names = [fact.name for fact in drawn] if drawn is not None else []
     except (ValueError, TypeError, ValidationError):  # a corrupt objects row (#187)
         log.error(
             "head tags: image %s has an unreadable objects row; its description names no "

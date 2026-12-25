@@ -23,7 +23,6 @@ from app.seo import (
     gallery_head,
     image_description,
     image_head,
-    label_names,
 )
 from app.spa import BODY_MARKER, HEAD_MARKER, TITLE_PLACEHOLDER, ShellTemplate
 from tests.conftest import login, make_client, make_settings
@@ -146,24 +145,6 @@ def _obj(id_: int, *names: str) -> SolveObject:
 
 def _ann(*labels: Label) -> Annotations:
     return Annotations(image_id="img1", style=StyleConfig(), labels=list(labels))
-
-
-def test_label_names_follow_the_export_text_in_label_order() -> None:
-    objects = [_obj(1, "NGC 1976", "M 42", "Orion Nebula"), _obj(2, "NGC 1977"), _obj(3, "IC 434")]
-    ann = _ann(
-        Label(object_id=3, enabled=True),
-        Label(object_id=1, enabled=True),
-        Label(object_id=2, enabled=False),
-        Label(object_id=9, enabled=True),  # points at an object that no longer exists
-    )
-    assert label_names(ann, objects) == ["IC 434", "M 42"]
-
-
-def test_label_names_honour_an_override_and_an_absent_document() -> None:
-    objects = [_obj(1, "NGC 1976", "M 42")]
-    ann = _ann(Label(object_id=1, enabled=True, text_override="  The Great Nebula "))
-    assert label_names(ann, objects) == ["The Great Nebula"]
-    assert label_names(None, objects) == []
 
 
 def test_image_description_caps_the_names() -> None:
@@ -457,35 +438,53 @@ def test_absolute_urls_follow_the_proxy_scheme_only_when_trusted(
         assert '<link rel="canonical" href="https://testserver/gallery" />' in head
 
 
-def test_a_corrupt_objects_row_degrades_to_a_nameless_description(
-    tmp_path: Path, sample_jpeg: Path, fake_solver: Any, caplog: pytest.LogCaptureFixture
+def test_the_page_names_only_what_the_published_export_carries(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
 ) -> None:
     with shell_client(tmp_path, fake_solver) as (client, settings):
         image = published_image(client, sample_jpeg)
-        with Database(settings.db_path).connect() as conn:  # autocommit connection
+
+        def page() -> Any:
+            return client.get(f"/gallery/{image['id']}")
+
+        db = Database(settings.db_path)
+        # The export's own label list is on record (schema 12): a broken objects row costs
+        # the page nothing.
+        with db.connect() as conn:  # autocommit connection
             conn.execute(
                 "UPDATE objects SET catalog_names = 'not json' WHERE image_id = ?", (image["id"],)
             )
-        # The export's own label list is on record (schema 12): the page reads that, and
-        # the broken row costs it nothing.
-        assert "M 42" in head_of(client.get(f"/gallery/{image['id']}").text)
-        # An export from before the list was kept is read from the document and its objects.
+        resp = page()
+        assert resp.status_code == 200 and "M 42" in head_of(resp.text)
+        assert "<li>M 42</li>" in resp.text
+
+
+def test_an_export_without_its_label_list_names_labels_only_while_nothing_was_edited_since(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, settings):
+        image = published_image(client, sample_jpeg)
+
+        def page() -> str:
+            return str(client.get(f"/gallery/{image['id']}").text)
+
+        # An export from before the list was kept: read from the document while it is still
+        # the one that was exported.
         with Database(settings.db_path).connect() as conn:
             conn.execute(
                 "UPDATE images SET exported_labels_json = NULL WHERE id = ?", (image["id"],)
             )
-        with caplog.at_level(logging.ERROR, logger="app.seo"):
-            resp = client.get(f"/gallery/{image['id']}")
-        assert resp.status_code == 200
-        head = head_of(resp.text)
-        assert '<meta name="description" content="Annotated astrophoto, uploaded ' in head
-        assert "og:image" in head
-        assert messages(caplog, "app.seo") == [
-            (
-                f"head tags: image {image['id']} has an unreadable objects row; its description "
-                "names no labels until the row is repaired"
-            )
-        ]
+        assert "<li>M 42</li>" in page()
+        # The owner renames a label and does not export again: neither the new text nor any
+        # other label of the edited document reaches a visitor.
+        ann = client.get(f"/api/images/{image['id']}/annotations").json()
+        ann["labels"][0]["enabled"] = True
+        ann["labels"][0]["text_override"] = "Not yet published"
+        assert client.put(f"/api/images/{image['id']}/annotations", json=ann).status_code == 200
+        text = page()
+        assert "Not yet published" not in text and "Labelled in this photo" not in text
+        assert '<meta name="description" content="Annotated astrophoto, uploaded ' in text
+        assert "og:image" in text
 
 
 def test_the_shell_is_served_when_the_database_cannot_be_read(

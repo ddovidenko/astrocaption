@@ -435,7 +435,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   by AI, {day}. It may contain mistakes.") under "AI overview", every enabled label's name
   under "Labelled in this photo", and a link to `/gallery`. The names here and in the
   description are those the published export carries (its stored label list, § 7), not the
-  owner's edits since; an export from before that list was kept is read from the document. The app clears the root when it
+  owner's edits since; an export from before that list was kept is read from the document while
+  nothing was edited since, and names no labels once something was, until the next export. The app clears the root when it
   starts, so a visitor sees the viewer, and what the text says is what the viewer shows.
   Every value is escaped; nothing the model or the owner wrote is markup. With a ready
   overview the description (and `og:description`) is its first paragraph without source
