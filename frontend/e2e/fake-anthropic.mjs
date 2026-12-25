@@ -4,7 +4,10 @@
 //
 // It serves a model list and, for POST /v1/messages, one of two streams built from real
 // recorded answers (`make ai-stream-fixtures`): the one with web search when the request
-// carries a web search tool, the plain one otherwise. Unlike the fake nova it checks what it
+// carries a web search tool, the plain one otherwise. The recorded answers are about the
+// Pleiades, and the app rejects an answer that leaves out most of a photo's labels, so the
+// fake adds one closing section to the stream that names every label the request listed
+// ("- NAME (kind; where…" lines of its text): the answer is then complete for any photo. Unlike the fake nova it checks what it
 // is sent, as far as the real API would refuse it: a missing or wrong key, no
 // `anthropic-version`, a body without a model, messages or `stream: true`.
 //
@@ -28,9 +31,24 @@ const fixtures = process.env.AI_FIXTURES ?? join(here, '..', '..', 'backend', 't
 /** The key the browser suite saves on the config page. This SDK sends it as a bearer token. */
 export const KEY = 'fixture-claude-key'
 
+// The Models API's entries, with the fields the app decides by: only a current model that
+// reads pictures is offered, and one that cannot search the web gets a note.
+const yes = { supported: true }
+const model = (id, display_name, created_at) => ({
+  type: 'model',
+  id,
+  display_name,
+  created_at,
+  lifecycle: 'active',
+  max_input_tokens: 1_000_000,
+  max_tokens: 128_000,
+  deprecated_at: null,
+  retires_at: null,
+  capabilities: { image_input: yes, citations: yes, server_tools: { supported: true, web_search: yes } },
+})
 const MODELS = [
-  { type: 'model', id: 'claude-sonnet-5-6', display_name: 'Claude Sonnet 5.6', created_at: '2026-10-01T00:00:00Z' },
-  { type: 'model', id: 'claude-haiku-5-5', display_name: 'Claude Haiku 5.5', created_at: '2026-09-01T00:00:00Z' },
+  model('claude-sonnet-5-6', 'Claude Sonnet 5.6', '2026-10-01T00:00:00Z'),
+  model('claude-haiku-5-5', 'Claude Haiku 5.5', '2026-09-01T00:00:00Z'),
 ]
 const MODES = ['success', 'refuse_key']
 
@@ -51,8 +69,39 @@ function loadStreams() {
   return { search: read('stream-overview-search.sse'), plain: read('stream-overview-plain.sse') }
 }
 
-/** Starts the fake. Resolves with the listening server. */
-export function start({ port, host, quiet = false }) {
+/** The label names a request lists, as `facts_text` in backend/app/ai/facts.py writes them. */
+function labelsOf(asked) {
+  const names = []
+  for (const message of asked.messages) {
+    for (const part of Array.isArray(message.content) ? message.content : []) {
+      if (part?.type !== 'text' || typeof part.text !== 'string') continue
+      for (const line of part.text.split('\n')) {
+        const hit = /^- (.+?) \(/.exec(line)
+        if (hit) names.push(hit[1])
+      }
+    }
+  }
+  return names
+}
+
+const event = (data) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`
+
+/** The recorded stream with one more text block before its end, naming `names`. */
+function withLabels(stream, names) {
+  if (names.length === 0) return stream
+  const whole = stream.toString('utf8')
+  const end = whole.indexOf('event: message_delta')
+  const index = whole.split('event: content_block_start').length - 1
+  const text = `\n\n## Labelled in this frame\n\n${names.map((n) => `- ${n}`).join('\n')}\n`
+  const added =
+    event({ type: 'content_block_start', index, content_block: { type: 'text', text: '', citations: null } }) +
+    event({ type: 'content_block_delta', index, delta: { type: 'text_delta', text } }) +
+    event({ type: 'content_block_stop', index })
+  return Buffer.from(whole.slice(0, end) + added + whole.slice(end), 'utf8')
+}
+
+/** Starts the fake. Resolves with the listening server; rejects when a fixture is missing. */
+export async function start({ port, host, quiet = false }) {
   const streams = loadStreams()
   const log = quiet ? () => {} : console.log
   let mode = 'success'
@@ -105,8 +154,9 @@ export function start({ port, host, quiet = false }) {
       const webSearch = Array.isArray(asked.tools) && asked.tools.some((t) => String(t?.type).startsWith('web_search'))
       const hasImage = asked.messages.some((m) => Array.isArray(m.content) && m.content.some((part) => part?.type === 'image'))
       messages += 1
-      last = { model: asked.model, web_search: webSearch, has_image: hasImage }
-      return { status: 200, type: 'text/event-stream', body: webSearch ? streams.search : streams.plain }
+      const labels = labelsOf(asked)
+      last = { model: asked.model, web_search: webSearch, has_image: hasImage, labels: labels.length }
+      return { status: 200, type: 'text/event-stream', body: withLabels(webSearch ? streams.search : streams.plain, labels) }
     }
     return error(404, 'not_found_error', 'not served by the fake')
   }

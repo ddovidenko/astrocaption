@@ -26,6 +26,8 @@ test('the model list needs the key', async () => {
   const body = await ok.json()
   assert.deepEqual(body.data.map((m) => m.id), ['claude-sonnet-5-6', 'claude-haiku-5-5'])
   assert.equal(body.has_more, false)
+  // What the app filters on: a current model that reads pictures.
+  assert.deepEqual(body.data.map((m) => [m.lifecycle, m.capabilities.image_input.supported]), [['active', true], ['active', true]])
 
   for (const headers of [{}, { 'anthropic-version': '2023-06-01' }, { authorization: 'Bearer other', 'anthropic-version': '2023-06-01' }, { authorization: KEY.authorization }]) {
     const refused = await fetch(`${base}/v1/models`, { headers })
@@ -43,12 +45,29 @@ test('messages streams the search answer when a web search tool is sent, the pla
   const withSearch = await searched.text()
   assert.match(withSearch, /event: message_stop/)
   assert.match(withSearch, /web_search_tool_result/)
-  assert.deepEqual((await state()).last, { model: 'claude-sonnet-5-6', web_search: true, has_image: true })
+  assert.deepEqual((await state()).last, { model: 'claude-sonnet-5-6', web_search: true, has_image: true, labels: 0 })
 
   const plain = await (await post('/v1/messages', ask())).text()
   assert.match(plain, /event: message_stop/)
   assert.doesNotMatch(plain, /web_search/)
-  assert.deepEqual(await state(), { mode: 'success', messages: 2, last: { model: 'claude-sonnet-5-6', web_search: false, has_image: false } })
+  assert.deepEqual(await state(), { mode: 'success', messages: 2, last: { model: 'claude-sonnet-5-6', web_search: false, has_image: false, labels: 0 } })
+})
+
+test('the answer names every label the request listed, in one closing block', async () => {
+  await post('/_fake/reset', {})
+  const bare = await (await post('/v1/messages', ask())).text()
+  const text = 'Labelled objects (2):\n- M 42 (nebula; centre of the frame; also Orion Nebula)\n- θ1 Ori C (star; top left of the frame)\nField: 3.9° wide'
+  const named = await (await post('/v1/messages', ask({ messages: [{ role: 'user', content: [{ type: 'text', text }] }] }))).text()
+  assert.equal((await state()).last.labels, 2)
+  const events = (body) => body.split('\n\n').filter(Boolean).map((e) => JSON.parse(e.slice(e.indexOf('data: ') + 6)))
+  const [before, after] = [events(bare), events(named)]
+  assert.equal(after.length, before.length + 3)
+  const added = after.filter((e) => !before.some((b) => JSON.stringify(b) === JSON.stringify(e)))
+  assert.deepEqual(added.map((e) => e.type), ['content_block_start', 'content_block_delta', 'content_block_stop'])
+  assert.equal(added[1].delta.text, '\n\n## Labelled in this frame\n\n- M 42\n- θ1 Ori C\n')
+  // A new index, after every recorded block, and still before the stream's end.
+  assert.equal(added[0].index, before.filter((e) => e.type === 'content_block_start').length)
+  assert.deepEqual(after.slice(-2).map((e) => e.type), ['message_delta', 'message_stop'])
 })
 
 test('a request the real API would refuse is refused', async () => {

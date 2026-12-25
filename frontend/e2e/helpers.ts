@@ -99,7 +99,8 @@ export interface FakeAnthropicState {
   /** POST /v1/messages requests answered with a stream since the last reset: overviews written. */
   messages: number
   /** What the last of them asked for. */
-  last: { model: string; web_search: boolean; has_image: boolean } | null
+  /** `labels`: how many labelled objects the request listed. */
+  last: { model: string; web_search: boolean; has_image: boolean; labels: number } | null
 }
 
 /** The fake Anthropic's control surface (`/_fake/…` in fake-anthropic.mjs), reached directly. */
