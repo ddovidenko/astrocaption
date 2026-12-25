@@ -255,7 +255,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   point pressed: from the whole picture halfway in (the geometric mean of fitted and 100%),
   from anywhere in between to 100%, and from 100% back to the whole picture. `0` or Fit returns to the whole picture, `1` or 100% goes as far
   in as the picture gets, its own pixels once tiled; the zoom is always shown as a percentage of
-  the full-size picture's pixels. The arrow keys pan by a quarter of what is in view;
+  the full-size picture's pixels. The arrow keys pan a zoomed-in picture by a quarter of what is in view;
   `←` and `→` do so only once the picture is zoomed in (see Previous and Next below). Annotations are a **Labels** switch
   (`L`), on by default, not a hover: both pictures are in the viewer, the annotated one on top,
   and the switch fades it, so the zoom and the position stay. The unannotated picture lies wholly
@@ -495,7 +495,7 @@ photographed and which are still missing.
   shown only where there is a picture to step to, and "n of N" beside the title gives the
   place in the list (not shown for a list of one, nor for a picture the filter leaves out).
   `←` and `→` step while the picture is fitted to the window (or cannot be zoomed) and pan
-  once it is zoomed in; `↑` and `↓` always pan. A step replaces the history entry, so the
+  once it is zoomed in; `↑` and `↓` pan it then, and do nothing while it is whole. A step replaces the history entry, so the
   browser's Back leaves the viewer for the list. A neighbour unpublished after the arrows
   were drawn is passed over (#342): the step asks the list again from the picture the visitor
   came from and lands on what is there now, or stays on that picture, which then has no arrow
@@ -505,6 +505,26 @@ photographed and which are still missing.
   the arrows stay in place and lead nowhere. A read that fails for want of a connection or
   with a server error is tried twice more, 2 s apart; after that, or when the server refuses
   the filter, the picture is shown without arrows and the visitor is told nothing.
+- **Finger swipes** (#405): on a touch screen of any size, a finger on a picture that is
+  whole in its stage steps through the list. The picture follows the finger sideways; let go
+  past a quarter of the stage's width, or on a flick (faster than 0.4 px/ms over at least
+  24 px), it slides off that way and the step is the arrow's: to the left is Next, to the
+  right Previous, and the picture stepped to slides in from the other side. Short of that
+  it springs back. A picture that takes more than 0.6 s to arrive finds the old one back in
+  view, waiting as after an arrow, and takes its place without a slide. Where the list ends, or while a step's neighbours are being read, it
+  follows by three tenths of the finger's travel and springs back. The first 10 px are a
+  tap's wobble. A second finger ends the swipe (it is a pinch, the picture's), and a
+  zoomed-in picture is never swiped: the finger pans it. So that a swipe has nothing to
+  fight, a picture that is whole in its stage does not move under a drag, by finger or
+  mouse, and one zoomed all the way out about a point off to one side goes to the middle
+  once it has come to rest. Where the AI overview is a sheet (the windows above), a swipe
+  up of 48 px or more on such a picture opens it, on a photo that has the pill; a swipe
+  down on the sheet's header, or on its text while that is scrolled to its top, closes it,
+  the sheet following the finger and closing past a quarter of its height or on a flick.
+  The sheet reads a swipe once the finger has gone 4 px.
+  Elsewhere in the text a finger scrolls, and a panel at the side is not swiped. No slide
+  under `prefers-reduced-motion`: the step and the closing happen at once. A mouse drag
+  swipes nothing.
 - **Catalogues:** Messier (110), Caldwell (109), Sharpless (313), Barnard (349). An entry is
   photographed when an image has it in the catalogue index (§ 7, `collection_entries`: an
   enabled label on the object or on one at the same spot).

@@ -40,6 +40,11 @@ interface FakeViewer {
   constrained: number
   destroyed: boolean
   panned: { x: number; y: number }[]
+  /** Whether a drag may move the picture, each way. */
+  panHorizontal?: boolean
+  panVertical?: boolean
+  /** Where the view stands, as a share of the picture's width; the whole picture is at 0, 0. */
+  at: { x: number; y: number }
   /** Where the zoom stands, between the fake's whole picture (1) and its own pixels (2). */
   zoom: number
   viewport: { goHome: ReturnType<typeof vi.fn>; zoomTo: ReturnType<typeof vi.fn>; zoomBy: ReturnType<typeof vi.fn> }
@@ -61,6 +66,7 @@ vi.mock('openseadragon', () => {
       constrained: 0,
       destroyed: false,
       panned: [] as { x: number; y: number }[],
+      at: { x: 0, y: 0 },
       zoom: 1,
       fire: (name: string, event: object = {}) => (handlers.get(name) ?? []).forEach((fn) => fn(event)),
       addHandler: (name: string, fn: (event: object) => void) =>
@@ -120,7 +126,8 @@ vi.mock('openseadragon', () => {
         zoomTo: vi.fn(),
         applyConstraints: () => void viewer.constrained++,
         panBy: (delta: { x: number; y: number }) => void viewer.panned.push(delta),
-        getBounds: () => ({ width: 0.4, height: 0.2 }),
+        getBounds: () => ({ ...viewer.at, width: 0.4, height: 0.2 }),
+        getHomeBounds: () => ({ x: 0, y: 0, width: 1, height: 0.75 }),
         getZoom: () => viewer.zoom,
         pointFromPixel: (at: { x: number; y: number }) => ({ x: at.x / 1000, y: at.y / 1000 }),
         getMinZoom: () => 1,
@@ -515,6 +522,34 @@ describe('ZoomViewer', () => {
     expect(viewer.constrained).toBe(before + 1)
   })
 
+  it('a picture that is whole in the stage is not dragged about; a zoomed one is (#405)', async () => {
+    await show()
+    const viewer = made[0]!
+    expect([viewer.panHorizontal, viewer.panVertical]).toEqual([false, false])
+    viewer.zoom = 1.6
+    viewer.fire('animation')
+    expect([viewer.panHorizontal, viewer.panVertical]).toEqual([true, true])
+    viewer.zoom = 1
+    viewer.fire('animation')
+    expect([viewer.panHorizontal, viewer.panVertical]).toEqual([false, false])
+  })
+
+  it('zoomed all the way out off to one side, the picture goes to the middle once it has come to rest', async () => {
+    await show()
+    const viewer = made[0]!
+    viewer.viewport.goHome.mockClear()
+    viewer.fire('animation-finish') // in the middle already
+    expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+    viewer.at = { x: 0, y: -0.06 }
+    viewer.fire('animation-finish')
+    expect(viewer.viewport.goHome).toHaveBeenCalledExactlyOnceWith()
+    viewer.viewport.goHome.mockClear()
+    viewer.zoom = 1.6 // zoomed in, the view is wherever the visitor put it
+    viewer.fire('animation')
+    viewer.fire('animation-finish')
+    expect(viewer.viewport.goHome).not.toHaveBeenCalled()
+  })
+
   it('from the moment another picture is asked for, its zoom is unknown and the commands wait', async () => {
     const handle = { current: null as import('./ZoomViewer').ZoomViewerHandle | null }
     const { props, rerender } = await show({ ref: handle })
@@ -586,9 +621,13 @@ describe('ZoomViewer', () => {
     await vi.waitFor(() => expect(made[0]!.opened).toHaveLength(2))
   })
 
-  it('pans by a quarter of what is in view', async () => {
+  it('pans a zoomed-in picture by a quarter of what is in view', async () => {
     const handle = { current: null as import('./ZoomViewer').ZoomViewerHandle | null }
     await show({ ref: handle })
+    handle.current!.pan(1, 0) // whole in the stage: nowhere to go
+    expect(made[0]!.panned).toEqual([])
+    made[0]!.zoom = 1.6
+    made[0]!.fire('animation')
     handle.current!.pan(1, 0)
     handle.current!.pan(0, -1)
     expect(made[0]!.panned).toEqual([

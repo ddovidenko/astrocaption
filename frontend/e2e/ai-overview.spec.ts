@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { ConfigOut, ImageOut } from '../src/api'
 import { expect, test } from './fixtures'
-import { CLAUDE_KEY, FAKE_ANTHROPIC_URL, FakeAnthropic, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
+import { CLAUDE_KEY, FAKE_ANTHROPIC_URL, FakeAnthropic, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled, touchDriver } from './helpers'
 
 // The AI overview (#385, SPEC § 5.5) from end to end in a real browser, against the fake
 // Anthropic (fake-anthropic.mjs): nothing here reaches the real API or costs anything. The
@@ -125,6 +125,61 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
       // Reading only: no owner control, and no owner route was asked for.
       await expect(text.getByRole('button', { name: /Regenerate|Retry|Write the overview/ })).toHaveCount(0)
       expect(asked.filter((p) => OWNER_ROUTES.some((r) => p.startsWith(r)))).toEqual([])
+    })
+
+    await test.step('on a phone a finger swipes the sheet open and closed (#405)', async () => {
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+      try {
+        const tab = await phone.newPage()
+        const touch = await touchDriver(tab)
+        const sheet = tab.getByRole('complementary', { name: 'AI overview' })
+        const title = sheet.getByRole('heading', { name: 'The Pleiades and their borrowed glow' })
+        const lowered = () => sheet.evaluate((e) => new DOMMatrixReadOnly(getComputedStyle(e).transform).m42)
+        const swipeUpOnPhoto = () => touch.path([{ x: 195, y: 600 }, { x: 195, y: 580 }, { x: 195, y: 450 }])
+        await tab.goto(`/gallery/${id}`)
+        await expect(tab.getByTestId('zoom-readout')).toHaveText(/%$/)
+
+        // Up on the photo, which is whole in its stage: the sheet, over the lower 60%.
+        await swipeUpOnPhoto()
+        await expect(title).toBeVisible()
+        await expect.poll(lowered).toBe(0)
+        const box = (await sheet.boundingBox())!
+        expect(Math.round(box.y)).toBe(Math.round(844 * 0.4))
+        const grip = { x: 150, y: box.y + 24 }
+        const text = { x: 195, y: box.y + 200 }
+
+        // The header follows the finger; let go after a little, the sheet goes back up.
+        await touch.start([grip])
+        await touch.move([{ x: grip.x, y: grip.y + 20 }])
+        await touch.move([{ x: grip.x, y: grip.y + 50 }])
+        expect(await lowered()).toBe(50)
+        await tab.waitForTimeout(250) // rested: no flick
+        await touch.end()
+        await expect.poll(lowered).toBe(0)
+        await expect(title).toBeVisible()
+
+        // In the text a finger reads: up scrolls it, and down scrolls it back, the sheet staying.
+        const body = sheet.getByRole('group', { name: "The overview's text" })
+        await touch.path([text, { x: text.x, y: text.y - 40 }, { x: text.x, y: text.y - 160 }])
+        await expect.poll(() => body.evaluate((e) => e.scrollTop)).toBeGreaterThan(0)
+        await body.evaluate((e) => e.scrollTo(0, 60))
+        await touch.path([text, { x: text.x, y: text.y + 20 }, { x: text.x, y: text.y + 40 }])
+        await tab.waitForTimeout(300)
+        await expect(title).toBeAttached()
+        expect(await lowered()).toBe(0)
+
+        // From its top, down closes the sheet; so does down on the header.
+        await body.evaluate((e) => e.scrollTo(0, 0))
+        await touch.path([text, { x: text.x, y: text.y + 30 }, { x: text.x, y: text.y + 150 }, { x: text.x, y: text.y + 300 }])
+        await expect(sheet).toHaveCount(0)
+        await swipeUpOnPhoto()
+        await expect(title).toBeVisible()
+        await touch.path([grip, { x: grip.x, y: grip.y + 30 }, { x: grip.x, y: grip.y + 300 }])
+        await expect(sheet).toHaveCount(0)
+        await expect(tab).toHaveURL(new RegExp(`/gallery/${id}$`))
+      } finally {
+        await phone.close()
+      }
     })
 
     await test.step('the owner regenerates it, after being asked', async () => {

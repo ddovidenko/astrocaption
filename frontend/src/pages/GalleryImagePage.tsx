@@ -17,6 +17,7 @@ import { dayLabel } from '../day'
 import { zoomLabel } from '../gallery/tileSource'
 import OverviewPanel, { OVERVIEW_POLL_MS } from '../gallery/OverviewPanel'
 import { askProblem, moving } from '../gallery/overviewOwner'
+import { useSwipes, type Side } from '../gallery/swipe'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
@@ -544,6 +545,28 @@ export default function GalleryImagePage({
     back.current?.focus()
   }
 
+  // Left and right belong to whichever the visitor can be after: the next picture while this
+  // one is whole in the window (or cannot be zoomed), another part of it once it is not. The
+  // same goes for a finger: a swipe steps where a drag would have nothing to pan (#405).
+  const whole = zoom === null || zoom.atMin || viewerFailed
+  /** To the neighbour on that side, if this picture's are known and there is one. */
+  function step(side: Side) {
+    const other = neighbours?.[side]
+    if (!other) return
+    stepping.current = { to: other, from: id, side }
+    void navigate(pictureAt(other), { replace: true })
+  }
+  const swipes = useSwipes({
+    whole,
+    shown: item?.id ?? null,
+    route: id,
+    hasStep: (side) => Boolean(neighbours?.[side]),
+    onStep: step,
+    canOpen: hasOverview && !reading,
+    onOpen: () => setOverviewOpen(true),
+    onClose: closeOverview,
+  })
+
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Ctrl/Cmd with +, − or 0 is the browser's own zoom, and a field keeps what is typed in it.
     if (e.ctrlKey || e.metaKey || e.altKey || isField(e.target)) return
@@ -561,15 +584,8 @@ export default function GalleryImagePage({
     // In the overview's text every other key is the text's: the arrows scroll it. Elsewhere
     // in the panel (its heading, where the focus lands on opening) they stay the viewer's.
     if (e.target instanceof Element && e.target.closest('.overview-body')) return
-    // Left and right belong to whichever the visitor can be after: the next picture while this
-    // one is whole in the window (or cannot be zoomed), another part of it once it is not.
-    const whole = zoom === null || zoom.atMin || viewerFailed
     if (whole && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-      const other = e.key === 'ArrowLeft' ? neighbours?.previous : neighbours?.next
-      if (other) {
-        stepping.current = { to: other, from: id, side: e.key === 'ArrowLeft' ? 'previous' : 'next' }
-        void navigate(pictureAt(other), { replace: true })
-      }
+      step(e.key === 'ArrowLeft' ? 'previous' : 'next')
       e.preventDefault()
       return
     }
@@ -679,6 +695,7 @@ export default function GalleryImagePage({
   const noPicture = zoom === null
   return (
     <section
+      ref={swipes}
       className={['viewer', faded && 'idle', reading && 'with-overview'].filter(Boolean).join(' ')}
       onPointerDownCapture={() => {
         wakingPress.current = faded
