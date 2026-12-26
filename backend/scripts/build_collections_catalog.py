@@ -95,6 +95,10 @@ NAME_OVERRIDES: dict[str, str] = {
 #: Caldwell values the Caldwell list's, both as tabulated on Wikipedia's "Messier object" and
 #: "Caldwell catalogue" pages (read 2026-12-05). Entries where the lists and OpenNGC merely
 #: differ by taste (planetary nebulae, the nebulae with a B magnitude only) are left alone.
+#: C 37 (NGC 6885, OpenNGC's row NGC 6882) was checked against a second source (#327): the SEDS
+#: NGC database also gives 6 (read 2026-12-25). Figures of 5.7 to 6.0 count the foreground star
+#: 20 Vulpeculae the cluster surrounds; the 8.1 some references give is the cluster without it.
+#: The card keeps the list's own figure, as every other Caldwell override does.
 MAGNITUDE_OVERRIDES: dict[str, float] = {
     # OpenNGC has no magnitude
     "M 22": 5.1,
@@ -126,7 +130,7 @@ MAGNITUDE_OVERRIDES: dict[str, float] = {
     "M 17": 6.0,  # 7.0, a magnitude fainter than its own B
     "M 19": 6.8,  # 5.6
     "M 20": 6.3,  # 8.5, against a B of 6.3
-    "C 37": 6.0,  # 14.1
+    "C 37": 6.0,  # 14.1; confirmed against SEDS, see above
     "C 38": 9.6,  # 10.9, fainter than its own B
     "C 65": 7.1,  # 11.1, against a B of 7.9
     "C 80": 3.7,  # 5.3
