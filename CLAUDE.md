@@ -49,7 +49,7 @@ make record-ai-fixtures DATA=dir IMAGE=<image id> [OUT=dir]   # record real Clau
 make ai-stream-fixtures   # rebuild backend/tests/fixtures/ai/stream-overview-*.sse (what the browser suite's fake Anthropic serves) from the recorded answers; run it after make record-ai-fixtures
 make e2e          # Playwright: built frontend + uvicorn on a scratch data dir + a fake nova + a fake Anthropic, and the Vite dev proxy (app env: frontend/e2e/app.env)
 make e2e-fixture  # regenerate frontend/e2e/fixtures/field.jpg
-make screenshots  # regenerate docs/screenshots/*.png (README) from the e2e Orion fixture and the fake nova
+make screenshots  # regenerate docs/screenshots/*.png (README) from the e2e Orion fixture, the fake nova and the fake Anthropic
 ```
 
 If a Makefile target doesn't exist yet, create it rather than documenting a raw command.

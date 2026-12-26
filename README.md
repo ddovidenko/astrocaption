@@ -41,6 +41,8 @@ browser measures text the way the export does and says so if not (docs/INSTALL.m
 
 ![A published image in the gallery's zoomable viewer, labels on](docs/screenshots/gallery-image.png)
 
+![A published image with its AI overview open beside it](docs/screenshots/ai-overview.png)
+
 ![The Catalogues page: Messier entries in order, photographed ones among the gaps](docs/screenshots/catalogues.png)
 
 ## Run it
