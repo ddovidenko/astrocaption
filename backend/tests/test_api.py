@@ -74,6 +74,8 @@ def test_health_and_fonts(client: TestClient) -> None:
         "watermark_text": "",
         "watermark_corner": "bottom-right",
         "watermark_font": "Inter-Regular.ttf",
+        "watermark_size": "medium",
+        "watermark_opacity": 70,
         "nova_api_key_set": False,
         "default_style": {},
         "locked": [],

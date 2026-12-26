@@ -42,7 +42,7 @@ describe('WatermarkSample', () => {
     rerender(<WatermarkSample text=" sky " corner="bottom-right" font="Inter-Regular.ttf" />)
     expect(api.watermarkSample).not.toHaveBeenCalled()
     await settle()
-    expect(api.watermarkSample).toHaveBeenCalledExactlyOnceWith('sky', 'bottom-right', 'Inter-Regular.ttf')
+    expect(api.watermarkSample).toHaveBeenCalledExactlyOnceWith('sky', 'bottom-right', 'Inter-Regular.ttf', 'medium', 70)
     const sample = screen.getByRole('img', { name: 'The watermark on a sample picture' }) as HTMLImageElement
     expect(sample.getAttribute('src')).toBe('blob:sample-1')
   })
@@ -52,7 +52,7 @@ describe('WatermarkSample', () => {
     await settle()
     rerender(<WatermarkSample text="sky" corner="top-left" font="Inter-Regular.ttf" />)
     await settle()
-    expect(api.watermarkSample).toHaveBeenLastCalledWith('sky', 'top-left', 'Inter-Regular.ttf')
+    expect(api.watermarkSample).toHaveBeenLastCalledWith('sky', 'top-left', 'Inter-Regular.ttf', 'medium', 70)
     expect(screen.getByRole('img').getAttribute('src')).toBe('blob:sample-2')
     expect(revoked).toEqual(['blob:sample-1'])
     unmount()
@@ -64,7 +64,7 @@ describe('WatermarkSample', () => {
     await settle()
     rerender(<WatermarkSample text="sky" corner="bottom-right" font="Ubuntu-Bold.ttf" />)
     await settle()
-    expect(api.watermarkSample).toHaveBeenLastCalledWith('sky', 'bottom-right', 'Ubuntu-Bold.ttf')
+    expect(api.watermarkSample).toHaveBeenLastCalledWith('sky', 'bottom-right', 'Ubuntu-Bold.ttf', 'medium', 70)
     expect(screen.getByRole('img').getAttribute('src')).toBe('blob:sample-2')
   })
 

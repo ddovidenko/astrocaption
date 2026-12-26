@@ -65,7 +65,7 @@ a new one inside the running container and logs every browser out; on a source c
 | Upload limit | `ASTROCAPTION_MAX_UPLOAD_MB` env, or `"max_upload_mb"`, or the config page | 60 (and 300 megapixels) |
 | Site title | `ASTROCAPTION_SITE_TITLE` env, or `"site_title"`, or the config page | AstroCaption |
 | Public gallery | `ASTROCAPTION_PUBLIC_GALLERY` env (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, case-insensitive), or `"public_gallery_enabled"`, or the config page | on |
-| Watermark | `"watermark_enabled"` (`true`/`false`), `"watermark_text"` (one line, at most 80 characters) , `"watermark_corner"` (`top-left`, `top-right`, `bottom-left`, `bottom-right`) and `"watermark_font"` (the file name of a bundled font, such as `Ubuntu-Bold.ttf`; `Inter-Regular.ttf` unless set) in `data/config.json`, or the config page (Watermark panel); no environment variables. On, every picture a visitor sees at 2048 px or more, zooms into or downloads carries the text; see below | off |
+| Watermark | `"watermark_enabled"` (`true`/`false`), `"watermark_text"` (one line, at most 80 characters) , `"watermark_corner"` (`top-left`, `top-right`, `bottom-left`, `bottom-right`), `"watermark_font"` (the file name of a bundled font, such as `Ubuntu-Bold.ttf`; `Inter-Regular.ttf` unless set), `"watermark_size"` (`small`, `medium`, `large`, `xlarge`; `medium` unless set) and `"watermark_opacity"` (a whole number from 30 to 100; 70 unless set) in `data/config.json`, or the config page (Watermark panel); no environment variables. On, every picture a visitor sees at 2048 px or more, zooms into or downloads carries the text; see below | off |
 | Unlabelled zoom | `ASTROCAPTION_PUBLIC_PLAIN_ZOOM` env (the same words as above), or `"public_plain_zoom"` (`true`/`false`), or the config page. On, visitors can zoom the photo without labels at full resolution, which hands anyone its pixels; see below | off |
 | Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off, a visitor's Catalogues page lists only the entries that have a published photo | off |
 | Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off hides each catalogue's total and percentage, not the count of photographed entries | on |
@@ -99,7 +99,8 @@ image is out of the gallery until its watermarked preview exists.
 
 **Watermark.** Off unless you switch it on. On, the gallery's pictures, the zoom tiles and the
 download carry one line of text of your choosing (your name, or the site's address: the
-config page has a button for that) in the corner you pick. Your own files are never touched:
+config page has a button for that) in the corner, the size and the opacity you pick (four
+sizes; 30 to 100 %, so a mark can be faint but never invisible). Your own files are never touched:
 the editor, your export and the Images page show no mark, and the mark is put on separate
 copies kept under `data/renders/<id>/public/`. It is in Inter, which covers Latin, Greek and
 Cyrillic; other scripts would show as empty boxes. A mark in a corner deters casual reuse and

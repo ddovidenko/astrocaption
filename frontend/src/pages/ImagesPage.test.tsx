@@ -46,6 +46,8 @@ const config: ConfigOut = {
   watermark_text: '',
   watermark_corner: 'bottom-right',
   watermark_font: 'Inter-Regular.ttf',
+  watermark_size: 'medium',
+  watermark_opacity: 70,
   nova_api_key_set: true,
   default_style: {},
   style_defaults: {} as ConfigOut['style_defaults'],

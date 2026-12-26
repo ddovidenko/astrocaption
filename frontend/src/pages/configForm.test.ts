@@ -64,6 +64,8 @@ describe('config form helpers', () => {
       watermark_text: '',
       watermark_corner: 'bottom-right',
       watermark_font: 'Inter-Regular.ttf',
+      watermark_size: 'medium',
+      watermark_opacity: 70,
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -106,6 +108,8 @@ describe('config form helpers', () => {
       watermarkText: '',
       watermarkCorner: 'bottom-right' as const,
       watermarkFont: 'Inter-Regular.ttf',
+      watermarkSize: 'medium' as const,
+      watermarkOpacity: 70,
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
@@ -195,6 +199,8 @@ describe('config form helpers', () => {
       watermark_text: '',
       watermark_corner: 'bottom-right',
       watermark_font: 'Inter-Regular.ttf',
+      watermark_size: 'medium',
+      watermark_opacity: 70,
       nova_api_key_set: true,
       solve_timeout_seconds: 900,
       upload_chunk_mb: 16,
@@ -237,6 +243,8 @@ describe('config form helpers', () => {
       watermarkText: '',
       watermarkCorner: 'bottom-right' as const,
       watermarkFont: 'Inter-Regular.ttf',
+      watermarkSize: 'medium' as const,
+      watermarkOpacity: 70,
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
@@ -276,6 +284,10 @@ describe('config form helpers', () => {
         watermark_corner: 'top-left',
       })
       expect(buildUpdate({ ...form, watermarkFont: 'Ubuntu-Bold.ttf' }, config)).toEqual({ watermark_font: 'Ubuntu-Bold.ttf' })
+      // Its size and its opacity (#344), each sent only when it differs.
+      expect(buildUpdate({ ...form, watermarkSize: 'large' }, config)).toEqual({ watermark_size: 'large' })
+      expect(buildUpdate({ ...form, watermarkOpacity: 45 }, config)).toEqual({ watermark_opacity: 45 })
+      expect(buildUpdate({ ...form, watermarkSize: 'medium', watermarkOpacity: 70 }, config)).toEqual({})
       const on = { ...config, watermark_enabled: true, watermark_text: 'sky' }
       expect(buildUpdate({ ...form, watermarkEnabled: true, watermarkText: 'sky ' }, on)).toEqual({})
       expect(buildUpdate({ ...form, watermarkEnabled: false, watermarkText: '' }, on)).toEqual({

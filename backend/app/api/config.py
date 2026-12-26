@@ -15,6 +15,8 @@ from ..ai.budget import month_usage
 from ..ai.prices import TABLE
 from ..config import (
     DEFAULT_WATERMARK_FONT,
+    DEFAULT_WATERMARK_OPACITY,
+    DEFAULT_WATERMARK_SIZE,
     Settings,
     SettingsSource,
     update_config,
@@ -71,6 +73,8 @@ def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigO
         watermark_text=settings.watermark_text,
         watermark_corner=settings.watermark_corner,
         watermark_font=settings.watermark_font,
+        watermark_size=settings.watermark_size,
+        watermark_opacity=settings.watermark_opacity,
         catalogues_show_missing=settings.catalogues_show_missing,
         show_version=settings.show_version,
         catalogues_show_completion=settings.catalogues_show_completion,
@@ -142,6 +146,10 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["watermark_corner"] = body.watermark_corner
     if body.watermark_font is not None:
         updates["watermark_font"] = _bundled_font(settings, body.watermark_font)
+    if body.watermark_size is not None:
+        updates["watermark_size"] = body.watermark_size
+    if body.watermark_opacity is not None:
+        updates["watermark_opacity"] = body.watermark_opacity
     # As it would stand after this save: on, with nothing to draw, is not a state to be in.
     # Asked only of a save that touches the two (a hand-edited file may already be in that
     # state, and must not make every other setting unsavable).
@@ -251,7 +259,13 @@ async def watermark_sample(body: WatermarkSample, settings: SettingsDep, db: DbD
     font = _bundled_font(settings, body.font or DEFAULT_WATERMARK_FONT)
     if not await asyncio.to_thread(draws, body.text, settings.fonts_dir, font):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, WATERMARK_DRAWS_NOTHING)
-    mark = Watermark(body.text, body.corner, font)
+    mark = Watermark(
+        body.text,
+        body.corner,
+        font,
+        body.size or DEFAULT_WATERMARK_SIZE,
+        body.opacity if body.opacity is not None else DEFAULT_WATERMARK_OPACITY,
+    )
     jpeg = await asyncio.to_thread(_sample, settings, db, mark)
     return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 

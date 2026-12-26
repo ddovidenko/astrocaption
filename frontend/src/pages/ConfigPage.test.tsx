@@ -33,6 +33,8 @@ const config: ConfigOut = {
   watermark_text: '',
   watermark_corner: 'bottom-right',
   watermark_font: 'Inter-Regular.ttf',
+  watermark_size: 'medium',
+  watermark_opacity: 70,
   nova_api_key_set: false,
   default_style: {},
   style_defaults: {
@@ -177,6 +179,26 @@ describe('ConfigPage', () => {
       await screen.findByText('Saved.')
       expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ watermark_font: 'Ubuntu-Bold.ttf' })
       expect(font().value).toBe('Ubuntu-Bold.ttf')
+    })
+
+    it('sets the size and the opacity, shows them in the sample, and saves only what changed (#344)', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, watermark_text: 'sky' })
+      await mount()
+      const size = screen.getByLabelText('Watermark size') as HTMLSelectElement
+      const opacity = screen.getByLabelText('Opacity') as HTMLInputElement
+      expect([size.value, [...size.options].map((o) => o.text)]).toEqual(['medium', ['Small', 'Medium', 'Large', 'Extra large']])
+      expect([opacity.type, opacity.min, opacity.max, opacity.step, opacity.value]).toEqual(['range', '30', '100', '5', '70'])
+      expect(opacity.getAttribute('aria-valuetext')).toBe('70%')
+      fireEvent.change(size, { target: { value: 'large' } })
+      fireEvent.change(opacity, { target: { value: '45' } })
+      expect(screen.getByText('45%')).toBeTruthy()
+      // The sample is the server's, asked for with what is in the fields now.
+      await waitFor(() => expect(api.watermarkSample).toHaveBeenLastCalledWith('sky', 'bottom-right', 'Inter-Regular.ttf', 'large', 45))
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, watermark_text: 'sky', watermark_size: 'large', watermark_opacity: 45 })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ watermark_size: 'large', watermark_opacity: 45 })
+      expect([size.value, opacity.value]).toEqual(['large', '45'])
     })
 
     it('keeps a saved font that is no longer bundled, and says so', async () => {

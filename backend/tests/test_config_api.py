@@ -946,3 +946,48 @@ def test_the_public_routes_say_nothing_about_ai(
         health = client.get("/api/health").text
         assert "ai_" not in health and "anthropic" not in health
         assert client.get("/api/config").status_code == 401
+
+
+def test_the_watermark_size_and_opacity_are_reported_saved_and_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        got = client.get("/api/config").json()
+        assert (got["watermark_size"], got["watermark_opacity"]) == ("medium", 70)
+        saved = client.put("/api/config", json={"watermark_size": "large", "watermark_opacity": 45})
+        assert saved.status_code == 200, saved.text
+        assert (saved.json()["watermark_size"], saved.json()["watermark_opacity"]) == ("large", 45)
+        on_disk = read_config(tmp_path)
+        assert (on_disk["watermark_size"], on_disk["watermark_opacity"]) == ("large", 45)
+        for bad in (
+            {"watermark_size": "huge"},
+            {"watermark_size": None},
+            {"watermark_opacity": 29},
+            {"watermark_opacity": 101},
+            {"watermark_opacity": 70.5},
+            {"watermark_opacity": "70"},
+            {"watermark_opacity": True},
+            {"watermark_opacity": None},
+        ):
+            assert client.put("/api/config", json=bad).status_code == 422, bad
+        on_disk = read_config(tmp_path)
+        assert (on_disk["watermark_size"], on_disk["watermark_opacity"]) == ("large", 45)
+
+
+def test_the_watermark_sample_shows_the_size_and_the_opacity_asked_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        mark = {"text": "sky.example", "corner": "top-left"}
+        default = client.post("/api/config/watermark-sample", json=mark)
+        spelled = client.post(
+            "/api/config/watermark-sample", json={**mark, "size": "medium", "opacity": 70}
+        )
+        large = client.post("/api/config/watermark-sample", json={**mark, "size": "large"})
+        faint = client.post("/api/config/watermark-sample", json={**mark, "opacity": 30})
+        assert {r.status_code for r in (default, spelled, large, faint)} == {200}
+        assert default.content == spelled.content
+        assert len({default.content, large.content, faint.content}) == 3
+        for bad in ({"size": "huge"}, {"opacity": 10}, {"opacity": 70.5}):
+            resp = client.post("/api/config/watermark-sample", json={**mark, **bad})
+            assert resp.status_code == 422, bad
