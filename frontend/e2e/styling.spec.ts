@@ -70,7 +70,18 @@ test('the Style tab changes the font size live, autosaves it, and Ctrl+Z takes i
     await hexInput.selectText()
     await hexInput.pressSequentially('ff8')
     await expect(hexInput).toHaveValue('#ff8')
-    await hexInput.pressSequentially('800')
+    // Not stored, but shown: a chip of the colour the three digits would become stands inside the
+    // field's own box, and goes with the fourth digit (#274).
+    const pending = page.locator('.popover .hex-pending .swatch-chip')
+    await expect(pending).toHaveCSS('background-color', 'rgb(255, 255, 136)')
+    const [fieldBox, chipBox] = [(await hexInput.boundingBox())!, (await pending.boundingBox())!]
+    expect(chipBox.x).toBeGreaterThanOrEqual(fieldBox.x)
+    expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(fieldBox.x + fieldBox.width)
+    expect(chipBox.y).toBeGreaterThanOrEqual(fieldBox.y)
+    expect(chipBox.y + chipBox.height).toBeLessThanOrEqual(fieldBox.y + fieldBox.height)
+    await hexInput.pressSequentially('8')
+    await expect(pending).toHaveCount(0)
+    await hexInput.pressSequentially('00')
     await page.keyboard.press('Escape')
     await expect.poll(async () => (await stored()).style.text_color, { timeout: 5_000 }).toMatch(/^#ff8800$/i)
     await expect(page.locator('.save-status')).toHaveText('Saved')

@@ -106,9 +106,17 @@ export default function ColorField({
   )
   const id = useId()
   const valueId = `${id}-value`
+  const shortId = `${id}-short`
+  // What the hex input holds as it is typed in, which react-colorful reports only once it is a
+  // whole colour. Kept for one thing: showing what three digits would become before Enter or the
+  // close takes them (#274). Anything that puts a colour of its own in the input (a pick on the
+  // surface, a commit) drops it, so it never describes text the input no longer shows.
+  const [typing, setTyping] = useState<string | null>(null)
+  const pending = typing !== null && isShortHex(typing) ? normalizeHex(typing) : null
   const shown = value || fallback
   const pick = (hex: string) => onChange(normalizeHex(hex))
   const take = (hex: string) => {
+    setTyping(null)
     pick(hex)
     onCommit?.(normalizeHex(hex))
   }
@@ -129,6 +137,7 @@ export default function ColorField({
   }
   const openPicker = () => {
     openRef.current = true
+    setTyping(null)
     setOpen(true)
     // Left-aligned and below until the layout effect has measured the popover it just rendered.
     setAlignRight(false)
@@ -211,22 +220,42 @@ export default function ColorField({
           role="dialog"
           aria-label={`${label} picker`}
         >
-          <HexColorPicker color={shown} onChange={pick} />
+          <HexColorPicker
+            color={shown}
+            onChange={(hex) => {
+              setTyping(null)
+              pick(hex)
+            }}
+          />
           <div className="popover-row">
-            <HexColorInput
-              color={shown}
-              onChange={typed}
-              prefixed
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return
-                // Enter is spent here, whatever the field holds: on the config page the picker is
-                // inside the form, and the browser would otherwise read the key as "Save changes".
-                e.preventDefault()
-                // It says the three digits are the whole colour; the picker stays open.
-                const short = shortHex()
-                if (short) take(short)
-              }}
-            />
+            <span className="hex-field">
+              <HexColorInput
+                color={shown}
+                onChange={typed}
+                prefixed
+                aria-describedby={pending ? shortId : undefined}
+                onInput={(e) => setTyping(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return
+                  // Enter is spent here, whatever the field holds: on the config page the picker
+                  // is inside the form, and the browser would otherwise read the key as "Save
+                  // changes".
+                  e.preventDefault()
+                  // It says the three digits are the whole colour; the picker stays open.
+                  const short = shortHex()
+                  if (short) take(short)
+                }}
+              />
+              {/* Three digits standing in the field: the colour they become on Enter or on the
+                  close, shown before it is stored. Inside the field's own box, so the row and
+                  the sheet around it keep their size. */}
+              {pending && (
+                <span className="hex-pending" id={shortId}>
+                  <span className="swatch-chip" style={{ background: pending }} />
+                  <span className="hex-pending-text">Three digits: {pending.toUpperCase()} on Enter or when the picker closes</span>
+                </span>
+              )}
+            </span>
             {allowDefault && (
               <button
                 type="button"

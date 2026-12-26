@@ -133,4 +133,24 @@ test('toolbar, wheel, double-click and pins edit the selected labels', async ({ 
   const replaced = await storedLabel(first.id)
   expect([replaced.x, replaced.y]).not.toEqual([dragged.x, dragged.y])
   await expect(page.locator('.save-status')).toHaveText('Saved')
+
+  // #274: a size typed in the strip but not committed survives the window narrowing to a phone's
+  // width, where the docked bar takes the strip's place: the strip commits it on its way out.
+  // Last in the test, since a resize may move the photo under the points read above.
+  const wide = page.viewportSize()!
+  await page.mouse.click(first.x, first.y)
+  await expect.poll(selected).toEqual([first.id])
+  await page.locator('.label-toolbar').getByLabel('Font size').fill('33')
+  await page.setViewportSize({ width: 600, height: wide.height })
+  await expect(page.locator('.label-dock')).toBeVisible()
+  await expect(page.locator('.label-toolbar')).toHaveCount(0)
+  await pollField(first.id, 'font_size', 33)
+  await expect(page.locator('.label-dock').getByLabel('Font size')).toHaveValue('33')
+  // And back: the same label is still selected, in the strip, and the override is cleared so the
+  // shared image is left as it was found.
+  await page.setViewportSize(wide)
+  await expect(page.locator('.label-toolbar')).toBeVisible()
+  await page.locator('.label-toolbar').getByRole('button', { name: 'Clear overrides' }).click()
+  await pollField(first.id, 'font_size', null)
+  await expect(page.locator('.save-status')).toHaveText('Saved')
 })

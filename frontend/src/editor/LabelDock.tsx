@@ -2,7 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef, type CSSProperties, type Mouse
 import ColorField from '../style/ColorField'
 import { useEscapeKey, usePressAway } from '../style/pressAway'
 import { disableAll, renameLabel } from './editing'
-import { ALIAS_OPTIONS, LEADER_OPTIONS, useLabelControls } from './labelControls'
+import { ALIAS_OPTIONS, LEADER_OPTIONS, useCommitOnLayoutFlip, useLabelControls } from './labelControls'
 import { labelText, type Box } from './metrics'
 import MixedSelect from './MixedSelect'
 import { useEditor } from './store'
@@ -39,6 +39,7 @@ export default function LabelDock({
   onError?: (message: string) => void
 }) {
   const controls = useLabelControls(onError)
+  useCommitOnLayoutFlip(controls)
   const selectedIds = useEditor((s) => s.selectedIds)
   const labels = useEditor((s) => s.labels)
   const objects = useEditor((s) => s.objects)

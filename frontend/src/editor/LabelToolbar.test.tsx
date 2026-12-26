@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useCompactEditor } from './compact'
+import LabelDock from './LabelDock'
 import LabelToolbar from './LabelToolbar'
 import { MAX_FONT_SIZE } from './metrics'
 import { useEditor } from './store'
@@ -36,9 +38,30 @@ afterEach(() => {
   cleanup()
   placer.throws = false
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const size = () => screen.getByLabelText('Font size') as HTMLInputElement
+
+// The editor's two layouts of the per-label controls, switched as the canvas switches them, over
+// a media query list whose `matches` the test flips as a resized window does.
+function mountBothLayouts(compact: boolean) {
+  const listeners = new Set<() => void>()
+  const list = {
+    matches: compact,
+    addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_type: string, fn: () => void) => listeners.delete(fn),
+  }
+  vi.stubGlobal('matchMedia', () => list)
+  function Layouts() {
+    return useCompactEditor() ? <LabelDock box={box} /> : <LabelToolbar box={box} />
+  }
+  render(<Layouts />)
+  return (next: boolean) => {
+    list.matches = next
+    act(() => listeners.forEach((fn) => fn()))
+  }
+}
 
 describe('LabelToolbar', () => {
   it('renders nothing without a selection', () => {
@@ -255,6 +278,42 @@ describe('LabelToolbar', () => {
     expect(label(1).color).toMatch(/^#[0-9a-f]{6}$/)
     expect(state().undo).toHaveLength(2)
     expect(swatch().textContent).toContain(label(1).color!.toUpperCase())
+  })
+
+  it('a size typed but not committed is kept when the window narrows to the docked bar (#274)', () => {
+    const flip = mountBothLayouts(false)
+    fireEvent.change(size(), { target: { value: '31' } })
+    expect(label(1).font_size).toBeNull()
+    flip(true)
+    expect(document.querySelector('.label-dock')).not.toBeNull()
+    expect(label(1).font_size).toBe(31)
+    expect(size().value).toBe('31')
+    expect(state().undo).toHaveLength(2) // toggleObject + the size, once
+  })
+
+  it('a colour picked but not committed is kept when the docked bar gives way to the strip (#274)', () => {
+    const flip = mountBothLayouts(true)
+    fireEvent.click(screen.getByRole('button', { name: /Text colour/ }))
+    const surface = screen.getByRole('dialog').querySelector('.react-colorful__interactive')!
+    fireEvent.mouseDown(surface, { clientX: 10, clientY: 10 })
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 20 })
+    fireEvent.mouseUp(document)
+    expect(label(1).color).toBeNull()
+    flip(false)
+    expect(document.querySelector('.label-toolbar')).not.toBeNull()
+    expect(label(1).color).toMatch(/^#[0-9a-f]{6}$/)
+    expect(state().undo).toHaveLength(2)
+  })
+
+  it('a layout that goes for any other reason commits nothing of its own', () => {
+    mountBothLayouts(false)
+    fireEvent.change(size(), { target: { value: '31' } })
+    // The selection moves on: the strip's draft was for label 1 and is not stored on the way out.
+    act(() => state().select(null))
+    expect(label(1).font_size).toBeNull()
+    cleanup()
+    expect(label(1).font_size).toBeNull()
+    expect(state().undo).toHaveLength(1)
   })
 
   it('"Use default" after a drag clears the override instead of committing the draft', () => {
