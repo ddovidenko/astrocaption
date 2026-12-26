@@ -440,6 +440,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   owner's edits since; an export from before that list was kept is read from the document while
   nothing was edited since, and names no labels once something was, until the next export. The app clears the root when it
   starts, so a visitor sees the viewer, and what the text says is what the viewer shows.
+  Until then the text is in the page but not drawn (#424: the stylesheet hides `.page-text`,
+  on the gallery list and the Catalogues pages too), so a reload never flashes it; a
+  `<noscript>` rule in the shell shows it to a reader whose scripts are off.
   Every value is escaped; nothing the model or the owner wrote is markup. With a ready
   overview the description (and `og:description`) is its first paragraph without source
   marks, whole up to 155 characters, else cut at a word with "…"; without one it is the
