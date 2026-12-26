@@ -302,16 +302,18 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   leaves that image out, as after a watermark change. Switched on again before the removal
   has begun, the copies are kept; switched on again while it runs, what went is queued.
 - **Watermark** (#303; config `watermark_enabled` default false, `watermark_text`,
-  `watermark_corner`, `watermark_font`; the config page's Watermark panel, with a "Use this
-  site's address" button for the text, a font select offering the bundled fonts as the label
-  style's does, and a sample drawn by the server). While it is on and has a text, every
+  `watermark_corner`, `watermark_font`, `watermark_size`, `watermark_opacity`; the config
+  page's Watermark panel, with a "Use this site's address" button for the text, a font select
+  offering the bundled fonts as the label style's does, a size select, an opacity slider
+  and a sample drawn by the server). While it is on and has a text, every
   picture a visitor gets at 2048 px or more carries that one line in the chosen corner: the
   two previews, both tile sets and the download. The 400 px thumbnails do not. The mark is a
-  last step on visitor copies (`app/watermark.py`), outside both renderers: white at 70 %
-  opacity over a soft dark edge, in the bundled font the owner picked (`Inter-Regular.ttf`
+  last step on visitor copies (`app/watermark.py`), outside both renderers: white at the owner's
+  opacity (#344: 30 to 100 % in steps of 5 on the page, 70 unless set; the floor keeps a mark
+  a mark) over a soft dark edge whose strength follows it, in the bundled font the owner picked (`Inter-Regular.ttf`
   unless set; a saved font that is no longer bundled is replaced by it, with a warning in the
-  log), its size 2.2 % of the picture's
-  shorter side, inset from the corner by that size, and set smaller if the line would exceed
+  log), its size a named step (#344: Small 1.5 %, Medium 2.2 %,
+  Large 3.2 %, Extra large 4.5 % of the picture's shorter side; Medium unless set), inset from the corner by that size, and set smaller if the line would exceed
   90 % of the width. The editor, the export, `annotated.jpg`, the previews the owner sees and
   the original are untouched, and the owner's routes serve them as before.
   The stamped copies live beside the tiles (§ 7) and are made by the tile worker: each
@@ -935,7 +937,9 @@ holds `preview.jpg` and `annotated_preview.jpg` with the mark, and `public/downl
 `annotated.jpg` with the mark (JPEG quality 92, the export's colour profile and chroma
 subsampling). Each directory is written under a temporary name and renamed into place, with a
 `meta.json` naming what it was made from; that, and every tile set's `source`, ends in
-` wm:<digest>` (twelve hex digits over the text, the corner, the font and the look) while a watermark is
+` wm:<digest>` (twelve hex digits over the text, the corner, the font and the look, and over
+the size and the opacity once either is not the default, so a mark left at the defaults
+keeps the digest it had before #344 and an upgrade re-makes nothing) while a watermark is
 on, and is exactly what it was before watermarks when there is none. None of these exist
 while the watermark is off.
 
@@ -958,8 +962,10 @@ Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `no
 `site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
 (default false, § 5.5), `watermark_enabled` (default false), `watermark_text` (one line, at most
 80 characters), `watermark_corner` (`top-left`, `top-right`, `bottom-left`, `bottom-right`;
-default `bottom-right`) and `watermark_font` (a bundled font's file name; default
-`Inter-Regular.ttf`): the owner's mark on visitor copies (§ 5.5; no environment override),
+default `bottom-right`), `watermark_font` (a bundled font's file name; default
+`Inter-Regular.ttf`), `watermark_size` (`small`, `medium`, `large`, `xlarge`; default
+`medium`) and `watermark_opacity` (a whole number from 30 to 100; default 70; a value outside
+either is ignored with a warning, never clamped): the owner's mark on visitor copies (§ 5.5; no environment override),
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
@@ -1153,7 +1159,7 @@ Owner (cookie session):
   null there.
 - `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
-  watermark_font,
+  watermark_font, watermark_size, watermark_opacity,
   catalogues_show_missing, catalogues_show_completion, show_version,
   anthropic_api_key_set, ai_overview_enabled, ai_overview_model, ai_overview_web_search,
   ai_overview_signed_in_only, ai_overview_monthly_budget_usd, ai_prices_as_of,
@@ -1228,7 +1234,7 @@ Owner (cookie session):
   the question's buttons held. A model that cannot search the web gets a note under the switch; the switch is left
   alone. Below the budget: the month's cost against it, the number written and their average,
   and the price table's date.
-- `POST /config/watermark-sample` {text, corner, font?} → `image/jpeg`, `no-store`: the mark as it
+- `POST /config/watermark-sample` {text, corner, font?, size?, opacity?} → `image/jpeg`, `no-store`: the mark as it
   would be stamped, on the newest published image's preview or on a stand-in; nothing is
   written. For the config page's sample. `PUT` is partial: absent fields are kept, `nova_api_key: null` clears the key, and
   `default_style` replaces the owner's whole override set — a save from the page therefore stores exactly the

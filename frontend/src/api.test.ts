@@ -501,15 +501,15 @@ describe('a request that gets no answer (#336)', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
-    await expect(api.watermarkSample('© me', 'bottom-right', 'Inter-Regular.ttf')).rejects.toThrow(UNREACHABLE)
+    await expect(api.watermarkSample('© me', 'bottom-right', 'Inter-Regular.ttf', 'medium', 70)).rejects.toThrow(UNREACHABLE)
   })
 
   it('still answers the watermark sample with the picture, or the API\'s own refusal', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Blob(['jpeg']), { status: 200 })))
-    expect((await api.watermarkSample('© me', 'bottom-right', 'Inter-Regular.ttf')).size).toBe(4)
+    expect((await api.watermarkSample('© me', 'bottom-right', 'Inter-Regular.ttf', 'medium', 70)).size).toBe(4)
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: 'Too long.' }), { status: 422 })))
-    await expect(api.watermarkSample('x', 'bottom-right', 'Inter-Regular.ttf')).rejects.toThrow('Too long.')
+    await expect(api.watermarkSample('x', 'bottom-right', 'Inter-Regular.ttf', 'medium', 70)).rejects.toThrow('Too long.')
   })
 
   it('passes the caller\'s own abort through untouched', async () => {

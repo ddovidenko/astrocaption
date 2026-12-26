@@ -186,6 +186,9 @@ export interface ConfigOut {
   watermark_enabled: boolean
   watermark_text: string
   watermark_corner: WatermarkCorner
+  /** Its size, a named step, and its opacity in percent, 30 to 100 (#344). */
+  watermark_size: WatermarkSize
+  watermark_opacity: number
   /** A bundled font's file name, as saved; it may name one that is no longer bundled. */
   watermark_font: string
   nova_api_key_set: boolean
@@ -227,6 +230,11 @@ export interface UploadSessionOut {
 
 export const WATERMARK_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 export type WatermarkCorner = (typeof WATERMARK_CORNERS)[number]
+/** The watermark's size, as named steps (#344); `medium` is what every mark had before. */
+export const WATERMARK_SIZES = ['small', 'medium', 'large', 'xlarge'] as const
+export type WatermarkSize = (typeof WATERMARK_SIZES)[number]
+/** The bounds of its opacity, in percent. */
+export const WATERMARK_OPACITY = { min: 30, max: 100, step: 5 } as const
 
 /** Partial: absent keeps, `nova_api_key: null` clears; `default_style` replaces the override set. */
 export interface ConfigUpdate {
@@ -238,6 +246,8 @@ export interface ConfigUpdate {
   watermark_text?: string
   watermark_corner?: WatermarkCorner
   watermark_font?: string
+  watermark_size?: WatermarkSize
+  watermark_opacity?: number
   nova_api_key?: string | null
   default_style?: StyleOverrides
   min_label_radius_percent?: number
@@ -778,8 +788,8 @@ export const api = {
   /** Queues an overview for a published photo; a 409 carries the reason as a sentence. */
   requestOverview: (id: string) => request<ImageOut>(`/api/images/${id}/overview`, json('POST')),
   /** The watermark as the server would stamp it, on a sample picture (#303): a JPEG. */
-  async watermarkSample(text: string, corner: WatermarkCorner, font: string): Promise<Blob> {
-    const [res, body] = await send<Blob | string>('/api/config/watermark-sample', json('POST', { text, corner, font }), (r) =>
+  async watermarkSample(text: string, corner: WatermarkCorner, font: string, size: WatermarkSize, opacity: number): Promise<Blob> {
+    const [res, body] = await send<Blob | string>('/api/config/watermark-sample', json('POST', { text, corner, font, size, opacity }), (r) =>
       r.ok ? r.blob() : r.text(),
     )
     if (typeof body === 'string') return settle<never>(res.status, body) // throws, in the API's words

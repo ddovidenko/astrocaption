@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type WatermarkCorner } from '../api'
+import { api, ApiError, type WatermarkCorner, type WatermarkSize } from '../api'
 
 /** How long the typing has to pause before the sample is asked for. */
 export const SAMPLE_DELAY_MS = 400
@@ -9,7 +9,20 @@ const SAMPLE_FAILED = 'The sample could not be made. The setting can still be sa
 /** The watermark as it will look (SPEC § 5.5, #303): the server stamps the text in the fields,
  *  saved or not, onto the newest published picture and sends the result, so this is the real
  *  mark and not an imitation of it. Asked for once the typing pauses. */
-export default function WatermarkSample({ text, corner, font }: { text: string; corner: WatermarkCorner; font: string }) {
+export default function WatermarkSample({
+  text,
+  corner,
+  font,
+  size = 'medium',
+  opacity = 70,
+}: {
+  text: string
+  corner: WatermarkCorner
+  font: string
+  /** The mark's size and its opacity in percent (#344); what every mark has unless set. */
+  size?: WatermarkSize
+  opacity?: number
+}) {
   const wanted = text.trim()
   const [sample, setSample] = useState<{ of: string; url: string | null; error: string | null } | null>(null)
 
@@ -27,10 +40,10 @@ export default function WatermarkSample({ text, corner, font }: { text: string; 
   useEffect(() => {
     if (!wanted) return
     let cancelled = false
-    const of = `${corner} ${font} ${wanted}`
+    const of = `${corner} ${font} ${size} ${opacity} ${wanted}`
     const timer = window.setTimeout(() => {
       api
-        .watermarkSample(wanted, corner, font)
+        .watermarkSample(wanted, corner, font, size, opacity)
         .then((picture) => {
           if (cancelled) return
           const previous = held.current
@@ -47,7 +60,7 @@ export default function WatermarkSample({ text, corner, font }: { text: string; 
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [wanted, corner, font])
+  }, [wanted, corner, font, size, opacity])
 
   if (!wanted) return <p className="field-note watermark-sample">Enter a text to see the mark.</p>
   return (

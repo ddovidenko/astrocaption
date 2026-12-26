@@ -1,4 +1,4 @@
-import type { ConfigOut, ConfigUpdate, StyleOverrides, WatermarkCorner } from '../api'
+import type { ConfigOut, ConfigUpdate, StyleOverrides, WatermarkCorner, WatermarkSize } from '../api'
 import { overridesFromStyleForm, type StyleForm } from '../style/styleForm'
 
 /** True when two override sets carry the same fields and values, whatever their key order.
@@ -27,6 +27,9 @@ export interface ConfigForm {
   watermarkCorner: WatermarkCorner
   /** A bundled font's file name, as the label style's. */
   watermarkFont: string
+  /** Its size, a named step, and its opacity in percent (#344). */
+  watermarkSize: WatermarkSize
+  watermarkOpacity: number
   /** What a visitor's Catalogues pages show (#302); neither has an environment override. */
   cataloguesShowMissing: boolean
   cataloguesShowCompletion: boolean
@@ -79,6 +82,8 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   if (mark !== config.watermark_text.trim()) body.watermark_text = mark
   if (form.watermarkCorner !== config.watermark_corner) body.watermark_corner = form.watermarkCorner
   if (form.watermarkFont !== config.watermark_font) body.watermark_font = form.watermarkFont
+  if (form.watermarkSize !== config.watermark_size) body.watermark_size = form.watermarkSize
+  if (form.watermarkOpacity !== config.watermark_opacity) body.watermark_opacity = form.watermarkOpacity
   if (form.cataloguesShowMissing !== config.catalogues_show_missing) body.catalogues_show_missing = form.cataloguesShowMissing
   if (form.cataloguesShowCompletion !== config.catalogues_show_completion) {
     body.catalogues_show_completion = form.cataloguesShowCompletion
@@ -113,6 +118,8 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   watermark_text: 'Watermark',
   watermark_corner: 'Watermark',
   watermark_font: 'Watermark',
+  watermark_size: 'Watermark',
+  watermark_opacity: 'Watermark',
   catalogues_show_missing: 'Catalogues',
   catalogues_show_completion: 'Catalogues',
   anthropic_api_key: 'AI overview',

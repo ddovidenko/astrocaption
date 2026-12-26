@@ -14,17 +14,23 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from .config import DEFAULT_WATERMARK_FONT, WATERMARK_CORNERS, Settings
+from .config import (
+    DEFAULT_WATERMARK_FONT,
+    DEFAULT_WATERMARK_OPACITY,
+    DEFAULT_WATERMARK_SIZE,
+    WATERMARK_CORNERS,
+    WATERMARK_SIZES,
+    Settings,
+)
 from .fonts import load_font, resolve_font_file
 
 CORNERS = WATERMARK_CORNERS
 
-# The look (the design's "fixed for now"). A change here changes every stamped picture: bump
-# STAMP_VERSION with it, so that the sets made with the old look read as old.
+# The look. The owner sets the size and the opacity (#344, `config.WATERMARK_SIZES`); the
+# rest is fixed. A change here changes every stamped picture: bump STAMP_VERSION with it, so
+# that the sets made with the old look read as old.
 STAMP_VERSION = 1
-TEXT_SIZE = 0.022  # font size as a share of the picture's shorter side
 MIN_TEXT_PX = 12
-TEXT_OPACITY = 0.7
 MAX_WIDTH = 0.9  # of the picture's width; a longer line is set smaller
 EDGE_BLUR = 0.1  # the dark edge's blur radius, as a share of the font size
 EDGE_GAIN = 2.2  # one blurred pass is faint; this makes it carry on bright nebulosity
@@ -36,6 +42,9 @@ class Watermark:
     corner: str
     #: A bundled font, by file name; the owner picks it as they pick a label's (#303).
     font: str = DEFAULT_WATERMARK_FONT
+    #: One of ``config.WATERMARK_SIZES``, and the opacity in percent (#344).
+    size: str = DEFAULT_WATERMARK_SIZE
+    opacity: int = DEFAULT_WATERMARK_OPACITY
 
 
 NOTHING_TO_DRAW = "the watermark has nothing to draw"
@@ -69,7 +78,13 @@ def active_watermark(settings: Settings) -> Watermark | None:
     if not settings.watermark_enabled or not settings.watermark_text:
         return None
     font = resolve_font_file(settings.fonts_dir, settings.watermark_font)
-    return Watermark(settings.watermark_text, settings.watermark_corner, font)
+    return Watermark(
+        settings.watermark_text,
+        settings.watermark_corner,
+        font,
+        settings.watermark_size,
+        settings.watermark_opacity,
+    )
 
 
 def watermark_digest(settings: Settings) -> str:
@@ -80,20 +95,30 @@ def watermark_digest(settings: Settings) -> str:
     mark = active_watermark(settings)
     if mark is None:
         return ""
-    material = f"{STAMP_VERSION}\0{mark.corner}\0{mark.font}\0{mark.text}".encode()
-    return hashlib.sha256(material).hexdigest()[:12]
+    material = f"{STAMP_VERSION}\0{mark.corner}\0{mark.font}\0{mark.text}"
+    # The size and the opacity count only once they are not what every mark used to have:
+    # a mark left at the defaults keeps the digest it had before the settings existed, so an
+    # upgrade re-makes nobody's pictures (#344).
+    if (mark.size, mark.opacity) != (DEFAULT_WATERMARK_SIZE, DEFAULT_WATERMARK_OPACITY):
+        material += f"\0{mark.size}\0{mark.opacity}"
+    return hashlib.sha256(material.encode()).hexdigest()[:12]
 
 
 def stamp(img: Image.Image, mark: Watermark, fonts_dir: Path) -> None:
-    """Draw ``mark`` onto the RGB picture ``img``, in place: white text at part opacity over a
-    soft dark edge, so it reads on bright nebulosity and on black sky, inset from its corner
-    by its own height. Only the patch under the mark is touched, so a 200-megapixel picture
+    """Draw ``mark`` onto the RGB picture ``img``, in place: white text at the mark's opacity
+    over a soft dark edge that fades with it, so it reads on bright nebulosity and on black
+    sky, inset from its corner by its own height. Only the patch under the mark is touched, so a 200-megapixel picture
     is never copied."""
     if img.mode != "RGB":
         raise ValueError("stamp needs an RGB picture")
     if mark.corner not in CORNERS:
         raise ValueError("unknown corner")
-    size = max(MIN_TEXT_PX, round(min(img.size) * TEXT_SIZE))
+    if mark.size not in WATERMARK_SIZES:
+        raise ValueError("unknown size")
+    opacity = mark.opacity / 100
+    if not 0 < opacity <= 1:
+        raise ValueError("opacity out of range")
+    size = max(MIN_TEXT_PX, round(min(img.size) * WATERMARK_SIZES[mark.size]))
     font = load_font(fonts_dir, mark.font, size)
     width = font.getlength(mark.text)
     limit = img.width * MAX_WIDTH
@@ -132,14 +157,15 @@ def stamp(img: Image.Image, mark: Watermark, fonts_dir: Path) -> None:
     ImageDraw.Draw(ink).text(at, mark.text, fill=255, font=font)
     if ink.getbbox() is None:  # a box with no ink in it: the same thing
         raise ValueError(NOTHING_TO_DRAW)
-    edge = ink.filter(ImageFilter.GaussianBlur(radius)).point(
-        lambda a: min(255, round(a * EDGE_GAIN))
-    )
+    # The edge's strength follows the text's: at the opacity every mark used to have it is
+    # exactly what it was, and a fainter mark is not a dark smudge with faint text in it.
+    gain = EDGE_GAIN * opacity / (DEFAULT_WATERMARK_OPACITY / 100)
+    edge = ink.filter(ImageFilter.GaussianBlur(radius)).point(lambda a: min(255, round(a * gain)))
     region = img.crop(box).convert("RGBA")
     dark = Image.new("RGBA", patch_size, (0, 0, 0, 255))
     dark.putalpha(edge)
     region.alpha_composite(dark)
     white = Image.new("RGBA", patch_size, (255, 255, 255, 255))
-    white.putalpha(ink.point(lambda a: round(a * TEXT_OPACITY)))
+    white.putalpha(ink.point(lambda a: round(a * opacity)))
     region.alpha_composite(white)
     img.paste(region.convert("RGB"), box)

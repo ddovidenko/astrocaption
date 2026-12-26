@@ -6,12 +6,15 @@ import {
   MIN_LABEL_RADIUS_PERCENT,
   MIN_UPLOAD_MB,
   WATERMARK_CORNERS,
+  WATERMARK_OPACITY,
+  WATERMARK_SIZES,
   api,
   pageError,
   type ConfigOut,
   type FontOut,
   type HealthOut,
   type WatermarkCorner,
+  type WatermarkSize,
 } from '../api'
 import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
@@ -27,6 +30,13 @@ const SAVED_NOTICE_MS = 3000
 type KeyField = 'nova_api_key' | 'anthropic_api_key'
 
 const HEADER_NOT_REFRESHED = 'Saved, but the page header could not be refreshed; reload to see the new title.'
+
+const SIZE_LABELS: Record<WatermarkSize, string> = {
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large',
+  xlarge: 'Extra large',
+}
 
 const CORNER_LABELS: Record<WatermarkCorner, string> = {
   'top-left': 'Top left',
@@ -54,6 +64,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [watermarkText, setWatermarkText] = useState('')
   const [watermarkCorner, setWatermarkCorner] = useState<WatermarkCorner>('bottom-right')
   const [watermarkFont, setWatermarkFont] = useState('')
+  const [watermarkSize, setWatermarkSize] = useState<WatermarkSize>('medium')
+  const [watermarkOpacity, setWatermarkOpacity] = useState(70)
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [showVersion, setShowVersion] = useState(true)
@@ -88,6 +100,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const watermarkTextId = useId()
   const watermarkCornerId = useId()
   const watermarkFontId = useId()
+  const watermarkSizeId = useId()
+  const watermarkOpacityId = useId()
 
   /** Apply a config from the server, loaded or just saved, to every piece of form state. */
   const adopt = useCallback((fresh: ConfigOut) => {
@@ -101,6 +115,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setWatermarkText(fresh.watermark_text)
     setWatermarkCorner(fresh.watermark_corner)
     setWatermarkFont(fresh.watermark_font)
+    setWatermarkSize(fresh.watermark_size)
+    setWatermarkOpacity(fresh.watermark_opacity)
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setShowVersion(fresh.show_version)
@@ -143,6 +159,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     watermarkText,
     watermarkCorner,
     watermarkFont,
+    watermarkSize,
+    watermarkOpacity,
     cataloguesShowMissing,
     cataloguesShowCompletion,
     showVersion,
@@ -482,7 +500,45 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             </select>
           </div>
         </div>
-        <WatermarkSample text={watermarkText} corner={watermarkCorner} font={watermarkFont} />
+        {/* Its size and its opacity (#344). The size is a few named steps, like the corner;
+            the opacity a slider that stops at 30%, where a mark is still a mark. */}
+        <div className="row2 watermark-fields">
+          <div className="field">
+            <label className="field-label" htmlFor={watermarkSizeId}>
+              Watermark size
+            </label>
+            <select id={watermarkSizeId} value={watermarkSize} onChange={(e) => edit(setWatermarkSize, e.target.value as WatermarkSize)}>
+              {WATERMARK_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {SIZE_LABELS[size]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor={watermarkOpacityId}>
+              Opacity
+            </label>
+            <div className="range-field">
+              <input
+                id={watermarkOpacityId}
+                type="range"
+                min={WATERMARK_OPACITY.min}
+                max={WATERMARK_OPACITY.max}
+                step={WATERMARK_OPACITY.step}
+                value={watermarkOpacity}
+                aria-valuetext={`${watermarkOpacity}%`}
+                onChange={(e) => edit(setWatermarkOpacity, Number(e.target.value))}
+              />
+              {/* For the eye only: the slider says its own value (`aria-valuetext`), and an
+                  <output> here would be a second status region announcing every step. */}
+              <span className="range-value" aria-hidden="true">
+                {watermarkOpacity}%
+              </span>
+            </div>
+          </div>
+        </div>
+        <WatermarkSample text={watermarkText} corner={watermarkCorner} font={watermarkFont} size={watermarkSize} opacity={watermarkOpacity} />
       </section>
 
       <section className="panel">

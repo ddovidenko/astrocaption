@@ -7,6 +7,7 @@ from typing import cast
 import pytest
 from PIL import Image, ImageChops
 
+from app.config import WATERMARK_SIZES
 from app.watermark import CORNERS, Watermark, stamp
 from tests.conftest import FONTS_DIR
 
@@ -120,3 +121,51 @@ def test_draws_asks_the_font_it_is_given() -> None:
 
     assert draws("sky", FONTS_DIR, "Ubuntu-Bold.ttf") is True
     assert draws("sky", FONTS_DIR, "NoSuchFont-Regular.ttf") is False
+
+
+# --- the owner's size and opacity (#344) -----------------------------------------------------
+
+
+def _mark(size: str = "medium", opacity: int = 70) -> Image.Image:
+    img = Image.new("RGB", (2000, 1200), GREY)
+    stamp(img, Watermark("sky.example.test", "bottom-right", size=size, opacity=opacity), FONTS_DIR)
+    return img
+
+
+def test_the_defaults_draw_exactly_what_every_mark_was() -> None:
+    # The mark from before the settings existed: nothing changes on an upgrade.
+    assert _mark().tobytes() == stamped((2000, 1200), "bottom-right").tobytes()
+    assert WATERMARK_SIZES["medium"] == 0.022
+
+
+def test_each_named_size_is_larger_than_the_one_before() -> None:
+    heights = []
+    for name in ("small", "medium", "large", "xlarge"):
+        _, top, right, bottom = changed_box(_mark(name), GREY)
+        heights.append(bottom - top)
+        assert right < 2000 and bottom < 1200  # still inset, whatever the size
+    assert heights == sorted(heights) and len(set(heights)) == 4
+    assert heights[-1] > heights[0] * 2
+
+
+def test_opacity_sets_how_white_the_text_is_and_the_edge_fades_with_it() -> None:
+    def extremes(opacity: int) -> tuple[int, int]:
+        img = _mark(opacity=opacity)
+        lo, hi = img.crop(changed_box(img, GREY)).convert("L").getextrema()
+        return cast(tuple[int, int], (lo, hi))
+
+    faint, usual, full = extremes(30), extremes(70), extremes(100)
+    # The text: closer to white as the opacity goes up, pure white at 100.
+    assert faint[1] < usual[1] < full[1] == 255
+    # The dark edge: fainter under a fainter mark, so the darkest pixel is less dark.
+    assert faint[0] > usual[0] >= full[0]
+    # At the floor the mark is still plainly there.
+    assert faint[1] - GREY[0] >= 25
+
+
+@pytest.mark.parametrize("mark", [{"size": "huge"}, {"opacity": 0}, {"opacity": 101}])
+def test_a_size_or_an_opacity_the_stamp_does_not_know_is_refused(mark: dict[str, object]) -> None:
+    img = Image.new("RGB", (800, 600), GREY)
+    with pytest.raises(ValueError, match="unknown size|opacity out of range"):
+        stamp(img, Watermark("sky", "bottom-right", **mark), FONTS_DIR)  # type: ignore[arg-type]
+    assert img.tobytes() == Image.new("RGB", (800, 600), GREY).tobytes()  # left clean, and said so

@@ -18,6 +18,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictBool,
+    StrictInt,
     StringConstraints,
     ValidationError,
     ValidationInfo,
@@ -918,6 +919,9 @@ class ConfigOut(BaseModel):
     watermark_text: str
     watermark_corner: str
     watermark_font: str
+    #: Its size, one of small/medium/large/xlarge, and its opacity in percent, 30 to 100 (#344).
+    watermark_size: str
+    watermark_opacity: int
     nova_api_key_set: bool
     default_style: dict[str, object]
     #: The default-enabled threshold, % of image width (#211); see ``ConfigUpdate`` for bounds.
@@ -959,6 +963,9 @@ class WatermarkSample(BaseModel):
     corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"]
     #: A bundled font's file name; the route checks it against the list. None: the default.
     font: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+    #: None: the size and the opacity every mark has by default.
+    size: Literal["small", "medium", "large", "xlarge"] | None = None
+    opacity: Annotated[StrictInt, Field(ge=30, le=100)] | None = None
 
     @field_validator("text")
     @classmethod
@@ -1064,6 +1071,8 @@ class ConfigUpdate(BaseModel):
     watermark_corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] | None = None
     #: A bundled font's file name; the route checks it against the list, as for the style.
     watermark_font: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+    watermark_size: Literal["small", "medium", "large", "xlarge"] | None = None
+    watermark_opacity: Annotated[StrictInt, Field(ge=30, le=100)] | None = None
 
     @field_validator("watermark_text")
     @classmethod
@@ -1090,6 +1099,8 @@ class ConfigUpdate(BaseModel):
         "watermark_text",
         "watermark_corner",
         "watermark_font",
+        "watermark_size",
+        "watermark_opacity",
         mode="before",
     )
     @classmethod

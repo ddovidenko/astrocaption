@@ -62,6 +62,13 @@ DEFAULT_WATERMARK_CORNER = "bottom-right"
 #: By file name, as every font in this project (CLAUDE.md).
 DEFAULT_WATERMARK_FONT = "Inter-Regular.ttf"
 MAX_FONT_FILE_NAME = 100
+#: The mark's size, as named steps (#344): the font size as a share of the picture's shorter
+#: side. "medium" is the size every mark had before the setting existed.
+WATERMARK_SIZES = {"small": 0.015, "medium": 0.022, "large": 0.032, "xlarge": 0.045}
+DEFAULT_WATERMARK_SIZE = "medium"
+#: Its opacity in percent. The floor keeps a mark a mark: "watermarked" never means "clean".
+MIN_WATERMARK_OPACITY, MAX_WATERMARK_OPACITY = 30, 100
+DEFAULT_WATERMARK_OPACITY = 70
 
 # The AI overview of a published photo (#385). The model id is whatever the owner's key can
 # use, so only its shape is checked; the budget is US dollars per calendar month (UTC).
@@ -148,6 +155,8 @@ class Settings:
     #: As saved: a bundled font's file name. One that is no longer bundled is replaced by the
     #: default where the mark is made (``watermark.active_watermark``), never here.
     watermark_font: str = DEFAULT_WATERMARK_FONT
+    watermark_size: str = DEFAULT_WATERMARK_SIZE
+    watermark_opacity: int = DEFAULT_WATERMARK_OPACITY
     # What a visitor's Catalogues pages show (#302); config.json only, no environment override.
     catalogues_show_missing: bool = False  # entries nobody has photographed yet
     #: Visitors see the app's version (the header's link to the project, and `/api/health`).
@@ -440,6 +449,36 @@ def _watermark_corner(cfg: Mapping[str, object]) -> str:
     return DEFAULT_WATERMARK_CORNER
 
 
+def _watermark_size(cfg: Mapping[str, object]) -> str:
+    raw = cfg.get("watermark_size")
+    if raw is None:
+        return DEFAULT_WATERMARK_SIZE
+    if isinstance(raw, str) and raw in WATERMARK_SIZES:
+        return raw
+    log.warning("ignoring watermark_size in config.json: not one of the named sizes")
+    return DEFAULT_WATERMARK_SIZE
+
+
+def _watermark_opacity(cfg: Mapping[str, object]) -> int:
+    """A whole percentage within the bounds. Anything else is ignored, never clamped: a typo
+    must not quietly become a mark nobody can see, or one stronger than was meant."""
+    raw = cfg.get("watermark_opacity")
+    if raw is None:
+        return DEFAULT_WATERMARK_OPACITY
+    if (
+        isinstance(raw, int)
+        and not isinstance(raw, bool)
+        and MIN_WATERMARK_OPACITY <= raw <= MAX_WATERMARK_OPACITY
+    ):
+        return raw
+    log.warning(
+        "ignoring watermark_opacity in config.json: not a whole number from %d to %d",
+        MIN_WATERMARK_OPACITY,
+        MAX_WATERMARK_OPACITY,
+    )
+    return DEFAULT_WATERMARK_OPACITY
+
+
 def _watermark_font(cfg: Mapping[str, object]) -> str:
     raw = cfg.get("watermark_font")
     if raw is None:
@@ -599,6 +638,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         watermark_text=_watermark_text(cfg),
         watermark_corner=_watermark_corner(cfg),
         watermark_font=_watermark_font(cfg),
+        watermark_size=_watermark_size(cfg),
+        watermark_opacity=_watermark_opacity(cfg),
         catalogues_show_missing=_bool_from_config(cfg, "catalogues_show_missing", default=False),
         show_version=_bool_from_config(cfg, "show_version", default=True),
         catalogues_show_completion=_bool_from_config(

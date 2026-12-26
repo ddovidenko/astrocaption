@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -886,3 +887,50 @@ def test_a_budget_of_minus_zero_reads_as_zero(tmp_path: Path) -> None:
     (tmp_path / "config.json").write_text('{"ai_overview_monthly_budget_usd": -0.0}')
     budget = load_settings(env_for(tmp_path)).ai_overview_monthly_budget_usd
     assert budget == 0.0 and str(budget) == "0.0"
+
+
+def test_the_watermark_size_and_opacity_keep_every_marks_digest_until_they_are_changed(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.watermark import active_watermark, watermark_digest
+
+    cfg = {"watermark_enabled": True, "watermark_text": "sky"}
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    plain = load_settings(env_for(tmp_path))
+    assert (plain.watermark_size, plain.watermark_opacity) == ("medium", 70)
+    # The digest of a mark from before the settings existed (#344): unchanged, so an upgrade
+    # re-makes nobody's pictures and moves no public address.
+    before = hashlib.sha256(b"1\0bottom-right\0Inter-Regular.ttf\0sky").hexdigest()[:12]
+    assert watermark_digest(plain) == before
+    spelled = {**cfg, "watermark_size": "medium", "watermark_opacity": 70}
+    (tmp_path / "config.json").write_text(json.dumps(spelled))
+    assert watermark_digest(load_settings(env_for(tmp_path))) == before
+    seen = {before}
+    for change in (
+        {"watermark_size": "large"},
+        {"watermark_opacity": 50},
+        {"watermark_opacity": 100},
+    ):
+        (tmp_path / "config.json").write_text(json.dumps({**cfg, **change}))
+        s = load_settings(env_for(tmp_path))
+        mark = active_watermark(s)
+        assert mark is not None
+        assert (mark.size, mark.opacity) == (s.watermark_size, s.watermark_opacity)
+        seen.add(watermark_digest(s))
+    assert len(seen) == 4  # each is its own stamp
+    # A value the file should not hold is ignored, never clamped, and named by its key only.
+    for bad in (
+        {"watermark_size": "huge"},
+        {"watermark_size": 3},
+        {"watermark_opacity": 10},
+        {"watermark_opacity": 200},
+        {"watermark_opacity": 70.5},
+        {"watermark_opacity": True},
+        {"watermark_opacity": "70"},
+    ):
+        (tmp_path / "config.json").write_text(json.dumps({**cfg, **bad}))
+        with caplog.at_level(logging.WARNING, logger="app.config"):
+            s = load_settings(env_for(tmp_path))
+        assert (s.watermark_size, s.watermark_opacity) == ("medium", 70), bad
+        assert f"ignoring {next(iter(bad))} in config.json" in caplog.text
+        caplog.clear()
