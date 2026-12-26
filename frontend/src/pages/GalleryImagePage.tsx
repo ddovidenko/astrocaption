@@ -713,6 +713,12 @@ export default function GalleryImagePage({
     e.stopPropagation()
   }
 
+  const download =
+    item && !labels && item.plain_export_url
+      ? { href: item.plain_export_url, what: 'image without labels' }
+      : item?.export_url
+        ? { href: item.export_url, what: 'annotated image' }
+        : null
   // With Labels off the unlabelled picture is what there is to see, on whichever picture a step
   // leads to.
   const wantPlain = !labels || (item !== null && plainFor === item.id)
@@ -854,13 +860,15 @@ export default function GalleryImagePage({
             <kbd aria-hidden="true">O</kbd>
           </button>
         )}
-        {/* None while a watermarked copy of the download is still being made (#303). */}
-        {item.export_url && (
+        {/* What is on screen is what is downloaded (#437): with Labels off, the photo without
+            labels where the owner allows it, else the annotated image as ever. None while a
+            watermarked copy of the download is still being made (#303). */}
+        {download && (
           <a
             className="viewer-download"
-            href={item.export_url}
-            aria-label={`Download annotated image (${item.width} × ${item.height})`}
-            title="Download the annotated image at full resolution"
+            href={download.href}
+            aria-label={`Download ${download.what} (${item.width} × ${item.height})`}
+            title={`Download the ${download.what} at full resolution`}
           >
             ↓ <span className="word">Download</span>{' '}
             <small>

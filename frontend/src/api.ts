@@ -180,7 +180,7 @@ export interface ConfigOut {
   site_title: string
   max_upload_mb: number
   public_gallery_enabled: boolean
-  /** Visitors may zoom the unlabelled photo at full resolution (#303). */
+  /** Visitors may zoom the unlabelled photo at full resolution (#303) and download it (#437). */
   public_plain_zoom: boolean
   /** The owner's mark on visitor copies (#303). */
   watermark_enabled: boolean
@@ -449,6 +449,10 @@ export interface GalleryItem {
   annotated_preview_url: string
   /** The download; null while a watermarked copy of it is still being made (#303). */
   export_url: string | null
+  /** The download of the photo without labels (#437), watermarked when the gallery is; null
+   *  unless the owner allows the unlabelled zoom and the copy is made, absent from an older
+   *  server. */
+  plain_export_url?: string | null
   /** The tile sets a visitor may zoom; null means none (yet): show the preview. */
   zoom: { annotated: TileSet | null; plain: TileSet | null }
   /** Whether this reader has an AI overview to open (#385); absent from an older server. */

@@ -411,10 +411,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
               disabled={locked('public_plain_zoom') || !publicGallery}
               onChange={(e) => edit(setPublicPlainZoom, e.target.checked)}
             />{' '}
-            Unlabelled zoom
+            Unlabelled zoom and download
           </span>
           <span className="field-note">
-            Let visitors zoom the unlabelled photo at full resolution. Anyone can then copy it.
+            Let visitors zoom the unlabelled photo at full resolution, and download it with Labels switched off.
+            Anyone can then copy it.
             {locked('public_plain_zoom') && <> · {lockedNote('public_plain_zoom')}</>}
           </span>
         </label>

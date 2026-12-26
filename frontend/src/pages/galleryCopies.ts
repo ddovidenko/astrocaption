@@ -7,7 +7,7 @@ const FAILED: Record<GalleryEffect, string> = {
   outdated: 'Visitors still see the previous version: its watermarked copies could not be re-made.',
   no_zoom: 'No zoom for visitors: its zoom tiles could not be made.',
   no_download: 'No download for visitors: its watermarked download could not be made.',
-  no_plain_zoom: 'No zoom without labels for visitors: its tiles could not be made.',
+  no_plain_zoom: 'No zoom or download without labels for visitors: its tiles could not be made.',
 }
 
 /** The failed line's tooltip. */

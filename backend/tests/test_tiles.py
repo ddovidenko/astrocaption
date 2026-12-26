@@ -9,6 +9,7 @@ from PIL import Image, features
 
 from app.config import Settings
 from app.tiles import (
+    PLAIN_DOWNLOAD,
     TileSetMeta,
     clear_partial_sets,
     cut_tiles,
@@ -288,10 +289,19 @@ def test_a_plain_set_is_current_until_the_encoding_changes(
 ) -> None:
     rec = _record("img")
     assert plain_is_current(settings, rec) is False
+    picture = Image.new("RGB", (600, 400))
+    set_dir = tiles_dir(settings, "img", "plain")
+    # As a release before the unlabelled download cut it (#437): tiles alone are not whole.
+    cut_tiles(picture, set_dir, plain_source(settings))
+    assert plain_is_current(settings, rec) is False
     cut_tiles(
-        Image.new("RGB", (600, 400)), tiles_dir(settings, "img", "plain"), plain_source(settings)
+        picture,
+        set_dir,
+        plain_source(settings),
+        also=lambda tmp: picture.save(tmp / PLAIN_DOWNLOAD, "JPEG"),
     )
     assert plain_is_current(settings, rec) is True
+    assert not list(set_dir.parent.glob(".*"))  # swapped in whole, nothing left beside it
     monkeypatch.setattr("app.tiles.TILE_QUALITY", 80)
     assert plain_is_current(settings, rec) is False
 
