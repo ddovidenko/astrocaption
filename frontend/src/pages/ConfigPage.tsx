@@ -90,6 +90,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const keyField = useRef<HTMLInputElement>(null)
   const removeButton = useRef<HTMLButtonElement>(null)
   const removeHadFocus = useRef(false)
+  /** Whether that removal has come back. The effect that hands the focus on must not go by the
+   *  `busy` of its own render alone: one left over from an earlier render can run just after the
+   *  press, see no save running, and use the focus up while the button is still there. */
+  const removeSettled = useRef(false)
   /** The same pair for the Claude key (#385), and which of the two keys was being removed. */
   const aiKeyField = useRef<HTMLInputElement>(null)
   const aiRemoveButton = useRef<HTMLButtonElement>(null)
@@ -236,7 +240,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const keySet = config?.nova_api_key_set
   const aiKeySet = config?.anthropic_api_key_set
   useEffect(() => {
-    if (busy || !removeHadFocus.current) return
+    if (busy || !removeSettled.current || !removeHadFocus.current) return
     removeHadFocus.current = false
     const at = document.activeElement
     if (at && at !== document.body) return
@@ -314,6 +318,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     const nova = field === 'nova_api_key'
     removing.current = field
     removeHadFocus.current = document.activeElement === (nova ? removeButton : aiRemoveButton).current
+    removeSettled.current = false
     setBusy(true)
     setError(null)
     setSaved(null)
@@ -324,6 +329,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     } catch (err) {
       setError(pageError(err))
     } finally {
+      removeSettled.current = true
       setBusy(false)
     }
   }
