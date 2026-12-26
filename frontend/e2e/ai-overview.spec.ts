@@ -53,6 +53,11 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
   const published = (on: boolean) => page.request.put(`/api/images/${id}/published`, { data: { published: on } })
   const visitor = await browser.newContext()
 
+  // Before anything is written: an app that already has a Claude key is not the suite's
+  // own (the suite leaves none behind), and this story would overwrite and then clear it
+  // (#392: `E2E_BASE_URL` pointed at another running app).
+  expect((await config(page.request)).anthropic_api_key_set, 'the app under test already has a Claude key: not the suite\'s app').toBe(false)
+
   try {
     await fake.reset()
     // Unpublished to begin with, so the publish below is the one that writes the overview.

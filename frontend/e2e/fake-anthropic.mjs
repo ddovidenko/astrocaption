@@ -139,7 +139,11 @@ export async function start({ port, host, quiet = false }) {
   }
 
   function api(method, path, headers, body) {
-    if (mode === 'refuse_key' || headers.authorization !== `Bearer ${KEY}` || !headers['anthropic-version']) return REFUSED
+    if (mode === 'refuse_key' || headers.authorization !== `Bearer ${KEY}`) return REFUSED
+    // As the real API: a version header that is not a dated version is a bad request (#392).
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(headers['anthropic-version'] ?? ''))) {
+      return error(400, 'invalid_request_error', 'anthropic-version: not a valid version')
+    }
     if (method === 'GET' && path === '/v1/models') {
       return ok({ data: MODELS, has_more: false, first_id: MODELS[0].id, last_id: MODELS[MODELS.length - 1].id })
     }
@@ -156,8 +160,12 @@ export async function start({ port, host, quiet = false }) {
         typeof asked.model === 'string' &&
         Array.isArray(asked.messages) &&
         asked.messages.length > 0 &&
+        Number.isInteger(asked.max_tokens) &&
+        asked.max_tokens > 0 &&
         asked.stream === true
-      if (!sound) return error(400, 'invalid_request_error', 'the fake needs a model, messages and stream: true')
+      if (!sound) return error(400, 'invalid_request_error', 'the fake needs a model, messages, max_tokens and stream: true')
+      // A model the key does not have is not found, as with the real API.
+      if (!MODELS.some((m) => m.id === asked.model)) return error(404, 'not_found_error', `model: ${asked.model}`)
       const webSearch = Array.isArray(asked.tools) && asked.tools.some((t) => String(t?.type).startsWith('web_search'))
       const hasImage = asked.messages.some((m) => Array.isArray(m.content) && m.content.some((part) => part?.type === 'image'))
       messages += 1
