@@ -806,8 +806,8 @@ canvas pane is a sliver, and the bar is cut off with it, not drawn over the pane
   **More**. Controls are 44 px tall with 16 px text, and the bar just fits a 375 px phone on one row.
   Narrower than that, the bar scrolls sideways; its sheets are not cut off with it.
 - A window resized across the phone width swaps the floating strip and the docked bar. A size
-  typed, or a colour picked, in the one going away and not yet committed is committed on the way,
-  as leaving the field or closing the picker would.
+  typed, a colour picked, or a name typed in the bar's Rename field (#430), in the one going away
+  and not yet committed is committed on the way, as leaving the field or closing the picker would.
 - **Hide** switches the selected labels off, as `Delete` does (one change); the bar goes with the
   selection, and Undo in the top bar brings the label back. A size or a name still being typed is
   stored first, so the label comes back as it was left.

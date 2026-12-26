@@ -39,7 +39,6 @@ export default function LabelDock({
   onError?: (message: string) => void
 }) {
   const controls = useLabelControls(onError)
-  useCommitOnLayoutFlip(controls)
   const selectedIds = useEditor((s) => s.selectedIds)
   const labels = useEditor((s) => s.labels)
   const objects = useEditor((s) => s.objects)
@@ -69,6 +68,7 @@ export default function LabelDock({
     renameLabel(only, typedName, name)
     dropName()
   }
+  useCommitOnLayoutFlip(controls, commitName)
   /** `keepName`: whether a name still being typed is stored on the way out. Everything but
    *  Escape and Clear overrides keeps it; a press on a button never blurs the field (the buttons
    *  refuse the focus), and a mouse press elsewhere unmounts it before a blur could fire. (A press

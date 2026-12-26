@@ -67,14 +67,16 @@ export interface LabelControls {
 /** Keeps a size typed, or a colour picked, but not yet committed when the editor changes layout
  *  under it (#274): a window resized across the phone width swaps the floating strip for the
  *  docked bar, which are two components with a draft each, so the one going away commits its own
- *  as leaving the field or closing the picker would. Only that swap counts: a layout taken down
+ *  as leaving the field or closing the picker would. `commitOwn` stores a draft the layout holds
+ *  outside the shared controls (the docked bar's Rename field, #430). Only that swap counts: a layout taken down
  *  for any other reason (the selection moved on, the page was left) has had its say already, and
  *  is told apart by the layout being the one it was put up under. */
-export function useCommitOnLayoutFlip(controls: LabelControls | null): void {
+export function useCommitOnLayoutFlip(controls: LabelControls | null, commitOwn?: () => void): void {
   const commit = useEffectEvent(() => {
     if (!controls) return
     controls.commitSize()
     controls.color.onCommit()
+    commitOwn?.()
   })
   useEffect(() => {
     const compact = isCompactNow()

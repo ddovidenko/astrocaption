@@ -305,6 +305,17 @@ describe('LabelToolbar', () => {
     expect(state().undo).toHaveLength(2)
   })
 
+  it('a name typed but not committed is kept when the docked bar gives way to the strip (#430)', () => {
+    const flip = mountBothLayouts(true)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.change(screen.getByLabelText('Rename'), { target: { value: 'Great Nebula' } })
+    expect(label(1).text_override).toBeNull()
+    flip(false)
+    expect(document.querySelector('.label-toolbar')).not.toBeNull()
+    expect(label(1).text_override).toBe('Great Nebula')
+    expect(state().undo).toHaveLength(2) // toggleObject + the name, once
+  })
+
   it('a layout that goes for any other reason commits nothing of its own', () => {
     mountBothLayouts(false)
     fireEvent.change(size(), { target: { value: '31' } })
