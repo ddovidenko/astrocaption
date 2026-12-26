@@ -254,7 +254,11 @@ describe('ConfigPage', () => {
     it('is off as loaded, says what it exposes, and saves alone when ticked', async () => {
       await mount()
       expect(zoom().checked).toBe(false)
-      expect(screen.getByText(/Let visitors zoom the unlabelled photo at full resolution\. Anyone can then copy it\./)).toBeTruthy()
+      expect(
+        screen.getByText(
+          /Let visitors zoom the unlabelled photo at full resolution, and download it with Labels switched off\.\s+Anyone can then copy it\./,
+        ),
+      ).toBeTruthy()
       vi.mocked(api.updateConfig).mockResolvedValue({ ...config, public_plain_zoom: true })
       fireEvent.click(zoom())
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))

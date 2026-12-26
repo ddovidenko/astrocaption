@@ -155,6 +155,40 @@ describe('GalleryImagePage', () => {
     expect(screen.getByRole('link', { name: 'Back to the gallery' }).getAttribute('href')).toBe('/gallery')
   })
 
+  describe('the download follows the Labels switch (#437)', () => {
+    const plain = '/api/gallery/img-1/files/plain-export?v=x'
+    const link = () => screen.getByRole('link', { name: /^Download/ })
+
+    it('with Labels off it is the image without labels, and the annotated one again with Labels on', async () => {
+      await open({ ...item, plain_export_url: plain })
+      expect(link().getAttribute('href')).toBe(item.export_url)
+      fireEvent.click(labels())
+      expect(link().getAttribute('aria-label')).toBe('Download image without labels (3000 × 2000)')
+      expect(link().getAttribute('title')).toBe('Download the image without labels at full resolution')
+      expect(link().getAttribute('href')).toBe(plain)
+      fireEvent.click(labels())
+      expect(link().getAttribute('aria-label')).toBe('Download annotated image (3000 × 2000)')
+      expect(link().getAttribute('href')).toBe(item.export_url)
+    })
+
+    it('stays the annotated image with Labels off where the owner allows no unlabelled download', async () => {
+      for (const got of [{ ...item, plain_export_url: null }, item]) {
+        const { unmount } = await open(got)
+        fireEvent.click(labels())
+        expect(link().getAttribute('aria-label')).toBe('Download annotated image (3000 × 2000)')
+        expect(link().getAttribute('href')).toBe(item.export_url)
+        unmount()
+      }
+    })
+
+    it('is offered with Labels off even while the annotated download is still being made', async () => {
+      await open({ ...item, export_url: null, plain_export_url: plain })
+      expect(screen.queryByRole('link', { name: /^Download/ })).toBeNull()
+      fireEvent.click(labels())
+      expect(link().getAttribute('href')).toBe(plain)
+    })
+  })
+
   it('says when the image is not published', async () => {
     vi.mocked(api.galleryImage).mockRejectedValue(new ApiError(404, 'Image not found.'))
     renderAt('/gallery/nope')

@@ -25,7 +25,14 @@ from PIL import Image
 from .config import Settings
 from .models import ImageRecord
 from .storage import PREVIEW_QUALITY, export_exists, render_dir
-from .tiles import META, export_source, remove_set, swap_in
+from .tiles import (
+    JPEG_MAX_SIDE,
+    META,
+    PLAIN_DOWNLOAD,
+    export_source,
+    remove_set,
+    swap_in,
+)
 from .watermark import Watermark, active_watermark, stamp, watermark_blocked
 
 log = logging.getLogger(__name__)
@@ -153,6 +160,40 @@ def make_previews(settings: Settings, rec: ImageRecord, mark: Watermark) -> None
     swap_in(previews_dir(settings, rec.id), fill)
 
 
+def save_download(
+    picture: Image.Image, path: Path, *, icc: bytes | None, subsampling: str | None
+) -> None:
+    """Encode ``picture`` as a visitor's full-size download at ``path``. Only the pixels and
+    the colour profile go in: nothing else the source file carried (EXIF, comments)."""
+    # An empty comment: Pillow would otherwise write the one the picture was opened with.
+    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY, "comment": b""}
+    if icc:
+        save_args["icc_profile"] = icc
+    if subsampling:
+        save_args["subsampling"] = subsampling
+    picture.save(path, "JPEG", **save_args)
+
+
+def save_plain_download(
+    picture: Image.Image, set_dir: Path, original: Path, *, icc: bytes | None
+) -> bool:
+    """Put the visitor's unlabelled download (#437) into the unlabelled set being cut at
+    ``set_dir``: ``picture``, the decoded (and, with a watermark, stamped) pixels of
+    ``original``, encoded anew. The upload itself is never what a visitor is handed. With a
+    JPEG upload's own chroma subsampling, else full colour resolution as the tiles and the
+    export have. False, and nothing written, for a picture too long for a JPEG: it keeps its
+    zoom and has no download."""
+    if max(picture.size) > JPEG_MAX_SIDE:
+        return False
+    save_download(
+        picture,
+        set_dir / PLAIN_DOWNLOAD,
+        icc=icc,
+        subsampling=jpeg_subsampling(original) or "4:4:4",
+    )
+    return True
+
+
 def write_download(
     settings: Settings,
     rec: ImageRecord,
@@ -164,14 +205,9 @@ def write_download(
 ) -> None:
     """Save the already stamped full-size picture as the visitor's download, with the export's
     colour profile and chroma subsampling."""
-    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY}
-    if icc:
-        save_args["icc_profile"] = icc
-    if subsampling:
-        save_args["subsampling"] = subsampling
 
     def fill(tmp: Path) -> None:
-        stamped.save(tmp / "annotated.jpg", "JPEG", **save_args)
+        save_download(stamped, tmp / "annotated.jpg", icc=icc, subsampling=subsampling)
         _write_meta(tmp, source)
 
     swap_in(download_dir(settings, rec.id), fill)

@@ -66,7 +66,7 @@ a new one inside the running container and logs every browser out; on a source c
 | Site title | `ASTROCAPTION_SITE_TITLE` env, or `"site_title"`, or the config page | AstroCaption |
 | Public gallery | `ASTROCAPTION_PUBLIC_GALLERY` env (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, case-insensitive), or `"public_gallery_enabled"`, or the config page | on |
 | Watermark | `"watermark_enabled"` (`true`/`false`), `"watermark_text"` (one line, at most 80 characters) , `"watermark_corner"` (`top-left`, `top-right`, `bottom-left`, `bottom-right`), `"watermark_font"` (the file name of a bundled font, such as `Ubuntu-Bold.ttf`; `Inter-Regular.ttf` unless set), `"watermark_size"` (`small`, `medium`, `large`, `xlarge`; `medium` unless set) and `"watermark_opacity"` (a whole number from 30 to 100; 70 unless set) in `data/config.json`, or the config page (Watermark panel); no environment variables. On, every picture a visitor sees at 2048 px or more, zooms into or downloads carries the text; see below | off |
-| Unlabelled zoom | `ASTROCAPTION_PUBLIC_PLAIN_ZOOM` env (the same words as above), or `"public_plain_zoom"` (`true`/`false`), or the config page. On, visitors can zoom the photo without labels at full resolution, which hands anyone its pixels; see below | off |
+| Unlabelled zoom and download | `ASTROCAPTION_PUBLIC_PLAIN_ZOOM` env (the same words as above), or `"public_plain_zoom"` (`true`/`false`), or the config page. On, visitors can zoom the photo without labels at full resolution and download it, which hands anyone its pixels; see below | off |
 | Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off, a visitor's Catalogues page lists only the entries that have a published photo | off |
 | Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off hides each catalogue's total and percentage, not the count of photographed entries | on |
 | Show the version to visitors | `"show_version"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Site panel). On, the header shows the version as a link to the project on GitHub. Off, signed-out visitors get neither, and `/api/health` answers them with `"version": null`; the owner still sees it when signed in. A monitor that reads the version from `/api/health` needs it on | on |
@@ -118,11 +118,13 @@ usable `"watermark_text"` (missing, longer than 80 characters, more than one lin
 off: the gallery shows nothing until the text is repaired or the switch is `false`, and the
 log says so at start-up. Your pictures are never shown clean because of a typo.
 
-**Unlabelled zoom** is off unless you switch it on. Off, a visitor sees your photo without
+**Unlabelled zoom and download** is off unless you switch it on. Off, a visitor sees your photo without
 labels only at preview size (2048 px); the full resolution exists publicly only with the
 annotations on it. On (`ASTROCAPTION_PUBLIC_PLAIN_ZOOM=true` or the config page's "Unlabelled
-zoom"), the viewer's Labels switch shows the clean photo as sharp as the annotated one, and
-anyone can save those tiles and put the full picture back together. The original file itself
+zoom and download"), the viewer's Labels switch shows the clean photo as sharp as the annotated
+one, and with Labels off the Download link gives that photo at full size: a JPEG made anew
+from its pixels, with your watermark when one is on and without the EXIF or other data your
+upload carries. The original file itself
 is still never served. Switching it on cuts a second tile set for every published image in the
 background (see the tiles note below for time, memory and disk); switching it off stops serving
 them at once and deletes them. An unrecognised value, in the environment or in `config.json`,
@@ -287,7 +289,8 @@ data/
   renders/<id>/annotated.jpg, annotated_preview.jpg
   renders/<id>/public/       stamped copies for visitors while the watermark is on
   renders/<id>/tiles/        zoom tiles of a published image: annotated/ from its export, and
-                             plain/ from the original while Unlabelled zoom is on (see below)
+                             plain/ from the original, with the unlabelled download, while
+                             Unlabelled zoom and download is on (see below)
 ```
 
 Published images get a set of zoom tiles for the gallery viewer, cut from the export in the
@@ -295,7 +298,10 @@ background: when you publish, when you export a published image again, and at st
 published image whose tiles are missing or older than its export. The first start after upgrading to a version with tiles
 therefore cuts them for every published image; the log shows one `tiles: cut <id>` line each.
 Tiles take about half the export's size on disk (0.2 to 0.4 MB per megapixel). With Unlabelled
-zoom on there are two sets per published image, so about twice that.
+zoom and download on there are two sets per published image, so about twice that, and the
+second also holds a full-size JPEG of the photo for the download (about the size of the
+export). The first start after upgrading
+to a version with the unlabelled download cuts the unlabelled sets once more, to add it.
 Cutting holds the whole picture in memory, about 5 to 10 bytes per pixel, so a 100-megapixel
 image needs about 1 GB for a few seconds, the same order as exporting it. Only one picture is
 cut or exported at a time: an export you start while a cut is running waits for that one

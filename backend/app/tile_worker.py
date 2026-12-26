@@ -26,6 +26,7 @@ from .public_files import (
     make_previews,
     previews_are_current,
     remove_public_sets,
+    save_plain_download,
     write_download,
 )
 from .storage import export_exists, render_dir
@@ -571,10 +572,18 @@ class TileWorker:
         if tile_set == "plain":
             # Read, never written: the upload is the owner's file (CLAUDE.md). The mark goes
             # onto the decoded copy in memory.
-            img, icc = open_for_tiles(settings.data_dir / rec.original_path)
+            original = settings.data_dir / rec.original_path
+            img, icc = open_for_tiles(original)
             if mark is not None:
                 stamp(img, mark, settings.fonts_dir)
-            cut_tiles(img, tiles_dir(settings, rec.id, "plain"), plain_source(settings), icc=icc)
+            cut_tiles(
+                img,
+                tiles_dir(settings, rec.id, "plain"),
+                plain_source(settings),
+                icc=icc,
+                # The visitor's unlabelled download (#437): these pixels, mark and all.
+                also=lambda set_dir: save_plain_download(img, set_dir, original, icc=icc),
+            )
             return
         source = export_source(settings, rec)
         if source is None:  # _visible saw the file a moment ago

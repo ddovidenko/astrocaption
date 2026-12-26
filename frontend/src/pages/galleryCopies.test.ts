@@ -14,7 +14,7 @@ describe('galleryLine (#333)', () => {
       [{ state: 'failed', effect: 'outdated' }, 'Visitors still see the previous version: its watermarked copies could not be re-made.', true],
       [{ state: 'failed', effect: 'no_zoom' }, 'No zoom for visitors: its zoom tiles could not be made.', true],
       [{ state: 'failed', effect: 'no_download' }, 'No download for visitors: its watermarked download could not be made.', true],
-      [{ state: 'failed', effect: 'no_plain_zoom' }, 'No zoom without labels for visitors: its tiles could not be made.', true],
+      [{ state: 'failed', effect: 'no_plain_zoom' }, 'No zoom or download without labels for visitors: its tiles could not be made.', true],
     ]
     for (const [copies, text, failed] of cases) expect(galleryLine(copies)).toEqual({ text, failed })
   })

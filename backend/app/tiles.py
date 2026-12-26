@@ -43,6 +43,13 @@ META = "meta.json"
 #: The sets an image can have: its annotated export, and the photo without labels (the
 #: original upload), which only exists while ``public_plain_zoom`` is on.
 TILE_SETS = ("annotated", "plain")
+#: The visitor's download of the photo without labels (#437): a re-encoded copy of the
+#: original's pixels, never the upload itself, kept inside the unlabelled set so that it is
+#: made, replaced and removed with it.
+PLAIN_DOWNLOAD = "download.jpg"
+#: The longest side a JPEG file can have, as Pillow writes them. A picture beyond it still
+#: has tiles (each is small) but no single-file download.
+JPEG_MAX_SIDE = 65500
 
 
 @dataclass(frozen=True)
@@ -127,16 +134,18 @@ def tile_path(set_dir: Path, meta: TileSetMeta, level: int, col: int, row: int) 
 def open_for_tiles(path: Path) -> tuple[Image.Image, bytes | None]:
     """The picture at ``path`` (an export, or an original upload for the unlabelled set)
     decoded as RGB, with its colour profile. An RGB file is decoded
-    once and not copied: at 200 megapixels a second copy is 600 MB."""
+    once and not copied: at 200 megapixels a second copy is 600 MB. Only the pixels come
+    back: what else the file carried (a JPEG comment, which Pillow would write into every
+    JPEG saved from this picture or a crop of it) is dropped, so no visitor copy has it."""
     opened = Image.open(path)
     try:
         icc = opened.info.get("icc_profile")
         opened.load()  # decodes, and lets go of the file for a single-frame format
-        if opened.mode == "RGB":
-            return opened, icc
         # As the preview and the export read it: a 16-bit or float original is scaled from its
         # full range, where a plain convert() would turn everything above 255 white.
-        return to_rgb(opened), icc
+        picture = opened if opened.mode == "RGB" else to_rgb(opened)
+        picture.info.clear()
+        return picture, icc
     except BaseException:
         opened.close()
         raise
@@ -151,11 +160,13 @@ def cut_tiles(
     fmt: str | None = None,
     quality: int | None = None,
     subsampling: str | None = None,
+    also: Callable[[Path], object] | None = None,
 ) -> TileSetMeta:
     """Cut the RGB image ``img`` into a pyramid at ``set_dir``, replacing any set there. On a
     failure the temporary directory is removed and the set that was there is put back; if
     even that fails it is left beside it under its temporary name for ``clear_partial_sets``.
-    ``subsampling`` applies to JPEG only."""
+    ``subsampling`` applies to JPEG only. ``also`` is given the set's directory before its
+    ``meta.json`` is written, for a file that belongs to the set (``PLAIN_DOWNLOAD``)."""
     # The current settings, read now: `tile_encoding()` labels a set by the same three values.
     fmt = fmt or TILE_FORMAT
     quality = TILE_QUALITY if quality is None else quality
@@ -182,6 +193,8 @@ def cut_tiles(
                     box = (left, top, min(left + TILE_SIZE, width), min(top + TILE_SIZE, height))
                     name = f"{left // TILE_SIZE}_{top // TILE_SIZE}.{EXTENSIONS[fmt]}"
                     level_img.crop(box).save(level_dir / name, _PILLOW_FORMATS[fmt], **save_args)
+        if also is not None:
+            also(tmp)
         (tmp / META).write_text(json.dumps(asdict(meta)) + "\n", encoding="utf-8")
 
     swap_in(set_dir, fill)
@@ -258,10 +271,15 @@ def plain_source(settings: Settings) -> str:
 
 
 def plain_is_current(settings: Settings, rec: ImageRecord) -> bool:
-    """True when the unlabelled set is whole and in today's encoding. Whether anyone may see
-    it is ``public_plain_zoom``, which the callers ask; this only reads the disk."""
-    meta = read_meta(tiles_dir(settings, rec.id, "plain"))
-    return meta is not None and meta.source == plain_source(settings)
+    """True when the unlabelled set is whole, download included, and in today's encoding.
+    A set cut before it held a download (#437) is not, and is cut again with one; a picture
+    too long for a JPEG has none to hold. Whether anyone may see it is ``public_plain_zoom``,
+    which the callers ask; this only reads the disk."""
+    set_dir = tiles_dir(settings, rec.id, "plain")
+    meta = read_meta(set_dir)
+    if meta is None or meta.source != plain_source(settings):
+        return False
+    return max(meta.width, meta.height) > JPEG_MAX_SIDE or (set_dir / PLAIN_DOWNLOAD).is_file()
 
 
 def remove_plain_sets(settings: Settings) -> int:

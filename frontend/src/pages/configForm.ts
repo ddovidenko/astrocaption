@@ -19,7 +19,8 @@ export interface ConfigForm {
   novaKey: string
   style: StyleForm
   publicGallery: boolean
-  /** Unlabelled zoom (#303): publishes the originals of published images as zoom tiles. */
+  /** Unlabelled zoom and download (#303, #437): publishes the pixels of the originals of
+   *  published images, as zoom tiles and a re-encoded download. */
   publicPlainZoom: boolean
   /** The owner's mark on visitor copies (#303). */
   watermarkEnabled: boolean
