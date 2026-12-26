@@ -202,7 +202,7 @@ fonts: $(VENV)/.installed ## Refresh fonts/*.ttf and fonts/LICENSES from Google 
 favicons: $(VENV)/.installed ## Regenerate frontend/public/ icons from frontend/icon/icon-source.png
 	cd backend && .venv/bin/python scripts/make_favicons.py
 
-screenshots: install ## Regenerate docs/screenshots/*.png from the e2e Orion fixture (built frontend + fake nova, no network)
+screenshots: install ## Regenerate docs/screenshots/*.png from the e2e Orion fixture (built frontend + fake nova + fake Anthropic, no network)
 	$(NPM) run build
 	cd frontend && npx playwright install chromium
 	E2E_START_APP=1 E2E_SCREENSHOTS=1 $(NPM) run e2e -- screenshots.spec.ts

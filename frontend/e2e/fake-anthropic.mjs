@@ -15,7 +15,9 @@
 // `POST /_fake/mode` with {"messages": "success"|"refuse_key"} ('refuse_key' answers every
 // /v1/ request 401, as a revoked key would); `GET /_fake/state` reports the mode, how many
 // messages requests were answered with a stream, and what the last of them asked for;
-// `POST /_fake/reset` puts all of that back.
+// `POST /_fake/text` with {"text": "…"} answers every messages request from then on with that
+// Markdown in place of the recorded answer's (the README screenshots' text about the photo they
+// show, #431), still closed by the labels; `POST /_fake/reset` puts all of that back.
 //
 //   FAKE_ANTHROPIC_PORT   default 8902
 //   FAKE_ANTHROPIC_HOST   default 127.0.0.1 (0.0.0.0 in CI so a container can reach it)
@@ -107,6 +109,20 @@ function withLabels(stream, names) {
   return Buffer.from(whole.slice(0, end) + added + whole.slice(end), 'utf8')
 }
 
+/** The plain recorded stream with its answer's text replaced by `text`: the start, the usage and
+ *  the thinking block are the recording's, and the one text block after them is new. */
+function withText(stream, text) {
+  const whole = stream.toString('utf8')
+  const mark = 'event: content_block_start'
+  const second = whole.indexOf(mark, whole.indexOf(mark) + mark.length)
+  const end = whole.indexOf('event: message_delta')
+  const added =
+    event({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '', citations: null } }) +
+    event({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text } }) +
+    event({ type: 'content_block_stop', index: 1 })
+  return Buffer.from(whole.slice(0, second) + added + whole.slice(end), 'utf8')
+}
+
 /** Starts the fake. Resolves with the listening server; rejects when a fixture is missing. */
 export async function start({ port, host, quiet = false }) {
   const streams = loadStreams()
@@ -114,6 +130,7 @@ export async function start({ port, host, quiet = false }) {
   let mode = 'success'
   let messages = 0
   let last = null
+  let text = null
   const state = () => ok({ mode, messages, last })
 
   function control(method, path, body) {
@@ -122,6 +139,18 @@ export async function start({ port, host, quiet = false }) {
       mode = 'success'
       messages = 0
       last = null
+      text = null
+      return state()
+    }
+    if (method === 'POST' && path === '/_fake/text') {
+      let wanted
+      try {
+        wanted = JSON.parse(body).text
+      } catch {
+        wanted = undefined
+      }
+      if (typeof wanted !== 'string' || wanted.trim() === '') return error(400, 'invalid_request_error', 'text must be a string with something in it')
+      text = wanted
       return state()
     }
     if (method === 'POST' && path === '/_fake/mode') {
@@ -171,7 +200,8 @@ export async function start({ port, host, quiet = false }) {
       messages += 1
       const labels = labelsOf(asked)
       last = { model: asked.model, web_search: webSearch, has_image: hasImage, labels: labels.length }
-      return { status: 200, type: 'text/event-stream', body: withLabels(webSearch ? streams.search : streams.plain, labels) }
+      const stream = text !== null ? withText(streams.plain, text) : webSearch ? streams.search : streams.plain
+      return { status: 200, type: 'text/event-stream', body: withLabels(stream, labels) }
     }
     return error(404, 'not_found_error', 'not served by the fake')
   }

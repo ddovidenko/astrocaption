@@ -77,6 +77,28 @@ test('the answer names every label the request listed, in one closing block', as
   assert.deepEqual(after.slice(-2).map((e) => e.type), ['message_delta', 'message_stop'])
 })
 
+test('a text given to the fake is the answer, with the labels after it, until reset', async () => {
+  const listed = { role: 'user', content: [{ type: 'text', text: '- M 42 (nebula; centre of the frame, 1 px)' }] }
+  const texts = async () => {
+    const body = await (await post('/v1/messages', ask({ messages: [listed], tools: [{ type: 'web_search_20250305' }] }))).text()
+    return body
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => JSON.parse(line.slice(6)))
+      .filter((e) => e.type === 'content_block_delta' && e.delta.type === 'text_delta')
+      .map((e) => e.delta.text)
+  }
+  for (const bad of [{}, { text: '  ' }, { text: 7 }]) assert.equal((await post('/_fake/text', bad)).status, 400)
+  assert.equal((await post('/_fake/text', { text: '## The Sword of Orion\n\nA nebula.' })).status, 200)
+  const answer = await texts()
+  assert.equal(answer[0], '## The Sword of Orion\n\nA nebula.')
+  assert.match(answer[1], /## Labelled in this frame\n\n- M 42\n/)
+  assert.equal(answer.length, 2)
+  await post('/_fake/reset', {})
+  assert.match((await texts()).join(''), /Pleiades/)
+  await post('/_fake/reset', {})
+})
+
 test('a request the real API would refuse is refused', async () => {
   await post('/_fake/reset', {})
   for (const body of [ask({ stream: false }), ask({ model: undefined }), ask({ messages: [] }), ask({ max_tokens: undefined }), ask({ max_tokens: 0 }), 'not json']) {

@@ -122,7 +122,12 @@ export class FakeAnthropic {
     return this.read(await this.request.get(`${FAKE_ANTHROPIC_URL}/_fake/state`), 'state')
   }
 
-  /** Back to answering, with the count at zero. */
+  /** Answers with this Markdown in place of the recorded answer, until `reset`. */
+  async text(text: string): Promise<FakeAnthropicState> {
+    return this.read(await this.request.post(`${FAKE_ANTHROPIC_URL}/_fake/text`, { data: { text } }), 'text')
+  }
+
+  /** Back to answering with the recording, with the count at zero. */
   async reset(): Promise<FakeAnthropicState> {
     return this.read(await this.request.post(`${FAKE_ANTHROPIC_URL}/_fake/reset`, { data: {} }), 'reset')
   }
