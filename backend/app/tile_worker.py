@@ -15,7 +15,6 @@ import logging
 import shutil
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from pathlib import Path
 
 from .config import Settings, SettingsSource
 from .db import Database
@@ -27,12 +26,11 @@ from .public_files import (
     make_previews,
     previews_are_current,
     remove_public_sets,
-    save_download,
+    save_plain_download,
     write_download,
 )
 from .storage import export_exists, render_dir
 from .tiles import (
-    PLAIN_DOWNLOAD,
     annotated_is_current,
     clear_partial_sets,
     cut_tiles,
@@ -578,19 +576,13 @@ class TileWorker:
             img, icc = open_for_tiles(original)
             if mark is not None:
                 stamp(img, mark, settings.fonts_dir)
-            subsampling = jpeg_subsampling(original)
-
-            def download(set_dir: Path) -> None:
-                # The visitor's unlabelled download (#437): these pixels, mark and all,
-                # encoded anew. The upload itself is never what a visitor is handed.
-                save_download(img, set_dir / PLAIN_DOWNLOAD, icc=icc, subsampling=subsampling)
-
             cut_tiles(
                 img,
                 tiles_dir(settings, rec.id, "plain"),
                 plain_source(settings),
                 icc=icc,
-                also=download,
+                # The visitor's unlabelled download (#437): these pixels, mark and all.
+                also=lambda set_dir: save_plain_download(img, set_dir, original, icc=icc),
             )
             return
         source = export_source(settings, rec)

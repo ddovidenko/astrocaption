@@ -25,7 +25,14 @@ from PIL import Image
 from .config import Settings
 from .models import ImageRecord
 from .storage import PREVIEW_QUALITY, export_exists, render_dir
-from .tiles import META, export_source, remove_set, swap_in
+from .tiles import (
+    JPEG_MAX_SIDE,
+    META,
+    PLAIN_DOWNLOAD,
+    export_source,
+    remove_set,
+    swap_in,
+)
 from .watermark import Watermark, active_watermark, stamp, watermark_blocked
 
 log = logging.getLogger(__name__)
@@ -165,6 +172,26 @@ def save_download(
     if subsampling:
         save_args["subsampling"] = subsampling
     picture.save(path, "JPEG", **save_args)
+
+
+def save_plain_download(
+    picture: Image.Image, set_dir: Path, original: Path, *, icc: bytes | None
+) -> bool:
+    """Put the visitor's unlabelled download (#437) into the unlabelled set being cut at
+    ``set_dir``: ``picture``, the decoded (and, with a watermark, stamped) pixels of
+    ``original``, encoded anew. The upload itself is never what a visitor is handed. With a
+    JPEG upload's own chroma subsampling, else full colour resolution as the tiles and the
+    export have. False, and nothing written, for a picture too long for a JPEG: it keeps its
+    zoom and has no download."""
+    if max(picture.size) > JPEG_MAX_SIDE:
+        return False
+    save_download(
+        picture,
+        set_dir / PLAIN_DOWNLOAD,
+        icc=icc,
+        subsampling=jpeg_subsampling(original) or "4:4:4",
+    )
+    return True
 
 
 def write_download(

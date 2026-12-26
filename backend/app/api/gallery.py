@@ -174,7 +174,11 @@ def gallery_item(
     # set is, so never while `public_plain_zoom` is off or the set is not current.
     plain_export = (
         f"{base}/plain-export?v={quote(_tile_version(settings, rec, 'plain'))}"
-        if settings is not None and zoom is not None and zoom.plain is not None
+        if settings is not None
+        and zoom is not None
+        and zoom.plain is not None
+        # A picture too long for a JPEG has the set and no download in it.
+        and (tiles_dir(settings, rec.id, "plain") / PLAIN_DOWNLOAD).is_file()
         else None
     )
     if settings is not None and active_watermark(settings) is not None:

@@ -9,6 +9,7 @@ from PIL import Image, features
 
 from app.config import Settings
 from app.tiles import (
+    JPEG_MAX_SIDE,
     PLAIN_DOWNLOAD,
     TileSetMeta,
     clear_partial_sets,
@@ -304,6 +305,42 @@ def test_a_plain_set_is_current_until_the_encoding_changes(
     assert not list(set_dir.parent.glob(".*"))  # swapped in whole, nothing left beside it
     monkeypatch.setattr("app.tiles.TILE_QUALITY", 80)
     assert plain_is_current(settings, rec) is False
+
+
+def test_a_picture_too_long_for_a_jpeg_keeps_its_unlabelled_zoom_without_a_download(
+    settings: Settings, tmp_path: Path
+) -> None:
+    from app.public_files import save_plain_download
+
+    upload = tmp_path / "panorama.png"
+    Image.new("RGB", (JPEG_MAX_SIDE + 100, 4)).save(upload)
+    picture, icc = open_for_tiles(upload)
+    set_dir = tiles_dir(settings, "img", "plain")
+    wrote: list[bool] = []
+    cut_tiles(
+        picture,
+        set_dir,
+        plain_source(settings),
+        also=lambda tmp: wrote.append(save_plain_download(picture, tmp, upload, icc=icc)),
+    )
+    assert wrote == [False] and not (set_dir / PLAIN_DOWNLOAD).exists()
+    assert plain_is_current(settings, _record("img")) is True
+
+
+def test_the_unlabelled_download_of_an_upload_that_is_no_jpeg_has_full_colour_resolution(
+    tmp_path: Path,
+) -> None:
+    from PIL import JpegImagePlugin
+
+    from app.public_files import save_plain_download
+
+    upload = tmp_path / "photo.png"
+    Image.new("RGB", (64, 48), "orange").save(upload)
+    picture, icc = open_for_tiles(upload)
+    assert save_plain_download(picture, tmp_path, upload, icc=icc) is True
+    with Image.open(tmp_path / PLAIN_DOWNLOAD) as saved:
+        assert saved.size == (64, 48)
+        assert JpegImagePlugin.get_sampling(saved) == 0  # 4:4:4
 
 
 def test_removing_the_plain_sets_leaves_the_annotated_ones(settings: Settings) -> None:

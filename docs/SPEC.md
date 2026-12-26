@@ -344,8 +344,10 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   lets visitors zoom the photo without labels at full resolution (#303) and download it (#437). It publishes the
   original's pixels of every published image, as tiles and as one full-size JPEG kept with
   them (`download.jpg` in the unlabelled set: the same decoded pixels, with the watermark when
-  there is one, encoded anew at quality 92 with the original's colour profile and, for a JPEG
-  upload, its chroma subsampling; nothing else the upload carried, such as EXIF, goes in). The
+  there is one, encoded anew at quality 92 with the original's colour profile and a JPEG
+  upload's chroma subsampling, 4:4:4 for any other upload; nothing else the upload carried,
+  such as EXIF or a JPEG comment, goes in, nor into the tiles). A picture with a side over
+  65,500 px, which no JPEG can hold, keeps its unlabelled zoom and has no such download. The
   file itself is still never served and never modified. The download is made, replaced and
   removed with the set, so one switch decides both; an unlabelled set cut by a release before
   #437 holds no download, reads as not current, and is cut again at the next start. An unreadable value, in the file or the environment, means off. Switched

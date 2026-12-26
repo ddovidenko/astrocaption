@@ -47,6 +47,9 @@ TILE_SETS = ("annotated", "plain")
 #: original's pixels, never the upload itself, kept inside the unlabelled set so that it is
 #: made, replaced and removed with it.
 PLAIN_DOWNLOAD = "download.jpg"
+#: The longest side a JPEG file can have, as Pillow writes them. A picture beyond it still
+#: has tiles (each is small) but no single-file download.
+JPEG_MAX_SIDE = 65500
 
 
 @dataclass(frozen=True)
@@ -157,7 +160,7 @@ def cut_tiles(
     fmt: str | None = None,
     quality: int | None = None,
     subsampling: str | None = None,
-    also: Callable[[Path], None] | None = None,
+    also: Callable[[Path], object] | None = None,
 ) -> TileSetMeta:
     """Cut the RGB image ``img`` into a pyramid at ``set_dir``, replacing any set there. On a
     failure the temporary directory is removed and the set that was there is put back; if
@@ -269,16 +272,14 @@ def plain_source(settings: Settings) -> str:
 
 def plain_is_current(settings: Settings, rec: ImageRecord) -> bool:
     """True when the unlabelled set is whole, download included, and in today's encoding.
-    A set cut before it held a download (#437) is not, and is cut again with one. Whether
-    anyone may see it is ``public_plain_zoom``, which the callers ask; this only reads the
-    disk."""
+    A set cut before it held a download (#437) is not, and is cut again with one; a picture
+    too long for a JPEG has none to hold. Whether anyone may see it is ``public_plain_zoom``,
+    which the callers ask; this only reads the disk."""
     set_dir = tiles_dir(settings, rec.id, "plain")
     meta = read_meta(set_dir)
-    return (
-        meta is not None
-        and meta.source == plain_source(settings)
-        and (set_dir / PLAIN_DOWNLOAD).is_file()
-    )
+    if meta is None or meta.source != plain_source(settings):
+        return False
+    return max(meta.width, meta.height) > JPEG_MAX_SIDE or (set_dir / PLAIN_DOWNLOAD).is_file()
 
 
 def remove_plain_sets(settings: Settings) -> int:
