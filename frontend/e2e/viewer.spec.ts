@@ -375,9 +375,19 @@ test('the unlabelled photo zooms sharp only while the owner allows it', async ({
       await expect.poll(() => plainPreviews).toBe(1)
       await expect(pub.getByRole('button', { name: 'Labels' })).toHaveAttribute('aria-pressed', 'true')
       await expect(pub.getByTestId('zoom-readout')).toHaveText('100%') // and the visitor not moved
+      // The download is the annotated image while the labels are on.
+      await expect(pub.getByRole('link', { name: /^Download annotated image/ })).toBeVisible()
       await pub.keyboard.press('l')
       // Its own pixels, from its own tiles: level 0 of the unlabelled set.
       await expect.poll(() => plain.includes('0')).toBe(true)
+      // #437: with the labels off the download is the photo without them, a JPEG of its own.
+      const unlabelled = pub.getByRole('link', { name: /^Download image without labels/ })
+      const href = await unlabelled.getAttribute('href')
+      expect(href).toContain(`/api/gallery/${image!.id}/files/plain-export`)
+      const file = await pub.request.get(href!)
+      expect(file.status()).toBe(200)
+      expect(file.headers()['content-type']).toBe('image/jpeg')
+      expect(file.headers()['content-disposition']).toContain('attachment')
     } finally {
       await visitor.close()
     }
@@ -385,6 +395,7 @@ test('the unlabelled photo zooms sharp only while the owner allows it', async ({
     await setting(false)
     expect((await zoomOf()).plain).toBeNull()
     expect((await page.request.get(plainTile)).status()).toBe(404)
+    expect((await page.request.get(`/api/gallery/${image!.id}/files/plain-export`)).status()).toBe(404)
     expect((await page.request.get(`/api/gallery/${image!.id}/tiles/annotated/0/0_0`)).status()).toBe(200)
   } finally {
     await page.request.put('/api/config', { data: { public_plain_zoom: false } })

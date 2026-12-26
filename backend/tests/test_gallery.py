@@ -26,6 +26,7 @@ from app.config import Settings, SettingsSource
 from app.db import Database
 from app.models import SolveStatus
 from app.tiles import (
+    PLAIN_DOWNLOAD,
     TileSetMeta,
     annotated_is_current,
     cut_tiles,
@@ -144,9 +145,11 @@ def test_gallery_lists_published_images_newest_first_and_nothing_else(
         "preview_url",
         "annotated_preview_url",
         "export_url",
+        "plain_export_url",
         "created_at",
         "overview",
     }
+    assert item["plain_export_url"] is None  # only with the unlabelled-zoom setting (#437)
     assert item["overview"] == "none"  # the AI overview is off unless the owner switches it on
     assert item["title"] == "Orion Field"
     assert item["created_at"] == second["created_at"]  # the day the From/To filter selects on
@@ -953,6 +956,64 @@ def test_the_item_names_the_unlabelled_tiles_and_a_visitor_gets_them(
             assert gone.status_code == 404 and gone.json() == {"detail": NOT_FOUND}
 
 
+def test_a_visitor_can_download_the_photo_without_labels_and_never_the_upload_itself(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path, tmp_path: Path
+) -> None:
+    # An upload that carries what a camera or an editor writes into a file.
+    tagged = tmp_path / "tagged.jpg"
+    exif = Image.Exif()
+    exif[0x010F] = "A camera maker"  # Make
+    exif[0x013B] = "The owner's name"  # Artist
+    with Image.open(sample_jpeg) as picture:
+        picture.save(tagged, "JPEG", quality=95, exif=exif)
+    with zoom_app(settings, fake_solver) as (client, on):
+        image = published_image(client, tagged)
+        wait_for_tiles(client, on, image["id"])
+        wait_idle(client)
+        original = owners_files(on, client, image["id"])["original"]
+        assert b"The owner's name" in original
+        with make_client(on, lambda: fake_solver) as visitor:  # no session
+            item = visitor.get(f"/api/gallery/{image['id']}").json()
+            url = item["plain_export_url"]
+            assert url.startswith(f"/api/gallery/{image['id']}/files/plain-export?v=")
+            resp = visitor.get(url)
+            assert resp.status_code == 200 and resp.headers["content-type"] == "image/jpeg"
+            assert resp.headers["cache-control"] == "public, no-cache"
+            assert 'filename="Orion-Field.jpg"' in resp.headers["content-disposition"]
+            # The original's pixels at its size, encoded anew: not the file, and nothing of
+            # what the file carried beside the picture.
+            assert resp.content != original
+            assert b"The owner's name" not in resp.content
+            with Image.open(io.BytesIO(resp.content)) as got:
+                assert got.size == (image["width"], image["height"])
+                assert not got.getexif()
+            assert not differs(resp.content, original)
+            assert visitor.head(url).status_code == 200
+            # The annotated download is what it was.
+            assert item["export_url"].startswith(f"/api/gallery/{image['id']}/files/export?v=")
+            # Unpublished, it goes with everything else.
+            set_published(client, image["id"], False)
+            gone = visitor.get(url)
+            assert gone.status_code == 404 and gone.json() == {"detail": NOT_FOUND}
+        # The upload is as it was.
+        assert owners_files(on, client, image["id"])["original"] == original
+
+
+def test_with_a_watermark_the_download_without_labels_is_stamped(
+    settings: Settings, fake_solver: FakeSolver, sample_jpeg: Path
+) -> None:
+    with marked_app(settings, fake_solver, public_plain_zoom=True) as (client, on):
+        image = published_image(client, sample_jpeg)
+        wait_idle(client)
+        original = owners_files(on, client, image["id"])["original"]
+        with make_client(on, lambda: fake_solver) as visitor:
+            item = visitor.get(f"/api/gallery/{image['id']}").json()
+            resp = visitor.get(item["plain_export_url"])
+            assert resp.status_code == 200
+            assert marks_the_corner(resp.content, original)
+        assert owners_files(on, client, image["id"])["original"] == original
+
+
 def test_with_the_setting_off_an_unlabelled_set_on_disk_is_nobodys_to_see(
     client: TestClient, anon_client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:
@@ -966,12 +1027,18 @@ def test_with_the_setting_off_an_unlabelled_set_on_disk_is_nobodys_to_see(
             picture.convert("RGB"),
             tiles_dir(settings, image["id"], "plain"),
             plain_source(settings),
+            also=lambda tmp: picture.save(tmp / PLAIN_DOWNLOAD, "JPEG"),
         )
     assert plain_meta(settings, image["id"]) is not None
     for who in (anon_client, client):
-        zoom = who.get(f"/api/gallery/{image['id']}").json()["zoom"]
+        item = who.get(f"/api/gallery/{image['id']}").json()
+        zoom = item["zoom"]
         assert zoom["plain"] is None and zoom["annotated"] is not None
         resp = who.get(f"/api/gallery/{image['id']}/tiles/plain/0/0_0")
+        assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}
+        # Nor its download (#437), which lies in that set.
+        assert item["plain_export_url"] is None
+        resp = who.get(f"/api/gallery/{image['id']}/files/plain-export")
         assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}
     listed = anon_client.get("/api/gallery").json()["items"][0]
     assert listed["zoom"]["plain"] is None

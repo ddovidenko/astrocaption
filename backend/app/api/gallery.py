@@ -44,6 +44,7 @@ from ..public_files import (
 from ..storage import export_exists, render_dir, slug_of
 from ..tiles import (
     MEDIA_TYPES,
+    PLAIN_DOWNLOAD,
     TILE_SETS,
     annotated_is_current,
     plain_is_current,
@@ -69,7 +70,7 @@ log = logging.getLogger(__name__)
 NOT_FOUND = "Image not found."
 CACHE = "public, no-cache"  # revalidate every use: an unpublished image must not live on in a cache (_file answers 304 when the browser's copy is still the file)
 
-PUBLIC_FILE_KINDS = ("thumb", "preview", "annotated-preview", "export")
+PUBLIC_FILE_KINDS = ("thumb", "preview", "annotated-preview", "export", "plain-export")
 
 
 def _not_found() -> HTTPException:
@@ -169,6 +170,13 @@ def gallery_item(
     assert rec.exported_at  # export_exists() checked it
     base = f"/api/gallery/{rec.id}/files"
     v = quote(rec.exported_at)
+    # The unlabelled download lives in the unlabelled set (#437): named exactly when that
+    # set is, so never while `public_plain_zoom` is off or the set is not current.
+    plain_export = (
+        f"{base}/plain-export?v={quote(_tile_version(settings, rec, 'plain'))}"
+        if settings is not None and zoom is not None and zoom.plain is not None
+        else None
+    )
     if settings is not None and active_watermark(settings) is not None:
         shown = public_version(previews_dir(settings, rec.id)) or v
         # Its meta.json alone would offer a link that answers 404 (#333).
@@ -185,6 +193,7 @@ def gallery_item(
             preview_url=f"{base}/preview?v={shown}",
             annotated_preview_url=f"{base}/annotated-preview?v={shown}",
             export_url=f"{base}/export?v={download}" if download else None,
+            plain_export_url=plain_export,
             zoom=zoom or GalleryZoom(),
             overview=overview,
         )
@@ -199,6 +208,7 @@ def gallery_item(
         preview_url=f"{base}/preview",
         annotated_preview_url=f"{base}/annotated-preview?v={v}",
         export_url=f"{base}/export?v={v}",
+        plain_export_url=plain_export,
         zoom=zoom or GalleryZoom(),
         overview=overview,
     )
@@ -350,6 +360,13 @@ async def gallery_file(
     out = render_dir(settings, image_id)
     if kind == "thumb":
         path = settings.data_dir / rec.thumb_path  # too small for a mark to read: as it is
+    elif kind == "plain-export":
+        # The photo without labels at full size (#437): the copy in the unlabelled set, which
+        # carries the mark when there is one. Under that set's rule, so never while the
+        # setting is off, and never the upload itself.
+        if not _set_is_public(settings, rec, "plain"):
+            raise _not_found()
+        path = tiles_dir(settings, image_id, "plain") / PLAIN_DOWNLOAD
     elif active_watermark(settings) is not None:
         # Only ever a stamped copy (#303). `_visible` saw the previews; the download may not
         # be made yet, and then there is none. One made with an older text is still stamped.
@@ -368,8 +385,9 @@ async def gallery_file(
         path = out / "annotated.jpg"
     if not path.is_file():
         raise _not_found()
-    filename = f"{slug_of(rec.title)}-annotated.jpg" if kind == "export" else None
-    return _file(request, path, "image/jpeg", filename)
+    slug = slug_of(rec.title)
+    names = {"export": f"{slug}-annotated.jpg", "plain-export": f"{slug}.jpg"}
+    return _file(request, path, "image/jpeg", names.get(kind))
 
 
 # ASCII digits in their shortest form: one URL per tile (no "00", no other scripts' digits).

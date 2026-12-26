@@ -270,7 +270,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   The owner can change that with `public_plain_zoom` (below): the photo without labels then has
   its own tile set, cut from the original upload, and is as sharp as the annotated one.
   The bar (back link, title, upload day, Labels, a link to download the full-resolution
-  annotated export with its pixel size; at ≤ 640 px the day and the size are left out and the
+  annotated export with its pixel size, which with Labels off is the photo without labels
+  where `public_plain_zoom` allows it (#437, below) and the annotated export otherwise; at ≤ 640 px the day and the size are left out and the
   title is cut with an ellipsis, whole in its tooltip) and the zoom controls float over the
   picture and fade after 2.6 s without a pointer move, press, wheel turn or key; they stay
   while one of them has keyboard focus or the pointer rests on one, and a press that brings
@@ -339,10 +340,15 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   there) is not "off": the gallery shows nothing, what was stamped is kept, and the log says
   so at every start, until the text is back or the switch is off.
 - `public_plain_zoom` (config, default false; env `ASTROCAPTION_PUBLIC_PLAIN_ZOOM`; the config
-  page's "Unlabelled zoom" checkbox, under "Public gallery" and unavailable while that is off)
-  lets visitors zoom the photo without labels at full resolution (#303). It publishes the
-  original's pixels of every published image, as tiles; the file itself is still never served
-  and never modified. An unreadable value, in the file or the environment, means off. Switched
+  page's "Unlabelled zoom and download" checkbox, under "Public gallery" and unavailable while that is off)
+  lets visitors zoom the photo without labels at full resolution (#303) and download it (#437). It publishes the
+  original's pixels of every published image, as tiles and as one full-size JPEG kept with
+  them (`download.jpg` in the unlabelled set: the same decoded pixels, with the watermark when
+  there is one, encoded anew at quality 92 with the original's colour profile and, for a JPEG
+  upload, its chroma subsampling; nothing else the upload carried, such as EXIF, goes in). The
+  file itself is still never served and never modified. The download is made, replaced and
+  removed with the set, so one switch decides both; an unlabelled set cut by a release before
+  #437 holds no download, reads as not current, and is cut again at the next start. An unreadable value, in the file or the environment, means off. Switched
   on, the unlabelled set of every published image is cut in the background (and from then on
   with each publish); switched off, the gallery stops naming and serving those tiles with that
   save and the sets are removed in the background, or at the next start. A removal that
@@ -388,7 +394,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   sentence per effect: "Not in the gallery: its watermarked copies could not be made.",
   "Visitors still see the previous version: its watermarked copies could not be re-made.",
   "No zoom for visitors: its zoom tiles could not be made.", "No download for visitors: its
-  watermarked download could not be made.", "No zoom without labels for visitors: its tiles
+  watermarked download could not be made.", "No zoom or download without labels for visitors: its tiles
   could not be made."; its tooltip points at the server log. While any image is `failed`,
   wherever it is in the list, a notice above the filters says "N published images have a
   gallery problem." with **Show them** (sets the list's `gallery=not_ready` filter, shown as
@@ -1075,7 +1081,7 @@ Public (no cookie; every miss is 404 `Image not found.`, whether the id is unkno
 unpublished or not currently solved, its export files are missing, or the gallery is switched off):
 - `GET /gallery?limit=24&before=<id>&q=<text>` → one page of published images newest first,
   `{items: GalleryItem[], next: <id> | null}`. `GalleryItem` is {id, title, width, height,
-  created_at, exported_at, thumb_url, preview_url, annotated_preview_url, export_url, zoom}; the URLs are all under
+  created_at, exported_at, thumb_url, preview_url, annotated_preview_url, export_url, plain_export_url, zoom}; the URLs are all under
   `/api/gallery/{id}/files/…` and carry `?v=<exported_at>` where the file changes with an export.
   `zoom` is `{annotated: TileSet | null, plain: TileSet | null}` (#303), a `TileSet` being
   `{width, height, tile_size, levels, url}`: the tile pyramid of the annotated export (§ 7),
@@ -1083,7 +1089,8 @@ unpublished or not currently solved, its export files are missing, or the galler
   named only while it is whole and cut from the export now on disk; `null` means "no tiles
   (yet): show the preview". `plain` is the same for the photo without labels, cut from the
   original upload, and is named only while the `public_plain_zoom` setting is on (§ 5.5); off,
-  it is `null` whether or not such a set is still on disk.
+  it is `null` whether or not such a set is still on disk. `plain_export_url` (#437) is the
+  download of the photo without labels and is named exactly when `zoom.plain` is, else `null`.
   Newest first is insertion order, not the created-time stamp, so a host clock stepped backwards
   cannot reorder two uploads (#214). Paging is keyset on that order: `before` names the last
   item seen and the page holds what was inserted before it, so uploads and deletions elsewhere
@@ -1123,8 +1130,10 @@ unpublished or not currently solved, its export files are missing, or the galler
   files are missing) is passed over, with a line in the server log, though `position` and
   `total` still count it; past five such rows in a row the step ends there. An image the filter leaves out answers both `null`,
   `position` `null` and `total` 0. Only the public filters are read.
-- `GET /gallery/{id}/files/{thumb|preview|annotated-preview|export}` → the file, `Cache-Control:
-  public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`; an unknown kind is
+- `GET /gallery/{id}/files/{thumb|preview|annotated-preview|export|plain-export}` → the file, `Cache-Control:
+  public, no-cache`; `export` is an attachment named `<slug>-annotated.jpg`, `plain-export`
+  (#437) one named `<slug>.jpg`: the unlabelled set's `download.jpg`, never the upload, and a
+  404 whenever that set's tiles would be; an unknown kind is
   the same 404. A request whose `If-None-Match` names the file's `ETag` is answered `304`, so
   the ask-before-reuse the cache header demands is not a second download.
 - `GET /gallery/{id}/tiles/{annotated|plain}/{level}/{col}_{row}` → one tile of that pyramid

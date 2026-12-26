@@ -816,6 +816,9 @@ class GalleryItem(BaseModel):
     annotated_preview_url: str
     #: The download. None while a watermark is on and the stamped copy is not made yet (#303).
     export_url: str | None
+    #: The download of the photo without labels (#437), a re-encoded copy with the watermark
+    #: when there is one. None unless ``public_plain_zoom`` is on and that copy is made.
+    plain_export_url: str | None = None
     zoom: GalleryZoom = Field(default_factory=GalleryZoom)
     #: Its AI overview as this reader may have it (#385): ``ready`` when there is a text to
     #: read at ``/overview``, ``writing`` while the first one is being written, else ``none``.

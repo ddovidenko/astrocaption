@@ -153,6 +153,19 @@ def make_previews(settings: Settings, rec: ImageRecord, mark: Watermark) -> None
     swap_in(previews_dir(settings, rec.id), fill)
 
 
+def save_download(
+    picture: Image.Image, path: Path, *, icc: bytes | None, subsampling: str | None
+) -> None:
+    """Encode ``picture`` as a visitor's full-size download at ``path``. Only the pixels and
+    the colour profile go in: nothing else the source file carried (EXIF, comments)."""
+    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY}
+    if icc:
+        save_args["icc_profile"] = icc
+    if subsampling:
+        save_args["subsampling"] = subsampling
+    picture.save(path, "JPEG", **save_args)
+
+
 def write_download(
     settings: Settings,
     rec: ImageRecord,
@@ -164,14 +177,9 @@ def write_download(
 ) -> None:
     """Save the already stamped full-size picture as the visitor's download, with the export's
     colour profile and chroma subsampling."""
-    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY}
-    if icc:
-        save_args["icc_profile"] = icc
-    if subsampling:
-        save_args["subsampling"] = subsampling
 
     def fill(tmp: Path) -> None:
-        stamped.save(tmp / "annotated.jpg", "JPEG", **save_args)
+        save_download(stamped, tmp / "annotated.jpg", icc=icc, subsampling=subsampling)
         _write_meta(tmp, source)
 
     swap_in(download_dir(settings, rec.id), fill)
