@@ -131,16 +131,18 @@ def tile_path(set_dir: Path, meta: TileSetMeta, level: int, col: int, row: int) 
 def open_for_tiles(path: Path) -> tuple[Image.Image, bytes | None]:
     """The picture at ``path`` (an export, or an original upload for the unlabelled set)
     decoded as RGB, with its colour profile. An RGB file is decoded
-    once and not copied: at 200 megapixels a second copy is 600 MB."""
+    once and not copied: at 200 megapixels a second copy is 600 MB. Only the pixels come
+    back: what else the file carried (a JPEG comment, which Pillow would write into every
+    JPEG saved from this picture or a crop of it) is dropped, so no visitor copy has it."""
     opened = Image.open(path)
     try:
         icc = opened.info.get("icc_profile")
         opened.load()  # decodes, and lets go of the file for a single-frame format
-        if opened.mode == "RGB":
-            return opened, icc
         # As the preview and the export read it: a 16-bit or float original is scaled from its
         # full range, where a plain convert() would turn everything above 255 white.
-        return to_rgb(opened), icc
+        picture = opened if opened.mode == "RGB" else to_rgb(opened)
+        picture.info.clear()
+        return picture, icc
     except BaseException:
         opened.close()
         raise

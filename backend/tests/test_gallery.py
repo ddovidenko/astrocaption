@@ -965,13 +965,13 @@ def test_a_visitor_can_download_the_photo_without_labels_and_never_the_upload_it
     exif[0x010F] = "A camera maker"  # Make
     exif[0x013B] = "The owner's name"  # Artist
     with Image.open(sample_jpeg) as picture:
-        picture.save(tagged, "JPEG", quality=95, exif=exif)
+        picture.save(tagged, "JPEG", quality=95, exif=exif, comment=b"A private note")
     with zoom_app(settings, fake_solver) as (client, on):
         image = published_image(client, tagged)
         wait_for_tiles(client, on, image["id"])
         wait_idle(client)
         original = owners_files(on, client, image["id"])["original"]
-        assert b"The owner's name" in original
+        assert b"The owner's name" in original and b"A private note" in original
         with make_client(on, lambda: fake_solver) as visitor:  # no session
             item = visitor.get(f"/api/gallery/{image['id']}").json()
             url = item["plain_export_url"]
@@ -984,6 +984,11 @@ def test_a_visitor_can_download_the_photo_without_labels_and_never_the_upload_it
             # what the file carried beside the picture.
             assert resp.content != original
             assert b"The owner's name" not in resp.content
+            assert b"A private note" not in resp.content
+            # Nor does a tile of either set carry the note.
+            for tile_set in ("plain", "annotated"):
+                tile = visitor.get(f"/api/gallery/{image['id']}/tiles/{tile_set}/0/0_0")
+                assert tile.status_code == 200 and b"A private note" not in tile.content
             with Image.open(io.BytesIO(resp.content)) as got:
                 assert got.size == (image["width"], image["height"])
                 assert not got.getexif()

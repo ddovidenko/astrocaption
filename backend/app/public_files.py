@@ -158,7 +158,8 @@ def save_download(
 ) -> None:
     """Encode ``picture`` as a visitor's full-size download at ``path``. Only the pixels and
     the colour profile go in: nothing else the source file carried (EXIF, comments)."""
-    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY}
+    # An empty comment: Pillow would otherwise write the one the picture was opened with.
+    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY, "comment": b""}
     if icc:
         save_args["icc_profile"] = icc
     if subsampling:
