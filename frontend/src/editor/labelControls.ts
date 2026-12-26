@@ -1,5 +1,6 @@
-import { useMemo, type InputHTMLAttributes } from 'react'
+import { useEffect, useEffectEvent, useMemo, type InputHTMLAttributes } from 'react'
 import type { Label, LeaderMode } from '../api'
+import { isCompactNow } from './compact'
 import { isEditable, resetPositions } from './editing'
 import { clampFontSize, MAX_FONT_SIZE, MIN_FONT_SIZE } from './metrics'
 import { useEditor } from './store'
@@ -61,6 +62,26 @@ export interface LabelControls {
   /** A signature of everything that changes how wide the controls are (see the comment where it
    *  is built): what a layout that measures itself re-measures on. */
   contentKey: string
+}
+
+/** Keeps a size typed, or a colour picked, but not yet committed when the editor changes layout
+ *  under it (#274): a window resized across the phone width swaps the floating strip for the
+ *  docked bar, which are two components with a draft each, so the one going away commits its own
+ *  as leaving the field or closing the picker would. Only that swap counts: a layout taken down
+ *  for any other reason (the selection moved on, the page was left) has had its say already, and
+ *  is told apart by the layout being the one it was put up under. */
+export function useCommitOnLayoutFlip(controls: LabelControls | null): void {
+  const commit = useEffectEvent(() => {
+    if (!controls) return
+    controls.commitSize()
+    controls.color.onCommit()
+  })
+  useEffect(() => {
+    const compact = isCompactNow()
+    return () => {
+      if (isCompactNow() !== compact) commit()
+    }
+  }, [])
 }
 
 /** The controls for the current selection, or null when there is nothing to show: no style yet, a

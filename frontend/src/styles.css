@@ -212,6 +212,11 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .popover-row { display: flex; gap: 0.5rem; align-items: center; }
 .popover-row button { white-space: nowrap; }
 .popover-row input { width: 6.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 0.35rem 0.5rem; font: inherit; font-variant-numeric: tabular-nums; }
+/* The colour three typed digits would become, at the end of the hex field (#274). */
+.hex-field { position: relative; display: inline-flex; width: fit-content; }
+.hex-pending { position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
+.hex-pending .swatch-chip { width: 1.1rem; height: 1.1rem; }
+.hex-pending-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .preview { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 0.75rem; }
 @media (max-width: 640px) {
   .row2, .row2-action { grid-template-columns: 1fr; }

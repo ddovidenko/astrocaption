@@ -26,6 +26,12 @@ function subscribe(onChange: () => void): () => void {
   return () => list.removeEventListener('change', onChange)
 }
 
+/** Whether the editor is compact at this moment, outside a render: what a layout that is being
+ *  taken down compares with what it was put up under (`useCommitOnLayoutFlip`). */
+export function isCompactNow(): boolean {
+  return query()?.matches ?? false
+}
+
 /** Whether the editor is compact right now; re-renders when a resize or a newly attached mouse
  *  flips it. */
 export function useCompactEditor(): boolean {

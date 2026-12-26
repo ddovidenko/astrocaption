@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import ColorField from '../style/ColorField'
-import { ALIAS_OPTIONS, LEADER_OPTIONS, useLabelControls } from './labelControls'
+import { ALIAS_OPTIONS, LEADER_OPTIONS, useCommitOnLayoutFlip, useLabelControls } from './labelControls'
 import MixedSelect from './MixedSelect'
 import { type Box } from './metrics'
 import { useEditor } from './store'
@@ -25,6 +25,7 @@ export default function LabelToolbar({
   onError?: (message: string) => void
 }) {
   const controls = useLabelControls(onError)
+  useCommitOnLayoutFlip(controls)
   const style = useEditor((s) => s.style)
   const view = useEditor((s) => s.view)
   const viewport = useEditor((s) => s.viewport)

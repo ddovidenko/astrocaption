@@ -228,6 +228,50 @@ describe('ColorField typed hex', () => {
     expect(screen.queryByRole('dialog')).not.toBeNull()
   })
 
+  // What the field shows while three digits stand in it (#274). A person's typing arrives as
+  // `input` events, which is what the field listens to for this.
+  const typeIn = (hex: HTMLInputElement, text: string) => fireEvent.input(hex, { target: { value: text } })
+  const pendingChip = () => document.querySelector<HTMLElement>('.hex-pending .swatch-chip')
+
+  it('three digits show the colour they would become before anything is stored (#274)', () => {
+    const f = mountHeld()
+    typeIn(f.hex, '#ff')
+    expect(pendingChip()).toBeNull()
+    typeIn(f.hex, '#ff8')
+    expect(pendingChip()!.style.background).toBe('rgb(255, 255, 136)')
+    const said = screen.getByText('Three digits: #FFFF88 on Enter or when the picker closes')
+    expect(said.closest('.hex-pending')!.id).toBe(f.hex.getAttribute('aria-describedby'))
+    // Shown, not taken.
+    expect(f.onCommit).not.toHaveBeenCalled()
+    expect(f.seen).toEqual([])
+    // A fourth digit: on the way to six, and no longer a colour of its own.
+    typeIn(f.hex, '#ff88')
+    expect(pendingChip()).toBeNull()
+    expect(f.hex.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('the three-digit preview goes once the digits are taken, or a pick replaces them', () => {
+    const f = mountHeld()
+    typeIn(f.hex, '#ff8')
+    fireEvent.keyDown(f.hex, { key: 'Enter' })
+    expect(f.hex.value).toBe('#ffff88')
+    expect(pendingChip()).toBeNull()
+
+    typeIn(f.hex, '#0af')
+    expect(pendingChip()).not.toBeNull()
+    const surface = screen.getByRole('dialog').querySelector('.react-colorful__interactive')!
+    fireEvent.mouseDown(surface, { clientX: 10, clientY: 10 })
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 20 })
+    fireEvent.mouseUp(document)
+    expect(pendingChip()).toBeNull()
+
+    // Closed and opened again: nothing left over from the last visit.
+    typeIn(f.hex, '#0af')
+    fireEvent.click(f.swatch)
+    fireEvent.click(f.swatch)
+    expect(pendingChip()).toBeNull()
+  })
+
   // Each route out reads the three digits from the input before the popover goes, and the routes
   // differ in what runs first (a blur passes through the hex input's own handler on the way).
   it.each([
