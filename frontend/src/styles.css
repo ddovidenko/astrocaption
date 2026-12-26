@@ -18,8 +18,10 @@ html:has(> body > #root > main.editor-main) { scrollbar-gutter: auto; }
 body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
 #root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* A public page's text as the server sends it (#391), for readers without the app: there until
-   the app starts and takes the root over. */
-.page-text { width: 100%; max-width: 680px; margin: 0 auto; padding: 1.5rem 1rem; box-sizing: border-box; line-height: 1.6; overflow-wrap: anywhere; }
+   the app starts and takes the root over. Not drawn in the meantime (#424): on a reload it showed
+   for an instant before the app did. index.html shows it again where scripts are off, and a
+   crawler reads the markup either way. */
+.page-text { display: none; width: 100%; max-width: 680px; margin: 0 auto; padding: 1.5rem 1rem; box-sizing: border-box; line-height: 1.6; overflow-wrap: anywhere; }
 .page-text img { display: block; max-width: 100%; height: auto; }
 .page-text a { color: var(--accent); }
 header { display: flex; align-items: baseline; gap: 1rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); }

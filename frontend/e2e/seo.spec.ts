@@ -6,7 +6,7 @@ import { ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled
 // image and, in the body, the page's own text (#391); the app keeps that title once it runs
 // and puts the viewer in the text's place. The sitemap, robots and the 404 shell are
 // pinned in backend/tests/test_seo.py; they run no frontend code. Built bundle (`make e2e`).
-test('the built shell carries head tags for a published image', async ({ page }) => {
+test('the built shell carries head tags for a published image', async ({ page, browser }) => {
   await ensureSetUpAndSignedIn(page)
   const card = await ensureSolvedImage(page, 'Orion')
   await ensureExported(card, 'Orion')
@@ -61,6 +61,29 @@ test('the built shell carries head tags for a published image', async ({ page })
       await page.goto(path)
       await expect(page.getByRole('navigation').first()).toBeVisible()
       await expect(page.locator('.page-text')).toHaveCount(0)
+    }
+
+    // #424: while the app is still on its way the server's text is in the page but not drawn, so
+    // a reload never flashes it. Held there by keeping the app's script from arriving.
+    await page.route('**/assets/*.js', (route) => route.abort())
+    for (const path of [`/gallery/${id}`, '/gallery', '/catalogues/messier']) {
+      await page.goto(path)
+      await expect(page.locator('#root > .page-text')).toHaveCount(1)
+      await expect(page.locator('#root > .page-text')).toBeHidden()
+    }
+    await page.unroute('**/assets/*.js')
+
+    // A reader with scripts off has no app coming: the text is what they read.
+    const plain = await browser.newContext({ javaScriptEnabled: false })
+    try {
+      const reader = await plain.newPage()
+      for (const path of [`/gallery/${id}`, '/gallery', '/catalogues/messier']) {
+        await reader.goto(`${origin}${path}`)
+        await expect(reader.locator('#root > .page-text')).toBeVisible()
+        await expect(reader.getByRole('heading', { level: 1 })).toBeVisible()
+      }
+    } finally {
+      await plain.close()
     }
   } finally {
     // Leave the shared data dir as it was found, whatever failed above (#116).

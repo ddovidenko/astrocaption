@@ -10,6 +10,9 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#1f2229" />
+    <!-- The server's page text (#391) is out of sight while the app loads (#424); a reader
+         without scripts has no app coming, and reads it. -->
+    <noscript><style>#root > .page-text { display: block; }</style></noscript>
     <!--app-head-->
   </head>
   <body>
