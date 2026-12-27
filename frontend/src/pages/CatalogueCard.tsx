@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Link } from 'react-router'
 import type { CatalogueEntry } from '../api'
 import type { SkyWindow } from '../sky'
@@ -49,22 +50,30 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
     <figcaption>
       <span className="designation">{entry.designation}</span>
       {entry.name && <span className="common"> · {entry.name}</span>}
+      {/* A space before every line (#448): each is a block to the eye, so it is not drawn, but
+          a reading of the text alone (a crawler's snippet) otherwise runs them together:
+          "Crab NebulaSupernova remnant". */}
       {detailLines(entry).map((line) => (
-        <span className="detail" key={line}>
-          {line}
-        </span>
+        <Fragment key={line}>
+          {' '}
+          <span className="detail">{line}</span>
+        </Fragment>
       ))}
       {/* The months first, straight after the lines every card has: they are then at one height
           across a row, whichever cards qualify tonight (#455). Tonight's two lines come below. */}
       {sky &&
         (sky.months === null ? (
-          <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
+          <>
+            {' '}
+            <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
+          </>
         ) : (
           <MonthStrip months={sky.months} thisMonth={sky.now.getMonth()} />
         ))}
       {sky && tonight && (
         <>
-          <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>
+          {' '}
+          <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>{' '}
           <span className="detail sky-path">{pathLine(tonight)}</span>
         </>
       )}

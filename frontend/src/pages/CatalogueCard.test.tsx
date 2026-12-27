@@ -40,6 +40,18 @@ describe('CatalogueCard', () => {
     expect(screen.queryByText(/photos$/)).toBeNull()
   })
 
+  // #448: Google's snippet for a catalogue page read "Crab NebulaSupernova remnant": the lines
+  // are blocks to the eye and neighbours with nothing between them to a text reading.
+  it('its lines read as separate words in a text-only reading', () => {
+    const { container } = show({ ...crab, photos: 1 }, up)
+    const text = container.querySelector('figcaption')!.textContent
+    expect(text).toMatch(/Crab Nebula\s+Supernova remnant · Tau\s+5h 35m/)
+    expect(text).not.toMatch(/\S(Supernova|5h 35m)/)
+    for (const line of container.querySelectorAll('figcaption .detail')) {
+      expect(line.previousSibling?.textContent).toMatch(/\s$/)
+    }
+  })
+
   it('says how many photos there are when there are several', () => {
     show({ ...crab, photos: 3 })
     expect(screen.getByText('3 photos')).toBeTruthy()
@@ -50,7 +62,7 @@ describe('CatalogueCard', () => {
     expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
     expect(container.querySelector('.catalogue-entry.gap .ghost')?.textContent).toBe('M 2')
-    expect(container.querySelector('figcaption')?.textContent).toBe('M 2Globular cluster · Aqr21h 33m −0° 49′ · 16′ · mag\u00a06.5')
+    expect(container.querySelector('figcaption')?.textContent).toBe('M 2 Globular cluster · Aqr 21h 33m −0° 49′ · 16′ · mag\u00a06.5')
   })
 
   it('a gap that is in an image with its label off shows that image and opens its editor', () => {
