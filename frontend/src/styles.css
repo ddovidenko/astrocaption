@@ -790,13 +790,25 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    lines, so they sit beside it and the whole dialog fits without scrolling. The chart takes the
    left column and every row below the heading; the lines and Close go down the right. */
 @media (orientation: landscape) and (max-height: 520px) {
-  .sky-dialog { max-width: 56rem; display: grid; grid-template-columns: minmax(0, 1fr) 15rem; column-gap: 1.25rem; align-content: start; padding-block: 0.9rem; }
+  .sky-dialog { max-width: 56rem; display: grid; grid-template-columns: minmax(0, 1fr) clamp(10rem, 24vw, 15rem); column-gap: 1.25rem; align-content: start; padding-block: 0.9rem; }
   .sky-dialog h2 { grid-column: 1 / -1; margin-bottom: 0.5rem; }
   .sky-dialog :is(.altitude-chart, .sky-no-night) { grid-column: 1; grid-row: 2 / span 6; align-self: start; margin: 0; max-height: calc(100dvh - 6.5rem); }
   .sky-dialog p:not(.sky-no-night) { grid-column: 2; }
   .sky-dialog .sky-now { margin-top: 0; }
   .sky-dialog .actions { grid-column: 2; display: grid; justify-content: stretch; margin-top: 0.75rem; }
   .sky-dialog .actions button { min-height: 44px; }
+}
+/* On the narrower of those windows the chart is drawn well under its own size: its words are
+   set larger and every other hour is left out, as on a phone held upright. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 840px) {
+  .altitude-chart text { font-size: 15px; }
+  .altitude-chart .hour-label.minor { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
+  .altitude-chart text { font-size: 17px; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 600px) {
+  .altitude-chart text { font-size: 18px; }
 }
 @media (max-width: 640px) {
   .catalogues { grid-template-columns: 1fr 1fr; }

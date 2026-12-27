@@ -237,6 +237,34 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     expect(inner.scroll).toBeLessThanOrEqual(inner.client)
     // The chart is still large enough to read: at least a third of the window's height.
     expect((await dialog.getByRole('img').boundingBox())!.height).toBeGreaterThanOrEqual(130)
+    // A smaller phone on its side, and a very small one: the chart is narrower there, and its
+    // words must still be legible (as large as they are on a phone held upright) and apart.
+    for (const size of [
+      { width: 667, height: 375 },
+      { width: 740, height: 360 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(size)
+      const at = `${size.width} × ${size.height}`
+      await expect(dialog.getByRole('button', { name: 'Close' }), at).toBeInViewport({ ratio: 1 })
+      const chart = await dialog.getByRole('img').evaluate((svg) => {
+        const scale = svg.getBoundingClientRect().width / 600
+        const shown = [...svg.querySelectorAll('.hour-label')].filter((t) => getComputedStyle(t).display !== 'none')
+        const boxes = shown.map((t) => t.getBoundingClientRect())
+        return {
+          type: parseFloat(getComputedStyle(shown[0]!).fontSize) * scale,
+          labels: shown.length,
+          apart: boxes.every((box, i) => i === 0 || box.left >= boxes[i - 1]!.right + 2),
+          inside: boxes.every((box) => box.left >= svg.getBoundingClientRect().left && box.right <= svg.getBoundingClientRect().right),
+        }
+      })
+      expect(chart.type, `chart type at ${at}`).toBeGreaterThanOrEqual(8.5)
+      expect(chart.labels, `hour labels at ${at}`).toBeGreaterThanOrEqual(2)
+      expect(chart.apart, `hour labels apart at ${at}`).toBe(true)
+      expect(chart.inside, `hour labels inside the chart at ${at}`).toBe(true)
+      const fits = await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight)
+      expect(fits, `no inner scroll at ${at}`).toBe(true)
+    }
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await page.setViewportSize({ width: 1280, height: 720 })
