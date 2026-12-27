@@ -73,6 +73,10 @@ describe('config form helpers', () => {
       catalogues_show_missing: false,
       catalogues_show_completion: true,
       show_version: true,
+      observer_latitude: null,
+      observer_longitude: null,
+      observer_min_altitude: 30,
+      observer_min_minutes: 30,
       anthropic_api_key_set: false,
       ai_overview_enabled: false,
       ai_overview_model: 'claude-sonnet-5-6',
@@ -113,6 +117,10 @@ describe('config form helpers', () => {
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
+      siteLatitude: '',
+      siteLongitude: '',
+      siteMinAltitude: '30',
+      siteMinMinutes: '30',
       ...aiForm,
     }
 
@@ -187,6 +195,66 @@ describe('config form helpers', () => {
       const changed = buildUpdate({ ...form, style: { ...form.style, text_color: '#ff8800' } }, config)
       expect(changed).toEqual({ default_style: { font_file: 'Roboto-Bold.ttf', text_color: '#ff8800' } })
     })
+
+    describe('the observing site (#444)', () => {
+      const set = { ...config, observer_latitude: 47.37, observer_longitude: 8.54 }
+      const typed = { ...form, siteLatitude: '47.37', siteLongitude: '8.54' }
+
+      it('sends a new site as two numbers', () => {
+        expect(buildUpdate({ ...form, siteLatitude: ' 47.37 ', siteLongitude: '8.54' }, config)).toEqual({
+          observer_latitude: 47.37,
+          observer_longitude: 8.54,
+        })
+      })
+
+      it('treats 0 as a coordinate', () => {
+        expect(buildUpdate({ ...form, siteLatitude: '0', siteLongitude: '0' }, config)).toEqual({
+          observer_latitude: 0,
+          observer_longitude: 0,
+        })
+        const at0 = { ...config, observer_latitude: 0, observer_longitude: 0 }
+        expect(buildUpdate({ ...form, siteLatitude: '0', siteLongitude: '0' }, at0)).toEqual({})
+        expect(buildUpdate({ ...form, siteLatitude: '0.00', siteLongitude: '-0' }, at0)).toEqual({})
+      })
+
+      it('sends nothing for a saved site left as it is', () => {
+        expect(buildUpdate(typed, set)).toEqual({})
+      })
+
+      it('sends only the coordinate that changed', () => {
+        expect(buildUpdate({ ...typed, siteLongitude: '9' }, set)).toEqual({ observer_longitude: 9 })
+      })
+
+      it('clears a saved site when both fields are blank, and says nothing when none is saved', () => {
+        expect(buildUpdate({ ...form, siteLatitude: '', siteLongitude: ' ' }, set)).toEqual({
+          observer_latitude: null,
+          observer_longitude: null,
+        })
+        expect(buildUpdate({ ...form, siteLatitude: '', siteLongitude: '' }, config)).toEqual({})
+      })
+
+      it('sends one blank coordinate as null, for the server to refuse', () => {
+        expect(buildUpdate({ ...typed, siteLatitude: '' }, set)).toEqual({ observer_latitude: null })
+      })
+
+      it('reads a blank rule field as unchanged', () => {
+        expect(buildUpdate({ ...form, siteMinAltitude: '', siteMinMinutes: ' ' }, config)).toEqual({})
+        expect(buildUpdate({ ...form, siteMinAltitude: '70', siteMinMinutes: '60' }, config)).toEqual({
+          observer_min_altitude: 70,
+          observer_min_minutes: 60,
+        })
+        expect(buildUpdate({ ...form, siteMinAltitude: '0' }, config)).toEqual({ observer_min_altitude: 0 })
+      })
+
+      it('names the Observing site panel, after Catalogues', () => {
+        expect(changedPanels({ observer_latitude: 1, catalogues_show_missing: true, ai_overview_enabled: true })).toEqual([
+          'Catalogues',
+          'Observing site',
+          'AI overview',
+        ])
+        expect(changedPanels({ observer_min_minutes: 60 })).toEqual(['Observing site'])
+      })
+    })
   })
 
   describe('buildUpdate public gallery', () => {
@@ -208,6 +276,10 @@ describe('config form helpers', () => {
       catalogues_show_missing: false,
       catalogues_show_completion: true,
       show_version: true,
+      observer_latitude: null,
+      observer_longitude: null,
+      observer_min_altitude: 30,
+      observer_min_minutes: 30,
       anthropic_api_key_set: false,
       ai_overview_enabled: false,
       ai_overview_model: 'claude-sonnet-5-6',
@@ -248,6 +320,10 @@ describe('config form helpers', () => {
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
+      siteLatitude: '',
+      siteLongitude: '',
+      siteMinAltitude: '30',
+      siteMinMinutes: '30',
       ...aiForm,
     }
 

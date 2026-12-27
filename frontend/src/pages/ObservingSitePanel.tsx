@@ -1,0 +1,149 @@
+import { useState } from 'react'
+import { OBSERVER_LIMITS } from './configForm'
+
+/** The panel's part of the config form, as the page holds it: all as typed. */
+export interface SiteValues {
+  latitude: string
+  longitude: string
+  minAltitude: string
+  minMinutes: string
+}
+
+const LEAD_NOTE =
+  'Where you observe from, and how high for how long an object must be to count. The Catalogues page uses this to ' +
+  'show what can be photographed. Visitors never see any of it.'
+const NO_GEOLOCATION = 'This browser does not offer a location here.'
+const REFUSED = 'Location access was refused. Enter the coordinates by hand.'
+const FAILED = 'Could not get a location. Enter the coordinates by hand.'
+/** GeolocationPositionError.PERMISSION_DENIED. */
+const PERMISSION_DENIED = 1
+
+/** The config page's Observing site panel (#444, SPEC § 5.6). The four values are the page's:
+ *  they are saved by its one Save. A site is both coordinates or neither, so each is required
+ *  once the other is typed, and the page's own check stops a half-entered one. The device's
+ *  location is rounded to two decimals, about a kilometre: enough for the sky, and no more of
+ *  the owner's address than that is kept. */
+export default function ObservingSitePanel({
+  values,
+  onChange,
+  busy,
+}: {
+  values: SiteValues
+  onChange: (field: keyof SiteValues, value: string) => void
+  busy: boolean
+}) {
+  const [locating, setLocating] = useState(false)
+  const [message, setMessage] = useState('')
+  const noSite = values.latitude.trim() === '' && values.longitude.trim() === ''
+
+  const locate = () => {
+    const geolocation = navigator.geolocation
+    if (!geolocation) {
+      setMessage(NO_GEOLOCATION)
+      return
+    }
+    setLocating(true)
+    setMessage('')
+    geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setLocating(false)
+        // Through a number, so a west or south value that rounds to nothing reads "0.00", not "-0.00".
+        const rounded = (degrees: number) => (Math.round(degrees * 100) / 100 + 0).toFixed(2)
+        onChange('latitude', rounded(coords.latitude))
+        onChange('longitude', rounded(coords.longitude))
+      },
+      (error) => {
+        setLocating(false)
+        setMessage(error.code === PERMISSION_DENIED ? REFUSED : FAILED)
+      },
+      { timeout: 10_000, maximumAge: 600_000 },
+    )
+  }
+
+  return (
+    <section className="panel">
+      <h2>Observing site</h2>
+      <p className="field-note panel-lead">{LEAD_NOTE}</p>
+      <div className="row2">
+        <label className="field">
+          <span className="field-label">Latitude</span>
+          <input
+            type="number"
+            min={OBSERVER_LIMITS.latitude[0]}
+            max={OBSERVER_LIMITS.latitude[1]}
+            step="any"
+            required={!noSite}
+            disabled={busy}
+            value={values.latitude}
+            onChange={(e) => onChange('latitude', e.target.value)}
+          />
+          <span className="field-note">Degrees, −90 to 90. South is negative.</span>
+        </label>
+        <label className="field">
+          <span className="field-label">Longitude</span>
+          <input
+            type="number"
+            min={OBSERVER_LIMITS.longitude[0]}
+            max={OBSERVER_LIMITS.longitude[1]}
+            step="any"
+            required={!noSite}
+            disabled={busy}
+            value={values.longitude}
+            onChange={(e) => onChange('longitude', e.target.value)}
+          />
+          <span className="field-note">Degrees, −180 to 180. West is negative.</span>
+        </label>
+      </div>
+      <div className="actions">
+        <button type="button" className="secondary" disabled={busy || locating} onClick={locate}>
+          {locating ? 'Locating…' : "Use this device's location"}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy || noSite}
+          onClick={() => {
+            onChange('latitude', '')
+            onChange('longitude', '')
+          }}
+        >
+          Clear
+        </button>
+        {/* Spoken when it changes, but not a second role="status": the page's one status region is the unsaved-changes bar (#351). */}
+        <span className="field-note site-message" aria-live="polite">
+          {message}
+        </span>
+      </div>
+      <div className="row2 site-rule">
+        <label className="field">
+          <span className="field-label">Minimum altitude</span>
+          <input
+            type="number"
+            required
+            min={OBSERVER_LIMITS.altitude[0]}
+            max={OBSERVER_LIMITS.altitude[1]}
+            step="1"
+            disabled={busy}
+            value={values.minAltitude}
+            onChange={(e) => onChange('minAltitude', e.target.value)}
+          />
+          <span className="field-note">Degrees above the horizon, 0 to 89.</span>
+        </label>
+        <label className="field">
+          <span className="field-label">Minimum time above it</span>
+          <input
+            type="number"
+            required
+            min={OBSERVER_LIMITS.minutes[0]}
+            max={OBSERVER_LIMITS.minutes[1]}
+            step="1"
+            disabled={busy}
+            value={values.minMinutes}
+            onChange={(e) => onChange('minMinutes', e.target.value)}
+          />
+          <span className="field-note">Minutes, 1 to 720.</span>
+        </label>
+      </div>
+    </section>
+  )
+}

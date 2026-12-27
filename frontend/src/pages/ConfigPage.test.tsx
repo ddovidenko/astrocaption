@@ -55,6 +55,10 @@ const config: ConfigOut = {
   min_label_radius_percent: 0.4,
   catalogues_show_missing: false,
   catalogues_show_completion: true,
+  observer_latitude: null,
+  observer_longitude: null,
+  observer_min_altitude: 30,
+  observer_min_minutes: 30,
   show_version: true,
   anthropic_api_key_set: false,
   ai_overview_enabled: false,
@@ -322,6 +326,92 @@ describe('ConfigPage', () => {
     expect(completion.checked).toBe(false)
   })
 
+  describe('the Observing site panel (#444)', () => {
+    const fields = () => ({
+      latitude: screen.getByLabelText(/^Latitude/) as HTMLInputElement,
+      longitude: screen.getByLabelText(/^Longitude/) as HTMLInputElement,
+      altitude: screen.getByLabelText(/^Minimum altitude/) as HTMLInputElement,
+      minutes: screen.getByLabelText(/^Minimum time above it/) as HTMLInputElement,
+    })
+    const bar = () => screen.queryByText(/Unsaved changes:/)
+
+    it('comes after Catalogues, with no site and the default rule', async () => {
+      await mount()
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+      expect(headings.indexOf('Observing site')).toBe(headings.indexOf('Catalogues') + 1)
+      const { latitude, longitude, altitude, minutes } = fields()
+      expect([latitude.value, longitude.value, altitude.value, minutes.value]).toEqual(['', '', '30', '30'])
+      expect(bar()).toBeNull()
+    })
+
+    it('shows the saved site and rule, 0 included', async () => {
+      vi.mocked(api.config).mockResolvedValue({
+        ...config,
+        observer_latitude: 0,
+        observer_longitude: -122.33,
+        observer_min_altitude: 70,
+        observer_min_minutes: 60,
+      })
+      await mount()
+      const { latitude, longitude, altitude, minutes } = fields()
+      expect([latitude.value, longitude.value, altitude.value, minutes.value]).toEqual(['0', '-122.33', '70', '60'])
+      expect(bar()).toBeNull()
+    })
+
+    it('saves a typed site and names the panel in the bar', async () => {
+      await mount()
+      const { latitude, longitude } = fields()
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, observer_latitude: 47.37, observer_longitude: 8.54 })
+      fireEvent.change(latitude, { target: { value: '47.37' } })
+      fireEvent.change(longitude, { target: { value: '8.54' } })
+      expect(bar()!.textContent).toBe('Unsaved changes: Observing site')
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ observer_latitude: 47.37, observer_longitude: 8.54 })
+      expect([latitude.value, longitude.value]).toEqual(['47.37', '8.54'])
+    })
+
+    it('does not save a site with one coordinate', async () => {
+      await mount()
+      fireEvent.change(fields().latitude, { target: { value: '47.37' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(api.updateConfig).not.toHaveBeenCalled()
+      expect(fields().longitude.validity.valueMissing).toBe(true)
+    })
+
+    it('Clear removes a saved site with one save', async () => {
+      const set = { ...config, observer_latitude: 47.37, observer_longitude: 8.54 }
+      vi.mocked(api.config).mockResolvedValue(set)
+      await mount()
+      vi.mocked(api.updateConfig).mockResolvedValue(config)
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+      expect(bar()!.textContent).toBe('Unsaved changes: Observing site')
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig).mock.calls[0]![0]).toEqual({ observer_latitude: null, observer_longitude: null })
+      expect([fields().latitude.value, fields().longitude.value]).toEqual(['', ''])
+    })
+
+    it('typing a site and clearing it again leaves nothing to save', async () => {
+      await mount()
+      fireEvent.change(fields().latitude, { target: { value: '47.37' } })
+      expect(bar()).not.toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+      expect(bar()).toBeNull()
+    })
+
+    it("shows the server's refusal and keeps the fields", async () => {
+      await mount()
+      const { latitude, longitude } = fields()
+      vi.mocked(api.updateConfig).mockRejectedValue(new ApiError(422, 'Enter both a latitude and a longitude, or clear both.'))
+      fireEvent.change(latitude, { target: { value: '47.37' } })
+      fireEvent.change(longitude, { target: { value: '8.54' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Enter both a latitude and a longitude, or clear both.')
+      expect([latitude.value, longitude.value]).toEqual(['47.37', '8.54'])
+    })
+  })
+
   it('the Site panel has the version switch, on by default, and saves it switched off (#384)', async () => {
     await mount()
     const box = screen.getByLabelText(/^Show the version to visitors/) as HTMLInputElement
@@ -339,11 +429,11 @@ describe('ConfigPage', () => {
   describe('the AI overview panel (#385)', () => {
     const box = () => screen.getByLabelText(/^\s*Write AI overviews/) as HTMLInputElement
 
-    it('sits between Catalogues and Solver', async () => {
+    it('sits between Observing site and Solver', async () => {
       await mount()
       const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
       const at = headings.indexOf('AI overview')
-      expect([headings[at - 1], headings[at + 1]]).toEqual(['Catalogues', 'Solver'])
+      expect([headings[at - 1], headings[at + 1]]).toEqual(['Observing site', 'Solver'])
     })
 
     it('shows what is saved; a change raises the bar by its name and is saved alone', async () => {
