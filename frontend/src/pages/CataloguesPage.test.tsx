@@ -45,7 +45,12 @@ const where = () => screen.getByTestId('where').textContent
 
 function Go() {
   const navigate = useNavigate()
-  return <button onClick={() => navigate('/catalogues/messier')}>go messier</button>
+  return (
+    <>
+      <button onClick={() => navigate('/catalogues/messier')}>go messier</button>
+      <button onClick={() => navigate('/catalogues/caldwell')}>go caldwell</button>
+    </>
+  )
 }
 
 function show(url: string, h: HealthOut = health()) {
@@ -508,6 +513,124 @@ describe('CataloguesPage', () => {
       } finally {
         visibility.mockRestore()
       }
+    })
+
+    describe('the chart button', () => {
+      const button = (designation: string) => screen.queryByRole('button', { name: `Altitude chart for ${designation}` })
+
+      it('is beside every card that can get high enough, never inside its link', async () => {
+        const { container } = await open('/catalogues/messier')
+        await waitFor(() => expect(button('M 42')).toBeTruthy())
+        expect(button('M 31')).toBeTruthy()
+        expect(button('M 14')).toBeTruthy()
+        expect(button('C 80')).toBeNull() // never above 30° from here: nothing to chart
+        expect(button('M 42')!.closest('a')).toBeNull()
+        expect(button('M 42')!.getAttribute('type')).toBe('button')
+        // Each card sits in a cell with its button, and is itself what it was.
+        expect(container.querySelectorAll('.catalogue-grid > .catalogue-cell')).toHaveLength(4)
+        expect(button('M 42')!.parentElement).toBe(card('M 42')!.parentElement)
+        expect(card('M 42')!.getAttribute('href')).toBe('/?entry=messier%3AM+42')
+      })
+
+      it('opens the dialog for that entry and gives the focus back on closing', async () => {
+        await open('/catalogues/messier')
+        await waitFor(() => expect(button('M 31')).toBeTruthy())
+        expect(screen.queryByRole('dialog')).toBeNull()
+        button('M 31')!.focus()
+        fireEvent.click(button('M 31')!)
+        expect(screen.getByRole('dialog', { name: 'M 31 · Andromeda Galaxy' })).toBeTruthy()
+        expect(screen.getByRole('dialog').textContent).toContain('Best ')
+        fireEvent.keyDown(document, { key: 'Escape' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(document.activeElement).toBe(button('M 31'))
+      })
+
+      it("pressing it does not follow the card's link", async () => {
+        await open('/catalogues/messier?show=photographed')
+        await waitFor(() => expect(button('M 42')).toBeTruthy())
+        fireEvent.click(button('M 42')!)
+        expect(where()).toBe('/catalogues/messier?show=photographed')
+        expect(screen.getByRole('dialog', { name: 'M 42 · Orion Nebula' })).toBeTruthy()
+      })
+
+      it("without a site, and signed out, the grid's children are the cards themselves", async () => {
+        const { container } = await open('/catalogues/messier', siteConfig())
+        await waitFor(() => expect(api.config).toHaveBeenCalled())
+        expect(container.querySelector('.catalogue-cell')).toBeNull()
+        expect(container.querySelectorAll('.catalogue-grid > .catalogue-entry')).toHaveLength(4)
+        expect(screen.queryByRole('button', { name: /^Altitude chart/ })).toBeNull()
+        cleanup()
+        vi.mocked(api.catalogue).mockResolvedValue({ ...sky, show_missing: true, show_completion: true })
+        const visitor = show('/catalogues/messier', health({ authenticated: false }))
+        await screen.findByRole('heading', { name: /Messier/ })
+        expect(visitor.container.querySelector('.catalogue-cell')).toBeNull()
+        expect(visitor.container.querySelectorAll('.catalogue-grid > .catalogue-entry')).toHaveLength(4)
+        expect(screen.queryByRole('button', { name: /^Altitude chart/ })).toBeNull()
+      })
+
+      it('the dialog closes when the catalogue changes', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockImplementation(async (key) => (key === 'messier' ? sky : caldwell))
+        vi.mocked(api.config).mockResolvedValue(siteConfig(ZURICH))
+        render(
+          <MemoryRouter initialEntries={['/catalogues/caldwell']}>
+            <Routes>
+              <Route path="/catalogues/:key?" element={<CataloguesPage health={health()} />} />
+            </Routes>
+            <Go />
+          </MemoryRouter>,
+        )
+        await waitFor(() => expect(button('C 1')).toBeTruthy())
+        fireEvent.click(button('C 1')!)
+        expect(screen.getByRole('dialog')).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'go messier' }))
+        await screen.findByRole('heading', { name: /Messier/ })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        // And it is closed, not hidden: coming back to the catalogue does not bring it back.
+        fireEvent.click(screen.getByRole('button', { name: 'go caldwell' }))
+        await screen.findByRole('heading', { name: /Caldwell/ })
+        await waitFor(() => expect(button('C 1')).toBeTruthy())
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+
+      it('a dialog hidden by a failed load does not come back with Try again', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockImplementation(async (key) => (key === 'messier' ? sky : caldwell))
+        vi.mocked(api.config).mockResolvedValue(siteConfig(ZURICH))
+        render(
+          <MemoryRouter initialEntries={['/catalogues/messier']}>
+            <Routes>
+              <Route path="/catalogues/:key?" element={<CataloguesPage health={health()} />} />
+            </Routes>
+            <Go />
+          </MemoryRouter>,
+        )
+        await waitFor(() => expect(button('M 42')).toBeTruthy())
+        fireEvent.click(button('M 42')!)
+        expect(screen.getByRole('dialog')).toBeTruthy()
+        // The next catalogue fails to load: the page is its error and Try again. Back on the
+        // first one, loaded once more, the dialog that was open there is not.
+        vi.mocked(api.catalogue).mockRejectedValueOnce(new ApiError(500, 'The catalogue could not be read.'))
+        fireEvent.click(screen.getByRole('button', { name: 'go caldwell' }))
+        await screen.findByRole('button', { name: 'Try again' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'go messier' }))
+        await waitFor(() => expect(button('M 42')).toBeTruthy())
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+
+      it('with Tonight on, an entry that drops out while its dialog is open keeps the dialog until it is closed', async () => {
+        await open('/catalogues/messier?tonight=1')
+        await waitFor(() => expect(button('M 42')).toBeTruthy())
+        fireEvent.click(button('M 42')!)
+        act(() => void vi.advanceTimersByTime(4 * 60 * 60_000)) // 01:00 UTC: M 42 has left the grid
+        expect(shown()).toEqual([])
+        expect(screen.getByRole('dialog', { name: 'M 42 · Orion Nebula' })).toBeTruthy()
+        expect(() => fireEvent.click(screen.getByRole('button', { name: 'Close' }))).not.toThrow()
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
     })
 
     it('Try again reads the config again too', async () => {

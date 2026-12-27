@@ -649,6 +649,36 @@ photographed and which are still missing.
   back to it, so cards lose the mark as the night goes on and gain the next night's after
   dawn. With no site saved, or when the settings cannot be read, the page is the one it was,
   with no message.
+- **Altitude chart** (owner only, with a site saved, #444): beside every card whose entry can
+  reach the minimum altitude is a round button over the picture's top right corner, named
+  `Altitude chart for M 42`. It is the card's neighbour in its grid cell (`.catalogue-cell`),
+  never inside the card's link: pressing it navigates nowhere, and the card does what it did.
+  An entry that says "Never above 30° from here" has none, and without a site the grid's
+  children are the cards themselves. The button opens a dialog in the page over a dimmed
+  window, as the leave question is (§ 8): Close has the focus on opening, Tab stays on it,
+  Escape and a press outside close it, and the focus goes back to the button. The dialog holds
+  the designation and common name; a chart drawn by hand as SVG, with no chart library, of
+  the whole night from an hour before the dark stretch to an hour after it (whatever is left
+  of it): the sky behind shaded day, twilight and night from the Sun's altitude, the entry's
+  altitude from the horizon to the zenith drawn where it is above the horizon, the minimum as
+  a dashed line with its value written on it, the window that qualifies as a band, whole hours
+  along the bottom on the browser's clock, and a line at now with a dot on the curve while the
+  entry is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
+  window and path lines, or why there is none: `Does not qualify tonight: it stays below
+  30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… less than
+  30 min above 30° is left.` (the whole night would have done; in what is left it is up there
+  now or again later, but no longer for long enough), `… its time above 30° has passed.` (it
+  will not be up there again tonight), `… the sky does not get dark.`; then the good months in the strip's words. With no dark stretch the
+  chart's place says `The sky does not get dark tonight.` The chart is one image to a screen
+  reader, named `Altitude of M 42 tonight.` and the window or reason line. The dialog reads
+  the clock on opening, each minute while the tab is in view and on coming back to it, and
+  after dawn draws the next night. In a short, wide window (a phone on its side: landscape, at
+  most 520 px tall) the chart sits beside its lines so that the whole dialog fits without
+  scrolling; Close takes the focus without scrolling the dialog, which opens at its top
+  wherever it does not fit. It stays open if the Tonight filter drops its entry from
+  the grid. It is closed, not hidden, whenever it cannot be shown (another catalogue is chosen,
+  a load fails, the settings are lost): it never opens again by itself. The chart's hours are
+  whole hours of the browser's clock, also where that clock is 30 or 45 minutes off UTC.
 - **Tonight chip** (owner only, with a site saved): a fourth chip after Missing. It is a
   switch of its own, kept in the URL as `tonight=1`: it narrows whichever of All /
   Photographed / Missing is chosen to the entries that qualify, so Missing with Tonight is

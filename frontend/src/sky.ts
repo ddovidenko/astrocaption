@@ -207,13 +207,16 @@ export function longestWindow(ra: number, dec: number, site: Site, minAltitude: 
   }
 }
 
-/** The window in what is left of `night` at `now` (all of it before it begins, from now on once
- *  it has), when that window is at least the rule's minimum time; null otherwise. */
+/** What is left of `night` at `now`: all of it before it begins, from now on once it has. */
+const restOf = (night: Night, now: Date) => new Date(Math.max(night.start.getTime(), now.getTime()))
+/** Whether a stretch lasts at least the rule's minimum time. */
+const longEnough = (found: SkyWindow, rule: Rule) => found.end.getTime() - found.start.getTime() >= rule.minMinutes * MINUTE
+
+/** The window in what is left of `night` at `now`, when that window is at least the rule's
+ *  minimum time; null otherwise. */
 export function windowTonight(ra: number, dec: number, site: Site, rule: Rule, night: Night, now: Date): SkyWindow | null {
-  const from = new Date(Math.max(night.start.getTime(), now.getTime()))
-  const found = longestWindow(ra, dec, site, rule.minAltitude, from, night.end)
-  if (found === null || found.end.getTime() - found.start.getTime() < rule.minMinutes * MINUTE) return null
-  return found
+  const found = longestWindow(ra, dec, site, rule.minAltitude, restOf(night, now), night.end)
+  return found !== null && longEnough(found, rule) ? found : null
 }
 
 /** January first: whether a J2000 position meets the rule on each month's night, the whole
@@ -225,4 +228,52 @@ export function goodMonths(ra: number, dec: number, site: Site, rule: Rule, nigh
 /** True when the object's highest possible altitude from the site is below the minimum. */
 export function neverFromHere(dec: number, site: Site, minAltitude: number): boolean {
   return 90 - Math.abs(site.latitude - dec) < minAltitude
+}
+
+/** Why an object has no window in what is left of tonight. */
+export type NoWindowReason = 'no-darkness' | 'too-low' | 'too-short' | 'ending' | 'over'
+
+/** The window, or the reason there is none. */
+export type Verdict = { window: SkyWindow; reason: null } | { window: null; reason: NoWindowReason }
+
+/** Whether a J2000 position meets the rule in what is left of `night` at `now`, and if not,
+ *  why: there is no dark stretch; it is never high enough in the whole of it; it is, but not for
+ *  long enough; the whole night would have done, and in what is left it is still high enough at
+ *  some point but no longer for long enough (`ending`); or it is not high enough again (`over`). */
+export function verdictTonight(ra: number, dec: number, site: Site, rule: Rule, night: Night | null, now: Date): Verdict {
+  if (night === null) return { window: null, reason: 'no-darkness' }
+  const left = longestWindow(ra, dec, site, rule.minAltitude, restOf(night, now), night.end)
+  if (left !== null && longEnough(left, rule)) return { window: left, reason: null }
+  const whole = longestWindow(ra, dec, site, rule.minAltitude, night.start, night.end)
+  if (whole === null) return { window: null, reason: 'too-low' }
+  if (!longEnough(whole, rule)) return { window: null, reason: 'too-short' }
+  return { window: null, reason: left !== null ? 'ending' : 'over' }
+}
+
+/** One sample of a night's chart: the object's altitude and the Sun's, at an instant. */
+export interface CurvePoint {
+  at: Date
+  altitude: number
+  sun: number
+}
+
+/** How far before and after the dark stretch its chart runs, and how finely it is sampled. */
+export const CURVE_MARGIN_MS = 60 * MINUTE
+export const CURVE_STEP_MS = 5 * MINUTE
+
+/** A J2000 position's altitude across a whole night, from an hour before the dark stretch to an
+ *  hour after it, with the Sun's beside it for the chart's shading. The last sample is exactly
+ *  the end. Empty for a night that is backwards or not a number. */
+export function nightCurve(ra: number, dec: number, site: Site, night: Night): CurvePoint[] {
+  const first = night.start.getTime() - CURVE_MARGIN_MS
+  const last = night.end.getTime() + CURVE_MARGIN_MS
+  if (!(last > first)) return []
+  const now = precess(ra, dec, night.start)
+  const points: CurvePoint[] = []
+  for (let ms = first; ; ms = Math.min(ms + CURVE_STEP_MS, last)) {
+    const at = new Date(ms)
+    points.push({ at, altitude: horizontal(now.ra, now.dec, site, at).altitude, sun: sunAltitude(site, at) })
+    if (ms === last) break
+  }
+  return points
 }

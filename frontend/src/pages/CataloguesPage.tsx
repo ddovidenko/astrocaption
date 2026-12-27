@@ -5,6 +5,7 @@ import Chip from '../Chip'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
 import { monthsOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
+import SkyDialog from './SkyDialog'
 import { usePageTitle } from '../usePageTitle'
 
 /** The grid's three views, in chip order. */
@@ -27,6 +28,8 @@ function showOf(value: string | null): Show {
  *  page reads the config for the site and the rule, works the catalogue's months out once and
  *  tonight's windows each time it reads the clock (every five minutes while it is in view, and
  *  on coming back to it), and a Tonight chip (`?tonight=1`) narrows whichever view is chosen.
+ *  Beside each card that can get high enough is a small button that opens its altitude chart
+ *  (`SkyDialog`); it is the card's neighbour in a cell, never inside the card's link.
  *  None of it is the page's main business: a config that cannot be read leaves the grid as it
  *  always was, and a visitor's page never asks. */
 export default function CataloguesPage({ health }: { health: HealthOut }) {
@@ -49,6 +52,9 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   // failed re-read cannot leave an old site applied beside the line that says it is not.
   const [config, setConfig] = useState<ConfigOut | 'failed' | null>(null)
   const [now, setNow] = useState(() => new Date())
+  // The entry whose altitude chart is open, with the catalogue it was opened in: another
+  // catalogue's page has no such dialog.
+  const [chartFor, setChartFor] = useState<{ key: CatalogueKey; designation: string } | null>(null)
 
   useEffect(() => {
     if (!owner) return
@@ -132,6 +138,17 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const siteTitle = health.site_title
   usePageTitle(detail ? `${detail.title} catalogue` : null, siteTitle)
 
+  const error = (detailError?.key === key ? detailError.message : null) ?? tilesError
+  // The chart is of an entry of this catalogue, whether or not the grid's filters still show
+  // it. A chart that cannot be shown (another catalogue, a failed load, the settings gone) is
+  // closed, not hidden: it must not open by itself when what it needs comes back.
+  const charted = chartFor?.key === key ? (entries?.find((e) => e.designation === chartFor.designation) ?? null) : null
+  const chartedMonths = charted ? (months?.get(charted.designation) ?? null) : null
+  const chart = enabled && known && !error && settings && charted && chartedMonths ? { entry: charted, months: chartedMonths, settings } : null
+  // Adjusted while rendering, as React asks for state that follows other state: no effect, and
+  // no frame in which the page thinks a chart is open that it is not showing.
+  if (chartFor !== null && chart === null) setChartFor(null)
+
   if (!enabled) {
     return (
       <section className="gallery-off">
@@ -141,7 +158,6 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   }
   if (!known) return <Navigate to="/catalogues" replace />
 
-  const error = (detailError?.key === key ? detailError.message : null) ?? tilesError
   if (error) {
     return (
       <p className="error">
@@ -246,25 +262,37 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
             <p className="gallery-empty">{nothing}</p>
           ) : (
             <section className="catalogue-grid" aria-label={detail.title}>
-              {shown.map((entry) => (
-                <CatalogueCard
-                  key={entry.designation}
-                  entry={entry}
-                  to={`${list}?${new URLSearchParams({ entry: `${key}:${entry.designation}` })}`}
-                  sky={
-                    settings && months && upTonight
-                      ? {
-                          tonight: upTonight.get(entry.designation) ?? null,
-                          months: months.get(entry.designation) ?? null,
-                          minAltitude: settings.rule.minAltitude,
-                          now,
-                        }
-                      : undefined
-                  }
-                />
-              ))}
+              {shown.map((entry) => {
+                const to = `${list}?${new URLSearchParams({ entry: `${key}:${entry.designation}` })}`
+                // Without a site the grid's children are the cards themselves, as they always were.
+                if (!(settings && months && upTonight)) return <CatalogueCard key={entry.designation} entry={entry} to={to} />
+                const entryMonths = months.get(entry.designation) ?? null
+                return (
+                  <div key={entry.designation} className="catalogue-cell">
+                    <CatalogueCard
+                      entry={entry}
+                      to={to}
+                      sky={{ tonight: upTonight.get(entry.designation) ?? null, months: entryMonths, minAltitude: settings.rule.minAltitude, now }}
+                    />
+                    {entryMonths !== null && (
+                      <button
+                        type="button"
+                        className="sky-chart-button"
+                        aria-label={`Altitude chart for ${entry.designation}`}
+                        title="Altitude chart"
+                        onClick={() => setChartFor({ key, designation: entry.designation })}
+                      >
+                        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                          <path d="M1.5 13.5h13M2 10.5c2.6 0 3.2-7 6-7s3.4 7 6 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
             </section>
           )}
+          {chart && <SkyDialog entry={chart.entry} settings={chart.settings} months={chart.months} onClose={() => setChartFor(null)} />}
         </>
       )}
     </>

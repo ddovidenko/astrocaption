@@ -1,0 +1,126 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import type { CatalogueEntry } from '../api'
+import { horizontal, nightCurve, precess, tonight, verdictTonight } from '../sky'
+import AltitudeChart from './AltitudeChart'
+import type { SkySettings } from './catalogueSky'
+import { monthsLabel, nowLine, pathLine, reasonLine, windowLine } from './skyFormat'
+
+/** How often the open dialog reads the clock: the "now" reading is to the minute. */
+export const SKY_DIALOG_TICK_MS = 60_000
+
+/** One catalogue object's night from the owner's site (#444, SPEC § 5.6): its altitude curve,
+ *  where it is at this minute, the window in which it qualifies or the reason it does not, and
+ *  its good months in words. Everything shown is worked out from one reading of the clock,
+ *  taken on opening, each minute while the tab is in view, and on coming back to it; after dawn
+ *  the night drawn is the next one.
+ *
+ *  A dialog in the page over a dimmed window, as the leave question is: Close has the focus
+ *  on opening, Tab stays on it, Escape and a press outside close, and on closing the focus goes
+ *  back to what had it (the card's chart button), if that is still there. */
+export default function SkyDialog({
+  entry,
+  settings,
+  months,
+  onClose,
+}: {
+  entry: CatalogueEntry
+  settings: SkySettings
+  /** The entry's good months, January first. The dialog is not opened for "never from here". */
+  months: boolean[]
+  onClose: () => void
+}) {
+  const headingId = useId()
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const [now, setNow] = useState(() => new Date())
+
+  // Declared before the focus moves in, so it sees where the focus was.
+  useEffect(() => {
+    const from = document.activeElement
+    // Without scrolling: Close is at the foot, and in a window too short to hold the dialog
+    // the browser would scroll the heading and the chart out of sight to show it.
+    closeRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (from instanceof HTMLElement && from.isConnected) from.focus()
+    }
+  }, [])
+
+  useEffect(() => {
+    const read = () => {
+      if (document.visibilityState === 'visible') setNow(new Date())
+    }
+    const tick = window.setInterval(read, SKY_DIALOG_TICK_MS)
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      window.clearInterval(tick)
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [])
+
+  // The latest `onClose` for the one document-level listener (callers pass a fresh arrow each render).
+  const close = useRef(onClose)
+  useEffect(() => {
+    close.current = onClose
+  }, [onClose])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current()
+      else if (e.key === 'Tab') {
+        // One thing to focus: Tab stays on it, and brings the focus back in from anywhere else.
+        e.preventDefault()
+        closeRef.current?.focus({ preventScroll: true })
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  const { site, rule } = settings
+  const night = tonight(site, now)
+  const verdict = verdictTonight(entry.ra, entry.dec, site, rule, night, now)
+  const ofDate = precess(entry.ra, entry.dec, now)
+  const where = horizontal(ofDate.ra, ofDate.dec, site, now)
+  const points = night ? nightCurve(entry.ra, entry.dec, site, night) : []
+  const summary = verdict.window ? windowLine(verdict.window, now) : reasonLine(verdict.reason, rule)
+
+  return (
+    <div
+      className="leave-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="panel sky-dialog" role="dialog" aria-modal="true" aria-labelledby={headingId}>
+        <h2 id={headingId}>
+          {entry.designation}
+          {entry.name && ` · ${entry.name}`}
+        </h2>
+        {points.length > 0 ? (
+          <AltitudeChart
+            points={points}
+            minAltitude={rule.minAltitude}
+            window={verdict.window}
+            now={now}
+            label={`Altitude of ${entry.designation} tonight. ${summary}`}
+          />
+        ) : (
+          <p className="sky-no-night">The sky does not get dark tonight.</p>
+        )}
+        <p className="sky-now">{nowLine(where)}</p>
+        {verdict.window ? (
+          <>
+            <p className="sky-window">{summary}</p>
+            <p className="sky-path">{pathLine(verdict.window)}</p>
+          </>
+        ) : (
+          <p className="sky-reason">{summary}</p>
+        )}
+        <p className="sky-best">{monthsLabel(months)}</p>
+        <div className="actions">
+          <button ref={closeRef} type="button" className="secondary" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
