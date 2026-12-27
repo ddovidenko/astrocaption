@@ -1,0 +1,52 @@
+import type { SkyWindow } from '../sky'
+
+/** How a catalogue card says what the sky module worked out (#444, SPEC § 5.6). Pure, as
+ *  `catalogueFormat` is: the card and, later, the chart print the same words. */
+
+/** Whose clock the times are read on; both default to the browser's. */
+export interface Clock {
+  locale?: string
+  timeZone?: string
+}
+
+const time = (at: Date, clock: Clock) =>
+  // The locale's own short time: "03:20" in en-GB, "3:20 AM" in en-US.
+  new Intl.DateTimeFormat(clock.locale, { timeStyle: 'short', timeZone: clock.timeZone }).format(at)
+
+/** "19:10–03:20 · peak 47°". A window already under way at `now` starts "now". */
+export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}): string {
+  const from = w.start.getTime() <= now.getTime() ? 'now' : time(w.start, clock)
+  return `${from}–${time(w.end, clock)} · peak ${w.peak}°`
+}
+
+/** "ESE → S → WSW": where the object is at the window's start, its peak and its end. */
+export function pathLine(w: SkyWindow): string {
+  return w.path.join(' → ')
+}
+
+/** For an object that never reaches the minimum from the site. */
+export function neverLine(minAltitude: number): string {
+  return `Never above ${minAltitude}° from here`
+}
+
+/** The strip's twelve cells, January first. */
+export const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'] as const
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** The strip in words, for a reader who cannot see it: "Best November to February". Runs of lit
+ *  months are read round the end of the year, and several runs in calendar order of their start. */
+export function monthsLabel(lit: boolean[]): string {
+  const count = lit.filter(Boolean).length
+  if (count === 0) return 'No month is good enough from here'
+  if (count === 12) return 'Good all year'
+  const runs: string[] = []
+  for (let m = 0; m < 12; m++) {
+    if (!lit[m] || lit[(m + 11) % 12]) continue // not the start of a run
+    let end = m
+    while (lit[(end + 1) % 12]) end = (end + 1) % 12
+    runs.push(end === m ? MONTHS[m]! : `${MONTHS[m]} to ${MONTHS[end]}`)
+  }
+  const list = runs.length === 1 ? runs[0]! : `${runs.slice(0, -1).join(', ')} and ${runs.at(-1)}`
+  return `Best ${runs[0]!.includes(' to ') ? '' : 'in '}${list}`
+}
