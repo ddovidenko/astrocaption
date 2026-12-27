@@ -1,4 +1,4 @@
-import type { SkyWindow } from '../sky'
+import { compass16, type Horizontal, type NoWindowReason, type Rule, type SkyWindow } from '../sky'
 
 /** How a catalogue card says what the sky module worked out (#444, SPEC § 5.6). Pure, as
  *  `catalogueFormat` is: the card and, later, the chart print the same words. */
@@ -14,7 +14,9 @@ export interface Clock {
  *  ask: when the computer's zone changes while the page is open, the times follow it, as the
  *  month strip does. */
 const formatters = new Map<string, Intl.DateTimeFormat>()
-function time(at: Date, clock: Clock): string {
+
+/** A time of day on a clock: "19:10", or "7:10 PM" where that is the habit. */
+export function clockTime(at: Date, clock: Clock = {}): string {
   const key = `${clock.locale ?? ''}|${clock.timeZone ?? `offset ${new Date().getTimezoneOffset()}`}`
   let format = formatters.get(key)
   if (!format) {
@@ -27,8 +29,8 @@ function time(at: Date, clock: Clock): string {
 
 /** "19:10–03:20 · peak 47°". A window already under way at `now` starts "now". */
 export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}): string {
-  const from = w.start.getTime() <= now.getTime() ? 'now' : time(w.start, clock)
-  return `${from}–${time(w.end, clock)} · peak ${w.peak}°`
+  const from = w.start.getTime() <= now.getTime() ? 'now' : clockTime(w.start, clock)
+  return `${from}–${clockTime(w.end, clock)} · peak ${w.peak}°`
 }
 
 /** "ESE → S → WSW": where the object is at the window's start, its peak and its end. */
@@ -61,4 +63,23 @@ export function monthsLabel(lit: boolean[]): string {
   }
   const list = runs.length === 1 ? runs[0]! : `${runs.slice(0, -1).join(', ')} and ${runs.at(-1)}`
   return `Best ${runs[0]!.includes(' to ') ? '' : 'in '}${list}`
+}
+
+/** Where the object is at this minute: "Now: alt 38°, az 131° (SE)". Anything under the
+ *  horizon, however little, is below it. */
+export function nowLine(where: Horizontal): string {
+  if (where.altitude < 0) return 'Now: below the horizon'
+  const azimuth = Math.round(where.azimuth) % 360
+  return `Now: alt ${Math.round(where.altitude)}°, az ${azimuth}° (${compass16(where.azimuth)})`
+}
+
+/** Why an entry has no window tonight, in a few words with the owner's rule in them. */
+export function reasonLine(reason: NoWindowReason, rule: Rule): string {
+  const why: Record<NoWindowReason, string> = {
+    'no-darkness': 'the sky does not get dark',
+    'too-low': `it stays below ${rule.minAltitude}°`,
+    'too-short': `above ${rule.minAltitude}° for less than ${rule.minMinutes} min`,
+    over: `its time above ${rule.minAltitude}° has passed`,
+  }
+  return `Does not qualify tonight: ${why[reason]}.`
 }

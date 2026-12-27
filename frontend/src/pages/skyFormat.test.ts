@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SkyWindow } from '../sky'
-import { MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine } from './skyFormat'
+import { clockTime, MONTH_LETTERS, monthsLabel, neverLine, nowLine, pathLine, reasonLine, windowLine } from './skyFormat'
 
 const w: SkyWindow = { start: new Date('2026-12-27T19:10:00Z'), end: new Date('2026-12-28T03:20:00Z'), peak: 47, path: ['ESE', 'S', 'WSW'] }
 const utc = { locale: 'en-GB', timeZone: 'UTC' }
@@ -98,5 +98,41 @@ describe('monthsLabel', () => {
   it('says all and none in words', () => {
     expect(monthsLabel(months(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11))).toBe('Good all year')
     expect(monthsLabel(months())).toBe('No month is good enough from here')
+  })
+})
+
+describe('nowLine', () => {
+  it('prints the altitude, the azimuth and its compass point, in whole degrees', () => {
+    expect(nowLine({ altitude: 38.4, azimuth: 131.2 })).toBe('Now: alt 38°, az 131° (SE)')
+    expect(nowLine({ altitude: 89.6, azimuth: 180 })).toBe('Now: alt 90°, az 180° (S)')
+  })
+
+  it('never prints 360', () => {
+    expect(nowLine({ altitude: 0.2, azimuth: 359.7 })).toBe('Now: alt 0°, az 0° (N)')
+  })
+
+  it('says below the horizon for anything under it, before rounding', () => {
+    expect(nowLine({ altitude: -0.4, azimuth: 90 })).toBe('Now: below the horizon')
+    expect(nowLine({ altitude: -40, azimuth: 10 })).toBe('Now: below the horizon')
+    expect(nowLine({ altitude: 0, azimuth: 90 })).toBe('Now: alt 0°, az 90° (E)')
+  })
+})
+
+describe('reasonLine', () => {
+  const rule = { minAltitude: 30, minMinutes: 30 }
+
+  it('says each reason in a few words, with the rule in it', () => {
+    expect(reasonLine('too-low', rule)).toBe('Does not qualify tonight: it stays below 30°.')
+    expect(reasonLine('too-short', { minAltitude: 70, minMinutes: 60 })).toBe('Does not qualify tonight: above 70° for less than 60 min.')
+    expect(reasonLine('over', rule)).toBe('Does not qualify tonight: its time above 30° has passed.')
+    expect(reasonLine('no-darkness', rule)).toBe('Does not qualify tonight: the sky does not get dark.')
+  })
+})
+
+describe('clockTime', () => {
+  it("is the window line's own time, for the chart's axis", () => {
+    expect(clockTime(new Date('2026-12-27T19:10:00Z'), utc)).toBe('19:10')
+    expect(clockTime(new Date('2026-12-27T19:10:00Z'), { locale: 'en-US', timeZone: 'America/Los_Angeles' })).toMatch(/^11:10\s?AM$/)
+    expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), utc).startsWith(clockTime(w.start, utc))).toBe(true)
   })
 })
