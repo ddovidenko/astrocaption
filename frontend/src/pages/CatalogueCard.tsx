@@ -54,18 +54,20 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
           {line}
         </span>
       ))}
-      {sky && tonight && (
-        <>
-          <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>
-          <span className="detail sky-path">{pathLine(tonight)}</span>
-        </>
-      )}
+      {/* The months first, straight after the lines every card has: they are then at one height
+          across a row, whichever cards qualify tonight (#455). Tonight's two lines come below. */}
       {sky &&
         (sky.months === null ? (
           <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
         ) : (
           <MonthStrip months={sky.months} thisMonth={sky.now.getMonth()} />
         ))}
+      {sky && tonight && (
+        <>
+          <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>
+          <span className="detail sky-path">{pathLine(tonight)}</span>
+        </>
+      )}
     </figcaption>
   )
   if (!entry.image && entry.unlabelled) {
