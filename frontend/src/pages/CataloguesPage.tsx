@@ -276,7 +276,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                         onClick={() => setChartFor({ key, designation: entry.designation })}
                       >
                         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                          <path d="M1.5 13.5h13M2 11c2.5 0 3.5-7.5 6-7.5S11.5 11 14 11" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                          <path d="M1.5 13.5h13M2 10.5c2.6 0 3.2-7 6-7s3.4 7 6 7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
                       </button>
                     )}

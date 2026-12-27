@@ -115,4 +115,19 @@ describe('AltitudeChart (#444)', () => {
     expect(labels.every((label) => /^\d{1,2}:00(\s?[AP]M)?$/.test(label))).toBe(true)
     expect(new Set(labels).size).toBe(labels.length)
   })
+
+  it('writes no hour so near an edge that it would be cut off', () => {
+    // The night's chart ends an hour after dawn; an hour label is some 50 units wide, centred.
+    const xs = [...show().querySelectorAll('.hour-label')].map((t) => Number(t.getAttribute('x')))
+    expect(xs.every((x) => x >= 40 + 26 && x <= 590 - 26)).toBe(true)
+    // Every one that is written has its tick, and no tick stands without its hour.
+    expect(show().querySelectorAll('.hour-tick')).toHaveLength(xs.length)
+  })
+
+  it('marks every other hour as one a narrow window can leave out', () => {
+    const labels = [...show().querySelectorAll('.hour-label')]
+    const minor = labels.map((t) => t.classList.contains('minor'))
+    expect(minor.filter(Boolean).length).toBeGreaterThanOrEqual(1)
+    expect(minor.every((is, i) => i === 0 || is !== minor[i - 1])).toBe(true) // alternating
+  })
 })

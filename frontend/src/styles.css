@@ -766,6 +766,12 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .altitude-chart .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .altitude-chart .now-line { stroke: var(--text); stroke-width: 1; }
 .altitude-chart .now-dot { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
+/* On a phone the picture is drawn at about half its size: its words are set larger to stay
+   legible, and every other hour is left out to make room for them. */
+@media (max-width: 640px) {
+  .altitude-chart text { font-size: 17px; }
+  .altitude-chart .hour-label.minor { display: none; }
+}
 /* Its dialog (#444): the leave question's backdrop and panel, wider for the chart. The lines
    under it are the card's own, in the card's colours; on a phone Close is a full-width target. */
 .sky-dialog { width: 100%; max-width: 40rem; max-height: calc(100dvh - 2rem); overflow-y: auto; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }

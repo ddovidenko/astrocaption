@@ -4,11 +4,13 @@ import { clockTime } from './skyFormat'
 const WIDTH = 600
 const HEIGHT = 240
 /** The plot's box inside the picture: room on the left for the degrees, below for the hours. */
-const LEFT = 34
+const LEFT = 40
 const RIGHT = 590
 const TOP = 12
 const BOTTOM = 212
 const HALF_HOUR = 30 * 60_000
+/** Half the room an hour's label takes ("12:00 AM"), so none is written off the picture. */
+const HOUR_LABEL_HALF = 26
 
 /** What the Sun is doing at a sample, for the chart's background. */
 function skyKind(sun: number): 'sky-day' | 'sky-twilight' | 'sky-night' {
@@ -69,11 +71,14 @@ export default function AltitudeChart({
   if (piece.length > 0) pieces.push(piece.join(' L'))
   const curve = pieces.filter((p) => p.includes('L')).map((p) => `M${p}`).join(' ')
 
-  // Whole hours on the reader's clock, every second one.
-  const hours: number[] = []
+  // Whole hours on the reader's clock, every second one, and none so near an edge that its
+  // label would be cut off. Every other one is `minor`: a narrow window leaves those out.
+  const hours: { ms: number; minor: boolean }[] = []
   for (let ms = Math.ceil(first / HALF_HOUR) * HALF_HOUR; ms <= last; ms += HALF_HOUR) {
     const at = new Date(ms)
-    if (at.getMinutes() === 0 && at.getHours() % 2 === 0) hours.push(ms)
+    if (at.getMinutes() !== 0 || at.getHours() % 2 !== 0) continue
+    if (x(ms) < LEFT + HOUR_LABEL_HALF || x(ms) > RIGHT - HOUR_LABEL_HALF) continue
+    hours.push({ ms, minor: at.getHours() % 4 !== 0 })
   }
 
   const nowMs = now.getTime()
@@ -105,10 +110,10 @@ export default function AltitudeChart({
           </g>
         ))}
         <line className="horizon" x1={LEFT} x2={RIGHT} y1={BOTTOM} y2={BOTTOM} />
-        {hours.map((ms) => (
+        {hours.map(({ ms, minor }) => (
           <g key={ms}>
             <line className="hour-tick" x1={x(ms)} x2={x(ms)} y1={BOTTOM} y2={BOTTOM + 4} />
-            <text className="hour-label" x={x(ms)} y={BOTTOM + 18} textAnchor="middle">
+            <text className={minor ? 'hour-label minor' : 'hour-label'} x={x(ms)} y={BOTTOM + 18} textAnchor="middle">
               {clockTime(new Date(ms))}
             </text>
           </g>
