@@ -6,11 +6,15 @@ import {
   horizontal,
   longestWindow,
   neverFromHere,
+  nightCurve,
   nightOfMonth,
   precess,
   sunAltitude,
   tonight,
+  verdictTonight,
   windowTonight,
+  CURVE_MARGIN_MS,
+  CURVE_STEP_MS,
   type Night,
 } from './sky'
 
@@ -304,5 +308,88 @@ describe('goodMonths', () => {
     const started = performance.now()
     for (let i = 0; i < 349; i++) goodMonths((i * 1.03) % 360, -30 + (i % 120), zurich, rule, nights)
     expect(performance.now() - started).toBeLessThan(1500)
+  })
+})
+
+describe('verdictTonight', () => {
+  const night = december('Zurich')
+  const rule = { minAltitude: 30, minMinutes: 30 }
+  const at = (iso: string) => new Date(iso)
+
+  it('is the window when the object qualifies in what is left', () => {
+    const now = at('2026-12-27T21:00:00Z')
+    const got = verdictTonight(M42.ra, M42.dec, zurich, rule, night, now)
+    expect(got.reason).toBeNull()
+    expect(got.window).toEqual(windowTonight(M42.ra, M42.dec, zurich, rule, night, now))
+    expect(got.window).not.toBeNull()
+  })
+
+  it('counts a window that is still to come', () => {
+    // M 13 clears 30° at about 04:08 and the night ends at 05:20.
+    expect(verdictTonight(M13.ra, M13.dec, zurich, rule, night, at('2026-12-27T21:00:00Z')).window).not.toBeNull()
+  })
+
+  it('says when its time has passed', () => {
+    expect(verdictTonight(M42.ra, M42.dec, zurich, rule, night, at('2026-12-28T00:50:00Z'))).toEqual({ window: null, reason: 'over' })
+    // Twenty minutes left of a window that was long enough: over, not too short.
+    expect(verdictTonight(M42.ra, M42.dec, zurich, rule, night, at('2026-12-28T00:26:10Z')).reason).toBe('over')
+  })
+
+  it('says when it never gets high enough tonight', () => {
+    expect(verdictTonight(M8.ra, M8.dec, zurich, rule, night, at('2026-12-27T21:00:00Z'))).toEqual({ window: null, reason: 'too-low' })
+  })
+
+  it('says when it is not up for long enough', () => {
+    const long = { minAltitude: 30, minMinutes: 300 } // M 42 is above 30° for 4 h 19 min
+    expect(verdictTonight(M42.ra, M42.dec, zurich, long, night, at('2026-12-27T15:00:00Z')).reason).toBe('too-short')
+    expect(verdictTonight(M42.ra, M42.dec, zurich, long, night, at('2026-12-28T00:50:00Z')).reason).toBe('too-short') // never 'over'
+  })
+
+  it('says when there is no dark stretch, whatever the object', () => {
+    expect(verdictTonight(M81.ra, M81.dec, tromso, rule, null, at('2026-06-21T22:30:00Z'))).toEqual({ window: null, reason: 'no-darkness' })
+  })
+})
+
+describe('nightCurve', () => {
+  const night = december('Zurich')
+  const curve = nightCurve(M42.ra, M42.dec, zurich, night)
+
+  it('runs from an hour before the night to an hour after it, every five minutes', () => {
+    expect(CURVE_MARGIN_MS).toBe(3_600_000)
+    expect(CURVE_STEP_MS).toBe(300_000)
+    expect(curve[0]!.at.getTime()).toBe(night.start.getTime() - CURVE_MARGIN_MS)
+    expect(curve.at(-1)!.at.getTime()).toBe(night.end.getTime() + CURVE_MARGIN_MS)
+    const gaps = curve.slice(1).map((p, i) => p.at.getTime() - curve[i]!.at.getTime())
+    expect(gaps.slice(0, -1).every((gap) => gap === CURVE_STEP_MS)).toBe(true)
+    expect(gaps.at(-1)).toBeGreaterThan(0)
+    expect(gaps.at(-1)).toBeLessThanOrEqual(CURVE_STEP_MS)
+  })
+
+  it('has the altitude the rest of the module gives for each instant', () => {
+    const now = precess(M42.ra, M42.dec, night.start)
+    for (const point of [curve[0]!, curve[40]!, curve.at(-1)!]) {
+      expect(point.altitude).toBeCloseTo(horizontal(now.ra, now.dec, zurich, point.at).altitude, 6)
+      expect(point.sun).toBeCloseTo(sunAltitude(zurich, point.at), 9)
+    }
+  })
+
+  it('carries the Sun, so the chart can shade the night', () => {
+    const inside = curve.filter((p) => p.at.getTime() >= night.start.getTime() + CURVE_STEP_MS && p.at.getTime() <= night.end.getTime() - CURVE_STEP_MS)
+    expect(inside.length).toBeGreaterThan(100)
+    expect(inside.every((p) => p.sun < -18)).toBe(true)
+    expect(curve[0]!.sun).toBeGreaterThan(-18)
+    expect(curve.at(-1)!.sun).toBeGreaterThan(-18)
+  })
+
+  it('goes below the horizon without complaint', () => {
+    const low = nightCurve(201.6912, OMEGA_CEN_DEC, zurich, night)
+    expect(low).toHaveLength(curve.length)
+    expect(low.every((p) => p.altitude < 0)).toBe(true)
+  })
+
+  it('a night that is not a number has no curve, and an answer', () => {
+    expect(nightCurve(M42.ra, M42.dec, zurich, { start: new Date(Number.NaN), end: night.end })).toEqual([])
+    expect(nightCurve(M42.ra, M42.dec, zurich, { start: night.start, end: new Date(Number.NaN) })).toEqual([])
+    expect(nightCurve(M42.ra, M42.dec, zurich, { start: night.end, end: night.start })).toEqual([]) // backwards by more than the margins
   })
 })

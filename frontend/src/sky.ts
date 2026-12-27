@@ -226,3 +226,50 @@ export function goodMonths(ra: number, dec: number, site: Site, rule: Rule, nigh
 export function neverFromHere(dec: number, site: Site, minAltitude: number): boolean {
   return 90 - Math.abs(site.latitude - dec) < minAltitude
 }
+
+/** Why an object has no window in what is left of tonight. */
+export type NoWindowReason = 'no-darkness' | 'too-low' | 'too-short' | 'over'
+
+/** The window, or the reason there is none. */
+export type Verdict = { window: SkyWindow; reason: null } | { window: null; reason: NoWindowReason }
+
+/** Whether a J2000 position meets the rule in what is left of `night` at `now`, and if not,
+ *  why: there is no dark stretch; it is never high enough in the whole of it; it is, but not for
+ *  long enough; or the whole night would have done and what is left does not. */
+export function verdictTonight(ra: number, dec: number, site: Site, rule: Rule, night: Night | null, now: Date): Verdict {
+  if (night === null) return { window: null, reason: 'no-darkness' }
+  const left = windowTonight(ra, dec, site, rule, night, now)
+  if (left !== null) return { window: left, reason: null }
+  const whole = longestWindow(ra, dec, site, rule.minAltitude, night.start, night.end)
+  if (whole === null) return { window: null, reason: 'too-low' }
+  const longEnough = whole.end.getTime() - whole.start.getTime() >= rule.minMinutes * MINUTE
+  return { window: null, reason: longEnough ? 'over' : 'too-short' }
+}
+
+/** One sample of a night's chart: the object's altitude and the Sun's, at an instant. */
+export interface CurvePoint {
+  at: Date
+  altitude: number
+  sun: number
+}
+
+/** How far before and after the dark stretch its chart runs, and how finely it is sampled. */
+export const CURVE_MARGIN_MS = 60 * MINUTE
+export const CURVE_STEP_MS = 5 * MINUTE
+
+/** A J2000 position's altitude across a whole night, from an hour before the dark stretch to an
+ *  hour after it, with the Sun's beside it for the chart's shading. The last sample is exactly
+ *  the end. Empty for a night that is backwards or not a number. */
+export function nightCurve(ra: number, dec: number, site: Site, night: Night): CurvePoint[] {
+  const first = night.start.getTime() - CURVE_MARGIN_MS
+  const last = night.end.getTime() + CURVE_MARGIN_MS
+  if (!(last > first)) return []
+  const now = precess(ra, dec, night.start)
+  const points: CurvePoint[] = []
+  for (let ms = first; ; ms = Math.min(ms + CURVE_STEP_MS, last)) {
+    const at = new Date(ms)
+    points.push({ at, altitude: horizontal(now.ra, now.dec, site, at).altitude, sun: sunAltitude(site, at) })
+    if (ms === last) break
+  }
+  return points
+}
