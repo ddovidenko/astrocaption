@@ -36,6 +36,12 @@ what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/is
   default; it costs money on your Anthropic account and has a monthly budget (docs/INSTALL.md).
 - **Collect.** The Catalogues page lists every Messier, Caldwell, Sharpless and Barnard entry:
   your photo where a labelled image has it, a gap where none does, and how far along you are.
+- **Plan.** Tell it where you observe from, how high an object must be and for how long, and
+  your Catalogues page marks what qualifies tonight, with its window, its highest point and
+  its path across the sky, and shows every entry's good months. A Tonight filter beside
+  Missing gives the list of what you could photograph now and have not; a button on each card
+  opens tonight's altitude chart for it. Worked out in your browser; visitors see none of it,
+  and your position goes nowhere.
 
 The editor needs a current browser: Chrome, Edge, Firefox or Safari. When it opens it checks that the
 browser measures text the way the export does and says so if not (docs/INSTALL.md).
@@ -44,7 +50,9 @@ browser measures text the way the export does and says so if not (docs/INSTALL.m
 
 ![A published image with its AI overview open beside it](docs/screenshots/ai-overview.png)
 
-![The Catalogues page: Messier entries in order, photographed ones among the gaps](docs/screenshots/catalogues.png)
+![The Catalogues page: Messier entries in order, photographed ones among the gaps, with tonight's opportunities marked](docs/screenshots/catalogues.png)
+
+![Tonight's altitude chart for one catalogue entry](docs/screenshots/altitude-chart.png)
 
 ## Run it
 
