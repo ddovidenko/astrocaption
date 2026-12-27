@@ -120,7 +120,7 @@ describe('AltitudeChart (#444)', () => {
     // An hour label is centred on its hour and, in a phone's larger type, some 80 units wide
     // ("12:00 AM"): none may start within half of that of either end of the picture.
     const xs = [...show().querySelectorAll('.hour-label')].map((t) => Number(t.getAttribute('x')))
-    expect(xs.every((x) => x >= 40 && x <= 600 - 40)).toBe(true)
+    expect(xs.every((x) => x >= 40 + 40 && x <= 590 - 40)).toBe(true) // the plot runs from 40 to 590
     // Every one that is written has its tick, and no tick stands without its hour.
     expect(show().querySelectorAll('.hour-tick')).toHaveLength(xs.length)
   })
@@ -156,16 +156,23 @@ describe('AltitudeChart (#444)', () => {
   })
 
   it.each([
-    ['an hour of darkness', 60],
-    ['a few minutes of darkness', 6],
-  ])('a short night still has an hour a phone will show: %s', (_name, minutes) => {
-    // High summer at 49° N: the chart is the dark stretch and an hour either side.
-    const start = new Date('2026-06-21T23:20:00Z')
-    const short = { start, end: new Date(start.getTime() + minutes * 60_000) }
-    const labels = [...show({ points: nightCurve(M42.ra, M42.dec, zurich, short), window: null, now: start }).querySelectorAll('.hour-label')]
-    expect(labels.length).toBeGreaterThanOrEqual(1)
-    expect(labels.some((t) => !t.classList.contains('minor'))).toBe(true)
-    expect(labels[0]!.classList.contains('minor')).toBe(false)
+    ['an hour of darkness', '2026-06-21T23:20:00Z', 60],
+    // The chart runs 22:02 to 00:08: its one whole hour clear of the edges is 23:00, an odd one.
+    ['a few minutes of darkness, with only an odd hour on the chart', '2026-06-21T23:02:00Z', 6],
+  ])('a short night still has an hour a phone will show: %s', (_name, from, minutes) => {
+    const zone = process.env.TZ
+    process.env.TZ = 'UTC'
+    try {
+      // High summer at 49° N: the chart is the dark stretch and an hour either side.
+      const start = new Date(from)
+      const short = { start, end: new Date(start.getTime() + minutes * 60_000) }
+      const labels = [...show({ points: nightCurve(M42.ra, M42.dec, zurich, short), window: null, now: start }).querySelectorAll('.hour-label')]
+      expect(labels.length).toBeGreaterThanOrEqual(1)
+      expect(labels[0]!.classList.contains('minor')).toBe(false)
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
   })
 
   it('marks every other hour as one a narrow window can leave out', () => {
