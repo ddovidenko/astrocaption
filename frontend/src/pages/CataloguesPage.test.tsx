@@ -423,9 +423,13 @@ describe('CataloguesPage', () => {
       const again = await screen.findByRole('button', { name: 'Try again' })
       vi.setSystemTime(new Date('2026-12-28T01:00:00Z'))
       fireEvent.click(again)
-      await waitFor(() => expect(card('M 42')?.querySelector('.sky-months')).toBeTruthy())
-      expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
-      expect(card('M 31')!.querySelector('.tonight-pill')).toBeNull()
+      // Waited for together: the first render after the settings arrive still has the old hour,
+      // and the one that follows it has the new.
+      await waitFor(() => {
+        expect(card('M 42')?.querySelector('.sky-months')).toBeTruthy()
+        expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
+        expect(card('M 31')!.querySelector('.tonight-pill')).toBeNull()
+      })
     })
 
     it('the line about unread settings does not outlive the session', async () => {
