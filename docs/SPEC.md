@@ -665,14 +665,17 @@ photographed and which are still missing.
   along the bottom on the browser's clock, and a line at now with a dot on the curve while the
   entry is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
   window and path lines, or why there is none: `Does not qualify tonight: it stays below
-  30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… its time
-  above 30° has passed.` (the whole night would have done; what is left does not), `… the sky
-  does not get dark.`; then the good months in the strip's words. With no dark stretch the
+  30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… less than
+  30 min above 30° is left.` (the whole night would have done, and it is still up there, but
+  not for long enough any more), `… its time above 30° has passed.` (it will not be up there
+  again tonight), `… the sky does not get dark.`; then the good months in the strip's words. With no dark stretch the
   chart's place says `The sky does not get dark tonight.` The chart is one image to a screen
   reader, named `Altitude of M 42 tonight.` and the window or reason line. The dialog reads
   the clock on opening, each minute while the tab is in view and on coming back to it, and
   after dawn draws the next night. It stays open if the Tonight filter drops its entry from
-  the grid, and closes when another catalogue is chosen.
+  the grid. It is closed, not hidden, whenever it cannot be shown (another catalogue is chosen,
+  a load fails, the settings are lost): it never opens again by itself. The chart's hours are
+  whole hours of the browser's clock, also where that clock is 30 or 45 minutes off UTC.
 - **Tonight chip** (owner only, with a site saved): a fourth chip after Missing. It is a
   switch of its own, kept in the URL as `tonight=1`: it narrows whichever of All /
   Photographed / Missing is chosen to the entries that qualify, so Missing with Tonight is

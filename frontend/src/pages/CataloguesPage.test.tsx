@@ -45,7 +45,12 @@ const where = () => screen.getByTestId('where').textContent
 
 function Go() {
   const navigate = useNavigate()
-  return <button onClick={() => navigate('/catalogues/messier')}>go messier</button>
+  return (
+    <>
+      <button onClick={() => navigate('/catalogues/messier')}>go messier</button>
+      <button onClick={() => navigate('/catalogues/caldwell')}>go caldwell</button>
+    </>
+  )
 }
 
 function show(url: string, h: HealthOut = health()) {
@@ -581,6 +586,38 @@ describe('CataloguesPage', () => {
         expect(screen.getByRole('dialog')).toBeTruthy()
         fireEvent.click(screen.getByRole('button', { name: 'go messier' }))
         await screen.findByRole('heading', { name: /Messier/ })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        // And it is closed, not hidden: coming back to the catalogue does not bring it back.
+        fireEvent.click(screen.getByRole('button', { name: 'go caldwell' }))
+        await screen.findByRole('heading', { name: /Caldwell/ })
+        await waitFor(() => expect(button('C 1')).toBeTruthy())
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
+
+      it('a dialog hidden by a failed load does not come back with Try again', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockImplementation(async (key) => (key === 'messier' ? sky : caldwell))
+        vi.mocked(api.config).mockResolvedValue(siteConfig(ZURICH))
+        render(
+          <MemoryRouter initialEntries={['/catalogues/messier']}>
+            <Routes>
+              <Route path="/catalogues/:key?" element={<CataloguesPage health={health()} />} />
+            </Routes>
+            <Go />
+          </MemoryRouter>,
+        )
+        await waitFor(() => expect(button('M 42')).toBeTruthy())
+        fireEvent.click(button('M 42')!)
+        expect(screen.getByRole('dialog')).toBeTruthy()
+        // The next catalogue fails to load: the page is its error and Try again. Back on the
+        // first one, loaded once more, the dialog that was open there is not.
+        vi.mocked(api.catalogue).mockRejectedValueOnce(new ApiError(500, 'The catalogue could not be read.'))
+        fireEvent.click(screen.getByRole('button', { name: 'go caldwell' }))
+        await screen.findByRole('button', { name: 'Try again' })
+        expect(screen.queryByRole('dialog')).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'go messier' }))
+        await waitFor(() => expect(button('M 42')).toBeTruthy())
         expect(screen.queryByRole('dialog')).toBeNull()
       })
 

@@ -138,6 +138,17 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const siteTitle = health.site_title
   usePageTitle(detail ? `${detail.title} catalogue` : null, siteTitle)
 
+  const error = (detailError?.key === key ? detailError.message : null) ?? tilesError
+  // The chart is of an entry of this catalogue, whether or not the grid's filters still show
+  // it. A chart that cannot be shown (another catalogue, a failed load, the settings gone) is
+  // closed, not hidden: it must not open by itself when what it needs comes back.
+  const charted = chartFor?.key === key ? (entries?.find((e) => e.designation === chartFor.designation) ?? null) : null
+  const chartedMonths = charted ? (months?.get(charted.designation) ?? null) : null
+  const chart = enabled && known && !error && settings && charted && chartedMonths ? { entry: charted, months: chartedMonths, settings } : null
+  // Adjusted while rendering, as React asks for state that follows other state: no effect, and
+  // no frame in which the page thinks a chart is open that it is not showing.
+  if (chartFor !== null && chart === null) setChartFor(null)
+
   if (!enabled) {
     return (
       <section className="gallery-off">
@@ -147,7 +158,6 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   }
   if (!known) return <Navigate to="/catalogues" replace />
 
-  const error = (detailError?.key === key ? detailError.message : null) ?? tilesError
   if (error) {
     return (
       <p className="error">
@@ -200,9 +210,6 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
     detail?.entries.filter(
       (e) => (show === 'all' || (show === 'photographed') === (e.image !== null)) && (!onlyTonight || upTonight.has(e.designation)),
     ) ?? []
-  // The chart is of an entry of this catalogue, whether or not the grid's filters still show it.
-  const charted = chartFor?.key === key ? (entries?.find((e) => e.designation === chartFor.designation) ?? null) : null
-  const chartedMonths = charted ? (months?.get(charted.designation) ?? null) : null
   const nothing = onlyTonight ? 'Nothing qualifies tonight.' : show === 'missing' ? 'Every entry is photographed.' : 'Nothing photographed yet.'
 
   return (
@@ -285,9 +292,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               })}
             </section>
           )}
-          {settings && charted && chartedMonths && (
-            <SkyDialog entry={charted} settings={settings} months={chartedMonths} onClose={() => setChartFor(null)} />
-          )}
+          {chart && <SkyDialog entry={chart.entry} settings={chart.settings} months={chart.months} onClose={() => setChartFor(null)} />}
         </>
       )}
     </>

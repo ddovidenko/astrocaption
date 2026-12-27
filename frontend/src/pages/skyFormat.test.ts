@@ -125,6 +125,7 @@ describe('reasonLine', () => {
     expect(reasonLine('too-low', rule)).toBe('Does not qualify tonight: it stays below 30°.')
     expect(reasonLine('too-short', { minAltitude: 70, minMinutes: 60 })).toBe('Does not qualify tonight: above 70° for less than 60 min.')
     expect(reasonLine('over', rule)).toBe('Does not qualify tonight: its time above 30° has passed.')
+    expect(reasonLine('ending', rule)).toBe('Does not qualify tonight: less than 30 min above 30° is left.')
     expect(reasonLine('no-darkness', rule)).toBe('Does not qualify tonight: the sky does not get dark.')
   })
 })

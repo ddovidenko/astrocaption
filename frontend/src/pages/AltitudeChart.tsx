@@ -8,7 +8,7 @@ const LEFT = 40
 const RIGHT = 590
 const TOP = 12
 const BOTTOM = 212
-const HALF_HOUR = 30 * 60_000
+const HOUR = 60 * 60_000
 /** Half the room an hour's label takes ("12:00 AM"), so none is written off the picture. */
 const HOUR_LABEL_HALF = 26
 
@@ -71,14 +71,20 @@ export default function AltitudeChart({
   if (piece.length > 0) pieces.push(piece.join(' L'))
   const curve = pieces.filter((p) => p.includes('L')).map((p) => `M${p}`).join(' ')
 
-  // Whole hours on the reader's clock, every second one, and none so near an edge that its
-  // label would be cut off. Every other one is `minor`: a narrow window leaves those out.
+  // Whole hours on the reader's clock: every hour on a short chart, every second one on a long
+  // one, and none so near an edge that its label would be cut off. They are stepped from the
+  // first whole hour of that clock, which is not a whole hour of UTC everywhere. Every other
+  // one that is written, from the second, is `minor`: a narrow window leaves those out, and
+  // so always keeps the first.
+  const every = last - first <= 5 * HOUR ? 1 : 2
+  const firstHour = new Date(first)
+  if (firstHour.getMinutes() !== 0 || firstHour.getSeconds() !== 0 || firstHour.getMilliseconds() !== 0) firstHour.setMinutes(60, 0, 0)
   const hours: { ms: number; minor: boolean }[] = []
-  for (let ms = Math.ceil(first / HALF_HOUR) * HALF_HOUR; ms <= last; ms += HALF_HOUR) {
+  for (let ms = firstHour.getTime(); ms <= last; ms += HOUR) {
     const at = new Date(ms)
-    if (at.getMinutes() !== 0 || at.getHours() % 2 !== 0) continue
+    if (at.getMinutes() !== 0 || at.getHours() % every !== 0) continue
     if (x(ms) < LEFT + HOUR_LABEL_HALF || x(ms) > RIGHT - HOUR_LABEL_HALF) continue
-    hours.push({ ms, minor: at.getHours() % 4 !== 0 })
+    hours.push({ ms, minor: hours.length % 2 === 1 })
   }
 
   const nowMs = now.getTime()

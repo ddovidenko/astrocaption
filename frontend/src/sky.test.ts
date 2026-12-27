@@ -331,8 +331,13 @@ describe('verdictTonight', () => {
 
   it('says when its time has passed', () => {
     expect(verdictTonight(M42.ra, M42.dec, zurich, rule, night, at('2026-12-28T00:50:00Z'))).toEqual({ window: null, reason: 'over' })
-    // Twenty minutes left of a window that was long enough: over, not too short.
-    expect(verdictTonight(M42.ra, M42.dec, zurich, rule, night, at('2026-12-28T00:26:10Z')).reason).toBe('over')
+  })
+
+  it('says when it is still up but not for long enough any more', () => {
+    // Twenty minutes left of a window that was long enough: neither gone nor too short a night.
+    expect(verdictTonight(M42.ra, M42.dec, zurich, rule, night, at('2026-12-28T00:26:10Z'))).toEqual({ window: null, reason: 'ending' })
+    // The moment it drops below, it is over.
+    expect(verdictTonight(M42.ra, M42.dec, zurich, rule, night, at('2026-12-28T00:49:00Z')).reason).toBe('over')
   })
 
   it('says when it never gets high enough tonight', () => {

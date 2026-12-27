@@ -228,22 +228,25 @@ export function neverFromHere(dec: number, site: Site, minAltitude: number): boo
 }
 
 /** Why an object has no window in what is left of tonight. */
-export type NoWindowReason = 'no-darkness' | 'too-low' | 'too-short' | 'over'
+export type NoWindowReason = 'no-darkness' | 'too-low' | 'too-short' | 'ending' | 'over'
 
 /** The window, or the reason there is none. */
 export type Verdict = { window: SkyWindow; reason: null } | { window: null; reason: NoWindowReason }
 
 /** Whether a J2000 position meets the rule in what is left of `night` at `now`, and if not,
  *  why: there is no dark stretch; it is never high enough in the whole of it; it is, but not for
- *  long enough; or the whole night would have done and what is left does not. */
+ *  long enough; the whole night would have done, and in what is left it is still high enough at
+ *  some point but no longer for long enough (`ending`); or it is not high enough again (`over`). */
 export function verdictTonight(ra: number, dec: number, site: Site, rule: Rule, night: Night | null, now: Date): Verdict {
   if (night === null) return { window: null, reason: 'no-darkness' }
   const left = windowTonight(ra, dec, site, rule, night, now)
   if (left !== null) return { window: left, reason: null }
   const whole = longestWindow(ra, dec, site, rule.minAltitude, night.start, night.end)
   if (whole === null) return { window: null, reason: 'too-low' }
-  const longEnough = whole.end.getTime() - whole.start.getTime() >= rule.minMinutes * MINUTE
-  return { window: null, reason: longEnough ? 'over' : 'too-short' }
+  if (whole.end.getTime() - whole.start.getTime() < rule.minMinutes * MINUTE) return { window: null, reason: 'too-short' }
+  const from = new Date(Math.max(night.start.getTime(), now.getTime()))
+  const stillUp = longestWindow(ra, dec, site, rule.minAltitude, from, night.end) !== null
+  return { window: null, reason: stillUp ? 'ending' : 'over' }
 }
 
 /** One sample of a night's chart: the object's altitude and the Sun's, at an instant. */

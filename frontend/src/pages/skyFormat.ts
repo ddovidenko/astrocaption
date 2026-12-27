@@ -79,6 +79,7 @@ export function reasonLine(reason: NoWindowReason, rule: Rule): string {
     'no-darkness': 'the sky does not get dark',
     'too-low': `it stays below ${rule.minAltitude}°`,
     'too-short': `above ${rule.minAltitude}° for less than ${rule.minMinutes} min`,
+    ending: `less than ${rule.minMinutes} min above ${rule.minAltitude}° is left`,
     over: `its time above ${rule.minAltitude}° has passed`,
   }
   return `Does not qualify tonight: ${why[reason]}.`

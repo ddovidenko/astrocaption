@@ -124,6 +124,32 @@ describe('AltitudeChart (#444)', () => {
     expect(show().querySelectorAll('.hour-tick')).toHaveLength(xs.length)
   })
 
+  it('labels whole hours where the clock is 45 minutes off the hour from UTC', () => {
+    const zone = process.env.TZ
+    process.env.TZ = 'Asia/Kathmandu' // UTC+5:45
+    try {
+      const labels = [...show().querySelectorAll('.hour-label')].map((t) => t.textContent!)
+      expect(labels.length).toBeGreaterThanOrEqual(4)
+      expect(labels.every((label) => /^\d{1,2}:00(\s?[AP]M)?$/.test(label))).toBe(true)
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+
+  it.each([
+    ['an hour of darkness', 60],
+    ['a few minutes of darkness', 6],
+  ])('a short night still has an hour a phone will show: %s', (_name, minutes) => {
+    // High summer at 49° N: the chart is the dark stretch and an hour either side.
+    const start = new Date('2026-06-21T23:20:00Z')
+    const short = { start, end: new Date(start.getTime() + minutes * 60_000) }
+    const labels = [...show({ points: nightCurve(M42.ra, M42.dec, zurich, short), window: null, now: start }).querySelectorAll('.hour-label')]
+    expect(labels.length).toBeGreaterThanOrEqual(1)
+    expect(labels.some((t) => !t.classList.contains('minor'))).toBe(true)
+    expect(labels[0]!.classList.contains('minor')).toBe(false)
+  })
+
   it('marks every other hour as one a narrow window can leave out', () => {
     const labels = [...show().querySelectorAll('.hour-label')]
     const minor = labels.map((t) => t.classList.contains('minor'))
