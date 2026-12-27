@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { OBSERVER_LIMITS } from './configForm'
 
 /** The panel's part of the config form, as the page holds it: all as typed. */
@@ -17,12 +17,19 @@ const REFUSED = 'Location access was refused. Enter the coordinates by hand.'
 const FAILED = 'Could not get a location. Enter the coordinates by hand.'
 /** GeolocationPositionError.PERMISSION_DENIED. */
 const PERMISSION_DENIED = 1
+/** How long the button waits for the device. The browser's own timeout does not run while its
+ *  permission question is open, and a question dismissed unanswered is never answered at all. */
+export const LOCATE_GIVE_UP_MS = 20_000
 
 /** The config page's Observing site panel (#444, SPEC § 5.6). The four values are the page's:
  *  they are saved by its one Save. A site is both coordinates or neither, so each is required
  *  once the other is typed, and the page's own check stops a half-entered one. The device's
  *  location is rounded to two decimals, about a kilometre: enough for the sky, and no more of
- *  the owner's address than that is kept. */
+ *  the owner's address than that is kept.
+ *
+ *  Nothing here is ever `disabled`: the fields stay as the page's others do during a save, and
+ *  a button that cannot be used is `aria-disabled` and does nothing, so the browser never takes
+ *  the focus from a control that was just pressed (#389). */
 export default function ObservingSitePanel({
   values,
   onChange,
@@ -34,26 +41,38 @@ export default function ObservingSitePanel({
 }) {
   const [locating, setLocating] = useState(false)
   const [message, setMessage] = useState('')
+  const giveUp = useRef<number | undefined>(undefined)
   const noSite = values.latitude.trim() === '' && values.longitude.trim() === ''
+  useEffect(() => () => window.clearTimeout(giveUp.current), [])
 
   const locate = () => {
-    const geolocation = navigator.geolocation
+    if (busy || locating) return
+    // On a page not served securely a browser refuses without asking anyone; say what is true.
+    const geolocation = window.isSecureContext === false ? undefined : navigator.geolocation
     if (!geolocation) {
       setMessage(NO_GEOLOCATION)
       return
     }
+    const done = () => {
+      window.clearTimeout(giveUp.current)
+      setLocating(false)
+    }
     setLocating(true)
     setMessage('')
+    giveUp.current = window.setTimeout(() => {
+      setLocating(false)
+      setMessage(FAILED)
+    }, LOCATE_GIVE_UP_MS)
     geolocation.getCurrentPosition(
       ({ coords }) => {
-        setLocating(false)
+        done()
         // Through a number, so a west or south value that rounds to nothing reads "0.00", not "-0.00".
         const rounded = (degrees: number) => (Math.round(degrees * 100) / 100 + 0).toFixed(2)
         onChange('latitude', rounded(coords.latitude))
         onChange('longitude', rounded(coords.longitude))
       },
       (error) => {
-        setLocating(false)
+        done()
         setMessage(error.code === PERMISSION_DENIED ? REFUSED : FAILED)
       },
       { timeout: 10_000, maximumAge: 600_000 },
@@ -73,7 +92,6 @@ export default function ObservingSitePanel({
             max={OBSERVER_LIMITS.latitude[1]}
             step="any"
             required={!noSite}
-            disabled={busy}
             value={values.latitude}
             onChange={(e) => onChange('latitude', e.target.value)}
           />
@@ -87,7 +105,6 @@ export default function ObservingSitePanel({
             max={OBSERVER_LIMITS.longitude[1]}
             step="any"
             required={!noSite}
-            disabled={busy}
             value={values.longitude}
             onChange={(e) => onChange('longitude', e.target.value)}
           />
@@ -95,14 +112,15 @@ export default function ObservingSitePanel({
         </label>
       </div>
       <div className="actions">
-        <button type="button" className="secondary" disabled={busy || locating} onClick={locate}>
+        <button type="button" className="secondary" aria-disabled={busy || locating} onClick={locate}>
           {locating ? 'Locating…' : "Use this device's location"}
         </button>
         <button
           type="button"
           className="secondary"
-          disabled={busy || noSite}
+          aria-disabled={busy || noSite}
           onClick={() => {
+            if (busy || noSite) return
             onChange('latitude', '')
             onChange('longitude', '')
           }}
@@ -123,7 +141,6 @@ export default function ObservingSitePanel({
             min={OBSERVER_LIMITS.altitude[0]}
             max={OBSERVER_LIMITS.altitude[1]}
             step="1"
-            disabled={busy}
             value={values.minAltitude}
             onChange={(e) => onChange('minAltitude', e.target.value)}
           />
@@ -137,7 +154,6 @@ export default function ObservingSitePanel({
             min={OBSERVER_LIMITS.minutes[0]}
             max={OBSERVER_LIMITS.minutes[1]}
             step="1"
-            disabled={busy}
             value={values.minMinutes}
             onChange={(e) => onChange('minMinutes', e.target.value)}
           />

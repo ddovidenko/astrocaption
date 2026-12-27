@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import ObservingSitePanel, { type SiteValues } from './ObservingSitePanel'
+import ObservingSitePanel, { LOCATE_GIVE_UP_MS, type SiteValues } from './ObservingSitePanel'
 
 const blank: SiteValues = { latitude: '', longitude: '', minAltitude: '30', minMinutes: '30' }
 
@@ -96,7 +96,7 @@ describe('ObservingSitePanel (#444)', () => {
     const { locate, onChange } = mount()
     fireEvent.click(locate)
     expect(locate.textContent).toBe('Locating…')
-    expect(locate.disabled).toBe(true)
+    expect(locate.getAttribute('aria-disabled')).toBe('true')
     answer({ coords: { latitude: 1, longitude: 2 } })
     expect(onChange).toHaveBeenCalledTimes(2)
   })
@@ -115,7 +115,7 @@ describe('ObservingSitePanel (#444)', () => {
     fireEvent.click(locate)
     expect(message()).toBe('Location access was refused. Enter the coordinates by hand.')
     expect(onChange).not.toHaveBeenCalled()
-    expect(locate.disabled).toBe(false)
+    expect(locate.getAttribute('aria-disabled')).toBe('false')
   })
 
   it('says so and changes nothing on any other failure', () => {
@@ -147,11 +147,11 @@ describe('ObservingSitePanel (#444)', () => {
     expect([zero.latitude.required, zero.longitude.required]).toEqual([true, true])
   })
 
-  it('Clear blanks both coordinates and is disabled when both are blank', () => {
-    expect(mount().clear.disabled).toBe(true)
+  it('Clear blanks both coordinates and is unavailable when both are blank', () => {
+    expect(mount().clear.getAttribute('aria-disabled')).toBe('true')
     cleanup()
     const { clear, onChange } = mount({ latitude: '0', longitude: '' })
-    expect(clear.disabled).toBe(false)
+    expect(clear.getAttribute('aria-disabled')).toBe('false')
     fireEvent.click(clear)
     expect(onChange.mock.calls).toEqual([
       ['latitude', ''],
@@ -159,8 +159,70 @@ describe('ObservingSitePanel (#444)', () => {
     ])
   })
 
-  it('disables every control while busy', () => {
-    const { latitude, longitude, altitude, minutes, locate, clear } = mount({ latitude: '1', longitude: '2' }, true)
-    expect([latitude, longitude, altitude, minutes, locate, clear].map((control) => control.disabled)).toEqual(Array(6).fill(true))
+  it('never disables a control, so the focus stays where it is (#389)', () => {
+    const busy = mount({ latitude: '1', longitude: '2' }, true)
+    const all = [busy.latitude, busy.longitude, busy.altitude, busy.minutes, busy.locate, busy.clear]
+    expect(all.map((control) => control.disabled)).toEqual(Array(6).fill(false))
+    expect([busy.locate, busy.clear].map((button) => button.getAttribute('aria-disabled'))).toEqual(['true', 'true'])
+  })
+
+  it('the buttons do nothing while a save runs', () => {
+    const asked = stubGeolocation((ok) => ok({ coords: { latitude: 1, longitude: 2 } }))
+    const { locate, clear, onChange } = mount({ latitude: '1', longitude: '2' }, true)
+    fireEvent.click(locate)
+    fireEvent.click(clear)
+    expect(asked).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('Clear keeps the focus once there is nothing left to clear', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<ObservingSitePanel values={{ ...blank, latitude: '1', longitude: '2' }} onChange={onChange} busy={false} />)
+    const clear = screen.getByRole('button', { name: 'Clear' }) as HTMLButtonElement
+    clear.focus()
+    fireEvent.click(clear)
+    rerender(<ObservingSitePanel values={blank} onChange={onChange} busy={false} />)
+    expect(document.activeElement).toBe(clear)
+    expect(clear.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(clear)
+    expect(onChange).toHaveBeenCalledTimes(2) // the first press's two; the second press did nothing
+  })
+
+  it('the location button keeps the focus while it waits, and one press asks once', () => {
+    const asked = stubGeolocation(() => {})
+    const { locate } = mount()
+    locate.focus()
+    fireEvent.click(locate)
+    fireEvent.click(locate)
+    expect(document.activeElement).toBe(locate)
+    expect(locate.getAttribute('aria-disabled')).toBe('true')
+    expect(asked).toHaveBeenCalledOnce()
+  })
+
+  it('gives up on a device that never answers, and can be asked again', () => {
+    vi.useFakeTimers()
+    try {
+      const asked = stubGeolocation(() => {})
+      const { locate, onChange } = mount()
+      fireEvent.click(locate)
+      act(() => void vi.advanceTimersByTime(LOCATE_GIVE_UP_MS))
+      expect(message()).toBe('Could not get a location. Enter the coordinates by hand.')
+      expect(locate.textContent).toBe("Use this device's location")
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.click(locate)
+      expect(asked).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not ask on a page that is not served securely, where a browser refuses without asking', () => {
+    const asked = stubGeolocation((_ok, fail) => fail({ code: 1 }))
+    vi.stubGlobal('isSecureContext', false)
+    const { locate, onChange } = mount()
+    fireEvent.click(locate)
+    expect(asked).not.toHaveBeenCalled()
+    expect(message()).toBe('This browser does not offer a location here.')
+    expect(onChange).not.toHaveBeenCalled()
   })
 })

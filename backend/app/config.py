@@ -477,8 +477,9 @@ def _watermark_size(cfg: Mapping[str, object]) -> str:
 def _coordinate(raw: object, limit: float) -> float | None:
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
         return None
-    value = float(raw)
-    return value if math.isfinite(value) and -limit <= value <= limit else None
+    # Compared before it is converted: a whole number too large for a float must read as out
+    # of range, not stop the app from starting. A NaN fails the comparison too.
+    return float(raw) if -limit <= raw <= limit else None
 
 
 def _observer_site(cfg: Mapping[str, object]) -> tuple[float | None, float | None]:

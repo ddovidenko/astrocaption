@@ -105,13 +105,17 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   }
   if (form.showVersion !== config.show_version) body.show_version = form.showVersion
   // A coordinate is a number or, blank, none: 0 is a place. Compared as numbers, so "0.00"
-  // over a saved 0 is no change. One blank beside one filled goes as it is, for the server to
-  // refuse in its own words (the page's fields stop it first).
+  // over a saved 0 is no change. The site goes whole when either differs: one coordinate over
+  // a site another tab has changed since would save a place nobody entered. One blank beside
+  // one filled goes as it is, for the server to refuse in its own words (the page's fields
+  // stop it first).
   const coordinate = (typed: string) => (typed.trim() === '' ? null : Number(typed))
   const latitude = coordinate(form.siteLatitude)
-  if (latitude !== config.observer_latitude) body.observer_latitude = latitude
   const longitude = coordinate(form.siteLongitude)
-  if (longitude !== config.observer_longitude) body.observer_longitude = longitude
+  if (latitude !== config.observer_latitude || longitude !== config.observer_longitude) {
+    body.observer_latitude = latitude
+    body.observer_longitude = longitude
+  }
   const altitude = form.siteMinAltitude.trim()
   if (altitude !== '' && Number(altitude) !== config.observer_min_altitude) body.observer_min_altitude = Number(altitude)
   const minutes = form.siteMinMinutes.trim()

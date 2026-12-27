@@ -221,8 +221,9 @@ describe('config form helpers', () => {
         expect(buildUpdate(typed, set)).toEqual({})
       })
 
-      it('sends only the coordinate that changed', () => {
-        expect(buildUpdate({ ...typed, siteLongitude: '9' }, set)).toEqual({ observer_longitude: 9 })
+      it('sends the site whole when either coordinate changed, so a save never mixes two places', () => {
+        expect(buildUpdate({ ...typed, siteLongitude: '9' }, set)).toEqual({ observer_latitude: 47.37, observer_longitude: 9 })
+        expect(buildUpdate({ ...typed, siteLatitude: '-1' }, set)).toEqual({ observer_latitude: -1, observer_longitude: 8.54 })
       })
 
       it('clears a saved site when both fields are blank, and says nothing when none is saved', () => {
@@ -234,7 +235,7 @@ describe('config form helpers', () => {
       })
 
       it('sends one blank coordinate as null, for the server to refuse', () => {
-        expect(buildUpdate({ ...typed, siteLatitude: '' }, set)).toEqual({ observer_latitude: null })
+        expect(buildUpdate({ ...typed, siteLatitude: '' }, set)).toEqual({ observer_latitude: null, observer_longitude: 8.54 })
       })
 
       it('reads a blank rule field as unchanged', () => {

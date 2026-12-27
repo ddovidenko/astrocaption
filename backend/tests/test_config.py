@@ -978,6 +978,7 @@ def test_a_site_on_the_equator_at_greenwich_is_set(tmp_path: Path) -> None:
         {"observer_latitude": True, "observer_longitude": 8.5},
         {"observer_latitude": 90.5, "observer_longitude": 8.5},  # out of range
         {"observer_latitude": 47.1, "observer_longitude": -180.5},
+        {"observer_latitude": 10**400, "observer_longitude": 8.5},  # too big to be a float
     ],
 )
 def test_a_site_that_is_not_two_good_numbers_is_unset(

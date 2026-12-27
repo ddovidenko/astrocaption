@@ -1236,8 +1236,11 @@ Owner (cookie session):
   browser, rounded to two decimals (about a kilometre), as an unsaved change; it says
   `This browser does not offer a location here.`, `Location access was refused. Enter the
   coordinates by hand.` or `Could not get a location. Enter the coordinates by hand.` beside
-  the buttons when it cannot, and changes nothing. **Clear** empties both coordinates; saved,
-  that is no site.
+  the buttons when it cannot, and changes nothing. The first is also what a page not served
+  over HTTPS says (a browser refuses there without asking), and the last what a device that
+  has not answered in 20 s gets. **Clear** empties both coordinates; saved, that is no site.
+  A save sends the site whole when either coordinate changed. No control of the panel is ever
+  `disabled`: a button that cannot be used is `aria-disabled` and does nothing (#389).
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is

@@ -165,8 +165,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 /* The Observing site panel (#444): a line of help under the heading, then the coordinates, their
    two buttons, and the rule a .row2 below them at the panel's usual gap. */
 .panel-lead { margin: 0 0 1rem; }
-.actions + .row2 { margin-top: 1.1rem; }
-.site-message:empty { display: none; }
+.site-rule { margin-top: 1.1rem; }
 /* The Watermark panel (config page, #303): text and corner side by side, the address button
    under the text, and the server's sample of the mark below. */
 .watermark-text { margin-top: 1.1rem; }
