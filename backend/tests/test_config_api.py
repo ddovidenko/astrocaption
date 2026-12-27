@@ -1106,7 +1106,15 @@ def test_observer_values_out_of_range_or_of_the_wrong_kind_are_refused(
 
 
 def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    with owner_client(tmp_path, monkeypatch) as client:
+    # A built page of the test's own: a checkout with no frontend build (CI) serves no pages.
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text(
+        "<!doctype html><html><head><title>AstroCaption</title></head>"
+        '<body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
+    with owner_client(tmp_path, monkeypatch, ASTROCAPTION_STATIC_DIR=str(static)) as client:
         site = {"observer_latitude": 47.1234, "observer_longitude": 8.5678}
         assert client.put("/api/config", json=site).status_code == 200
         assert client.get("/api/config").json()["observer_latitude"] == 47.1234
