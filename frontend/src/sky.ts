@@ -207,13 +207,16 @@ export function longestWindow(ra: number, dec: number, site: Site, minAltitude: 
   }
 }
 
-/** The window in what is left of `night` at `now` (all of it before it begins, from now on once
- *  it has), when that window is at least the rule's minimum time; null otherwise. */
+/** What is left of `night` at `now`: all of it before it begins, from now on once it has. */
+const restOf = (night: Night, now: Date) => new Date(Math.max(night.start.getTime(), now.getTime()))
+/** Whether a stretch lasts at least the rule's minimum time. */
+const longEnough = (found: SkyWindow, rule: Rule) => found.end.getTime() - found.start.getTime() >= rule.minMinutes * MINUTE
+
+/** The window in what is left of `night` at `now`, when that window is at least the rule's
+ *  minimum time; null otherwise. */
 export function windowTonight(ra: number, dec: number, site: Site, rule: Rule, night: Night, now: Date): SkyWindow | null {
-  const from = new Date(Math.max(night.start.getTime(), now.getTime()))
-  const found = longestWindow(ra, dec, site, rule.minAltitude, from, night.end)
-  if (found === null || found.end.getTime() - found.start.getTime() < rule.minMinutes * MINUTE) return null
-  return found
+  const found = longestWindow(ra, dec, site, rule.minAltitude, restOf(night, now), night.end)
+  return found !== null && longEnough(found, rule) ? found : null
 }
 
 /** January first: whether a J2000 position meets the rule on each month's night, the whole
@@ -239,14 +242,12 @@ export type Verdict = { window: SkyWindow; reason: null } | { window: null; reas
  *  some point but no longer for long enough (`ending`); or it is not high enough again (`over`). */
 export function verdictTonight(ra: number, dec: number, site: Site, rule: Rule, night: Night | null, now: Date): Verdict {
   if (night === null) return { window: null, reason: 'no-darkness' }
-  const left = windowTonight(ra, dec, site, rule, night, now)
-  if (left !== null) return { window: left, reason: null }
+  const left = longestWindow(ra, dec, site, rule.minAltitude, restOf(night, now), night.end)
+  if (left !== null && longEnough(left, rule)) return { window: left, reason: null }
   const whole = longestWindow(ra, dec, site, rule.minAltitude, night.start, night.end)
   if (whole === null) return { window: null, reason: 'too-low' }
-  if (whole.end.getTime() - whole.start.getTime() < rule.minMinutes * MINUTE) return { window: null, reason: 'too-short' }
-  const from = new Date(Math.max(night.start.getTime(), now.getTime()))
-  const stillUp = longestWindow(ra, dec, site, rule.minAltitude, from, night.end) !== null
-  return { window: null, reason: stillUp ? 'ending' : 'over' }
+  if (!longEnough(whole, rule)) return { window: null, reason: 'too-short' }
+  return { window: null, reason: left !== null ? 'ending' : 'over' }
 }
 
 /** One sample of a night's chart: the object's altitude and the Sun's, at an instant. */

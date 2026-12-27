@@ -106,11 +106,11 @@ export default function SkyDialog({
         <p className="sky-now">{nowLine(where)}</p>
         {verdict.window ? (
           <>
-            <p className="sky-window">{windowLine(verdict.window, now)}</p>
+            <p className="sky-window">{summary}</p>
             <p className="sky-path">{pathLine(verdict.window)}</p>
           </>
         ) : (
-          <p className="sky-reason">{reasonLine(verdict.reason, rule)}</p>
+          <p className="sky-reason">{summary}</p>
         )}
         <p className="sky-best">{monthsLabel(months)}</p>
         <div className="actions">

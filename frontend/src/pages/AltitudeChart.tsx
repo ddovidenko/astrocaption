@@ -9,8 +9,9 @@ const RIGHT = 590
 const TOP = 12
 const BOTTOM = 212
 const HOUR = 60 * 60_000
-/** Half the room an hour's label takes ("12:00 AM"), so none is written off the picture. */
-const HOUR_LABEL_HALF = 26
+/** Half the room an hour's label takes ("12:00 AM") in the larger type a phone gets, so none
+ *  is written off the picture at either size. */
+const HOUR_LABEL_HALF = 40
 
 /** What the Sun is doing at a sample, for the chart's background. */
 function skyKind(sun: number): 'sky-day' | 'sky-twilight' | 'sky-night' {
@@ -51,11 +52,8 @@ export default function AltitudeChart({
     const kind = skyKind(point.sun)
     const at = point.at.getTime()
     const open = bands.at(-1)
-    if (open && open.kind === kind) open.to = at
-    else {
-      if (open) open.to = at
-      bands.push({ kind, from: at, to: at })
-    }
+    if (open) open.to = at
+    if (open?.kind !== kind) bands.push({ kind, from: at, to: at })
   }
 
   // The curve where the object is above the horizon, in as many pieces as that takes.
@@ -94,7 +92,7 @@ export default function AltitudeChart({
   if (nowOnChart) {
     const after = points.findIndex((p) => p.at.getTime() >= nowMs)
     const b = points[after]!
-    const a = points[Math.max(after - 1, 0)]!
+    const a = points[after - 1] ?? b
     const span = b.at.getTime() - a.at.getTime()
     nowAltitude = span > 0 ? a.altitude + ((nowMs - a.at.getTime()) / span) * (b.altitude - a.altitude) : b.altitude
   }

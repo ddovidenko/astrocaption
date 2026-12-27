@@ -117,9 +117,10 @@ describe('AltitudeChart (#444)', () => {
   })
 
   it('writes no hour so near an edge that it would be cut off', () => {
-    // The night's chart ends an hour after dawn; an hour label is some 50 units wide, centred.
+    // An hour label is centred on its hour and, in a phone's larger type, some 80 units wide
+    // ("12:00 AM"): none may start within half of that of either end of the picture.
     const xs = [...show().querySelectorAll('.hour-label')].map((t) => Number(t.getAttribute('x')))
-    expect(xs.every((x) => x >= 40 + 26 && x <= 590 - 26)).toBe(true)
+    expect(xs.every((x) => x >= 40 && x <= 600 - 40)).toBe(true)
     // Every one that is written has its tick, and no tick stands without its hour.
     expect(show().querySelectorAll('.hour-tick')).toHaveLength(xs.length)
   })
@@ -131,6 +132,23 @@ describe('AltitudeChart (#444)', () => {
       const labels = [...show().querySelectorAll('.hour-label')].map((t) => t.textContent!)
       expect(labels.length).toBeGreaterThanOrEqual(4)
       expect(labels.every((label) => /^\d{1,2}:00(\s?[AP]M)?$/.test(label))).toBe(true)
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+
+  it("leaves out an hour whose label a phone's larger type would cut off", () => {
+    const zone = process.env.TZ
+    process.env.TZ = 'UTC'
+    try {
+      // The chart runs 20:26 to 04:26: 04:00 is 26 minutes, some 30 units, from its right end.
+      const night = { start: new Date('2026-12-27T21:26:00Z'), end: new Date('2026-12-28T03:26:00Z') }
+      const svg = show({ points: nightCurve(M42.ra, M42.dec, zurich, night), window: null })
+      const labels = [...svg.querySelectorAll('.hour-label')]
+      expect(labels).toHaveLength(3) // ten, midnight and two, in whatever habit the locale has
+      expect(labels.some((t) => /^0?4:00/.test(t.textContent!))).toBe(false)
+      expect(labels.every((t) => Number(t.getAttribute('x')) <= 590 - 40)).toBe(true)
     } finally {
       if (zone === undefined) delete process.env.TZ
       else process.env.TZ = zone
