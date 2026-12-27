@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import vectors from '../../tests/fixtures/sky/vectors.json'
-import { horizontal, precess, sunAltitude } from './sky'
+import {
+  compass16,
+  goodMonths,
+  horizontal,
+  longestWindow,
+  neverFromHere,
+  nightOfMonth,
+  precess,
+  sunAltitude,
+  tonight,
+  windowTonight,
+  type Night,
+} from './sky'
 
 const rad = (deg: number) => (deg * Math.PI) / 180
 /** A difference of two directions, folded into −180…180. */
@@ -72,5 +84,210 @@ describe('precess', () => {
     expect(got.ra).toBeGreaterThanOrEqual(0)
     expect(got.ra).toBeLessThan(360)
     expect(got.ra).toBeLessThan(1) // carried past 360
+  })
+})
+
+const minutesApart = (a: Date, b: string | Date) => Math.abs(a.getTime() - new Date(b).getTime()) / 60_000
+const minutes = (n: number) => n * 60_000
+const zurich = { latitude: 47.37, longitude: 8.54 }
+const sydney = { latitude: -33.87, longitude: 151.21 }
+const tromso = { latitude: 69.65, longitude: 18.96 }
+const M42 = { ra: 83.8187, dec: -5.3897 }
+const M8 = { ra: 270.922, dec: -24.3802 }
+const M81 = { ra: 148.8882, dec: 69.0653 }
+const M13 = { ra: 250.4235, dec: 36.4613 }
+const OMEGA_CEN_DEC = -47.4769
+/** The fixture's night at a site for the 2026-12-27 instant, and an object's window in it. */
+const december = (site: string): Night => {
+  const row = vectors.nights.find((n) => n.site_name === site && n.now === '2026-12-27T21:00:00Z')!
+  return { start: new Date(row.start!), end: new Date(row.end!) }
+}
+const reference = (site: string, name: string) =>
+  vectors.crossings.find((c) => c.site_name === site && c.name === name && c.from === vectors.nights.find((n) => n.site_name === site && n.now === '2026-12-27T21:00:00Z')!.start)!
+
+describe('nights against astropy', () => {
+  it.each(vectors.nights)('the night at $site_name for $now', (v) => {
+    const got = tonight(v.site, new Date(v.now))
+    if (v.start === null || v.end === null) {
+      expect(got).toBeNull()
+      return
+    }
+    expect(minutesApart(got!.start, v.start)).toBeLessThan(3)
+    expect(minutesApart(got!.end, v.end)).toBeLessThan(3)
+  })
+
+  it('no dark stretch: nothing qualifies and nothing throws', () => {
+    expect(tonight(tromso, new Date('2026-06-21T22:30:00Z'))).toBeNull()
+    expect(nightOfMonth(tromso, 2026, 5)).toBeNull()
+    const nights = Array.from({ length: 12 }, (_, m) => nightOfMonth(tromso, 2026, m))
+    expect(goodMonths(M81.ra, M81.dec, tromso, { minAltitude: 30, minMinutes: 30 }, nights)[5]).toBe(false)
+  })
+
+  it('dark all day is capped', () => {
+    const night = tonight({ latitude: 85, longitude: 0 }, new Date('2026-12-27T21:00:00Z'))!
+    expect(night).not.toBeNull()
+    expect(night.end.getTime() - night.start.getTime()).toBeLessThanOrEqual(minutes(48 * 60))
+    expect(night.start.getTime()).toBeLessThan(new Date('2026-12-27T21:00:00Z').getTime())
+  })
+
+  it("a month's night begins on the evening of its 15th at the site", () => {
+    const night = nightOfMonth(sydney, 2026, 11)!
+    // Dusk in Sydney on 15 December is about 10:45 UTC the same day (21:45 local).
+    expect(night.start.toISOString().slice(0, 10)).toBe('2026-12-15')
+    expect(night.start.getUTCHours()).toBeGreaterThanOrEqual(10)
+    expect(night.start.getUTCHours()).toBeLessThanOrEqual(11)
+    const far = nightOfMonth({ latitude: 47.61, longitude: -122.33 }, 2026, 11)!
+    expect(far.start.toISOString().slice(0, 10)).toBe('2026-12-16') // 18:00 on the 15th in Seattle is the 16th in UTC
+  })
+})
+
+describe('windows against astropy', () => {
+  it.each(vectors.crossings)('$name above $min_altitude° from $site_name, night from $from', (v) => {
+    const got = longestWindow(v.ra, v.dec, v.site, v.min_altitude, new Date(v.from), new Date(v.to))
+    if (v.start === null || v.end === null || v.peak === null) {
+      expect(got).toBeNull()
+      return
+    }
+    expect(minutesApart(got!.start, v.start)).toBeLessThan(3)
+    expect(minutesApart(got!.end, v.end)).toBeLessThan(3)
+    expect(Math.abs(got!.peak - v.peak)).toBeLessThanOrEqual(1)
+    expect(Number.isInteger(got!.peak)).toBe(true)
+    // One to three compass points, no two neighbours the same.
+    expect(got!.path.length).toBeGreaterThanOrEqual(1)
+    expect(got!.path.length).toBeLessThanOrEqual(3)
+    expect(got!.path.every((point, i) => i === 0 || point !== got!.path[i - 1])).toBe(true)
+  })
+
+  it('an empty or backwards span has no window', () => {
+    const at = new Date('2026-12-27T21:00:00Z')
+    expect(longestWindow(M42.ra, M42.dec, zurich, 30, at, at)).toBeNull()
+    expect(longestWindow(M42.ra, M42.dec, zurich, 30, at, new Date(at.getTime() - 1))).toBeNull()
+  })
+})
+
+describe('compass16', () => {
+  it('names sixteen points, each 22.5° wide and centred on its direction', () => {
+    expect([0, 11.24, 11.26, 90, 180, 191.25, 348.74, 348.76, 359.9].map(compass16)).toEqual(['N', 'N', 'NNE', 'E', 'S', 'SSW', 'NNW', 'N', 'N'])
+  })
+})
+
+describe('neverFromHere', () => {
+  it('compares the highest the object can get with the minimum', () => {
+    expect(neverFromHere(OMEGA_CEN_DEC, zurich, 30)).toBe(true)
+    expect(neverFromHere(M42.dec, zurich, 30)).toBe(false) // it reaches 37°
+    expect(neverFromHere(M42.dec, zurich, 40)).toBe(true)
+    expect(neverFromHere(OMEGA_CEN_DEC, sydney, 70)).toBe(false) // 76° there
+    expect(neverFromHere(89, sydney, 0)).toBe(true) // never rises
+  })
+})
+
+describe('the path', () => {
+  it('from the north runs east, south, west', () => {
+    const night = december('Zurich')
+    const { path } = longestWindow(M42.ra, M42.dec, zurich, 30, night.start, night.end)!
+    expect(path).toHaveLength(3)
+    expect(['ESE', 'SE', 'SSE']).toContain(path[0])
+    expect(path[1]).toBe('S')
+    expect(['SSW', 'SW', 'WSW']).toContain(path[2])
+  })
+
+  it('from Sydney runs through north', () => {
+    const night = december('Sydney')
+    const { path } = longestWindow(M42.ra, M42.dec, sydney, 30, night.start, night.end)!
+    expect(path).toContain('N')
+    expect(path.some((point) => point.includes('S'))).toBe(false)
+  })
+
+  it('merges the peak with an end it coincides with', () => {
+    // M 13 from Tromsø is still climbing when the night ends: the peak is the end.
+    const night = december('Tromso')
+    const { path } = longestWindow(M13.ra, M13.dec, tromso, 30, night.start, night.end)!
+    expect(path.length).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('what is left of tonight', () => {
+  const night = december('Zurich')
+  const whole = reference('Zurich', 'M 42') // 20:27:20 to 00:46:10
+  const rule = { minAltitude: 30, minMinutes: 30 }
+  const left = (now: string, r = rule) => windowTonight(M42.ra, M42.dec, zurich, r, night, new Date(now))
+
+  it('before dusk the whole night counts', () => {
+    const got = left('2026-12-27T14:30:00Z')!
+    expect(minutesApart(got.start, whole.start!)).toBeLessThan(3)
+    expect(minutesApart(got.end, whole.end!)).toBeLessThan(3)
+  })
+
+  it('early in the night, before the window, it is the same window', () => {
+    expect(minutesApart(left('2026-12-27T18:00:00Z')!.start, whole.start!)).toBeLessThan(3)
+  })
+
+  it('a window under way starts now', () => {
+    const got = left('2026-12-27T21:27:20Z')!
+    expect(got.start.toISOString()).toBe('2026-12-27T21:27:20.000Z')
+    expect(minutesApart(got.end, whole.end!)).toBeLessThan(3)
+    expect(compass16(horizontal(...Object.values(precess(M42.ra, M42.dec, got.start)) as [number, number], zurich, got.start).azimuth)).toBe(got.path[0])
+  })
+
+  it('one already over is gone', () => {
+    expect(left('2026-12-28T00:50:00Z')).toBeNull()
+  })
+
+  it('what remains must still be long enough', () => {
+    expect(left('2026-12-28T00:26:10Z')).toBeNull() // twenty minutes left, thirty asked
+    expect(left('2026-12-28T00:26:10Z', { minAltitude: 30, minMinutes: 15 })).not.toBeNull()
+  })
+
+  it('after the night has ended there is nothing', () => {
+    expect(left('2026-12-28T05:20:30Z')).toBeNull()
+    expect(left('2026-12-28T09:00:00Z')).toBeNull()
+  })
+
+  it('a window shorter than the rule does not qualify', () => {
+    expect(left('2026-12-27T14:30:00Z', { minAltitude: 30, minMinutes: 300 })).toBeNull() // it is up for 4 h 19 min
+    expect(left('2026-12-27T14:30:00Z', { minAltitude: 30, minMinutes: 250 })).not.toBeNull()
+  })
+})
+
+describe('goodMonths', () => {
+  const rule = { minAltitude: 30, minMinutes: 30 }
+  const nightsOf = (site: typeof zurich) => Array.from({ length: 12 }, (_, m) => nightOfMonth(site, 2026, m))
+
+  it('M 42 from Zurich is a winter object', () => {
+    const good = goodMonths(M42.ra, M42.dec, zurich, rule, nightsOf(zurich))
+    expect(good).toHaveLength(12)
+    expect([good[0], good[1], good[10], good[11]]).toEqual([true, true, true, true])
+    expect([good[4], good[5], good[6], good[7]]).toEqual([false, false, false, false])
+  })
+
+  it('a circumpolar object above the minimum is good in every month that has a night long enough', () => {
+    const nights = nightsOf(tromso)
+    const good = goodMonths(M81.ra, M81.dec, tromso, rule, nights)
+    const longEnough = nights.map((n) => n !== null && n.end.getTime() - n.start.getTime() >= minutes(30))
+    expect(good).toEqual(longEnough)
+    expect(good[11]).toBe(true)
+    expect(good[5]).toBe(false)
+    // And tonight, in December, its window is the whole night.
+    const night = december('Tromso')
+    const all = windowTonight(M81.ra, M81.dec, tromso, rule, night, new Date('2026-12-27T12:00:00Z'))!
+    expect(all.start.getTime()).toBe(night.start.getTime())
+    expect(all.end.getTime()).toBe(night.end.getTime())
+  })
+
+  it('months flip with the hemisphere', () => {
+    // M 8 reaches only 18° from Zurich, so the rule there is 15° for 30 min.
+    const north = goodMonths(M8.ra, M8.dec, zurich, { minAltitude: 15, minMinutes: 30 }, nightsOf(zurich))
+    expect(north.every((lit, m) => !lit || (m >= 4 && m <= 7))).toBe(true)
+    expect(north[5] || north[6]).toBe(true)
+    const south = goodMonths(M8.ra, M8.dec, sydney, rule, nightsOf(sydney))
+    expect([south[5], south[6]]).toEqual([true, true])
+    expect(south[11]).toBe(false)
+  })
+
+  it('is fast enough for a whole catalogue', () => {
+    const nights = nightsOf(zurich)
+    const started = performance.now()
+    for (let i = 0; i < 349; i++) goodMonths((i * 1.03) % 360, -30 + (i % 120), zurich, rule, nights)
+    expect(performance.now() - started).toBeLessThan(1500)
   })
 })
