@@ -65,6 +65,28 @@ def test_sources_are_what_they_were_without_a_watermark_and_name_it_with_one(
     assert export_source(marked(settings, "other"), rec) != export_source(on, rec)
 
 
+def test_stamped_previews_drop_a_comment_an_older_preview_still_holds(
+    settings: Settings,
+) -> None:
+    # As after an upgrade (#441): the previews on disk were made by a release that copied
+    # the upload's JPEG comment into them, and are only ever made at upload.
+    db = Database(settings.db_path)
+    rec = publish_exported(settings, db)
+    on = marked(settings)
+    mark = active_watermark(on)
+    assert mark is not None
+    for old in (on.data_dir / rec.preview_path, render_dir(on, rec.id) / "annotated_preview.jpg"):
+        with Image.open(old) as picture:
+            picture.load()
+        picture.save(old, "JPEG", comment=b"A private note")
+        assert b"A private note" in old.read_bytes()
+
+    make_previews(on, rec, mark)
+
+    for name in ("preview.jpg", "annotated_preview.jpg"):
+        assert b"A private note" not in (previews_dir(on, rec.id) / name).read_bytes(), name
+
+
 def test_stamped_previews_carry_the_mark_and_leave_the_owners_files_alone(
     settings: Settings,
 ) -> None:

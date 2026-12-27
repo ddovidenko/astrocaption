@@ -49,6 +49,21 @@ def test_16bit_greyscale_is_rescaled_not_clipped(tmp_path: Path, fmt: str, suffi
         assert first_band_extrema(s)[1] < 200
 
 
+def test_nothing_made_from_an_upload_carries_its_jpeg_comment(tmp_path: Path) -> None:
+    # #441: Pillow writes the comment a picture was opened with into every JPEG saved from it.
+    src = tmp_path / "original.jpg"
+    Image.new("RGB", (900, 600), "navy").save(src, "JPEG", comment=b"A private note")
+    assert b"A private note" in src.read_bytes()
+    preview, thumb = make_derivatives(src, tmp_path)
+    make_solve_copy(src, tmp_path / "solve.jpg")
+    for made in (preview, thumb, tmp_path / "solve.jpg"):
+        assert b"A private note" not in made.read_bytes(), made.name
+    # The picture handed on for the export holds only pixels; the opened file keeps its own.
+    with Image.open(src) as opened:
+        assert not to_rgb(opened).info
+        assert opened.info["comment"] == b"A private note"
+
+
 def test_probe_rejects_too_many_pixels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     src = write_test_image(tmp_path / "big.png", 200, 100, fmt="PNG")
     monkeypatch.setattr(storage, "MAX_IMAGE_PIXELS", 10_000)

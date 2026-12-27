@@ -24,7 +24,7 @@ from PIL import Image
 
 from .config import Settings
 from .models import ImageRecord
-from .storage import PREVIEW_QUALITY, export_exists, render_dir
+from .storage import NO_COMMENT, PREVIEW_QUALITY, export_exists, render_dir
 from .tiles import (
     JPEG_MAX_SIDE,
     META,
@@ -153,7 +153,12 @@ def make_previews(settings: Settings, rec: ImageRecord, mark: Watermark) -> None
                 picture = opened.convert("RGB")
             stamp(picture, mark, settings.fonts_dir)
             picture.save(
-                tmp / name, "JPEG", quality=PREVIEW_QUALITY, optimize=True, icc_profile=icc
+                tmp / name,
+                "JPEG",
+                quality=PREVIEW_QUALITY,
+                optimize=True,
+                icc_profile=icc,
+                **NO_COMMENT,
             )
         _write_meta(tmp, source)
 
@@ -165,8 +170,7 @@ def save_download(
 ) -> None:
     """Encode ``picture`` as a visitor's full-size download at ``path``. Only the pixels and
     the colour profile go in: nothing else the source file carried (EXIF, comments)."""
-    # An empty comment: Pillow would otherwise write the one the picture was opened with.
-    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY, "comment": b""}
+    save_args: dict[str, object] = {"quality": DOWNLOAD_QUALITY, **NO_COMMENT}
     if icc:
         save_args["icc_profile"] = icc
     if subsampling:

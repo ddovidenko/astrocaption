@@ -125,22 +125,36 @@ def probe_image(path: Path) -> tuple[int, int, str]:
     return width, height, ext
 
 
+#: For every JPEG the app saves (#441): Pillow otherwise writes the comment the picture, or
+#: the file it was resized or cropped from, was opened with. An older preview or export on
+#: disk may still hold its upload's, so a save says so even where the picture should be clean.
+NO_COMMENT: dict[str, bytes] = {"comment": b""}
+
+
 def to_rgb(img: Image.Image) -> Image.Image:
     """8-bit RGB copy of ``img``.
 
     16-bit and floating-point greyscale (mono masters, 16-bit TIFF/PNG exports) are rescaled
     from their full range; a plain ``convert("RGB")`` would clip everything above 255 to white.
+
+    Only the pixels: what else the file carried is not copied along (#441). Pillow would
+    write a JPEG's comment into every JPEG saved from the copy, and so into the previews, the
+    export and the copy sent to the solver. A caller that wants the colour profile reads it
+    from ``img`` itself.
     """
     if img.mode not in HIGH_BIT_MODES:
-        return img.convert("RGB")
-    if img.mode in ("I", "F"):
-        hi = _band_max(img)
-        peak = 65535.0 if img.mode == "I" and hi <= 65535 else max(hi, 1.0)
-        work = img
-    else:  # the I;16 family always spans 0..65535
-        peak = 65535.0
-        work = img.convert("I")
-    return work.point(lambda v: v * (255.0 / peak)).convert("L").convert("RGB")
+        rgb = img.convert("RGB")
+    else:
+        if img.mode in ("I", "F"):
+            hi = _band_max(img)
+            peak = 65535.0 if img.mode == "I" and hi <= 65535 else max(hi, 1.0)
+            work = img
+        else:  # the I;16 family always spans 0..65535
+            peak = 65535.0
+            work = img.convert("I")
+        rgb = work.point(lambda v: v * (255.0 / peak)).convert("L").convert("RGB")
+    rgb.info.clear()  # `rgb` is always a new picture: `img` keeps what it was opened with
+    return rgb
 
 
 def _band_max(img: Image.Image) -> float:
@@ -163,7 +177,9 @@ def write_preview(img: Image.Image, dest: Path, icc: bytes | None) -> None:
         fit_within(img.width, img.height, PREVIEW_MAX_PX), Image.Resampling.LANCZOS
     )
     dest.parent.mkdir(parents=True, exist_ok=True)
-    preview.save(dest, "JPEG", quality=PREVIEW_QUALITY, optimize=True, icc_profile=icc)
+    preview.save(
+        dest, "JPEG", quality=PREVIEW_QUALITY, optimize=True, icc_profile=icc, **NO_COMMENT
+    )
 
 
 def _open_rgb(path: Path, draft_px: int | None = None) -> tuple[Image.Image, bytes | None]:
@@ -194,7 +210,9 @@ def make_derivatives(original: Path, dest_dir: Path) -> tuple[Path, Path]:
             fit_within(preview.width, preview.height, THUMB_MAX_PX), Image.Resampling.LANCZOS
         )
     thumb_path = dest_dir / "thumb.jpg"
-    thumb.save(thumb_path, "JPEG", quality=THUMB_QUALITY, optimize=True, icc_profile=icc)
+    thumb.save(
+        thumb_path, "JPEG", quality=THUMB_QUALITY, optimize=True, icc_profile=icc, **NO_COMMENT
+    )
     return preview_path, thumb_path
 
 
@@ -206,7 +224,7 @@ def make_solve_copy(original: Path, dest: Path) -> float:
     target = fit_within(orig_w, orig_h, SOLVE_MAX_PX)
     if img.size != target:
         img = img.resize(target, Image.Resampling.LANCZOS)
-    img.save(dest, "JPEG", quality=SOLVE_QUALITY, optimize=True)
+    img.save(dest, "JPEG", quality=SOLVE_QUALITY, optimize=True, **NO_COMMENT)
     return orig_w / img.width
 
 

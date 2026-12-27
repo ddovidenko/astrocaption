@@ -32,6 +32,7 @@ from ..models import (
     StyleDefaults,
     WatermarkSample,
 )
+from ..storage import NO_COMMENT
 from ..tile_worker import TileWorker
 from ..watermark import Watermark, active_watermark, draws, stamp, watermark_digest
 from ..worker import SolveWorker
@@ -288,7 +289,7 @@ def _sample(settings: Settings, db: Database, mark: Watermark) -> bytes:
         picture = Image.merge("RGB", (picture, picture, picture.point(lambda v: v + 10)))
     stamp(picture, mark, settings.fonts_dir)
     out = io.BytesIO()
-    picture.save(out, "JPEG", quality=85)
+    picture.save(out, "JPEG", quality=85, **NO_COMMENT)
     return out.getvalue()
 
 
