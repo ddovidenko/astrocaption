@@ -36,6 +36,7 @@ make reset-password-dev   # the same on a make dev checkout
 make placement-vectors   # regenerate tests/fixtures/placement/*.json from the Python placer
 make render-vectors      # regenerate tests/fixtures/render/vectors.json from render.py (text boxes, ascents, leaders, anchors) and frontend/src/editor/probe-strings.json (the editor's load-time measurement check)
 make names-vectors       # regenerate tests/fixtures/names/vectors.json from models.py (name ranking + alias line)
+make sky-vectors         # regenerate tests/fixtures/sky/vectors.json (what frontend/src/sky.ts is pinned against, #444) with astropy, fetched for the run by uv (network); astropy is never a project dependency
 make safari-probe [OUT=path]   # self-contained HTML that measures the contract's strings in any browser (#72); default frontend/dist/safari-probe.html
 make tile-measure IMAGES="a.jpg b.jpg" OUT=dir   # compare tile formats and qualities for the gallery viewer on real images (#303); reads the images, writes a table and crops under OUT
 make names-catalog       # rebuild backend/app/catalog/names.json from OpenNGC (network)

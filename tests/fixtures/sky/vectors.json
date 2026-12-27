@@ -1,0 +1,2816 @@
+{
+ "source": "astropy 8.0.3, AltAz at pressure 0, IERS auto-download off",
+ "generated": "2026-12-27",
+ "positions": [
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 33.0831,
+   "azimuth": 150.7758
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 55.1857,
+   "azimuth": 278.5591
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -56.1024,
+   "azimuth": 301.6002
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 43.508,
+   "azimuth": 29.7111
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -5.6703,
+   "azimuth": 351.3138
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -64.7127,
+   "azimuth": 104.6935
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -47.4475,
+   "azimuth": 348.2249
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 15.8436,
+   "azimuth": 45.0134
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": 16.9595,
+   "azimuth": 165.5763
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 38.0606,
+   "azimuth": 334.0898
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 78.3078,
+   "azimuth": 202.3897
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -16.0012,
+   "azimuth": 214.6017
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -36.8279,
+   "azimuth": 309.8469
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 4.0509,
+   "azimuth": 25.5344
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": 7.4809,
+   "azimuth": 139.2316
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 47.9946,
+   "azimuth": 328.5068
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 68.7712,
+   "azimuth": 112.1211
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -7.2504,
+   "azimuth": 195.9986
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -14.593,
+   "azimuth": 278.0516
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": -1.2064,
+   "azimuth": 359.1357
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -12.2251,
+   "azimuth": 112.8457
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 60.6598,
+   "azimuth": 331.5636
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 44.6693,
+   "azimuth": 80.8757
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -5.578,
+   "azimuth": 171.7839
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -42.6967,
+   "azimuth": 34.7301
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 33.9688,
+   "azimuth": 63.5634
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": 16.2686,
+   "azimuth": 196.7626
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 30.3121,
+   "azimuth": 344.335
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 59.7426,
+   "azimuth": 262.4841
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -31.4127,
+   "azimuth": 232.0695
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 25.8601,
+   "azimuth": 226.7378
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 16.3098,
+   "azimuth": 314.566
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -54.503,
+   "azimuth": 61.21
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 65.5506,
+   "azimuth": 20.779
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 7.1441,
+   "azimuth": 41.4076
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -26.2144,
+   "azimuth": 132.9915
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 36.1335,
+   "azimuth": 193.6213
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 32.7131,
+   "azimuth": 297.5555
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -66.5709,
+   "azimuth": 8.7969
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 56.1649,
+   "azimuth": 31.6098
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -3.178,
+   "azimuth": 19.5284
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -42.6857,
+   "azimuth": 118.6944
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 32.5923,
+   "azimuth": 149.8991
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 55.7955,
+   "azimuth": 277.6906
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -55.4792,
+   "azimuth": 300.8202
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 43.4387,
+   "azimuth": 29.6676
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -5.3352,
+   "azimuth": 350.6264
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -65.3306,
+   "azimuth": 103.8768
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -19.9454,
+   "azimuth": 248.6826
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": -78.1821,
+   "azimuth": 46.942
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": 30.2629,
+   "azimuth": 100.5988
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": -19.9325,
+   "azimuth": 342.1907
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 6.6363,
+   "azimuth": 37.0852
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": 76.2513,
+   "azimuth": 181.3374
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 39.321,
+   "azimuth": 66.169
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 10.4991,
+   "azimuth": 339.1649
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -13.321,
+   "azimuth": 227.9474
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": -38.6798,
+   "azimuth": 25.5226
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -63.9687,
+   "azimuth": 284.7542
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -7.1376,
+   "azimuth": 168.7105
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 15.0658,
+   "azimuth": 86.3389
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 14.6803,
+   "azimuth": 1.8166
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": 7.6464,
+   "azimuth": 245.702
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": -48.6917,
+   "azimuth": 20.1497
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -40.1573,
+   "azimuth": 291.645
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -7.6293,
+   "azimuth": 189.0679
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -14.5844,
+   "azimuth": 106.9232
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 6.8185,
+   "azimuth": 28.0325
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": 36.4338,
+   "azimuth": 262.9666
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": -54.8889,
+   "azimuth": 1.9687
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -13.7006,
+   "azimuth": 304.907
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": 2.7652,
+   "azimuth": 210.8812
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 14.3823,
+   "azimuth": 165.7668
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 48.9022,
+   "azimuth": 258.6578
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -43.0543,
+   "azimuth": 333.4489
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 63.9587,
+   "azimuth": 53.5271
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 16.0577,
+   "azimuth": 359.7135
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -58.0715,
+   "azimuth": 71.907
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -25.7018,
+   "azimuth": 2.7098
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 33.716,
+   "azimuth": 60.82
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -4.0917,
+   "azimuth": 175.6688
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 54.8781,
+   "azimuth": 326.2479
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 55.6546,
+   "azimuth": 203.0397
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -36.2748,
+   "azimuth": 228.9944
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -23.227,
+   "azimuth": 329.7646
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 25.9243,
+   "azimuth": 36.4236
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -7.3062,
+   "azimuth": 148.3209
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 61.8217,
+   "azimuth": 310.5305
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 55.869,
+   "azimuth": 159.3814
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -29.937,
+   "azimuth": 206.0333
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -13.9141,
+   "azimuth": 292.9993
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 21.2769,
+   "azimuth": 7.4467
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -16.4952,
+   "azimuth": 116.0755
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 72.5082,
+   "azimuth": 291.8777
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 47.3236,
+   "azimuth": 113.9503
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -27.2738,
+   "azimuth": 178.6647
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": -21.154,
+   "azimuth": 95.8317
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": 35.9765,
+   "azimuth": 34.9335
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": 25.7934,
+   "azimuth": 242.8105
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": -21.2084,
+   "azimuth": 1.3243
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 6.1408,
+   "azimuth": 306.6761
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-12-27T21:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -25.9819,
+   "azimuth": 214.5935
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 4.9727,
+   "azimuth": 264.6234
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": -44.2673,
+   "azimuth": 337.0221
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -10.9982,
+   "azimuth": 114.9048
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 19.5874,
+   "azimuth": 352.6002
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": 6.7194,
+   "azimuth": 53.2696
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-06-21T22:30:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": 34.6157,
+   "azimuth": 153.5602
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 34.9697,
+   "azimuth": 263.5633
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": -27.6141,
+   "azimuth": 318.1562
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -37.723,
+   "azimuth": 121.6199
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 20.5199,
+   "azimuth": 3.9845
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -17.3785,
+   "azimuth": 51.6199
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2027-03-15T03:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": 17.9084,
+   "azimuth": 140.8303
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "altitude": 70.5759,
+   "azimuth": 254.1893
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "altitude": -1.497,
+   "azimuth": 311.429
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "altitude": -63.0051,
+   "azimuth": 156.2847
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "altitude": 14.1427,
+   "azimuth": 15.6038
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "altitude": -43.0452,
+   "azimuth": 35.9691
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-09-22T12:00:00Z",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "altitude": -6.047,
+   "azimuth": 137.9979
+  }
+ ],
+ "sun": [
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-12-27T21:00:00Z",
+   "altitude": -52.122
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-06-21T22:30:00Z",
+   "altitude": -18.0091
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2027-03-15T03:00:00Z",
+   "altitude": -26.9031
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "at": "2026-09-22T12:00:00Z",
+   "altitude": 41.9676
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-12-27T21:00:00Z",
+   "altitude": 18.2225
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-06-21T22:30:00Z",
+   "altitude": 53.3535
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2027-03-15T03:00:00Z",
+   "altitude": -8.6738
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "at": "2026-09-22T12:00:00Z",
+   "altitude": -19.8643
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-12-27T21:00:00Z",
+   "altitude": 25.4281
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-06-21T22:30:00Z",
+   "altitude": 14.4619
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2027-03-15T03:00:00Z",
+   "altitude": 55.8136
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "at": "2026-09-22T12:00:00Z",
+   "altitude": -47.8949
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-12-27T21:00:00Z",
+   "altitude": -41.076
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-06-21T22:30:00Z",
+   "altitude": 3.1293
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2027-03-15T03:00:00Z",
+   "altitude": -11.6453
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "at": "2026-09-22T12:00:00Z",
+   "altitude": 19.1656
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-12-27T21:00:00Z",
+   "altitude": 30.7838
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-06-21T22:30:00Z",
+   "altitude": 10.4173
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2027-03-15T03:00:00Z",
+   "altitude": -54.1868
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "at": "2026-09-22T12:00:00Z",
+   "altitude": 13.3456
+  }
+ ],
+ "nights": [
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "now": "2026-12-27T21:00:00Z",
+   "start": "2026-12-27T17:33:40Z",
+   "end": "2026-12-28T05:20:30Z"
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "now": "2026-06-21T22:30:00Z",
+   "start": "2026-06-21T22:29:50Z",
+   "end": "2026-06-22T00:25:40Z"
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "now": "2027-03-15T03:00:00Z",
+   "start": "2027-03-14T19:12:10Z",
+   "end": "2027-03-15T03:57:00Z"
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "now": "2026-09-22T12:00:00Z",
+   "start": "2026-09-22T19:07:30Z",
+   "end": "2026-09-23T03:30:00Z"
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "now": "2026-12-27T21:00:00Z",
+   "start": "2026-12-28T02:17:00Z",
+   "end": "2026-12-28T14:04:20Z"
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "now": "2026-06-21T22:30:00Z",
+   "start": "2026-06-22T07:19:20Z",
+   "end": "2026-06-22T09:03:20Z"
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "now": "2027-03-15T03:00:00Z",
+   "start": "2027-03-15T03:56:40Z",
+   "end": "2027-03-15T12:39:20Z"
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "now": "2026-09-22T12:00:00Z",
+   "start": "2026-09-22T03:53:00Z",
+   "end": "2026-09-22T12:11:50Z"
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "now": "2026-12-27T21:00:00Z",
+   "start": "2026-12-28T10:52:30Z",
+   "end": "2026-12-28T17:01:00Z"
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "now": "2026-06-21T22:30:00Z",
+   "start": "2026-06-22T08:23:30Z",
+   "end": "2026-06-22T19:30:50Z"
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "now": "2027-03-15T03:00:00Z",
+   "start": "2027-03-15T09:38:00Z",
+   "end": "2027-03-15T18:30:40Z"
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "now": "2026-09-22T12:00:00Z",
+   "start": "2026-09-22T09:14:40Z",
+   "end": "2026-09-22T18:20:40Z"
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "now": "2026-12-27T21:00:00Z",
+   "start": "2026-12-27T16:00:40Z",
+   "end": "2026-12-28T05:29:50Z"
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "now": "2026-06-21T22:30:00Z",
+   "start": null,
+   "end": null
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "now": "2027-03-15T03:00:00Z",
+   "start": "2027-03-15T20:24:10Z",
+   "end": "2027-03-16T01:20:30Z"
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "now": "2026-09-22T12:00:00Z",
+   "start": "2026-09-22T20:48:50Z",
+   "end": "2026-09-23T00:26:00Z"
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "now": "2026-12-27T21:00:00Z",
+   "start": "2026-12-28T00:34:10Z",
+   "end": "2026-12-28T09:56:20Z"
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "now": "2026-06-21T22:30:00Z",
+   "start": "2026-06-22T00:34:20Z",
+   "end": "2026-06-22T09:57:30Z"
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "now": "2027-03-15T03:00:00Z",
+   "start": "2027-03-15T00:35:10Z",
+   "end": "2027-03-15T10:10:40Z"
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "now": "2026-09-22T12:00:00Z",
+   "start": "2026-09-23T00:18:30Z",
+   "end": "2026-09-23T09:54:10Z"
+  }
+ ],
+ "crossings": [
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T17:33:40Z",
+   "to": "2026-12-28T05:20:30Z",
+   "start": "2026-12-27T20:27:20Z",
+   "end": "2026-12-28T00:46:10Z",
+   "peak": 37.258
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T17:33:40Z",
+   "to": "2026-12-28T05:20:30Z",
+   "start": "2026-12-27T17:33:40Z",
+   "end": "2026-12-27T23:38:10Z",
+   "peak": 84.052
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T17:33:40Z",
+   "to": "2026-12-28T05:20:30Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T17:33:40Z",
+   "to": "2026-12-28T05:20:30Z",
+   "start": "2026-12-27T17:38:50Z",
+   "end": "2026-12-28T05:20:30Z",
+   "peak": 68.438
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T17:33:40Z",
+   "to": "2026-12-28T05:20:30Z",
+   "start": "2026-12-28T04:08:40Z",
+   "end": "2026-12-28T05:20:30Z",
+   "peak": 41.644
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T17:33:40Z",
+   "to": "2026-12-28T05:20:30Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-06-21T22:29:50Z",
+   "to": "2026-06-22T00:25:40Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-06-21T22:29:50Z",
+   "to": "2026-06-22T00:25:40Z",
+   "start": "2026-06-22T00:15:20Z",
+   "end": "2026-06-22T00:25:40Z",
+   "peak": 31.545
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-06-21T22:29:50Z",
+   "to": "2026-06-22T00:25:40Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-06-21T22:29:50Z",
+   "to": "2026-06-22T00:25:40Z",
+   "start": "2026-06-21T22:29:50Z",
+   "end": "2026-06-22T00:25:40Z",
+   "peak": 38.073
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-06-21T22:29:50Z",
+   "to": "2026-06-22T00:25:40Z",
+   "start": "2026-06-21T22:29:50Z",
+   "end": "2026-06-22T00:25:40Z",
+   "peak": 78.319
+  },
+  {
+   "site": {
+    "latitude": 47.37,
+    "longitude": 8.54
+   },
+   "site_name": "Zurich",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-06-21T22:29:50Z",
+   "to": "2026-06-22T00:25:40Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T02:17:00Z",
+   "to": "2026-12-28T14:04:20Z",
+   "start": "2026-12-28T05:11:10Z",
+   "end": "2026-12-28T09:26:30Z",
+   "peak": 37.018
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T02:17:00Z",
+   "to": "2026-12-28T14:04:20Z",
+   "start": "2026-12-28T02:17:00Z",
+   "end": "2026-12-28T08:21:00Z",
+   "peak": 83.812
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T02:17:00Z",
+   "to": "2026-12-28T14:04:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T02:17:00Z",
+   "to": "2026-12-28T14:04:20Z",
+   "start": "2026-12-28T02:17:00Z",
+   "end": "2026-12-28T14:04:20Z",
+   "peak": 68.678
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T02:17:00Z",
+   "to": "2026-12-28T14:04:20Z",
+   "start": "2026-12-28T12:50:10Z",
+   "end": "2026-12-28T14:04:20Z",
+   "peak": 41.988
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T02:17:00Z",
+   "to": "2026-12-28T14:04:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T07:19:20Z",
+   "to": "2026-06-22T09:03:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T07:19:20Z",
+   "to": "2026-06-22T09:03:20Z",
+   "start": "2026-06-22T08:56:30Z",
+   "end": "2026-06-22T09:03:20Z",
+   "peak": 31.01
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T07:19:20Z",
+   "to": "2026-06-22T09:03:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T07:19:20Z",
+   "to": "2026-06-22T09:03:20Z",
+   "start": "2026-06-22T07:19:20Z",
+   "end": "2026-06-22T09:03:20Z",
+   "peak": 37.742
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T07:19:20Z",
+   "to": "2026-06-22T09:03:20Z",
+   "start": "2026-06-22T07:19:20Z",
+   "end": "2026-06-22T09:03:20Z",
+   "peak": 77.561
+  },
+  {
+   "site": {
+    "latitude": 47.61,
+    "longitude": -122.33
+   },
+   "site_name": "Seattle",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T07:19:20Z",
+   "to": "2026-06-22T09:03:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T10:52:30Z",
+   "to": "2026-12-28T17:01:00Z",
+   "start": "2026-12-28T10:52:30Z",
+   "end": "2026-12-28T16:51:50Z",
+   "peak": 61.502
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T10:52:30Z",
+   "to": "2026-12-28T17:01:00Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T10:52:30Z",
+   "to": "2026-12-28T17:01:00Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T10:52:30Z",
+   "to": "2026-12-28T17:01:00Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T10:52:30Z",
+   "to": "2026-12-28T17:01:00Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T10:52:30Z",
+   "to": "2026-12-28T17:01:00Z",
+   "start": "2026-12-28T15:31:30Z",
+   "end": "2026-12-28T17:01:00Z",
+   "peak": 44.786
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T08:23:30Z",
+   "to": "2026-06-22T19:30:50Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T08:23:30Z",
+   "to": "2026-06-22T19:30:50Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T08:23:30Z",
+   "to": "2026-06-22T19:30:50Z",
+   "start": "2026-06-22T09:22:00Z",
+   "end": "2026-06-22T18:33:00Z",
+   "peak": 80.509
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T08:23:30Z",
+   "to": "2026-06-22T19:30:50Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T08:23:30Z",
+   "to": "2026-06-22T19:30:50Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -33.87,
+    "longitude": 151.21
+   },
+   "site_name": "Sydney",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T08:23:30Z",
+   "to": "2026-06-22T19:30:50Z",
+   "start": "2026-06-22T08:23:30Z",
+   "end": "2026-06-22T14:44:00Z",
+   "peak": 76.251
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T16:00:40Z",
+   "to": "2026-12-28T05:29:50Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T16:00:40Z",
+   "to": "2026-12-28T05:29:50Z",
+   "start": "2026-12-27T16:00:40Z",
+   "end": "2026-12-28T00:52:10Z",
+   "peak": 61.772
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T16:00:40Z",
+   "to": "2026-12-28T05:29:50Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T16:00:40Z",
+   "to": "2026-12-28T05:29:50Z",
+   "start": "2026-12-27T16:00:40Z",
+   "end": "2026-12-28T05:29:50Z",
+   "peak": 89.282
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T16:00:40Z",
+   "to": "2026-12-28T05:29:50Z",
+   "start": "2026-12-28T02:14:00Z",
+   "end": "2026-12-28T05:29:50Z",
+   "peak": 46.612
+  },
+  {
+   "site": {
+    "latitude": 69.65,
+    "longitude": 18.96
+   },
+   "site_name": "Tromso",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-12-27T16:00:40Z",
+   "to": "2026-12-28T05:29:50Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T00:34:10Z",
+   "to": "2026-12-28T09:56:20Z",
+   "start": "2026-12-28T00:34:10Z",
+   "end": "2026-12-28T08:22:40Z",
+   "peak": 84.808
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T00:34:10Z",
+   "to": "2026-12-28T09:56:20Z",
+   "start": "2026-12-28T00:34:10Z",
+   "end": "2026-12-28T02:43:30Z",
+   "peak": 46.091
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T00:34:10Z",
+   "to": "2026-12-28T09:56:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T00:34:10Z",
+   "to": "2026-12-28T09:56:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T00:34:10Z",
+   "to": "2026-12-28T09:56:20Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-12-28T00:34:10Z",
+   "to": "2026-12-28T09:56:20Z",
+   "start": "2026-12-28T09:25:10Z",
+   "end": "2026-12-28T09:56:20Z",
+   "peak": 33.866
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 42",
+   "ra": 83.8187,
+   "dec": -5.3897,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T00:34:20Z",
+   "to": "2026-06-22T09:57:30Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 31",
+   "ra": 10.6848,
+   "dec": 41.2691,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T00:34:20Z",
+   "to": "2026-06-22T09:57:30Z",
+   "start": "2026-06-22T08:44:00Z",
+   "end": "2026-06-22T09:57:30Z",
+   "peak": 40.573
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 8",
+   "ra": 270.922,
+   "dec": -24.3802,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T00:34:20Z",
+   "to": "2026-06-22T09:57:30Z",
+   "start": "2026-06-22T01:31:00Z",
+   "end": "2026-06-22T09:04:10Z",
+   "peak": 65.801
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 81",
+   "ra": 148.8882,
+   "dec": 69.0653,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T00:34:20Z",
+   "to": "2026-06-22T09:57:30Z",
+   "start": null,
+   "end": null,
+   "peak": null
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "M 13",
+   "ra": 250.4235,
+   "dec": 36.4613,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T00:34:20Z",
+   "to": "2026-06-22T09:57:30Z",
+   "start": "2026-06-22T00:34:20Z",
+   "end": "2026-06-22T07:20:10Z",
+   "peak": 53.409
+  },
+  {
+   "site": {
+    "latitude": -0.18,
+    "longitude": -78.47
+   },
+   "site_name": "Quito",
+   "name": "C 80",
+   "ra": 201.6912,
+   "dec": -47.4769,
+   "min_altitude": 30.0,
+   "from": "2026-06-22T00:34:20Z",
+   "to": "2026-06-22T09:57:30Z",
+   "start": "2026-06-22T00:34:20Z",
+   "end": "2026-06-22T03:30:30Z",
+   "peak": 42.561
+  }
+ ]
+}
