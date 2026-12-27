@@ -27,7 +27,8 @@ what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/is
   within a small tolerance that the test suite enforces.
 - **Share.** Publish an export to the gallery, a read-only page for visitors. Each photo opens in
   a viewer that zooms down to the export's own pixels, with a switch for the labels and
-  Previous/Next between photos (a swipe, on a phone); an optional watermark, in the size and opacity you choose, goes on what visitors see and download.
+  Previous/Next between photos (a swipe, on a phone); an optional watermark, in the size and opacity you choose, goes on what visitors see and download. If you allow it, visitors can also zoom and download the
+  photo without its labels: a fresh copy of its pixels, never your upload itself.
   The editor, the configuration and unpublished images stay behind the owner login.
 - **Explain (optional).** With your own Claude API key, each published photo gets a short AI-written
   overview of what its labels show, with sources, for visitors to read beside the picture and,
