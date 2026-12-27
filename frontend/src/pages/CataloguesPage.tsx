@@ -46,6 +46,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const [loaded, setLoaded] = useState<{ key: CatalogueKey; detail: CatalogueDetail } | null>(null)
   const [detailError, setDetailError] = useState<{ key: CatalogueKey; message: string } | null>(null)
   const [config, setConfig] = useState<ConfigOut | null>(null)
+  const [configFailed, setConfigFailed] = useState(false)
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -54,11 +55,16 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
     api
       .config()
       .then((fresh) => {
-        if (!cancelled) setConfig(fresh)
+        if (cancelled) return
+        setConfig(fresh)
+        setConfigFailed(false)
       })
-      // Left as it is: without the site the page is the one it always was, and the request's
-      // failure is already in the console (`api`).
-      .catch(() => {})
+      // Without the site the page is the one it always was, and says nothing: the sky is an
+      // extra. The one thing it must not do in silence is ignore a Tonight filter the URL asks
+      // for; that case has a line of its own below. A lost session is the shell's to handle.
+      .catch((err: unknown) => {
+        if (!cancelled && pageError(err) !== null) setConfigFailed(true)
+      })
     return () => {
       cancelled = true
     }
@@ -159,11 +165,17 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const show = chips ? showOf(params.get('show')) : 'all'
   // Tonight narrows whichever of the three is chosen. Without a site it is neither drawn nor
   // applied, and the URL's parameter is left as it came.
-  const onlyTonight = upTonight !== null && params.get('tonight') === '1'
+  const askedTonight = params.get('tonight') === '1'
+  const onlyTonight = upTonight !== null && askedTonight
+  // What the tiles carry on. Tonight goes with them from the moment the URL asks for it, not
+  // only once this catalogue's windows are worked out: a tile pressed while the page is still
+  // loading must not drop it. It is dropped once the settings are in and hold no site.
   const carried = new URLSearchParams()
   if (show !== 'all') carried.set('show', show)
-  if (onlyTonight) carried.set('tonight', '1')
-  const search = carried.size > 0 ? `?${carried}` : ''
+  if (owner && askedTonight && (config === null || settings !== null)) carried.set('tonight', '1')
+  // Through the string, not `.size`, which older browsers lack.
+  const query = carried.toString()
+  const search = query ? `?${query}` : ''
   const choose = (next: Show) => {
     const out = new URLSearchParams(params)
     if (next === 'all') out.delete('show')
@@ -226,6 +238,9 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               </div>
             )}
           </div>
+          {configFailed && params.get('tonight') === '1' && (
+            <p className="meta">Tonight is not applied: your settings could not be read. Reload the page to try again.</p>
+          )}
           {shown.length === 0 ? (
             <p className="gallery-empty">{nothing}</p>
           ) : (

@@ -123,6 +123,15 @@ describe('nights against astropy', () => {
     expect(goodMonths(M81.ra, M81.dec, tromso, { minAltitude: 30, minMinutes: 30 }, nights)[5]).toBe(false)
   })
 
+  it('a site or an instant that is not a number has no night, and the search ends', () => {
+    const at = new Date('2026-12-27T21:00:00Z')
+    expect(tonight({ latitude: 50, longitude: Number.NaN }, at)).toBeNull()
+    expect(tonight({ latitude: Number.NaN, longitude: 8 }, at)).toBeNull()
+    expect(tonight({ latitude: 50, longitude: 8 }, new Date(Number.NaN))).toBeNull()
+    expect(nightOfMonth({ latitude: 50, longitude: Number.NaN }, 2026, 0)).toBeNull()
+    expect(nightOfMonth({ latitude: 50, longitude: Number.POSITIVE_INFINITY }, 2026, 0)).toBeNull()
+  })
+
   it('dark all day is capped', () => {
     const night = tonight({ latitude: 85, longitude: 0 }, new Date('2026-12-27T21:00:00Z'))!
     expect(night).not.toBeNull()

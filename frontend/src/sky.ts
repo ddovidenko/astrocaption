@@ -130,6 +130,9 @@ function lastWhile(from: number, direction: 1 | -1, limit: number, holds: (ms: n
  *  hours from where its search began. */
 export function tonight(site: Site, now: Date): Night | null {
   const at = now.getTime()
+  // A site or an instant that is not a number has no night. Said here, since the searches
+  // below compare against their limits and would never reach one.
+  if (![at, site.latitude, site.longitude].every(Number.isFinite)) return null
   const dark = (ms: number) => isDark(site, ms)
   if (dark(at)) {
     return { start: new Date(lastWhile(at, -1, at - DAY, dark)), end: new Date(lastWhile(at, 1, at + DAY, dark)) }

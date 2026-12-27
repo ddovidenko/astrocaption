@@ -341,6 +341,38 @@ describe('CataloguesPage', () => {
       expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell?tonight=1')
     })
 
+    it('the tiles keep the Tonight choice while a catalogue is still loading', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockReturnValue(new Promise(() => {})) // never answers
+      vi.mocked(api.config).mockResolvedValue(siteConfig(ZURICH))
+      show('/catalogues/messier?show=missing&tonight=1')
+      await screen.findByRole('navigation', { name: 'Catalogues' })
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(screen.getByText('Loading…')).toBeTruthy()
+      expect(tile('Sharpless').getAttribute('href')).toBe('/catalogues/sharpless?show=missing&tonight=1')
+    })
+
+    it('the tiles keep the Tonight choice before the settings have answered', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockReturnValue(new Promise(() => {}))
+      show('/catalogues/messier?tonight=1')
+      await screen.findByRole('heading', { name: /Messier/ })
+      expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell?tonight=1')
+    })
+
+    it('the tiles carry the choices in a browser whose URLSearchParams has no size', async () => {
+      const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, 'size')!
+      Object.defineProperty(URLSearchParams.prototype, 'size', { configurable: true, get: () => undefined })
+      try {
+        await open('/catalogues/messier?show=missing&tonight=1')
+        await waitFor(() => expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell?show=missing&tonight=1'))
+      } finally {
+        Object.defineProperty(URLSearchParams.prototype, 'size', size)
+      }
+    })
+
     it('?tonight=1 without a site filters nothing and is left alone', async () => {
       await open('/catalogues/messier?tonight=1', siteConfig())
       await waitFor(() => expect(api.config).toHaveBeenCalled())
@@ -360,6 +392,27 @@ describe('CataloguesPage', () => {
       expect(container.querySelector('.error')).toBeNull()
       expect(screen.queryByText('The settings could not be read.')).toBeNull()
       expect(chip()).toBeNull()
+    })
+
+    it('a failed config read under ?tonight=1 says the filter is off, once the grid is there', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'The settings could not be read.'))
+      const { container } = show('/catalogues/messier?show=missing&tonight=1')
+      expect(await screen.findByText('Tonight is not applied: your settings could not be read. Reload the page to try again.')).toBeTruthy()
+      expect(shown()).toEqual(['M 31', 'M 14', 'C 80']) // Missing still applies; Tonight does not
+      expect(container.querySelector('.error')).toBeNull()
+      expect(where()).toBe('/catalogues/messier?show=missing&tonight=1')
+    })
+
+    it('says nothing of the kind when the session has ended, or when the filter was not asked for', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValue(new ApiError(401, 'Sign in to continue.', true))
+      show('/catalogues/messier?tonight=1')
+      await screen.findByRole('heading', { name: /Messier/ })
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(screen.queryByText(/Tonight is not applied/)).toBeNull()
     })
 
     it('cards lose the pill as the night goes on', async () => {
