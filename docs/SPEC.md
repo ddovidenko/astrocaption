@@ -672,7 +672,10 @@ photographed and which are still missing.
   chart's place says `The sky does not get dark tonight.` The chart is one image to a screen
   reader, named `Altitude of M 42 tonight.` and the window or reason line. The dialog reads
   the clock on opening, each minute while the tab is in view and on coming back to it, and
-  after dawn draws the next night. It stays open if the Tonight filter drops its entry from
+  after dawn draws the next night. In a short, wide window (a phone on its side: landscape, at
+  most 520 px tall) the chart sits beside its lines so that the whole dialog fits without
+  scrolling; Close takes the focus without scrolling the dialog, which opens at its top
+  wherever it does not fit. It stays open if the Tonight filter drops its entry from
   the grid. It is closed, not hidden, whenever it cannot be shown (another catalogue is chosen,
   a load fails, the settings are lost): it never opens again by itself. The chart's hours are
   whole hours of the browser's clock, also where that clock is 30 or 45 minutes off UTC.

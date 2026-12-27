@@ -36,7 +36,9 @@ export default function SkyDialog({
   // Declared before the focus moves in, so it sees where the focus was.
   useEffect(() => {
     const from = document.activeElement
-    closeRef.current?.focus()
+    // Without scrolling: Close is at the foot, and in a window too short to hold the dialog
+    // the browser would scroll the heading and the chart out of sight to show it.
+    closeRef.current?.focus({ preventScroll: true })
     return () => {
       if (from instanceof HTMLElement && from.isConnected) from.focus()
     }
@@ -65,7 +67,7 @@ export default function SkyDialog({
       else if (e.key === 'Tab') {
         // One thing to focus: Tab stays on it, and brings the focus back in from anywhere else.
         e.preventDefault()
-        closeRef.current?.focus()
+        closeRef.current?.focus({ preventScroll: true })
       }
     }
     document.addEventListener('keydown', onKey)

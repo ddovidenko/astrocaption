@@ -224,6 +224,21 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     expect((await dialog.getByRole('button', { name: 'Close' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await dialog.getByRole('button', { name: 'Close' }).click()
     await expect(dialog).toHaveCount(0)
+    // A phone on its side: a short, wide window. All of the dialog is in it, from its heading
+    // to Close, with nothing scrolled out of sight inside it.
+    await page.setViewportSize({ width: 844, height: 390 })
+    await chartButton.click()
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'M 42 · Orion Nebula' })).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('img')).toBeInViewport({ ratio: 1 })
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 })
+    const inner = await dialog.evaluate((el) => ({ top: el.scrollTop, scroll: el.scrollHeight, client: el.clientHeight }))
+    expect(inner.top).toBe(0)
+    expect(inner.scroll).toBeLessThanOrEqual(inner.client)
+    // The chart is still large enough to read: at least a third of the window's height.
+    expect((await dialog.getByRole('img').boundingBox())!.height).toBeGreaterThanOrEqual(130)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
     await page.setViewportSize({ width: 1280, height: 720 })
 
     await page.getByRole('button', { name: 'Tonight' }).click()

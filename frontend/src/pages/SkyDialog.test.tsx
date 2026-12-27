@@ -33,6 +33,13 @@ describe('SkyDialog (#444)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
   })
 
+  it('takes the focus without scrolling itself: in a window too short for it, it opens at its top', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    open()
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    expect(focus.mock.contexts.at(-1)).toBe(screen.getByRole('button', { name: 'Close' }))
+  })
+
   it('is named by the designation alone when the entry has no common name', () => {
     open(m2)
     expect(screen.getByRole('dialog', { name: 'M 2' })).toBeTruthy()
