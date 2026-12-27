@@ -191,6 +191,12 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     await expect(m8.locator('.sky-never')).toHaveText('Never above 30° from here')
     await expect(m8.locator('.sky-months')).toHaveCount(0)
 
+    // The strips of one row of cards sit at one height, whether a card qualifies tonight or
+    // not (#455): M 1 does, M 2 does not, M 3 does.
+    const stripTop = async (designation: string) => Math.round((await entry(page, designation).locator('.sky-months').boundingBox())!.y)
+    expect(await stripTop('M 2')).toBe(await stripTop('M 1'))
+    expect(await stripTop('M 3')).toBe(await stripTop('M 1'))
+
     // The strip is one row of twelve, also on a phone's two columns.
     await page.setViewportSize({ width: 390, height: 844 })
     const cells = await m42.locator('.sky-months span').evaluateAll((spans) => spans.map((s) => Math.round(s.getBoundingClientRect().top)))

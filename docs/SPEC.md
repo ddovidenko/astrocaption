@@ -633,12 +633,14 @@ photographed and which are still missing.
   the minimum time. Positions are J2000 precessed to the date, with no refraction; the maths is
   pinned against astropy within half a degree and three minutes (`make sky-vectors`,
   `tests/fixtures/sky/vectors.json`).
+  Every card's months come straight after the card's own lines, so that across a row they sit
+  at one height whichever cards qualify (#455); what a qualifying card adds comes below them.
   A card that qualifies has its frame outlined in the accent colour, a **Tonight** pill at
-  the frame's top left, and two lines after the card's own: the window in the browser's time
+  the frame's top left, and two lines after the months: the window in the browser's time
   zone and habit with the highest altitude in it, `19:10–03:20 · peak 47°` (a window already
   under way starts `now–`), and the path, the 16-point compass direction at the window's
-  start, peak and end with equal neighbours merged, `ESE → S → WSW`. Every card ends with a
-  strip of twelve months, January first: a month is lit (filled and bold) when the entry would
+  start, peak and end with equal neighbours merged, `ESE → S → WSW`. The months are a
+  strip of twelve, January first: a month is lit (filled and bold) when the entry would
   qualify on the night that begins on its 15th this year, the whole dark stretch counted, and
   this month is outlined. A screen reader hears the strip as words: `Best November to
   February`, `Best in June`, `Best March to April and September to October`, `Good all year`,
