@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigOut } from '../api'
-import { monthsOf, skySettings, tonightOf, SKY_TICK_MS } from './catalogueSky'
-import { andromeda, m14, omegaCen, orion } from './catalogueTestData'
+import { monthsOf, skySettings, tonightOf } from './catalogueSky'
+import { andromeda, m14, omegaCen, orion, siteConfig, ZURICH } from './catalogueTestData'
 
-/** Only what the sky reads of a config. */
-const config = (over: Partial<ConfigOut> = {}) =>
-  ({ observer_latitude: 47.37, observer_longitude: 8.54, observer_min_altitude: 30, observer_min_minutes: 30, ...over }) as ConfigOut
+/** A config with Zurich as the site, unless told otherwise. */
+const config = (over: Partial<ConfigOut> = {}) => siteConfig({ ...ZURICH, ...over })
 const zurich = skySettings(config())!
 const entries = [orion, andromeda, m14, omegaCen]
 
@@ -69,8 +68,4 @@ describe('tonightOf', () => {
     const tromso = skySettings(config({ observer_latitude: 69.65, observer_longitude: 18.96 }))!
     expect(tonightOf(entries, tromso, new Date('2026-06-21T22:30:00Z')).size).toBe(0)
   })
-})
-
-it('reads the clock every five minutes', () => {
-  expect(SKY_TICK_MS).toBe(300_000)
 })

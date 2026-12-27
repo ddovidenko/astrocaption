@@ -130,6 +130,12 @@ describe('nights against astropy', () => {
     expect(tonight({ latitude: 50, longitude: 8 }, new Date(Number.NaN))).toBeNull()
     expect(nightOfMonth({ latitude: 50, longitude: Number.NaN }, 2026, 0)).toBeNull()
     expect(nightOfMonth({ latitude: 50, longitude: Number.POSITIVE_INFINITY }, 2026, 0)).toBeNull()
+    // And a window asked for directly, as the chart will: no window, and an answer.
+    const bad = new Date(Number.NaN)
+    expect(longestWindow(M42.ra, M42.dec, zurich, 30, bad, at)).toBeNull()
+    expect(longestWindow(M42.ra, M42.dec, zurich, 30, at, bad)).toBeNull()
+    expect(longestWindow(M42.ra, M42.dec, { latitude: Number.NaN, longitude: 8 }, 30, at, new Date(at.getTime() + 3_600_000))).toBeNull()
+    expect(windowTonight(Number.NaN, M42.dec, zurich, { minAltitude: 30, minMinutes: 30 }, december('Zurich'), at)).toBeNull()
   })
 
   it('dark all day is capped', () => {

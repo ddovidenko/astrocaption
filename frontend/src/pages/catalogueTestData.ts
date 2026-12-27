@@ -1,4 +1,4 @@
-import type { CatalogueEntry } from '../api'
+import type { CatalogueEntry, ConfigOut } from '../api'
 
 /** A photographed entry and a gap for the Catalogues tests. */
 export const crab: CatalogueEntry = {
@@ -38,3 +38,9 @@ export const orion: CatalogueEntry = { ...crab, designation: 'M 42', name: 'Orio
 export const andromeda: CatalogueEntry = { ...m2, designation: 'M 31', name: 'Andromeda Galaxy', ra: 10.6848, dec: 41.2691 }
 export const m14: CatalogueEntry = { ...m2, designation: 'M 14', ra: 264.4, dec: -3.2458 }
 export const omegaCen: CatalogueEntry = { ...m2, designation: 'C 80', name: 'Omega Centauri', ra: 201.6912, dec: -47.4769 }
+
+/** Only what the Catalogues page reads of the owner's config: the observing site and its rule.
+ *  No site unless one is given. */
+export const siteConfig = (over: Partial<ConfigOut> = {}) =>
+  ({ observer_latitude: null, observer_longitude: null, observer_min_altitude: 30, observer_min_minutes: 30, ...over }) as ConfigOut
+export const ZURICH = { observer_latitude: 47.37, observer_longitude: 8.54 }

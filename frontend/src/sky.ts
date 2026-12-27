@@ -27,12 +27,12 @@ const atan2 = (y: number, x: number) => Math.atan2(y, x) / RAD
 const turn = (deg: number) => ((deg % 360) + 360) % 360
 
 const J2000 = 2451545
-/** Days since J2000.0. UTC is read as UT1; they are never a second apart. */
-const daysSinceJ2000 = (at: Date) => at.getTime() / 86_400_000 + 2440587.5 - J2000
+/** Days since J2000.0, from an instant in milliseconds. UTC is read as UT1; they are never a second apart. */
+const daysSinceJ2000 = (ms: number) => ms / 86_400_000 + 2440587.5 - J2000
 
 /** Greenwich mean sidereal time, as an angle. */
-function siderealTime(at: Date): number {
-  const d = daysSinceJ2000(at)
+function siderealTime(ms: number): number {
+  const d = daysSinceJ2000(ms)
   const t = d / 36525
   return turn(280.46061837 + 360.98564736629 * d + 0.000387933 * t * t - (t * t * t) / 38_710_000)
 }
@@ -40,7 +40,7 @@ function siderealTime(at: Date): number {
 /** A J2000 position precessed to `at`: the rigorous rotation (Meeus, ch. 21), which holds near
  *  the poles where the linear shortcut does not. */
 export function precess(ra: number, dec: number, at: Date): { ra: number; dec: number } {
-  const t = daysSinceJ2000(at) / 36525
+  const t = daysSinceJ2000(at.getTime()) / 36525
   const zeta = (2306.2181 * t + 0.30188 * t * t + 0.017998 * t * t * t) / 3600
   const z = (2306.2181 * t + 1.09468 * t * t + 0.018203 * t * t * t) / 3600
   const theta = (2004.3109 * t - 0.42665 * t * t - 0.041833 * t * t * t) / 3600
@@ -52,7 +52,7 @@ export function precess(ra: number, dec: number, at: Date): { ra: number; dec: n
 
 /** Where a position of the date is, from `site` at `at`. */
 export function horizontal(ra: number, dec: number, site: Site, at: Date): Horizontal {
-  const hourAngle = siderealTime(at) + site.longitude - ra
+  const hourAngle = siderealTime(at.getTime()) + site.longitude - ra
   const altitude = asin(sin(site.latitude) * sin(dec) + cos(site.latitude) * cos(dec) * cos(hourAngle))
   const azimuth = atan2(-cos(dec) * sin(hourAngle), sin(dec) * cos(site.latitude) - cos(dec) * cos(hourAngle) * sin(site.latitude))
   return { altitude, azimuth: turn(azimuth) }
@@ -61,7 +61,7 @@ export function horizontal(ra: number, dec: number, site: Site, at: Date): Horiz
 /** The Sun's altitude: the Astronomical Almanac's low-precision position, good to a hundredth of
  *  a degree for decades either side of 2000, which is far inside what dusk needs. */
 export function sunAltitude(site: Site, at: Date): number {
-  const d = daysSinceJ2000(at)
+  const d = daysSinceJ2000(at.getTime())
   const meanAnomaly = 357.528 + 0.9856003 * d
   const longitude = 280.46 + 0.9856474 * d + 1.915 * sin(meanAnomaly) + 0.02 * sin(2 * meanAnomaly)
   const obliquity = 23.439 - 0.0000004 * d
@@ -100,8 +100,6 @@ const DAY = 24 * 60 * MINUTE
 /** How finely a night and a window are sampled; crossings are refined between samples. */
 const STEP = 2 * MINUTE
 
-const isDark = (site: Site, ms: number) => sunAltitude(site, new Date(ms)) < DARK_SUN_ALTITUDE
-
 /** The instant between `inside` and `outside` (two instants a step apart, either order) where
  *  `holds` stops being true, to the second. */
 function edge(inside: number, outside: number, holds: (ms: number) => boolean): number {
@@ -114,12 +112,13 @@ function edge(inside: number, outside: number, holds: (ms: number) => boolean): 
 }
 
 /** From an instant where `holds` is true, the last instant it still is going `direction`
- *  (+1 forward, −1 back), searched no further than `limit`. */
+ *  (+1 forward, −1 back), searched no further than `limit`. The test for the limit is written
+ *  so that an instant that is not a number ends the search too. */
 function lastWhile(from: number, direction: 1 | -1, limit: number, holds: (ms: number) => boolean): number {
   let at = from
   for (;;) {
     const next = at + direction * STEP
-    if ((next - limit) * direction > 0) return limit
+    if (!((next - limit) * direction <= 0)) return limit
     if (!holds(next)) return edge(at, next, holds)
     at = next
   }
@@ -130,16 +129,13 @@ function lastWhile(from: number, direction: 1 | -1, limit: number, holds: (ms: n
  *  hours from where its search began. */
 export function tonight(site: Site, now: Date): Night | null {
   const at = now.getTime()
-  // A site or an instant that is not a number has no night. Said here, since the searches
-  // below compare against their limits and would never reach one.
-  if (![at, site.latitude, site.longitude].every(Number.isFinite)) return null
-  const dark = (ms: number) => isDark(site, ms)
+  const dark = (ms: number) => sunAltitude(site, new Date(ms)) < DARK_SUN_ALTITUDE
   if (dark(at)) {
     return { start: new Date(lastWhile(at, -1, at - DAY, dark)), end: new Date(lastWhile(at, 1, at + DAY, dark)) }
   }
   const light = (ms: number) => !dark(ms)
   const lastLight = lastWhile(at, 1, at + DAY, light)
-  if (lastLight >= at + DAY) return null
+  if (!(lastLight < at + DAY)) return null // light all day, or an instant that is not a number
   // `lastLight` is within a second of dusk; the stretch begins there.
   const start = lastLight + 1000
   if (!dark(start)) return null
@@ -160,39 +156,49 @@ export function compass16(azimuth: number): string {
   return POINTS[Math.round(turn(azimuth) / 22.5) % 16]!
 }
 
+/** A stretch above the minimum as it is found: its ends, and when and how high it peaked. */
+interface Run {
+  start: number
+  end: number
+  peakAt: number
+  peak: number
+}
+
 /** The longest stretch in [from, to] during which a J2000 position is at or above
  *  `minAltitude`; null when it never is, or the span is empty. */
 export function longestWindow(ra: number, dec: number, site: Site, minAltitude: number, from: Date, to: Date): SkyWindow | null {
   const first = from.getTime()
   const last = to.getTime()
-  if (last <= first) return null
+  if (!(last > first)) return null // empty, backwards, or not a number
   // Precession over one night is nothing: once, for the span's start.
   const now = precess(ra, dec, from)
-  const where = (ms: number) => horizontal(now.ra, now.dec, site, new Date(ms))
-  const up = (ms: number) => where(ms).altitude >= minAltitude
+  // The altitude alone, with everything that does not change over the night worked out once:
+  // this is asked for every two minutes of every night of every entry of a catalogue.
+  const high = sin(site.latitude) * sin(now.dec)
+  const wide = cos(site.latitude) * cos(now.dec)
+  const altitudeAt = (ms: number) => asin(high + wide * cos(siderealTime(ms) + site.longitude - now.ra))
+  const up = (ms: number) => altitudeAt(ms) >= minAltitude
 
-  let best: { start: number; end: number; peakAt: number; peak: number } | null = null
-  let open: { start: number; peakAt: number; peak: number } | null = null
+  const runs: Run[] = []
+  let open: Omit<Run, 'end'> | null = null
   let before = first
-  const close = (end: number) => {
-    if (open && (best === null || end - open.start > best.end - best.start)) best = { ...open, end }
-    open = null
-  }
   for (let at = first; ; at = Math.min(at + STEP, last)) {
-    const altitude = where(at).altitude
+    const altitude = altitudeAt(at)
     if (altitude >= minAltitude) {
       if (open === null) open = { start: at === first ? first : edge(at, before, up), peakAt: at, peak: altitude }
       else if (altitude > open.peak) [open.peakAt, open.peak] = [at, altitude]
     } else if (open !== null) {
-      close(edge(before, at, up))
+      runs.push({ ...open, end: edge(before, at, up) })
+      open = null
     }
     before = at
     if (at === last) break
   }
-  close(last)
-  const found = best as { start: number; end: number; peakAt: number; peak: number } | null
-  if (found === null) return null
-  const path = [found.start, found.peakAt, found.end].map((ms) => compass16(where(ms).azimuth))
+  if (open !== null) runs.push({ ...open, end: last })
+  if (runs.length === 0) return null
+  // The first of equal ones.
+  const found = runs.reduce((longest, run) => (run.end - run.start > longest.end - longest.start ? run : longest))
+  const path = [found.start, found.peakAt, found.end].map((ms) => compass16(horizontal(now.ra, now.dec, site, new Date(ms)).azimuth))
   return {
     start: new Date(found.start),
     end: new Date(found.end),

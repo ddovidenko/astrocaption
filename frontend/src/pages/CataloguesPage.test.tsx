@@ -2,21 +2,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type ConfigOut, type HealthOut } from '../api'
+import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type HealthOut } from '../api'
 import CataloguesPage from './CataloguesPage'
 import { SKY_TICK_MS } from './catalogueSky'
-import { andromeda, crab, m14, m2, omegaCen, orion } from './catalogueTestData'
+import { andromeda, crab, m14, m2, omegaCen, orion, siteConfig, ZURICH } from './catalogueTestData'
 import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
   return { ...real, api: { ...real.api, catalogues: vi.fn(), catalogue: vi.fn(), config: vi.fn() } }
 })
-
-/** Only what the page reads of the owner's config: the observing site and its rule (#444). */
-const siteConfig = (over: Partial<ConfigOut> = {}) =>
-  ({ observer_latitude: null, observer_longitude: null, observer_min_altitude: 30, observer_min_minutes: 30, ...over }) as ConfigOut
-const ZURICH = { observer_latitude: 47.37, observer_longitude: 8.54 }
 
 beforeEach(() => {
   vi.mocked(api.config).mockResolvedValue(siteConfig()) // no site, as on a fresh install
@@ -403,6 +398,19 @@ describe('CataloguesPage', () => {
       expect(shown()).toEqual(['M 31', 'M 14', 'C 80']) // Missing still applies; Tonight does not
       expect(container.querySelector('.error')).toBeNull()
       expect(where()).toBe('/catalogues/messier?show=missing&tonight=1')
+    })
+
+    it('a re-read that fails after a good one stops applying Tonight, and says so: never both', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockRejectedValueOnce(new ApiError(500, 'The catalogues could not be read.')).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockResolvedValueOnce(siteConfig(ZURICH)).mockRejectedValue(new ApiError(500, 'no'))
+      show('/catalogues/messier?tonight=1')
+      await waitFor(() => expect(api.config).toHaveBeenCalledOnce())
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+      expect(await screen.findByText(/^Tonight is not applied/)).toBeTruthy()
+      expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
+      expect(chip()).toBeNull()
     })
 
     it('says nothing of the kind when the session has ended, or when the filter was not asked for', async () => {

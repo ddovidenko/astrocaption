@@ -9,9 +9,18 @@ export interface Clock {
   timeZone?: string
 }
 
-const time = (at: Date, clock: Clock) =>
-  // The locale's own short time: "03:20" in en-GB, "3:20 AM" in en-US.
-  new Intl.DateTimeFormat(clock.locale, { timeStyle: 'short', timeZone: clock.timeZone }).format(at)
+/** One formatter per clock, kept: a grid of cards asks for the same one hundreds of times a render. */
+const formatters = new Map<string, Intl.DateTimeFormat>()
+function time(at: Date, clock: Clock): string {
+  const key = `${clock.locale ?? ''}|${clock.timeZone ?? ''}`
+  let format = formatters.get(key)
+  if (!format) {
+    // The locale's own short time: "03:20" in en-GB, "3:20 AM" in en-US.
+    format = new Intl.DateTimeFormat(clock.locale, { timeStyle: 'short', timeZone: clock.timeZone })
+    formatters.set(key, format)
+  }
+  return format.format(at)
+}
 
 /** "19:10–03:20 · peak 47°". A window already under way at `now` starts "now". */
 export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}): string {

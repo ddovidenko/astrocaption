@@ -16,6 +16,20 @@ export interface EntrySky {
   now: Date
 }
 
+/** The good months as a strip of twelve, January first: lit ones filled and bold, this month
+ *  outlined. One image to a screen reader, which hears the months in words. */
+function MonthStrip({ months, thisMonth }: { months: boolean[]; thisMonth: number }) {
+  return (
+    <span className="sky-months" role="img" aria-label={monthsLabel(months)}>
+      {MONTH_LETTERS.map((letter, month) => (
+        <span key={month} aria-hidden="true" className={[months[month] && 'lit', month === thisMonth && 'now'].filter(Boolean).join(' ') || undefined}>
+          {letter}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 /** One entry of a catalogue (SPEC § 5.6). Photographed: the newest picture that has it, a
  *  count when there are several, the whole card a link to `to` (the list filtered to this
  *  entry). A gap: the same box, empty, with the designation where the picture would be and no
@@ -50,17 +64,7 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
         (sky.months === null ? (
           <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
         ) : (
-          <span className="sky-months" role="img" aria-label={monthsLabel(sky.months)}>
-            {MONTH_LETTERS.map((letter, month) => (
-              <span
-                key={month}
-                aria-hidden="true"
-                className={[sky.months![month] && 'lit', month === sky.now.getMonth() && 'now'].filter(Boolean).join(' ') || undefined}
-              >
-                {letter}
-              </span>
-            ))}
-          </span>
+          <MonthStrip months={sky.months} thisMonth={sky.now.getMonth()} />
         ))}
     </figcaption>
   )
