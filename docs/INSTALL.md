@@ -69,6 +69,8 @@ a new one inside the running container and logs every browser out; on a source c
 | Unlabelled zoom and download | `ASTROCAPTION_PUBLIC_PLAIN_ZOOM` env (the same words as above), or `"public_plain_zoom"` (`true`/`false`), or the config page. On, visitors can zoom the photo without labels at full resolution and download it, which hands anyone its pixels; see below | off |
 | Catalogues: show missing entries to visitors | `"catalogues_show_missing"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off, a visitor's Catalogues page lists only the entries that have a published photo | off |
 | Catalogues: show completion to visitors | `"catalogues_show_completion"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Catalogues panel). Off hides each catalogue's total and percentage, not the count of photographed entries | on |
+| Observing site | `"observer_latitude"` (−90 to 90, south negative) and `"observer_longitude"` (−180 to 180, west negative), both or neither, in `data/config.json`; no environment variables, or the config page (Observing site panel), which can also fill them from the device's location, rounded to about a kilometre. Where you observe from, for the Catalogues page | not set |
+| Observing site: minimum altitude and time | `"observer_min_altitude"` (whole degrees, 0 to 89) and `"observer_min_minutes"` (whole minutes, 1 to 720) in `data/config.json`; no environment variables, or the config page (Observing site panel). How high, and for how long, an object must be to count as worth photographing | 30, 30 |
 | Show the version to visitors | `"show_version"` (`true`/`false`) in `data/config.json`; no environment variable, or the config page (Site panel). On, the header shows the version as a link to the project on GitHub. Off, signed-out visitors get neither, and `/api/health` answers them with `"version": null`; the owner still sees it when signed in. A monitor that reads the version from `/api/health` needs it on | on |
 | AI overview: Claude API key | `ANTHROPIC_API_KEY` env, or `"anthropic_api_key"` in `data/config.json`. A secret: never shown again once saved. With it and `"ai_overview_enabled": true`, publishing a photo has its AI overview written. Also set on the config page, AI overview panel | none |
 | AI overview: settings | `"ai_overview_enabled"` (`true`/`false`), `"ai_overview_model"` (a Claude model id), `"ai_overview_web_search"` (`true`/`false`), `"ai_overview_signed_in_only"` (`true`/`false`) and `"ai_overview_monthly_budget_usd"` (0 to 1000) in `data/config.json`, or the config page's AI overview panel; no environment variables. See "The AI overview and Anthropic" below | off, `claude-sonnet-5-6`, on, off, 5 |
@@ -80,6 +82,8 @@ a new one inside the running container and logs every browser out; on a source c
 | Solve timeout | `ASTROCAPTION_SOLVE_TIMEOUT_SECONDS` env | 900 (bounds 1-86400) |
 | Solve poll interval | `ASTROCAPTION_SOLVE_POLL_SECONDS` env | 5 (bounds 0.1-3600) |
 | Upload chunk | `ASTROCAPTION_UPLOAD_CHUNK_MB` env: files larger than this go up in requests of this size | 16 (bounds 1-64) |
+
+The observing site is shown to the signed-in owner only: the position is on the config page and in `data/config.json`, and in no page, response or log line a visitor could reach.
 
 Public gallery: when on, signed-out visitors see the published images at `/`, each with a
 hover-to-reveal annotated preview and a link to the full-resolution annotated export; nothing
