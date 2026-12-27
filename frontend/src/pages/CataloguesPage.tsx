@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
-import { api, CATALOGUE_KEYS, pageError, type CatalogueDetail, type CatalogueKey, type CatalogueSummary, type HealthOut } from '../api'
+import { api, CATALOGUE_KEYS, pageError, type CatalogueDetail, type CatalogueKey, type CatalogueSummary, type ConfigOut, type HealthOut } from '../api'
 import Chip from '../Chip'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
+import { monthsOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
 import { usePageTitle } from '../usePageTitle'
 
 /** The grid's three views, in chip order. */
@@ -20,7 +21,14 @@ function showOf(value: string | null): Show {
  *  (every solved image), signed out the public ones (published images, and only what the two
  *  Config switches allow). The URL is the page's only state: the catalogue is the path
  *  (`/catalogues` is Messier) and the All / Photographed / Missing choice is `?show=`. A
- *  visitor with the gallery switched off gets the gallery's own notice and no request. */
+ *  visitor with the gallery switched off gets the gallery's own notice and no request.
+ *
+ *  The owner with an observing site saved (#444) also sees what the sky allows from it: the
+ *  page reads the config for the site and the rule, works the catalogue's months out once and
+ *  tonight's windows each time it reads the clock (every five minutes while it is in view, and
+ *  on coming back to it), and a Tonight chip (`?tonight=1`) narrows whichever view is chosen.
+ *  None of it is the page's main business: a config that cannot be read leaves the grid as it
+ *  always was, and a visitor's page never asks. */
 export default function CataloguesPage({ health }: { health: HealthOut }) {
   const owner = health.authenticated
   const enabled = owner || health.public_gallery_enabled
@@ -37,6 +45,40 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const [tilesError, setTilesError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<{ key: CatalogueKey; detail: CatalogueDetail } | null>(null)
   const [detailError, setDetailError] = useState<{ key: CatalogueKey; message: string } | null>(null)
+  const [config, setConfig] = useState<ConfigOut | null>(null)
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    if (!owner) return
+    let cancelled = false
+    api
+      .config()
+      .then((fresh) => {
+        if (!cancelled) setConfig(fresh)
+      })
+      // Left as it is: without the site the page is the one it always was, and the request's
+      // failure is already in the console (`api`).
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [owner, attempt])
+
+  const settings = useMemo(() => (owner ? skySettings(config) : null), [owner, config])
+  // The clock is read only while there is something to work out from it, and only in view.
+  useEffect(() => {
+    if (settings === null) return
+    const read = () => {
+      if (document.visibilityState === 'visible') setNow(new Date())
+    }
+    read()
+    const tick = window.setInterval(read, SKY_TICK_MS)
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      window.clearInterval(tick)
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [settings])
 
   useEffect(() => {
     if (!enabled) return
@@ -76,6 +118,10 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   }, [enabled, known, key, owner, attempt])
 
   const detail = loaded?.key === key ? loaded.detail : null
+  const entries = detail?.entries
+  const year = now.getFullYear()
+  const months = useMemo(() => (settings && entries ? monthsOf(entries, settings, year) : null), [settings, entries, year])
+  const upTonight = useMemo(() => (settings && entries ? tonightOf(entries, settings, now) : null), [settings, entries, now])
   const siteTitle = health.site_title
   usePageTitle(detail ? `${detail.title} catalogue` : null, siteTitle)
 
@@ -111,15 +157,31 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   // only while the owner shows missing entries. Without them the URL's choice does not apply.
   const chips = owner || detail?.show_missing === true
   const show = chips ? showOf(params.get('show')) : 'all'
-  const search = show === 'all' ? '' : `?show=${show}`
+  // Tonight narrows whichever of the three is chosen. Without a site it is neither drawn nor
+  // applied, and the URL's parameter is left as it came.
+  const onlyTonight = upTonight !== null && params.get('tonight') === '1'
+  const carried = new URLSearchParams()
+  if (show !== 'all') carried.set('show', show)
+  if (onlyTonight) carried.set('tonight', '1')
+  const search = carried.size > 0 ? `?${carried}` : ''
   const choose = (next: Show) => {
     const out = new URLSearchParams(params)
     if (next === 'all') out.delete('show')
     else out.set('show', next)
     setParams(out, { replace: true })
   }
+  const toggleTonight = () => {
+    const out = new URLSearchParams(params)
+    if (onlyTonight) out.delete('tonight')
+    else out.set('tonight', '1')
+    setParams(out, { replace: true })
+  }
   const list = owner ? '/' : '/gallery'
-  const shown = detail?.entries.filter((e) => show === 'all' || (show === 'photographed') === (e.image !== null)) ?? []
+  const shown =
+    detail?.entries.filter(
+      (e) => (show === 'all' || (show === 'photographed') === (e.image !== null)) && (!onlyTonight || upTonight.has(e.designation)),
+    ) ?? []
+  const nothing = onlyTonight ? 'Nothing qualifies tonight.' : show === 'missing' ? 'Every entry is photographed.' : 'Nothing photographed yet.'
 
   return (
     <>
@@ -156,11 +218,16 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                     {text}
                   </Chip>
                 ))}
+                {upTonight !== null && (
+                  <Chip pressed={onlyTonight} onClick={toggleTonight}>
+                    Tonight
+                  </Chip>
+                )}
               </div>
             )}
           </div>
           {shown.length === 0 ? (
-            <p className="gallery-empty">{show === 'missing' ? 'Every entry is photographed.' : 'Nothing photographed yet.'}</p>
+            <p className="gallery-empty">{nothing}</p>
           ) : (
             <section className="catalogue-grid" aria-label={detail.title}>
               {shown.map((entry) => (
@@ -168,6 +235,16 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                   key={entry.designation}
                   entry={entry}
                   to={`${list}?${new URLSearchParams({ entry: `${key}:${entry.designation}` })}`}
+                  sky={
+                    settings && months && upTonight
+                      ? {
+                          tonight: upTonight.get(entry.designation) ?? null,
+                          months: months.get(entry.designation) ?? null,
+                          minAltitude: settings.rule.minAltitude,
+                          now,
+                        }
+                      : undefined
+                  }
                 />
               ))}
             </section>

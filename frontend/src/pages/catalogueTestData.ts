@@ -30,3 +30,11 @@ export const m2: CatalogueEntry = {
   image: null,
   unlabelled: null,
 }
+
+/** Entries with real positions, for the sky from a site (#444). From Zurich at 30° for 30 min on
+ *  the night of 27 December 2026: M 42 and M 31 qualify, M 14 (a summer object) does not, and
+ *  ω Centauri never gets that high at all. */
+export const orion: CatalogueEntry = { ...crab, designation: 'M 42', name: 'Orion Nebula', ra: 83.8187, dec: -5.3897 }
+export const andromeda: CatalogueEntry = { ...m2, designation: 'M 31', name: 'Andromeda Galaxy', ra: 10.6848, dec: 41.2691 }
+export const m14: CatalogueEntry = { ...m2, designation: 'M 14', ra: 264.4, dec: -3.2458 }
+export const omegaCen: CatalogueEntry = { ...m2, designation: 'C 80', name: 'Omega Centauri', ra: 201.6912, dec: -47.4769 }
