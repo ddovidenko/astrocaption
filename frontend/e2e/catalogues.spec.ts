@@ -4,6 +4,7 @@ import {
   ensureExported,
   ensureSetUpAndSignedIn,
   ensureSolvedImage,
+  expectNoHorizontalOverflow,
   fetchObjects,
   imagesTitled,
   putAnnotations,
@@ -197,6 +198,34 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     expect(new Set(cells).size).toBe(1)
     await page.setViewportSize({ width: 1280, height: 720 })
 
+    // The chart: a button beside the card, never in its link; a dialog with the night's curve.
+    await expect(page.getByRole('button', { name: 'Altitude chart for M 8', exact: true })).toHaveCount(0)
+    const chartButton = page.getByRole('button', { name: 'Altitude chart for M 42', exact: true })
+    await chartButton.click()
+    await expect(page).toHaveURL(/\/catalogues$/)
+    const dialog = page.getByRole('dialog', { name: 'M 42 · Orion Nebula' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('img', { name: /^Altitude of M 42 tonight\. now–.+ · peak 37°$/ })).toBeVisible()
+    await expect(dialog.locator('.sky-now')).toHaveText(/^Now: alt \d+°, az \d+° \(\w+\)$/)
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(chartButton).toBeFocused()
+    // By keyboard, and on a phone: it fits, and Close is a full-size target.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible()
+    await expectNoHorizontalOverflow(page, 'the altitude chart dialog on a phone')
+    const dialogBox = (await dialog.boundingBox())!
+    expect(dialogBox.x).toBeGreaterThanOrEqual(0)
+    expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(390)
+    expect((await dialog.getByRole('button', { name: 'Close' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect(dialog).toHaveCount(0)
+    await page.setViewportSize({ width: 1280, height: 720 })
+
     await page.getByRole('button', { name: 'Tonight' }).click()
     await expect(page).toHaveURL(/\/catalogues\?tonight=1$/)
     await expect(m8).toHaveCount(0)
@@ -221,7 +250,7 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
       await theirs.goto('/catalogues?tonight=1')
       await theirs.waitForLoadState('networkidle')
       await expect(theirs.getByRole('button', { name: 'Tonight' })).toHaveCount(0)
-      await expect(theirs.locator('.sky-months, .sky-never, .tonight-pill, .up-tonight')).toHaveCount(0)
+      await expect(theirs.locator('.sky-months, .sky-never, .tonight-pill, .up-tonight, .catalogue-cell, .sky-chart-button')).toHaveCount(0)
       expect(asked).toEqual([])
     } finally {
       await visitor.close()
