@@ -90,3 +90,54 @@ test('the built shell carries head tags for a published image', async ({ page, b
     await page.request.put(`/api/images/${id}/published`, { data: { published: false } })
   }
 })
+
+/** robots.txt as Google reads it: the longest matching rule wins, Allow on a tie. */
+function allowedBy(robots: string, path: string): boolean {
+  let best = { length: 0, allow: true }
+  for (const line of robots.split('\n')) {
+    const rule = /^(Allow|Disallow): (\S+)$/.exec(line.trim())
+    if (!rule || !path.startsWith(rule[2]!)) continue
+    const found = { length: rule[2]!.length, allow: rule[1] === 'Allow' }
+    if (found.length > best.length || (found.length === best.length && found.allow)) best = found
+  }
+  return best.allow
+}
+
+// #448: the gallery asked for its list at /api/gallery?…, robots.txt allowed only
+// /api/gallery/…, and Google's renderer, which obeys it, drew the page with "Request failed"
+// where the photos go. Whatever a signed-out page asks the API for, a crawler must be let in.
+test('a signed-out page asks the API for nothing robots.txt refuses', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  const card = await ensureSolvedImage(page, 'Orion')
+  await ensureExported(card, 'Orion')
+  const [image] = await imagesTitled(page.request, 'Orion')
+  expect(image).toBeTruthy()
+  const id = image!.id
+
+  try {
+    await card.getByRole('button', { name: 'Publish' }).click()
+    await expect(card.getByRole('button', { name: 'Unpublish' })).toBeVisible()
+    const origin = new URL(page.url()).origin
+    const robots = await (await page.request.get('/robots.txt')).text()
+
+    const visitor = await browser.newContext()
+    try {
+      const asked: string[] = []
+      const reader = await visitor.newPage()
+      reader.on('request', (request) => {
+        const url = new URL(request.url())
+        if (url.origin === origin && url.pathname.startsWith('/api/')) asked.push(url.pathname + url.search)
+      })
+      for (const path of ['/', '/gallery', `/gallery/${id}`, '/catalogues', '/catalogues/caldwell']) {
+        await reader.goto(`${origin}${path}`, { waitUntil: 'networkidle' })
+      }
+      // The visit did reach the list, the one the rule missed.
+      expect(asked.some((path) => path.split('?')[0] === '/api/gallery')).toBe(true)
+      expect(asked.filter((path) => !allowedBy(robots, path))).toEqual([])
+    } finally {
+      await visitor.close()
+    }
+  } finally {
+    await page.request.put(`/api/images/${id}/published`, { data: { published: false } })
+  }
+})
