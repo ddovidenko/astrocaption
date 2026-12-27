@@ -443,9 +443,11 @@ public_router = APIRouter(include_in_schema=False)
 # The preview-card image and the page's own data live under /api, and a bot that obeys
 # robots.txt (Twitterbot, LinkedIn, Google's renderer) drops a card image it may not fetch;
 # the longest matching rule wins, so the two Allow lines beat the Disallow. The disallowed
-# routes are owner routes that would only index as empty shells.
+# routes are owner routes that would only index as empty shells. No slash ends the gallery
+# rule: the list is asked for at ``/api/gallery?…``, which a rule ending in one does not
+# match, and Google's renderer drew the page with "Request failed" in the grid's place (#448).
 ROBOTS = (
-    "User-agent: *\nAllow: /api/gallery/\nAllow: /api/health\nDisallow: /api/\n"
+    "User-agent: *\nAllow: /api/gallery\nAllow: /api/health\nDisallow: /api/\n"
     "Disallow: /login\nDisallow: /setup\nDisallow: /config\nDisallow: /images/\n"
 )
 

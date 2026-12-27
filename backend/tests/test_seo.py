@@ -699,7 +699,44 @@ def test_robots_names_the_sitemap_and_keeps_crawlers_out_of_the_owner_routes(
         assert resp.status_code == 200
         assert resp.headers["content-type"].startswith("text/plain")
         assert resp.text == (  # pinned; the rationale for each line sits beside ROBOTS
-            "User-agent: *\nAllow: /api/gallery/\nAllow: /api/health\nDisallow: /api/\n"
+            "User-agent: *\nAllow: /api/gallery\nAllow: /api/health\nDisallow: /api/\n"
             "Disallow: /login\nDisallow: /setup\nDisallow: /config\nDisallow: /images/\n"
             "Sitemap: https://testserver/sitemap.xml\n"
         )
+
+
+def _allowed(robots: str, path: str) -> bool:
+    """robots.txt as Google reads it: the longest matching rule wins, Allow on a tie."""
+    best = (0, True)
+    for line in robots.splitlines():
+        kind, _, value = line.partition(": ")
+        if kind in ("Allow", "Disallow") and value and path.startswith(value):
+            best = max(best, (len(value), kind == "Allow"))
+    return best[1]
+
+
+@pytest.mark.parametrize(
+    ("path", "allowed"),
+    [
+        # The list is asked for without a slash after "gallery" (#448): a rule ending in one
+        # refused it to Google's renderer, and the page it drew said "Request failed".
+        ("/api/gallery", True),
+        ("/api/gallery?limit=24&q=m42", True),
+        ("/api/gallery/abc", True),
+        ("/api/gallery/abc/files/annotated-preview?v=1", True),
+        ("/api/gallery/catalogues/messier", True),
+        ("/api/health", True),
+        ("/gallery", True),
+        ("/api/config", False),
+        ("/api/images", False),
+        ("/api/login", False),
+        ("/api/ai/status", False),
+        ("/config", False),
+        ("/images/abc", False),
+    ],
+)
+def test_robots_allows_what_a_signed_out_page_asks_for(
+    tmp_path: Path, fake_solver: Any, path: str, allowed: bool
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, _):
+        assert _allowed(client.get("/robots.txt").text, path) is allowed
