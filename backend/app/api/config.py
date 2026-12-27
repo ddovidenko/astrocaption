@@ -79,6 +79,10 @@ def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigO
         catalogues_show_missing=settings.catalogues_show_missing,
         show_version=settings.show_version,
         catalogues_show_completion=settings.catalogues_show_completion,
+        observer_latitude=settings.observer_latitude,
+        observer_longitude=settings.observer_longitude,
+        observer_min_altitude=settings.observer_min_altitude,
+        observer_min_minutes=settings.observer_min_minutes,
         nova_api_key_set=settings.nova_api_key_set,
         anthropic_api_key_set=settings.anthropic_api_key_set,
         ai_overview_enabled=settings.ai_overview_enabled,
@@ -108,6 +112,7 @@ def _locked_message(locked: list[str], settings: Settings) -> str:
     return f"{named} are set by the environment; unset them to change them here."
 
 
+OBSERVER_NEEDS_BOTH = "Enter both a latitude and a longitude, or clear both."
 WATERMARK_NEEDS_TEXT = "Enter the watermark text before switching the watermark on."
 # Characters the settings allow and no font has ink for (a joiner, a variation selector), or a
 # font that cannot be read: saved, every picture would be "watermarked" and clean.
@@ -176,6 +181,19 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["show_version"] = body.show_version
     if body.min_label_radius_percent is not None:
         updates["min_label_radius_percent"] = body.min_label_radius_percent
+    # The observing site (#444): a null clears a coordinate, and the site as it would stand
+    # after this save has both or neither. Asked only of a save that names one, as above.
+    site = ("observer_latitude", "observer_longitude")
+    for name in site:
+        if name in body.model_fields_set:
+            updates[name] = getattr(body, name)
+    if updates.keys() & set(site):
+        after = [updates.get(name, getattr(settings, name)) for name in site]
+        if (after[0] is None) != (after[1] is None):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, OBSERVER_NEEDS_BOTH)
+    for name in ("observer_min_altitude", "observer_min_minutes"):
+        if (value := getattr(body, name)) is not None:
+            updates[name] = value
     # Only for the two keys does an explicit null mean something: it (or a blank) clears the key.
     for secret in ("nova_api_key", "anthropic_api_key"):
         if secret in body.model_fields_set:

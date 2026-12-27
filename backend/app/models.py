@@ -18,6 +18,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StrictBool,
+    StrictFloat,
     StrictInt,
     StringConstraints,
     ValidationError,
@@ -515,6 +516,9 @@ class ImageRecord(BaseModel):
 
 MIN_UPLOAD_MB = 1
 MAX_WATERMARK_TEXT = 80  # characters of the owner's mark on visitor copies (#303)
+# The observing site's rule (#444): whole degrees above the horizon, whole minutes above it.
+MIN_OBSERVER_ALTITUDE, MAX_OBSERVER_ALTITUDE = 0, 89
+MIN_OBSERVER_MINUTES, MAX_OBSERVER_MINUTES = 1, 720
 
 # Control characters, line and paragraph separators, and code points that are nobody's
 # character. Not ``str.isprintable``: that also refuses the no-break space of a name and the
@@ -942,6 +946,13 @@ class ConfigOut(BaseModel):
     catalogues_show_completion: bool
     #: Visitors see the app's version, in the header and in ``/api/health`` (#384).
     show_version: bool
+    #: The owner's observing site and its rule (#444): degrees, north and east positive, both
+    #: null while no site is set; whole degrees of altitude and whole minutes above it. The
+    #: owner's alone: this response is the only one that carries them.
+    observer_latitude: float | None
+    observer_longitude: float | None
+    observer_min_altitude: int
+    observer_min_minutes: int
     #: The AI overview (#385). The Claude key is write-only, as the nova key is.
     anthropic_api_key_set: bool
     ai_overview_enabled: bool
@@ -1046,6 +1057,21 @@ class ConfigUpdate(BaseModel):
     catalogues_show_completion: StrictBool | None = None
     #: Whether visitors are told the app's version (#384). Strict, as above.
     show_version: StrictBool | None = None
+    #: The observing site (#444). For the two coordinates an explicit null means something, as
+    #: for the keys: it clears that coordinate, and the route refuses a site left with one.
+    #: Strict: a number, never a string or a boolean.
+    observer_latitude: Annotated[StrictFloat, Field(ge=-90, le=90, allow_inf_nan=False)] | None = (
+        None
+    )
+    observer_longitude: (
+        Annotated[StrictFloat, Field(ge=-180, le=180, allow_inf_nan=False)] | None
+    ) = None
+    observer_min_altitude: (
+        Annotated[StrictInt, Field(ge=MIN_OBSERVER_ALTITUDE, le=MAX_OBSERVER_ALTITUDE)] | None
+    ) = None
+    observer_min_minutes: (
+        Annotated[StrictInt, Field(ge=MIN_OBSERVER_MINUTES, le=MAX_OBSERVER_MINUTES)] | None
+    ) = None
     #: The AI overview (#385). The key behaves as ``nova_api_key``: null or blank clears it.
     anthropic_api_key: str | None = Field(default=None, max_length=300)
     ai_overview_enabled: StrictBool | None = None
@@ -1092,6 +1118,8 @@ class ConfigUpdate(BaseModel):
         "catalogues_show_missing",
         "catalogues_show_completion",
         "show_version",
+        "observer_min_altitude",
+        "observer_min_minutes",
         "ai_overview_enabled",
         "ai_overview_model",
         "ai_overview_web_search",

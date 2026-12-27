@@ -24,8 +24,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .models import (
+    MAX_OBSERVER_ALTITUDE,
+    MAX_OBSERVER_MINUTES,
     MAX_UPLOAD_MB,
     MAX_WATERMARK_TEXT,
+    MIN_OBSERVER_ALTITUDE,
+    MIN_OBSERVER_MINUTES,
     MIN_UPLOAD_MB,
     StyleOverrides,
     is_one_line,
@@ -70,10 +74,8 @@ DEFAULT_WATERMARK_SIZE = "medium"
 MIN_WATERMARK_OPACITY, MAX_WATERMARK_OPACITY = 30, 100
 DEFAULT_WATERMARK_OPACITY = 70
 #: The rule an object must meet from the observing site (#444): whole degrees above the
-#: horizon, for whole minutes.
-MIN_OBSERVER_ALTITUDE, MAX_OBSERVER_ALTITUDE = 0, 89
+#: horizon, for whole minutes. The bounds are the API's too, so they live in models.py.
 DEFAULT_OBSERVER_MIN_ALTITUDE = 30
-MIN_OBSERVER_MINUTES, MAX_OBSERVER_MINUTES = 1, 720
 DEFAULT_OBSERVER_MIN_MINUTES = 30
 
 # The AI overview of a published photo (#385). The model id is whatever the owner's key can

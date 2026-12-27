@@ -991,3 +991,137 @@ def test_the_watermark_sample_shows_the_size_and_the_opacity_asked_for(
         for bad in ({"size": "huge"}, {"opacity": 10}, {"opacity": 70.5}):
             resp = client.post("/api/config/watermark-sample", json={**mark, **bad})
             assert resp.status_code == 422, bad
+
+
+# The observing site and its rule (#444).
+
+NEEDS_BOTH = "Enter both a latitude and a longitude, or clear both."
+
+
+def test_observer_settings_are_reported_saved_and_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        body = client.get("/api/config").json()
+        assert body["observer_latitude"] is None and body["observer_longitude"] is None
+        assert (body["observer_min_altitude"], body["observer_min_minutes"]) == (30, 30)
+        saved = client.put(
+            "/api/config",
+            json={
+                "observer_latitude": 0,
+                "observer_longitude": -122.33,
+                "observer_min_altitude": 70,
+                "observer_min_minutes": 60,
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["observer_latitude"] == 0
+        assert saved.json()["observer_longitude"] == -122.33
+        assert read_config(tmp_path)["observer_latitude"] == 0
+        assert read_config(tmp_path)["observer_longitude"] == -122.33
+        assert read_config(tmp_path)["observer_min_altitude"] == 70
+        # The rule alone, with a site set or not.
+        assert client.put("/api/config", json={"observer_min_minutes": 45}).status_code == 200
+        cleared = client.put(
+            "/api/config", json={"observer_latitude": None, "observer_longitude": None}
+        )
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["observer_latitude"] is None
+        assert cleared.json()["observer_longitude"] is None
+        assert "observer_latitude" not in read_config(tmp_path)
+        assert "observer_longitude" not in read_config(tmp_path)
+        assert read_config(tmp_path)["observer_min_minutes"] == 45
+        assert client.put("/api/config", json={"observer_min_altitude": 20}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"observer_latitude": 47.1},
+        {"observer_longitude": 8.5},
+        {"observer_latitude": 47.1, "observer_longitude": None},
+    ],
+)
+def test_one_coordinate_without_the_other_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: dict[str, object]
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = read_config(tmp_path)
+        resp = client.put("/api/config", json=body)
+        assert resp.status_code == 422, resp.text
+        assert resp.json()["detail"] == NEEDS_BOTH
+        assert read_config(tmp_path) == before
+
+
+def test_clearing_one_coordinate_of_a_saved_site_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        site = {"observer_latitude": 47.1, "observer_longitude": 8.5}
+        assert client.put("/api/config", json=site).status_code == 200
+        resp = client.put("/api/config", json={"observer_latitude": None})
+        assert resp.status_code == 422, resp.text
+        assert resp.json()["detail"] == NEEDS_BOTH
+        assert read_config(tmp_path)["observer_latitude"] == 47.1
+        assert read_config(tmp_path)["observer_longitude"] == 8.5
+
+
+def test_changing_one_coordinate_of_a_saved_site_is_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        site = {"observer_latitude": 47.1, "observer_longitude": 8.5}
+        assert client.put("/api/config", json=site).status_code == 200
+        resp = client.put("/api/config", json={"observer_longitude": 9})
+        assert resp.status_code == 200, resp.text
+        assert read_config(tmp_path)["observer_latitude"] == 47.1
+        assert read_config(tmp_path)["observer_longitude"] == 9
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"observer_latitude": 90.1, "observer_longitude": 0},
+        {"observer_latitude": 0, "observer_longitude": 180.1},
+        {"observer_latitude": "47", "observer_longitude": 0},
+        {"observer_latitude": True, "observer_longitude": 0},
+        {"observer_min_altitude": 90},
+        {"observer_min_altitude": -1},
+        {"observer_min_altitude": 30.5},
+        {"observer_min_altitude": None},
+        {"observer_min_minutes": 0},
+        {"observer_min_minutes": 721},
+        {"observer_min_minutes": None},
+    ],
+)
+def test_observer_values_out_of_range_or_of_the_wrong_kind_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: dict[str, object]
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = read_config(tmp_path)
+        resp = client.put("/api/config", json=body)
+        assert resp.status_code == 422, resp.text
+        assert "Traceback" not in resp.text
+        assert read_config(tmp_path) == before
+
+
+def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        site = {"observer_latitude": 47.1234, "observer_longitude": 8.5678}
+        assert client.put("/api/config", json=site).status_code == 200
+        assert client.get("/api/config").json()["observer_latitude"] == 47.1234
+        client.cookies.clear()
+        assert client.get("/api/config").status_code == 401
+        for path in (
+            "/api/health",
+            "/api/gallery",
+            "/api/gallery/catalogues",
+            "/api/gallery/catalogues/messier",
+            "/gallery",
+            "/catalogues/messier",
+            "/sitemap.xml",
+        ):
+            resp = client.get(path)
+            assert resp.status_code == 200, f"{path}: {resp.status_code}"
+            for leak in ("observer_", "47.1234", "8.5678"):
+                assert leak not in resp.text, f"{path} carries {leak}"
