@@ -162,6 +162,75 @@ test('a visitor sees published entries only, and the gaps when the owner shows t
   }
 })
 
+// What the sky allows from the owner's site (#444, SPEC § 5.6), on the built bundle with the
+// page's clock held at 21:00 UTC on 27 December 2026. From 47.37° N, 8.54° E that evening M 42,
+// photographed on the Orion fixture, is above 30° until about 00:46; M 8 is a summer object that
+// never gets that high there. A visitor's page has none of it.
+test('with a site saved, cards say what qualifies tonight, and the Tonight chip narrows the grid', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  await ensureSolvedImage(page, 'Orion')
+  const site = { observer_latitude: 47.37, observer_longitude: 8.54, observer_min_altitude: 30, observer_min_minutes: 30 }
+  expect((await page.request.put('/api/config', { data: site })).status()).toBe(200)
+  try {
+    await page.clock.setFixedTime(new Date('2026-12-27T21:00:00Z'))
+    await page.goto('/catalogues')
+    await expect(page.locator('.catalogue-entry')).toHaveCount(110)
+
+    const m42 = entry(page, 'M 42')
+    await expect(m42).toHaveClass(/up-tonight/)
+    await expect(m42.locator('.tonight-pill')).toHaveText('Tonight')
+    await expect(m42.locator('.sky-window')).toHaveText(/^now–.+ · peak 37°$/)
+    await expect(m42.locator('.sky-path')).toHaveText(/^\S+( → \S+){1,2}$/)
+    await expect(m42.getByRole('img', { name: /^Best / })).toBeVisible()
+    // Still the one link it was.
+    await expect(m42).toHaveAttribute('href', /^\/\?entry=messier/)
+
+    const m8 = entry(page, 'M 8')
+    await expect(m8).not.toHaveClass(/up-tonight/)
+    await expect(m8.locator('.sky-never')).toHaveText('Never above 30° from here')
+    await expect(m8.locator('.sky-months')).toHaveCount(0)
+
+    // The strip is one row of twelve, also on a phone's two columns.
+    await page.setViewportSize({ width: 390, height: 844 })
+    const cells = await m42.locator('.sky-months span').evaluateAll((spans) => spans.map((s) => Math.round(s.getBoundingClientRect().top)))
+    expect(cells).toHaveLength(12)
+    expect(new Set(cells).size).toBe(1)
+    await page.setViewportSize({ width: 1280, height: 720 })
+
+    await page.getByRole('button', { name: 'Tonight' }).click()
+    await expect(page).toHaveURL(/\/catalogues\?tonight=1$/)
+    await expect(m8).toHaveCount(0)
+    const left = await page.locator('.catalogue-entry').count()
+    expect(left).toBeGreaterThan(0)
+    expect(left).toBeLessThan(110)
+    await expect(page.locator('.catalogue-entry.up-tonight')).toHaveCount(left)
+    // Missing and Tonight together: the shooting list, without what is already photographed.
+    await page.getByRole('button', { name: 'Missing' }).click()
+    // Both choices are in the URL, in the order they were made.
+    await expect(page).toHaveURL(/\?tonight=1&show=missing$/)
+    await expect(entry(page, 'M 42')).toHaveCount(0)
+    await expect(page.locator('.catalogue-entry.up-tonight')).not.toHaveCount(0)
+
+    // A visitor: no chip, no sky lines, and nobody asked for the config.
+    const visitor = await browser.newContext()
+    try {
+      const theirs = await visitor.newPage()
+      const asked: string[] = []
+      theirs.on('request', (r) => void (r.url().includes('/api/config') && asked.push(r.url())))
+      await theirs.clock.setFixedTime(new Date('2026-12-27T21:00:00Z'))
+      await theirs.goto('/catalogues?tonight=1')
+      await theirs.waitForLoadState('networkidle')
+      await expect(theirs.getByRole('button', { name: 'Tonight' })).toHaveCount(0)
+      await expect(theirs.locator('.sky-months, .sky-never, .tonight-pill, .up-tonight')).toHaveCount(0)
+      expect(asked).toEqual([])
+    } finally {
+      await visitor.close()
+    }
+  } finally {
+    await putBack(page, '/api/config', { observer_latitude: null, observer_longitude: null })
+  }
+})
+
 test('the Config page saves the two Catalogues switches', async ({ page }) => {
   await ensureSetUpAndSignedIn(page)
   try {

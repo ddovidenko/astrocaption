@@ -621,6 +621,40 @@ photographed and which are still missing.
   anything else is All). They are drawn whenever gaps are in the response: always for the
   owner, for a visitor only while missing entries are shown. A choice that leaves nothing says
   "Nothing photographed yet." or, for Missing, "Every entry is photographed."
+- **Tonight and the good months** (owner only, #444): with an observing site saved (§ 7,
+  `observer_`), every card, photographed or not, also says what the sky allows from it. The
+  browser works it out from each entry's position and the four settings (`sky.ts`); the server
+  takes no part and a visitor's page never asks for the settings. The terms:
+  *dark* is the Sun more than 18° below the horizon; *tonight* is the dark stretch that
+  contains now, or else the next to begin (none at a high latitude in summer: nothing
+  qualifies); *what is left of tonight* is all of it before it begins and from now to its end
+  once it has; an entry's *window* is the longest unbroken stretch in what is left during which
+  it is at or above the minimum altitude, and it *qualifies* when that window lasts at least
+  the minimum time. Positions are J2000 precessed to the date, with no refraction; the maths is
+  pinned against astropy within half a degree and three minutes (`make sky-vectors`,
+  `tests/fixtures/sky/vectors.json`).
+  A card that qualifies has its frame outlined in the accent colour, a **Tonight** pill at
+  the frame's top left, and two lines after the card's own: the window in the browser's time
+  zone and habit with the highest altitude in it, `19:10–03:20 · peak 47°` (a window already
+  under way starts `now–`), and the path, the 16-point compass direction at the window's
+  start, peak and end with equal neighbours merged, `ESE → S → WSW`. Every card ends with a
+  strip of twelve months, January first: a month is lit (filled and bold) when the entry would
+  qualify on the night that begins on its 15th this year, the whole dark stretch counted, and
+  this month is outlined. A screen reader hears the strip as words: `Best November to
+  February`, `Best in June`, `Best March to April and September to October`, `Good all year`,
+  `No month is good enough from here`. An entry whose highest possible altitude, 90° −
+  |latitude − Dec|, is below the minimum has one line in its place, `Never above 30° from
+  here`. The strip never wraps, also on a phone's two columns.
+  The page reads the clock when it opens, every five minutes while it is in view and on coming
+  back to it, so cards lose the mark as the night goes on and gain the next night's after
+  dawn. With no site saved, or when the settings cannot be read, the page is the one it was,
+  with no message.
+- **Tonight chip** (owner only, with a site saved): a fourth chip after Missing. It is a
+  switch of its own, kept in the URL as `tonight=1`: it narrows whichever of All /
+  Photographed / Missing is chosen to the entries that qualify, so Missing with Tonight is
+  the list of what can be photographed now and has not been. The catalogue tiles carry it on
+  as they carry `show`. A choice that leaves nothing says "Nothing qualifies tonight." Without
+  a site the parameter does nothing and is left in the URL as it came.
 - **Visitors:** two switches in the Config page's Catalogues panel. *Show missing entries to
   visitors* (default off): off, a visitor's grid is the photographed entries alone, with no
   chips. *Show completion to visitors* (default on): off hides each total, percentage and bar,
@@ -996,7 +1030,7 @@ coordinates are; a file with one of them, or with one that is not a number in ra
 no site, with a warning that names the keys and never the values. A rule value that is not a
 whole number in range is ignored with a warning, never clamped. All four are the owner's
 alone: `GET /api/config` returns them and no other response, page or log line carries the
-position. Nothing reads them until the Catalogues work of #444 that follows.
+position. The owner's Catalogues page reads them (§ 5.6).
 `show_version` (default true; the same rules as the last two) decides whether visitors are told
 the app's version (#384). The site header shows it as `v0.4.1`, a link to the project on GitHub
 that opens in a new tab. Off, a signed-out page has no version and no link, and `GET /health`
