@@ -1,0 +1,228 @@
+/** Where the catalogues' objects are in the owner's sky (#444, SPEC § 5.6). Pure functions of a
+ *  position, a site and an instant; nothing here knows about React or the page.
+ *
+ *  The model is the real sky without air, kept simple: catalogue positions (J2000) are precessed
+ *  to the date, and that is all. No refraction, nutation or aberration. It is pinned against
+ *  astropy's full chain in `tests/fixtures/sky/vectors.json` (`make sky-vectors`): altitude
+ *  within half a degree, a crossing time within three minutes. Angles are degrees throughout. */
+
+/** An observing site; north and east are positive. */
+export interface Site {
+  latitude: number
+  longitude: number
+}
+
+/** A direction in the site's sky. Azimuth runs from north through east, 0 ≤ azimuth < 360. */
+export interface Horizontal {
+  altitude: number
+  azimuth: number
+}
+
+const RAD = Math.PI / 180
+const sin = (deg: number) => Math.sin(deg * RAD)
+const cos = (deg: number) => Math.cos(deg * RAD)
+const asin = (x: number) => Math.asin(Math.max(-1, Math.min(1, x))) / RAD
+const atan2 = (y: number, x: number) => Math.atan2(y, x) / RAD
+/** An angle folded into 0…360. */
+const turn = (deg: number) => ((deg % 360) + 360) % 360
+
+const J2000 = 2451545
+/** Days since J2000.0, from an instant in milliseconds. UTC is read as UT1; they are never a second apart. */
+const daysSinceJ2000 = (ms: number) => ms / 86_400_000 + 2440587.5 - J2000
+
+/** Greenwich mean sidereal time, as an angle. */
+function siderealTime(ms: number): number {
+  const d = daysSinceJ2000(ms)
+  const t = d / 36525
+  return turn(280.46061837 + 360.98564736629 * d + 0.000387933 * t * t - (t * t * t) / 38_710_000)
+}
+
+/** A J2000 position precessed to `at`: the rigorous rotation (Meeus, ch. 21), which holds near
+ *  the poles where the linear shortcut does not. */
+export function precess(ra: number, dec: number, at: Date): { ra: number; dec: number } {
+  const t = daysSinceJ2000(at.getTime()) / 36525
+  const zeta = (2306.2181 * t + 0.30188 * t * t + 0.017998 * t * t * t) / 3600
+  const z = (2306.2181 * t + 1.09468 * t * t + 0.018203 * t * t * t) / 3600
+  const theta = (2004.3109 * t - 0.42665 * t * t - 0.041833 * t * t * t) / 3600
+  const a = cos(dec) * sin(ra + zeta)
+  const b = cos(theta) * cos(dec) * cos(ra + zeta) - sin(theta) * sin(dec)
+  const c = sin(theta) * cos(dec) * cos(ra + zeta) + cos(theta) * sin(dec)
+  return { ra: turn(atan2(a, b) + z), dec: asin(c) }
+}
+
+/** Where a position of the date is, from `site` at `at`. */
+export function horizontal(ra: number, dec: number, site: Site, at: Date): Horizontal {
+  const hourAngle = siderealTime(at.getTime()) + site.longitude - ra
+  const altitude = asin(sin(site.latitude) * sin(dec) + cos(site.latitude) * cos(dec) * cos(hourAngle))
+  const azimuth = atan2(-cos(dec) * sin(hourAngle), sin(dec) * cos(site.latitude) - cos(dec) * cos(hourAngle) * sin(site.latitude))
+  return { altitude, azimuth: turn(azimuth) }
+}
+
+/** The Sun's altitude: the Astronomical Almanac's low-precision position, good to a hundredth of
+ *  a degree for decades either side of 2000, which is far inside what dusk needs. */
+export function sunAltitude(site: Site, at: Date): number {
+  const d = daysSinceJ2000(at.getTime())
+  const meanAnomaly = 357.528 + 0.9856003 * d
+  const longitude = 280.46 + 0.9856474 * d + 1.915 * sin(meanAnomaly) + 0.02 * sin(2 * meanAnomaly)
+  const obliquity = 23.439 - 0.0000004 * d
+  const ra = atan2(cos(obliquity) * sin(longitude), cos(longitude))
+  const dec = asin(sin(obliquity) * sin(longitude))
+  return horizontal(ra, dec, site, at).altitude
+}
+
+/** The owner's rule: how high, in degrees, and for how many minutes. */
+export interface Rule {
+  minAltitude: number
+  minMinutes: number
+}
+
+/** A dark stretch: the Sun more than 18° below the horizon from `start` to `end`. */
+export interface Night {
+  start: Date
+  end: Date
+}
+
+/** The longest stretch an object spends at or above the minimum altitude. `peak` is its highest
+ *  altitude in the stretch, in whole degrees; `path` the compass points at its start, its peak
+ *  and its end, with equal neighbours merged, so one to three of them. */
+export interface SkyWindow {
+  start: Date
+  end: Date
+  peak: number
+  path: string[]
+}
+
+/** Astronomical night: the Sun at least this far below the horizon. */
+export const DARK_SUN_ALTITUDE = -18
+
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+/** How finely a night and a window are sampled; crossings are refined between samples. */
+const STEP = 2 * MINUTE
+
+/** The instant between `inside` and `outside` (two instants a step apart, either order) where
+ *  `holds` stops being true, to the second. */
+function edge(inside: number, outside: number, holds: (ms: number) => boolean): number {
+  while (Math.abs(outside - inside) > 1000) {
+    const middle = (inside + outside) / 2
+    if (holds(middle)) inside = middle
+    else outside = middle
+  }
+  return inside
+}
+
+/** From an instant where `holds` is true, the last instant it still is going `direction`
+ *  (+1 forward, −1 back), searched no further than `limit`. The test for the limit is written
+ *  so that an instant that is not a number ends the search too. */
+function lastWhile(from: number, direction: 1 | -1, limit: number, holds: (ms: number) => boolean): number {
+  let at = from
+  for (;;) {
+    const next = at + direction * STEP
+    if (!((next - limit) * direction <= 0)) return limit
+    if (!holds(next)) return edge(at, next, holds)
+    at = next
+  }
+}
+
+/** The dark stretch that contains `now`, or else the next to begin within 24 hours; null when
+ *  there is none (high latitudes in summer). Where it is dark for days, each end is capped 24
+ *  hours from where its search began. */
+export function tonight(site: Site, now: Date): Night | null {
+  const at = now.getTime()
+  const dark = (ms: number) => sunAltitude(site, new Date(ms)) < DARK_SUN_ALTITUDE
+  if (dark(at)) {
+    return { start: new Date(lastWhile(at, -1, at - DAY, dark)), end: new Date(lastWhile(at, 1, at + DAY, dark)) }
+  }
+  const light = (ms: number) => !dark(ms)
+  const lastLight = lastWhile(at, 1, at + DAY, light)
+  if (!(lastLight < at + DAY)) return null // light all day, or an instant that is not a number
+  // `lastLight` is within a second of dusk; the stretch begins there.
+  const start = lastLight + 1000
+  if (!dark(start)) return null
+  return { start: new Date(start), end: new Date(lastWhile(start, 1, start + DAY, dark)) }
+}
+
+/** The dark stretch that begins on the evening of the 15th of `month` (0 is January) of `year`
+ *  at the site: the one that follows the site's own mean noon that day. */
+export function nightOfMonth(site: Site, year: number, month: number): Night | null {
+  const noon = Date.UTC(year, month, 15, 12) - (site.longitude / 15) * 60 * MINUTE
+  return tonight(site, new Date(noon))
+}
+
+const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW']
+
+/** The nearest of the sixteen compass points. */
+export function compass16(azimuth: number): string {
+  return POINTS[Math.round(turn(azimuth) / 22.5) % 16]!
+}
+
+/** A stretch above the minimum as it is found: its ends, and when and how high it peaked. */
+interface Run {
+  start: number
+  end: number
+  peakAt: number
+  peak: number
+}
+
+/** The longest stretch in [from, to] during which a J2000 position is at or above
+ *  `minAltitude`; null when it never is, or the span is empty. */
+export function longestWindow(ra: number, dec: number, site: Site, minAltitude: number, from: Date, to: Date): SkyWindow | null {
+  const first = from.getTime()
+  const last = to.getTime()
+  if (!(last > first)) return null // empty, backwards, or not a number
+  // Precession over one night is nothing: once, for the span's start.
+  const now = precess(ra, dec, from)
+  // The altitude alone, with everything that does not change over the night worked out once:
+  // this is asked for every two minutes of every night of every entry of a catalogue.
+  const high = sin(site.latitude) * sin(now.dec)
+  const wide = cos(site.latitude) * cos(now.dec)
+  const altitudeAt = (ms: number) => asin(high + wide * cos(siderealTime(ms) + site.longitude - now.ra))
+  const up = (ms: number) => altitudeAt(ms) >= minAltitude
+
+  const runs: Run[] = []
+  let open: Omit<Run, 'end'> | null = null
+  let before = first
+  for (let at = first; ; at = Math.min(at + STEP, last)) {
+    const altitude = altitudeAt(at)
+    if (altitude >= minAltitude) {
+      if (open === null) open = { start: at === first ? first : edge(at, before, up), peakAt: at, peak: altitude }
+      else if (altitude > open.peak) [open.peakAt, open.peak] = [at, altitude]
+    } else if (open !== null) {
+      runs.push({ ...open, end: edge(before, at, up) })
+      open = null
+    }
+    before = at
+    if (at === last) break
+  }
+  if (open !== null) runs.push({ ...open, end: last })
+  if (runs.length === 0) return null
+  // The first of equal ones.
+  const found = runs.reduce((longest, run) => (run.end - run.start > longest.end - longest.start ? run : longest))
+  const path = [found.start, found.peakAt, found.end].map((ms) => compass16(horizontal(now.ra, now.dec, site, new Date(ms)).azimuth))
+  return {
+    start: new Date(found.start),
+    end: new Date(found.end),
+    peak: Math.round(found.peak),
+    path: path.filter((point, i) => i === 0 || point !== path[i - 1]),
+  }
+}
+
+/** The window in what is left of `night` at `now` (all of it before it begins, from now on once
+ *  it has), when that window is at least the rule's minimum time; null otherwise. */
+export function windowTonight(ra: number, dec: number, site: Site, rule: Rule, night: Night, now: Date): SkyWindow | null {
+  const from = new Date(Math.max(night.start.getTime(), now.getTime()))
+  const found = longestWindow(ra, dec, site, rule.minAltitude, from, night.end)
+  if (found === null || found.end.getTime() - found.start.getTime() < rule.minMinutes * MINUTE) return null
+  return found
+}
+
+/** January first: whether a J2000 position meets the rule on each month's night, the whole
+ *  dark stretch counted. `nights` are `nightOfMonth`'s twelve, worked out once for a catalogue. */
+export function goodMonths(ra: number, dec: number, site: Site, rule: Rule, nights: (Night | null)[]): boolean[] {
+  return nights.map((night) => night !== null && windowTonight(ra, dec, site, rule, night, night.start) !== null)
+}
+
+/** True when the object's highest possible altitude from the site is below the minimum. */
+export function neverFromHere(dec: number, site: Site, minAltitude: number): boolean {
+  return 90 - Math.abs(site.latitude - dec) < minAltitude
+}

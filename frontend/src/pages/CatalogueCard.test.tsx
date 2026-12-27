@@ -3,17 +3,28 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CatalogueEntry } from '../api'
-import CatalogueCard from './CatalogueCard'
+import CatalogueCard, { type EntrySky } from './CatalogueCard'
 import { crab, m2 } from './catalogueTestData'
 
 afterEach(cleanup)
 
-const show = (entry: CatalogueEntry) =>
+const show = (entry: CatalogueEntry, sky?: EntrySky) =>
   render(
     <MemoryRouter>
-      <CatalogueCard entry={entry} to="/?entry=messier%3AM+1" />
+      <CatalogueCard entry={entry} to="/?entry=messier%3AM+1" sky={sky} />
     </MemoryRouter>,
   )
+
+const labelOff: CatalogueEntry = { ...m2, unlabelled: { id: 'img-7', title: 'Aquarius wide', thumb_url: '/api/images/img-7/files/thumb' } }
+const months = (...on: number[]) => Array.from({ length: 12 }, (_, i) => on.includes(i))
+/** 27 December 2026, mid-afternoon; a window that evening; lit November to February. */
+const up: EntrySky = {
+  tonight: { start: new Date('2026-12-27T19:10:00Z'), end: new Date('2026-12-28T03:20:00Z'), peak: 47, path: ['ESE', 'S', 'WSW'] },
+  months: months(10, 11, 0, 1),
+  minAltitude: 30,
+  now: new Date('2026-12-27T15:00:00Z'),
+}
+const SKY_PARTS = '.tonight-pill, .sky-window, .sky-path, .sky-months, .sky-never'
 
 describe('CatalogueCard', () => {
   it('a photographed entry is its newest picture, linked to the filtered list', () => {
@@ -55,5 +66,77 @@ describe('CatalogueCard', () => {
     show({ ...crab, unlabelled: { id: 'img-7', title: 'Taurus wide', thumb_url: '/t' } })
     expect(screen.getByRole('link').getAttribute('href')).toBe('/?entry=messier%3AM+1')
     expect(screen.queryByText('In frame, label off')).toBeNull()
+  })
+
+  describe('with the sky from the owner\'s site (#444)', () => {
+    it.each([
+      ['photo', crab],
+      ['gap', m2],
+      ['label off', labelOff],
+    ])('without it a %s card is exactly what it was', (_kind, entry) => {
+      const plain = show(entry).container.innerHTML
+      cleanup()
+      expect(show(entry, undefined).container.innerHTML).toBe(plain)
+      expect(document.querySelector(SKY_PARTS)).toBeNull()
+      expect(document.querySelector('.up-tonight')).toBeNull()
+    })
+
+    it.each([
+      ['photo', crab, '/?entry=messier%3AM+1'],
+      ['gap', m2, null],
+      ['label off', labelOff, '/images/img-7'],
+    ])('a %s card that qualifies has the pill, the two lines and the strip', (_kind, entry, href) => {
+      const { container } = show(entry, up)
+      const root = container.querySelector('.catalogue-entry')!
+      expect(root.classList.contains('up-tonight')).toBe(true)
+      expect(container.querySelector('.catalogue-frame .tonight-pill')?.textContent).toBe('Tonight')
+      expect(container.querySelector('figcaption .sky-window')?.textContent).toMatch(/^\S.*–\S.* · peak 47°$/)
+      expect(container.querySelector('figcaption .sky-path')?.textContent).toBe('ESE → S → WSW')
+      expect(container.querySelector('figcaption .sky-months')).toBeTruthy()
+      expect(container.querySelector('.sky-never')).toBeNull()
+      // Still the one link it was, or none.
+      expect(screen.queryAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(href === null ? [] : [href])
+    })
+
+    it('the sky lines come after the lines the card already had', () => {
+      const { container } = show(m2, up)
+      const classes = [...container.querySelectorAll('figcaption > *')].map((el) => el.className)
+      expect(classes).toEqual(['designation', 'detail', 'detail', 'detail sky-window', 'detail sky-path', 'sky-months'])
+    })
+
+    it('a card that does not qualify tonight keeps the strip and has no pill or lines', () => {
+      const { container } = show(crab, { ...up, tonight: null })
+      expect(container.querySelector('.up-tonight, .tonight-pill, .sky-window, .sky-path')).toBeNull()
+      expect(container.querySelector('.sky-months')).toBeTruthy()
+    })
+
+    it('the strip says its months in words, marks lit and this month, and hides its letters from a screen reader', () => {
+      const { container } = show(m2, up)
+      const strip = screen.getByRole('img', { name: 'Best November to February' })
+      expect(strip.classList.contains('sky-months')).toBe(true)
+      const cells = [...strip.children]
+      expect(cells.map((c) => c.textContent).join('')).toBe('JFMAMJJASOND')
+      expect(cells.every((c) => c.getAttribute('aria-hidden') === 'true')).toBe(true)
+      expect(cells.map((c, i) => (c.classList.contains('lit') ? i : -1)).filter((i) => i >= 0)).toEqual([0, 1, 10, 11])
+      expect(cells.map((c, i) => (c.classList.contains('now') ? i : -1)).filter((i) => i >= 0)).toEqual([11])
+      expect(container.querySelectorAll('.sky-months')).toHaveLength(1)
+    })
+
+    it('a strip with nothing lit still says so', () => {
+      show(m2, { ...up, tonight: null, months: months() })
+      expect(screen.getByRole('img', { name: 'No month is good enough from here' }).querySelector('.lit')).toBeNull()
+    })
+
+    it('never from here: one line, no strip', () => {
+      const { container } = show(m2, { tonight: null, months: null, minAltitude: 30, now: up.now })
+      expect(container.querySelector('figcaption .sky-never')?.textContent).toBe('Never above 30° from here')
+      expect(container.querySelector('.sky-months')).toBeNull()
+      expect(container.querySelector('.up-tonight')).toBeNull()
+    })
+
+    it('a window under way reads from now', () => {
+      const { container } = show(crab, { ...up, now: new Date('2026-12-27T22:00:00Z') })
+      expect(container.querySelector('.sky-window')?.textContent).toMatch(/^now–\S.* · peak 47°$/)
+    })
   })
 })

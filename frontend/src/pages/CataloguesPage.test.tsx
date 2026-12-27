@@ -1,21 +1,28 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type HealthOut } from '../api'
 import CataloguesPage from './CataloguesPage'
-import { crab, m2 } from './catalogueTestData'
+import { SKY_TICK_MS } from './catalogueSky'
+import { andromeda, crab, m14, m2, omegaCen, orion, siteConfig, ZURICH } from './catalogueTestData'
 import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, catalogues: vi.fn(), catalogue: vi.fn() } }
+  return { ...real, api: { ...real.api, catalogues: vi.fn(), catalogue: vi.fn(), config: vi.fn() } }
+})
+
+beforeEach(() => {
+  vi.mocked(api.config).mockResolvedValue(siteConfig()) // no site, as on a fresh install
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.mocked(api.catalogues).mockReset()
   vi.mocked(api.catalogue).mockReset()
+  vi.mocked(api.config).mockReset()
   document.title = ''
 })
 
@@ -230,5 +237,288 @@ describe('CataloguesPage', () => {
     fireEvent.click(tile('Caldwell'))
     await waitFor(() => expect(screen.queryByText(/Crab Nebula/)).toBeNull())
     expect(screen.getByText('Loading…')).toBeTruthy()
+  })
+
+  describe("the sky from the owner's site (#444)", () => {
+    // M 42 photographed and M 31 missing both qualify on this night from Zurich; M 14, missing, is
+    // a summer object; ω Centauri, missing, never gets to 30° there.
+    const sky: CatalogueDetail = { ...tiles[0]!, photographed: 1, total: 4, entries: [orion, andromeda, m14, omegaCen] }
+    const NIGHT = new Date('2026-12-27T21:00:00Z')
+    const card = (designation: string) =>
+      [...document.querySelectorAll('.catalogue-entry')].find((el) => el.querySelector('.designation')?.textContent === designation) ?? null
+    const shown = () => [...document.querySelectorAll('.catalogue-entry .designation')].map((el) => el.textContent)
+    const chip = () => screen.queryByRole('button', { name: 'Tonight' })
+
+    /** The page at a fixed instant, with a clock the test can move. Promises and waitFor run as ever. */
+    async function open(url: string, config = siteConfig(ZURICH), h: HealthOut = health()) {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockResolvedValue(config)
+      const view = show(url, h)
+      await screen.findByRole('heading', { name: /Messier/ })
+      return view
+    }
+
+    it('signed out: the config is never read and the page is unchanged', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue({ ...sky, show_missing: true, show_completion: true })
+      const { container } = show('/catalogues?tonight=1', health({ authenticated: false }))
+      await screen.findByRole('heading', { name: /Messier/ })
+      expect(api.config).not.toHaveBeenCalled()
+      expect(chip()).toBeNull()
+      expect(container.querySelector('.sky-months, .sky-never, .tonight-pill, .up-tonight')).toBeNull()
+      expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
+    })
+
+    it('signed in with no site: no chip, no sky lines', async () => {
+      const { container } = await open('/catalogues', siteConfig())
+      await waitFor(() => expect(api.config).toHaveBeenCalledOnce())
+      expect(chip()).toBeNull()
+      expect(container.querySelector('.sky-months, .sky-never, .tonight-pill, .up-tonight')).toBeNull()
+    })
+
+    it('signed in with a site: qualifying cards have the pill, every card its months', async () => {
+      const { container } = await open('/catalogues')
+      await waitFor(() => expect(container.querySelectorAll('.sky-months')).toHaveLength(3))
+      expect(card('M 42')!.querySelector('.tonight-pill')).toBeTruthy()
+      expect(card('M 42')!.querySelector('.sky-window')!.textContent).toMatch(/^now–.+ · peak 37°$/)
+      expect(card('M 31')!.querySelector('.tonight-pill')).toBeTruthy()
+      expect(card('M 14')!.querySelector('.tonight-pill, .sky-window, .sky-path')).toBeNull()
+      expect(card('M 14')!.querySelector('.sky-months')).toBeTruthy()
+      expect(card('C 80')!.querySelector('.sky-never')!.textContent).toBe('Never above 30° from here')
+      expect(card('C 80')!.querySelector('.sky-months')).toBeNull()
+      // This month, December, is the one outlined.
+      expect([...card('M 42')!.querySelectorAll('.sky-months span')].findIndex((c) => c.classList.contains('now'))).toBe(11)
+    })
+
+    it('the Tonight chip sits after Missing, narrows the grid and is kept in the URL', async () => {
+      await open('/catalogues/messier')
+      await waitFor(() => expect(chip()).toBeTruthy())
+      const group = screen.getByRole('group', { name: 'Show' })
+      expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['All', 'Photographed', 'Missing', 'Tonight'])
+      expect(chip()!.getAttribute('aria-pressed')).toBe('false')
+      fireEvent.click(chip()!)
+      expect(where()).toBe('/catalogues/messier?tonight=1')
+      expect(chip()!.getAttribute('aria-pressed')).toBe('true')
+      expect(shown()).toEqual(['M 42', 'M 31'])
+      // All stays pressed: Tonight narrows it, it does not replace it.
+      expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(chip()!)
+      expect(where()).toBe('/catalogues/messier')
+      expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
+    })
+
+    it('Tonight combines with Missing and with Photographed', async () => {
+      await open('/catalogues/messier?show=missing&tonight=1')
+      await waitFor(() => expect(shown()).toEqual(['M 31']))
+      fireEvent.click(screen.getByRole('button', { name: 'Photographed' }))
+      expect(where()).toBe('/catalogues/messier?show=photographed&tonight=1')
+      expect(shown()).toEqual(['M 42'])
+      fireEvent.click(screen.getByRole('button', { name: 'All' }))
+      expect(where()).toBe('/catalogues/messier?tonight=1')
+    })
+
+    it('says "Nothing qualifies tonight." when the choice leaves nothing', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue({ ...sky, entries: [{ ...orion, ra: omegaCen.ra, dec: omegaCen.dec }, m14] })
+      vi.mocked(api.config).mockResolvedValue(siteConfig(ZURICH))
+      show('/catalogues/messier?show=photographed&tonight=1')
+      expect(await screen.findByText('Nothing qualifies tonight.')).toBeTruthy()
+      expect(shown()).toEqual([])
+    })
+
+    it('a catalogue tile keeps the Tonight choice', async () => {
+      await open('/catalogues/messier?show=missing&tonight=1')
+      await waitFor(() => expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell?show=missing&tonight=1'))
+      fireEvent.click(screen.getByRole('button', { name: 'All' }))
+      expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell?tonight=1')
+    })
+
+    it('the tiles keep the Tonight choice while a catalogue is still loading', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockReturnValue(new Promise(() => {})) // never answers
+      vi.mocked(api.config).mockResolvedValue(siteConfig(ZURICH))
+      show('/catalogues/messier?show=missing&tonight=1')
+      await screen.findByRole('navigation', { name: 'Catalogues' })
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(screen.getByText('Loading…')).toBeTruthy()
+      expect(tile('Sharpless').getAttribute('href')).toBe('/catalogues/sharpless?show=missing&tonight=1')
+    })
+
+    it('the tiles keep the Tonight choice before the settings have answered', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockReturnValue(new Promise(() => {}))
+      show('/catalogues/messier?tonight=1')
+      await screen.findByRole('heading', { name: /Messier/ })
+      expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell?tonight=1')
+    })
+
+    it('the tiles carry the choices in a browser whose URLSearchParams has no size', async () => {
+      const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, 'size')!
+      Object.defineProperty(URLSearchParams.prototype, 'size', { configurable: true, get: () => undefined })
+      try {
+        await open('/catalogues/messier?show=missing&tonight=1')
+        await waitFor(() => expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell?show=missing&tonight=1'))
+      } finally {
+        Object.defineProperty(URLSearchParams.prototype, 'size', size)
+      }
+    })
+
+    it('?tonight=1 without a site filters nothing and is left alone', async () => {
+      await open('/catalogues/messier?tonight=1', siteConfig())
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
+      expect(where()).toBe('/catalogues/messier?tonight=1')
+      expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell')
+    })
+
+    it('a failed config read leaves the grid as it is, with no error', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'The settings could not be read.'))
+      const { container } = show('/catalogues/messier')
+      await screen.findByRole('heading', { name: /Messier/ })
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
+      expect(container.querySelector('.error')).toBeNull()
+      expect(screen.queryByText('The settings could not be read.')).toBeNull()
+      expect(chip()).toBeNull()
+    })
+
+    it('a failed config read under ?tonight=1 says the filter is off, once the grid is there', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'The settings could not be read.'))
+      const { container } = show('/catalogues/messier?show=missing&tonight=1')
+      expect(await screen.findByText('Tonight is not applied: your settings could not be read. Reload the page to try again.')).toBeTruthy()
+      expect(shown()).toEqual(['M 31', 'M 14', 'C 80']) // Missing still applies; Tonight does not
+      expect(container.querySelector('.error')).toBeNull()
+      expect(where()).toBe('/catalogues/messier?show=missing&tonight=1')
+    })
+
+    it('a re-read that fails after a good one stops applying Tonight, and says so: never both', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockRejectedValueOnce(new ApiError(500, 'The catalogues could not be read.')).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockResolvedValueOnce(siteConfig(ZURICH)).mockRejectedValue(new ApiError(500, 'no'))
+      show('/catalogues/messier?tonight=1')
+      await waitFor(() => expect(api.config).toHaveBeenCalledOnce())
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+      expect(await screen.findByText(/^Tonight is not applied/)).toBeTruthy()
+      expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
+      expect(chip()).toBeNull()
+    })
+
+    it('reads the clock when the settings arrive, however long after the page was opened', async () => {
+      // Everything fails at 21:00; Try again four hours later, by when M 42 and M 31 have set past 30°.
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockRejectedValueOnce(new ApiError(500, 'The catalogues could not be read.')).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(siteConfig(ZURICH))
+      show('/catalogues/messier')
+      const again = await screen.findByRole('button', { name: 'Try again' })
+      vi.setSystemTime(new Date('2026-12-28T01:00:00Z'))
+      fireEvent.click(again)
+      // Waited for together: the first render after the settings arrive still has the old hour,
+      // and the one that follows it has the new.
+      await waitFor(() => {
+        expect(card('M 42')?.querySelector('.sky-months')).toBeTruthy()
+        expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
+        expect(card('M 31')!.querySelector('.tonight-pill')).toBeNull()
+      })
+    })
+
+    it('the line about unread settings does not outlive the session', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue({ ...sky, show_missing: true, show_completion: true })
+      vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'no'))
+      const page = (h: HealthOut) => (
+        <MemoryRouter initialEntries={['/catalogues/messier?tonight=1']}>
+          <Routes>
+            <Route path="/catalogues/:key?" element={<CataloguesPage health={h} />} />
+          </Routes>
+        </MemoryRouter>
+      )
+      const { rerender } = render(page(health()))
+      expect(await screen.findByText(/^Tonight is not applied/)).toBeTruthy()
+      rerender(page(health({ authenticated: false }))) // signed out; the page stays, as a visitor's
+      await waitFor(() => expect(api.catalogue).toHaveBeenCalledWith('messier', false))
+      expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()
+    })
+
+    it('says nothing when the settings cannot be read and Tonight was not asked for', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'no'))
+      show('/catalogues/messier?show=missing')
+      await screen.findByRole('heading', { name: /Messier/ })
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(shown()).toEqual(['M 31', 'M 14', 'C 80'])
+      expect(screen.queryByText(/Tonight is not applied/)).toBeNull()
+    })
+
+    it('says nothing of the kind when the session has ended', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValue(new ApiError(401, 'Sign in to continue.', true))
+      show('/catalogues/messier?tonight=1')
+      await screen.findByRole('heading', { name: /Messier/ })
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(screen.queryByText(/Tonight is not applied/)).toBeNull()
+    })
+
+    it('cards lose the pill as the night goes on', async () => {
+      await open('/catalogues/messier')
+      await waitFor(() => expect(card('M 42')!.querySelector('.tonight-pill')).toBeTruthy())
+      // M 42 drops below 30° at about 00:46 UTC. Walk the clock there in the page's own ticks.
+      const ticks = Math.ceil((new Date('2026-12-28T00:50:00Z').getTime() - NIGHT.getTime()) / SKY_TICK_MS)
+      act(() => void vi.advanceTimersByTime(ticks * SKY_TICK_MS))
+      expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
+      expect(card('M 42')!.querySelector('.sky-months')).toBeTruthy()
+    })
+
+    it('with Tonight on, a card that no longer qualifies leaves the grid', async () => {
+      await open('/catalogues/messier?tonight=1')
+      await waitFor(() => expect(shown()).toEqual(['M 42', 'M 31']))
+      act(() => void vi.advanceTimersByTime(4 * 60 * 60_000)) // 01:00 UTC: both have set past 30°
+      expect(shown()).toEqual([])
+      expect(screen.getByText('Nothing qualifies tonight.')).toBeTruthy()
+    })
+
+    it('coming back to the tab reads the clock again without waiting for the tick', async () => {
+      await open('/catalogues/messier')
+      await waitFor(() => expect(card('M 42')!.querySelector('.tonight-pill')).toBeTruthy())
+      vi.setSystemTime(new Date('2026-12-28T01:00:00Z')) // the clock moved while the tab was away; no tick ran
+      expect(card('M 42')!.querySelector('.tonight-pill')).toBeTruthy()
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+      expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
+    })
+
+    it('does not read the clock while the tab is hidden', async () => {
+      await open('/catalogues/messier')
+      await waitFor(() => expect(card('M 42')!.querySelector('.tonight-pill')).toBeTruthy())
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      try {
+        act(() => void vi.advanceTimersByTime(5 * 60 * 60_000))
+        expect(card('M 42')!.querySelector('.tonight-pill')).toBeTruthy() // as it was left
+      } finally {
+        visibility.mockRestore()
+      }
+    })
+
+    it('Try again reads the config again too', async () => {
+      vi.mocked(api.catalogues).mockRejectedValueOnce(new ApiError(500, 'The catalogues could not be read.'))
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(siteConfig(ZURICH))
+      show('/catalogues/messier')
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+      await waitFor(() => expect(chip()).toBeTruthy())
+      expect(api.config).toHaveBeenCalledTimes(2)
+    })
   })
 })

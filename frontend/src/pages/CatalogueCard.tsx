@@ -1,14 +1,50 @@
 import { Link } from 'react-router'
 import type { CatalogueEntry } from '../api'
+import type { SkyWindow } from '../sky'
 import { detailLines } from './catalogueFormat'
+import { MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine } from './skyFormat'
+
+/** What the sky says about one entry from the owner's observing site (#444). */
+export interface EntrySky {
+  /** The window, when the entry meets the owner's rule in what is left of tonight; else null. */
+  tonight: SkyWindow | null
+  /** January first: the months it meets the rule in. Null when it never reaches the minimum
+   *  altitude from the site at all. */
+  months: boolean[] | null
+  minAltitude: number
+  /** The instant all of this was worked out for. */
+  now: Date
+}
+
+/** The good months as a strip of twelve, January first: lit ones filled and bold, this month
+ *  outlined. One image to a screen reader, which hears the months in words. */
+function MonthStrip({ months, thisMonth }: { months: boolean[]; thisMonth: number }) {
+  return (
+    <span className="sky-months" role="img" aria-label={monthsLabel(months)}>
+      {MONTH_LETTERS.map((letter, month) => (
+        <span key={month} aria-hidden="true" className={[months[month] && 'lit', month === thisMonth && 'now'].filter(Boolean).join(' ') || undefined}>
+          {letter}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 /** One entry of a catalogue (SPEC § 5.6). Photographed: the newest picture that has it, a
  *  count when there are several, the whole card a link to `to` (the list filtered to this
  *  entry). A gap: the same box, empty, with the designation where the picture would be and no
  *  link. A gap whose object is in one of the owner's images with its label off (#307) shows that
  *  picture dimmed, says so, and links to the image's editor, where the label is switched on.
- *  All carry the same three lines of text. */
-export default function CatalogueCard({ entry, to }: { entry: CatalogueEntry; to: string }) {
+ *  All carry the same three lines of text.
+ *
+ *  With `sky` (the owner, with an observing site saved; #444) every kind of card also says what
+ *  the sky allows: an entry that qualifies tonight is outlined, wears a "Tonight" pill and adds
+ *  its window and its path across the sky; every entry shows its good months as a strip of
+ *  twelve, read to a screen reader as words, or one line when it never gets high enough. */
+export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntry; to: string; sky?: EntrySky }) {
+  const tonight = sky?.tonight ?? null
+  const upTonight = tonight ? ' up-tonight' : ''
+  const pill = tonight && <span className="tonight-pill">Tonight</span>
   const caption = (
     <figcaption>
       <span className="designation">{entry.designation}</span>
@@ -18,13 +54,26 @@ export default function CatalogueCard({ entry, to }: { entry: CatalogueEntry; to
           {line}
         </span>
       ))}
+      {sky && tonight && (
+        <>
+          <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>
+          <span className="detail sky-path">{pathLine(tonight)}</span>
+        </>
+      )}
+      {sky &&
+        (sky.months === null ? (
+          <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
+        ) : (
+          <MonthStrip months={sky.months} thisMonth={sky.now.getMonth()} />
+        ))}
     </figcaption>
   )
   if (!entry.image && entry.unlabelled) {
     return (
-      <Link className="catalogue-entry gap label-off" to={`/images/${entry.unlabelled.id}`}>
+      <Link className={`catalogue-entry gap label-off${upTonight}`} to={`/images/${entry.unlabelled.id}`}>
         <figure>
           <div className="catalogue-frame">
+            {pill}
             <img src={entry.unlabelled.thumb_url} alt={entry.unlabelled.title} loading="lazy" />
             <span className="note">In frame, label off</span>
           </div>
@@ -35,8 +84,9 @@ export default function CatalogueCard({ entry, to }: { entry: CatalogueEntry; to
   }
   if (!entry.image) {
     return (
-      <figure className="catalogue-entry gap">
+      <figure className={`catalogue-entry gap${upTonight}`}>
         <div className="catalogue-frame">
+          {pill}
           <span className="ghost" aria-hidden="true">
             {entry.designation}
           </span>
@@ -46,9 +96,10 @@ export default function CatalogueCard({ entry, to }: { entry: CatalogueEntry; to
     )
   }
   return (
-    <Link className="catalogue-entry" to={to}>
+    <Link className={`catalogue-entry${upTonight}`} to={to}>
       <figure>
         <div className="catalogue-frame">
+          {pill}
           <img src={entry.image.thumb_url} alt={entry.image.title} loading="lazy" />
           {entry.photos > 1 && <span className="photos">{entry.photos} photos</span>}
         </div>
