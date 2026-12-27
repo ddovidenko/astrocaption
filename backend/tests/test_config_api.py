@@ -20,6 +20,7 @@ from app.ai.budget import record
 from app.ai.prices import TABLE, Usage
 from app.api.errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_error, write_failure_message
 from app.config import CONFIG_NOT_JSON, CONFIG_UNREADABLE, ConfigError
+from app.spa import BODY_MARKER, HEAD_MARKER, TITLE_PLACEHOLDER
 from tests.conftest import env_app_client, login
 
 PASSWORD = "config-page-pw1"
@@ -1109,9 +1110,10 @@ def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyP
     # A built page of the test's own: a checkout with no frontend build (CI) serves no pages.
     static = tmp_path / "static"
     static.mkdir()
+    # It carries the shell's markers, so the server writes its head tags and page text into it.
     (static / "index.html").write_text(
-        "<!doctype html><html><head><title>AstroCaption</title></head>"
-        '<body><div id="root"></div></body></html>',
+        f"<!doctype html>\n<html>\n  <head>\n    {TITLE_PLACEHOLDER}\n    {HEAD_MARKER}\n  </head>\n"
+        f'  <body><div id="root">{BODY_MARKER}</div></body>\n</html>\n',
         encoding="utf-8",
     )
     with owner_client(tmp_path, monkeypatch, ASTROCAPTION_STATIC_DIR=str(static)) as client:
@@ -1131,5 +1133,8 @@ def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyP
         ):
             resp = client.get(path)
             assert resp.status_code == 200, f"{path}: {resp.status_code}"
+            if path in ("/gallery", "/catalogues/messier"):
+                # The page as the server writes it, not an empty shell: this is what is searched.
+                assert 'rel="canonical"' in resp.text and "page-text" in resp.text, path
             for leak in ("observer_", "47.1234", "8.5678"):
                 assert leak not in resp.text, f"{path} carries {leak}"

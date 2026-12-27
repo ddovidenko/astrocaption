@@ -216,6 +216,50 @@ describe('ObservingSitePanel (#444)', () => {
     }
   })
 
+  it('ignores an answer that comes after it gave up: what was typed since is not overwritten', () => {
+    vi.useFakeTimers()
+    try {
+      let answer: Ok = () => {}
+      stubGeolocation((ok) => void (answer = ok))
+      const { locate, onChange } = mount()
+      fireEvent.click(locate)
+      act(() => void vi.advanceTimersByTime(LOCATE_GIVE_UP_MS))
+      act(() => answer({ coords: { latitude: 1, longitude: 2 } }))
+      expect(onChange).not.toHaveBeenCalled()
+      expect(message()).toBe('Could not get a location. Enter the coordinates by hand.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a late failure of a request it gave up on does not disturb the next one', () => {
+    vi.useFakeTimers()
+    try {
+      const fails: Fail[] = []
+      const oks: Ok[] = []
+      stubGeolocation((ok, fail) => void (oks.push(ok), fails.push(fail)))
+      const { locate, onChange } = mount()
+      fireEvent.click(locate)
+      act(() => void vi.advanceTimersByTime(LOCATE_GIVE_UP_MS))
+      fireEvent.click(locate) // the second request
+      expect(message()).toBe('')
+      act(() => fails[0]!({ code: 1 })) // the first one's refusal, late
+      expect(locate.textContent).toBe('Locating…')
+      expect(message()).toBe('')
+      // The second still has its own give-up, and its own answer still counts.
+      act(() => void vi.advanceTimersByTime(LOCATE_GIVE_UP_MS - 1))
+      expect(locate.textContent).toBe('Locating…')
+      act(() => oks[1]!({ coords: { latitude: 3, longitude: 4 } }))
+      expect(onChange.mock.calls).toEqual([
+        ['latitude', '3.00'],
+        ['longitude', '4.00'],
+      ])
+      expect(locate.textContent).toBe("Use this device's location")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not ask on a page that is not served securely, where a browser refuses without asking', () => {
     const asked = stubGeolocation((_ok, fail) => fail({ code: 1 }))
     vi.stubGlobal('isSecureContext', false)

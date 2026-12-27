@@ -42,8 +42,18 @@ export default function ObservingSitePanel({
   const [locating, setLocating] = useState(false)
   const [message, setMessage] = useState('')
   const giveUp = useRef<number | undefined>(undefined)
+  /** The request whose answer still counts. One that was given up on, or that the panel has
+   *  outlived, answers late into nothing: it must not overwrite what was typed since, nor end
+   *  the wait of the request that followed it. */
+  const current = useRef(0)
   const noSite = values.latitude.trim() === '' && values.longitude.trim() === ''
-  useEffect(() => () => window.clearTimeout(giveUp.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(giveUp.current)
+      current.current += 1
+    },
+    [],
+  )
 
   const locate = () => {
     if (busy || locating) return
@@ -53,26 +63,30 @@ export default function ObservingSitePanel({
       setMessage(NO_GEOLOCATION)
       return
     }
+    const mine = ++current.current
+    /** Ends this request's wait; false when it is no longer the one being waited for. */
     const done = () => {
+      if (current.current !== mine) return false
+      current.current += 1
       window.clearTimeout(giveUp.current)
       setLocating(false)
+      return true
     }
     setLocating(true)
     setMessage('')
     giveUp.current = window.setTimeout(() => {
-      setLocating(false)
-      setMessage(FAILED)
+      if (done()) setMessage(FAILED)
     }, LOCATE_GIVE_UP_MS)
     geolocation.getCurrentPosition(
       ({ coords }) => {
-        done()
+        if (!done()) return
         // Through a number, so a west or south value that rounds to nothing reads "0.00", not "-0.00".
         const rounded = (degrees: number) => (Math.round(degrees * 100) / 100 + 0).toFixed(2)
         onChange('latitude', rounded(coords.latitude))
         onChange('longitude', rounded(coords.longitude))
       },
       (error) => {
-        done()
+        if (!done()) return
         setMessage(error.code === PERMISSION_DENIED ? REFUSED : FAILED)
       },
       { timeout: 10_000, maximumAge: 600_000 },
