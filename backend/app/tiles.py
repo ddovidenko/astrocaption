@@ -24,7 +24,7 @@ from PIL import Image
 
 from .config import Settings
 from .models import ImageRecord
-from .storage import render_dir, to_rgb
+from .storage import NO_COMMENT, render_dir, to_rgb
 from .watermark import watermark_digest
 
 log = logging.getLogger(__name__)
@@ -178,6 +178,7 @@ def cut_tiles(
         save_args["icc_profile"] = icc
     if fmt == "jpeg":
         save_args["subsampling"] = subsampling
+        save_args.update(NO_COMMENT)
 
     def fill(tmp: Path) -> None:
         level_img = img

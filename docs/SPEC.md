@@ -186,7 +186,12 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
    a 60 % larger file at q100). A quality of 50–100 can be forced instead (4:4:4 chroma); PNG/TIFF
    sources default to quality 95.
 2. Server renders with Pillow from `original` + `annotations.json` + font file. Never from the preview.
-   The original's ICC profile is copied to the export.
+   The original's ICC profile is copied to the export. Nothing else the upload carries is:
+   every file the app makes from an upload (previews, thumbnail, the copy sent to the solver,
+   export, tiles, visitor copies) holds its pixels and its colour profile only, with no EXIF
+   and no JPEG comment (#441: Pillow would otherwise write the comment of the opened file
+   into each JPEG saved from it). Files made by a release before that fix keep a comment
+   they were given until they are made again.
 3. Result stored at `data/renders/<id>/annotated.jpg` and served as a download. Re-export overwrites.
    *M1 note:* `POST /export` is synchronous (returns when the file is written; a few seconds for a
    60 MB source) and also writes `annotated_preview.jpg` (≤ 2048 px) for the gallery and the M1 page.

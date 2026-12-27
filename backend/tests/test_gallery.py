@@ -989,6 +989,13 @@ def test_a_visitor_can_download_the_photo_without_labels_and_never_the_upload_it
             for tile_set in ("plain", "annotated"):
                 tile = visitor.get(f"/api/gallery/{image['id']}/tiles/{tile_set}/0/0_0")
                 assert tile.status_code == 200 and b"A private note" not in tile.content
+            # Nor anything else made from the upload (#441): the previews, the thumbnail and
+            # the annotated export, which without a watermark is the visitor's download.
+            for name in ("preview_url", "annotated_preview_url", "export_url", "thumb_url"):
+                other = visitor.get(item[name])
+                assert other.status_code == 200, name
+                assert b"A private note" not in other.content, name
+                assert b"The owner's name" not in other.content, name
             with Image.open(io.BytesIO(resp.content)) as got:
                 assert got.size == (image["width"], image["height"])
                 assert not got.getexif()

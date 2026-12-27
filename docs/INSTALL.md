@@ -282,6 +282,8 @@ data/
   config.json                optional, see above
   config.json.lock           empty; serialises writers to config.json (safe to leave alone)
   uploads/<id>/original.*    your file, byte-for-byte; never modified
+                             (files made from it carry its pixels and colour profile only: see
+                             "Comments in older files" below)
   uploads/<id>/preview.jpg   ≤ 2048 px
   uploads/<id>/thumb.jpg     ≤ 400 px
   uploads/<id>/solve.jpg     ≤ 3000 px copy that is sent to nova
@@ -292,6 +294,16 @@ data/
                              plain/ from the original, with the unlabelled download, while
                              Unlabelled zoom and download is on (see below)
 ```
+
+**Comments in older files.** Up to v0.5.5, a JPEG upload that held a comment (a line of
+text some editors and cameras write into the file; not EXIF, which was never copied) had that
+comment copied into its previews, thumbnail, export and tiles, and so shown to visitors who
+looked inside those files. Later versions copy nothing but the pixels and the colour profile.
+Files already made are not rewritten. If an upload of yours has such a comment and you mind:
+export the image again, which re-makes its export, annotated preview, tiles and stamped
+copies. Its plain preview and thumbnail are only made at upload, so those change only if you
+upload the picture again as a new image (its labels would have to be redone). `exiftool -Comment uploads/*/original.*`
+in the data directory lists the uploads that have one.
 
 Published images get a set of zoom tiles for the gallery viewer, cut from the export in the
 background: when you publish, when you export a published image again, and at start-up for any

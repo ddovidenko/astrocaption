@@ -35,7 +35,7 @@ from .placement import (
     segment_crosses_box,
     segment_crosses_ring,
 )
-from .storage import is_jpeg, to_rgb, write_preview
+from .storage import NO_COMMENT, is_jpeg, to_rgb, write_preview
 
 ALIAS_SCALE = 0.7
 LINE_HEIGHT = 1.2
@@ -322,5 +322,13 @@ def render_annotated(
         size = (max(1, round(img.width * scale)), max(1, round(img.height * scale)))
         img = img.resize(size, Image.Resampling.LANCZOS)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out_path, "JPEG", optimize=True, progressive=True, icc_profile=icc, **options)
+    img.save(
+        out_path,
+        "JPEG",
+        optimize=True,
+        progressive=True,
+        icc_profile=icc,
+        **options,
+        **NO_COMMENT,
+    )
     return RenderResult(img.width, img.height, encoding)
