@@ -9,10 +9,13 @@ export interface Clock {
   timeZone?: string
 }
 
-/** One formatter per clock, kept: a grid of cards asks for the same one hundreds of times a render. */
+/** One formatter per clock, kept: a grid of cards asks for the same one hundreds of times a
+ *  render. The browser's own zone is known by the offset it reports now, which is cheap to
+ *  ask: when the computer's zone changes while the page is open, the times follow it, as the
+ *  month strip does. */
 const formatters = new Map<string, Intl.DateTimeFormat>()
 function time(at: Date, clock: Clock): string {
-  const key = `${clock.locale ?? ''}|${clock.timeZone ?? ''}`
+  const key = `${clock.locale ?? ''}|${clock.timeZone ?? `offset ${new Date().getTimezoneOffset()}`}`
   let format = formatters.get(key)
   if (!format) {
     // The locale's own short time: "03:20" in en-GB, "3:20 AM" in en-US.

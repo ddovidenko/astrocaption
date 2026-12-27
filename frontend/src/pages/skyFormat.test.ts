@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SkyWindow } from '../sky'
 import { MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine } from './skyFormat'
 
@@ -25,6 +25,38 @@ describe('windowLine', () => {
 
   it('uses the browser when no clock is given', () => {
     expect(windowLine(w, new Date('2026-12-27T15:00:00Z'))).toMatch(/^.+–.+ · peak 47°$/)
+  })
+})
+
+describe("the browser's own clock", () => {
+  afterEach(() => vi.restoreAllMocks())
+  const afternoon = new Date('2026-12-27T15:00:00Z')
+
+  it('builds its formatter once for a grid of cards', () => {
+    windowLine(w, afternoon) // whatever came before, the formatter for this zone exists now
+    const built = vi.spyOn(Intl, 'DateTimeFormat')
+    for (let card = 0; card < 50; card++) windowLine(w, afternoon)
+    expect(built).not.toHaveBeenCalled()
+  })
+
+  it("follows the computer's time zone when it changes while the page is open", () => {
+    windowLine(w, afternoon)
+    // The zone moved: the offset the browser reports is no longer the one the formatter was built in.
+    const offset = new Date().getTimezoneOffset()
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(offset + 60)
+    const built = vi.spyOn(Intl, 'DateTimeFormat')
+    windowLine(w, afternoon)
+    expect(built).toHaveBeenCalledTimes(1)
+    windowLine(w, afternoon)
+    expect(built).toHaveBeenCalledTimes(1)
+  })
+
+  it('a named zone is not rebuilt for that', () => {
+    windowLine(w, afternoon, utc)
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-720)
+    const built = vi.spyOn(Intl, 'DateTimeFormat')
+    expect(windowLine(w, afternoon, utc)).toBe('19:10–03:20 · peak 47°')
+    expect(built).not.toHaveBeenCalled()
   })
 })
 

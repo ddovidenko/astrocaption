@@ -70,13 +70,15 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   }, [owner, attempt])
 
   const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config) : null), [owner, config])
-  // The clock is read again only while there is something to work out from it, and only in
-  // view. Not at once: the page's own first reading is a request old at most.
+  // The clock is read only while there is something to work out from it, and only in view.
+  // At once, too: the settings may arrive long after the page was opened (a load that failed,
+  // and Try again hours later), and the reading taken then is not the time any more.
   useEffect(() => {
     if (settings === null) return
     const read = () => {
       if (document.visibilityState === 'visible') setNow(new Date())
     }
+    read()
     const tick = window.setInterval(read, SKY_TICK_MS)
     document.addEventListener('visibilitychange', read)
     return () => {
@@ -237,7 +239,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               </div>
             )}
           </div>
-          {config === 'failed' && askedTonight && (
+          {owner && config === 'failed' && askedTonight && (
             <p className="meta">Tonight is not applied: your settings could not be read. Reload the page to try again.</p>
           )}
           {shown.length === 0 ? (

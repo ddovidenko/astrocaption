@@ -413,7 +413,51 @@ describe('CataloguesPage', () => {
       expect(chip()).toBeNull()
     })
 
-    it('says nothing of the kind when the session has ended, or when the filter was not asked for', async () => {
+    it('reads the clock when the settings arrive, however long after the page was opened', async () => {
+      // Everything fails at 21:00; Try again four hours later, by when M 42 and M 31 have set past 30°.
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockRejectedValueOnce(new ApiError(500, 'The catalogues could not be read.')).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(siteConfig(ZURICH))
+      show('/catalogues/messier')
+      const again = await screen.findByRole('button', { name: 'Try again' })
+      vi.setSystemTime(new Date('2026-12-28T01:00:00Z'))
+      fireEvent.click(again)
+      await waitFor(() => expect(card('M 42')?.querySelector('.sky-months')).toBeTruthy())
+      expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
+      expect(card('M 31')!.querySelector('.tonight-pill')).toBeNull()
+    })
+
+    it('the line about unread settings does not outlive the session', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue({ ...sky, show_missing: true, show_completion: true })
+      vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'no'))
+      const page = (h: HealthOut) => (
+        <MemoryRouter initialEntries={['/catalogues/messier?tonight=1']}>
+          <Routes>
+            <Route path="/catalogues/:key?" element={<CataloguesPage health={h} />} />
+          </Routes>
+        </MemoryRouter>
+      )
+      const { rerender } = render(page(health()))
+      expect(await screen.findByText(/^Tonight is not applied/)).toBeTruthy()
+      rerender(page(health({ authenticated: false }))) // signed out; the page stays, as a visitor's
+      await waitFor(() => expect(api.catalogue).toHaveBeenCalledWith('messier', false))
+      expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()
+    })
+
+    it('says nothing when the settings cannot be read and Tonight was not asked for', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'no'))
+      show('/catalogues/messier?show=missing')
+      await screen.findByRole('heading', { name: /Messier/ })
+      await waitFor(() => expect(api.config).toHaveBeenCalled())
+      expect(shown()).toEqual(['M 31', 'M 14', 'C 80'])
+      expect(screen.queryByText(/Tonight is not applied/)).toBeNull()
+    })
+
+    it('says nothing of the kind when the session has ended', async () => {
       vi.mocked(api.catalogues).mockResolvedValue(tiles)
       vi.mocked(api.catalogue).mockResolvedValue(sky)
       vi.mocked(api.config).mockRejectedValue(new ApiError(401, 'Sign in to continue.', true))
