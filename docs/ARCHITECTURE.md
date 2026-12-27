@@ -103,6 +103,30 @@ writes `tests/fixtures/names/vectors.json` from `models.py`, replayed by
 `backend/tests/test_names_vectors.py` (fails when the file is stale) and
 `frontend/src/editor/names.test.ts` (the TypeScript port).
 
+A third contract has an outside reference rather than a port (#444): `frontend/src/sky.ts`
+works out, in the browser, where the catalogues' objects are in the owner's sky (positions
+precessed from J2000, a low-precision Sun, the dark stretch, the longest window above a minimum
+altitude, the good months, a night's curve and the verdict with its reason). There is no server
+part. `backend/scripts/make_sky_vectors.py` (`make sky-vectors`) writes
+`tests/fixtures/sky/vectors.json` with astropy, which `uv` fetches for that run and which is
+never a project dependency; `frontend/src/sky.test.ts` replays it within half a degree and three
+minutes. Unlike the two above, no test fails when this file is stale: it is not rebuilt from the
+repo's own code, and regenerating it is a deliberate act.
+
+## Catalogues and the sky
+
+`frontend/src/pages/CataloguesPage.tsx` is one page for the owner and the visitor (SPEC § 5.6).
+For the owner with an observing site saved it reads the four `observer_` settings from
+`GET /api/config` (the only response that carries them; a visitor's page never asks) and hands
+each card what `sky.ts` says: `pages/catalogueSky.ts` turns the config into a site and a rule,
+works a whole catalogue's months out once per catalogue and tonight's windows each time the
+page reads the clock; `pages/skyFormat.ts` holds every sentence the cards and the dialog print,
+so the two cannot drift; `pages/CatalogueCard.tsx` draws the pill, the lines and the month
+strip. The altitude chart is `pages/AltitudeChart.tsx`, an SVG drawn by hand from the night's
+samples with no chart library, inside `pages/SkyDialog.tsx`, which keeps its own minute clock
+and the modal's focus rules. The chart's button is the card's neighbour in a grid cell the
+page adds only when there is a site, never part of the card, which is a link.
+
 ## Editor
 
 `frontend/src/editor/` holds the canvas: `store.ts` (zustand document state), `load.ts` (fetches

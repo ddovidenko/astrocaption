@@ -16,7 +16,9 @@ const OVERVIEW = readFileSync(fileURLToPath(new URL('./fixtures/overview-orion.m
 
 test.skip(process.env.E2E_SCREENSHOTS !== '1', 'set E2E_SCREENSHOTS=1 (make screenshots)')
 
-test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+// The clock and its habit are fixed too, so the times printed on the Catalogues cards do not
+// depend on the machine the screenshots are made on.
+test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, timezoneId: 'Europe/Zurich', locale: 'en-GB' })
 
 test('capture the README screenshots', async ({ page, browser }) => {
   mkdirSync(OUT, { recursive: true })
@@ -56,12 +58,31 @@ test('capture the README screenshots', async ({ page, browser }) => {
 
   // The Catalogues page (#302): the Messier grid, with the fixture's entries filled in. The
   // thumbnails load lazily, so the first photographed card is brought into view; the shot is
-  // the grid around it, photos among gaps.
-  await page.goto('/catalogues')
-  const photo = page.locator('.catalogue-entry img').first()
-  await photo.evaluate((e) => e.scrollIntoView({ block: 'center' }))
-  await expect.poll(() => photo.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0)
-  await page.screenshot({ path: resolve(OUT, 'catalogues.png') })
+  // the grid around it, photos among gaps. With an observing site saved (#444) the cards also
+  // say what can be photographed tonight: a made-up site (Zurich's) and the page's clock held
+  // at ten on a December evening there, so the picture is the same on every run. The site is
+  // taken out again afterwards: the data dir is the suite's.
+  const site = { observer_latitude: 47.37, observer_longitude: 8.54, observer_min_altitude: 30, observer_min_minutes: 30 }
+  expect((await page.request.put('/api/config', { data: site })).status()).toBe(200)
+  try {
+    await page.clock.setFixedTime(new Date('2026-12-27T21:00:00Z'))
+    await page.goto('/catalogues')
+    const photo = page.locator('.catalogue-entry img').first()
+    await photo.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    await expect.poll(() => photo.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0)
+    await expect(page.locator('.catalogue-entry.up-tonight').first()).toBeVisible()
+    await page.screenshot({ path: resolve(OUT, 'catalogues.png') })
+
+    // The altitude chart of one of them (#444): M 42, which the fixture has photographed.
+    await page.getByRole('button', { name: 'Altitude chart for M 42', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'M 42 · Orion Nebula' }).getByRole('img')).toBeVisible()
+    await page.mouse.move(640, 60) // off the Close button, so it is not drawn hovered
+    await page.screenshot({ path: resolve(OUT, 'altitude-chart.png') })
+    await page.keyboard.press('Escape')
+  } finally {
+    const cleared = await page.request.put('/api/config', { data: { observer_latitude: null, observer_longitude: null } })
+    if (cleared.status() !== 200) console.error(`[restore] clearing the observing site answered ${cleared.status()}`)
+  }
 
   // The published image as a signed-out visitor sees it.
   const visitor = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
