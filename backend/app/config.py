@@ -69,6 +69,12 @@ DEFAULT_WATERMARK_SIZE = "medium"
 #: Its opacity in percent. The floor keeps a mark a mark: "watermarked" never means "clean".
 MIN_WATERMARK_OPACITY, MAX_WATERMARK_OPACITY = 30, 100
 DEFAULT_WATERMARK_OPACITY = 70
+#: The rule an object must meet from the observing site (#444): whole degrees above the
+#: horizon, for whole minutes.
+MIN_OBSERVER_ALTITUDE, MAX_OBSERVER_ALTITUDE = 0, 89
+DEFAULT_OBSERVER_MIN_ALTITUDE = 30
+MIN_OBSERVER_MINUTES, MAX_OBSERVER_MINUTES = 1, 720
+DEFAULT_OBSERVER_MIN_MINUTES = 30
 
 # The AI overview of a published photo (#385). The model id is whatever the owner's key can
 # use, so only its shape is checked; the budget is US dollars per calendar month (UTC).
@@ -163,6 +169,13 @@ class Settings:
     #: The owner always does (#384).
     show_version: bool = True
     catalogues_show_completion: bool = True  # each catalogue's total and percentage
+    #: Where the owner observes from, in degrees (north and east positive), and what counts
+    #: as high enough for long enough (#444). The site is set when both coordinates are.
+    #: The owner's alone: no public route carries any of it. config.json only.
+    observer_latitude: float | None = None
+    observer_longitude: float | None = None
+    observer_min_altitude: int = DEFAULT_OBSERVER_MIN_ALTITUDE
+    observer_min_minutes: int = DEFAULT_OBSERVER_MIN_MINUTES
     #: The AI overview (#385). The key is a secret like the nova key; the feature is on only
     #: with the switch on and a key set (``ai_overview_on``).
     anthropic_api_key: str | None = field(default=None, repr=False)
@@ -459,6 +472,43 @@ def _watermark_size(cfg: Mapping[str, object]) -> str:
     return DEFAULT_WATERMARK_SIZE
 
 
+def _coordinate(raw: object, limit: float) -> float | None:
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    value = float(raw)
+    return value if math.isfinite(value) and -limit <= value <= limit else None
+
+
+def _observer_site(cfg: Mapping[str, object]) -> tuple[float | None, float | None]:
+    """The observing site (#444): both coordinates, or neither. One without the other, or
+    one that is not a number in range, leaves the site unset. The values are never logged:
+    they say where the owner lives."""
+    if cfg.get("observer_latitude") is None and cfg.get("observer_longitude") is None:
+        return None, None
+    latitude = _coordinate(cfg.get("observer_latitude"), 90)
+    longitude = _coordinate(cfg.get("observer_longitude"), 180)
+    if latitude is None or longitude is None:
+        log.warning(
+            "ignoring observer_latitude and observer_longitude in config.json: the site needs "
+            "both, a number from -90 to 90 and one from -180 to 180"
+        )
+        return None, None
+    return latitude, longitude
+
+
+def _whole_from_config(
+    cfg: Mapping[str, object], key: str, *, default: int, low: int, high: int
+) -> int:
+    """A whole number within the bounds. Anything else is ignored, never clamped."""
+    raw = cfg.get(key)
+    if raw is None:
+        return default
+    if isinstance(raw, int) and not isinstance(raw, bool) and low <= raw <= high:
+        return raw
+    log.warning("ignoring %s in config.json: not a whole number from %d to %d", key, low, high)
+    return default
+
+
 def _watermark_opacity(cfg: Mapping[str, object]) -> int:
     """A whole percentage within the bounds. Anything else is ignored, never clamped: a typo
     must not quietly become a mark nobody can see, or one stronger than was meant."""
@@ -625,6 +675,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             "setup will run again"
         )
 
+    site = _observer_site(cfg)
     return Settings(
         data_dir=data_dir,
         fonts_dir=fonts_dir,
@@ -644,6 +695,22 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         show_version=_bool_from_config(cfg, "show_version", default=True),
         catalogues_show_completion=_bool_from_config(
             cfg, "catalogues_show_completion", default=True
+        ),
+        observer_latitude=site[0],
+        observer_longitude=site[1],
+        observer_min_altitude=_whole_from_config(
+            cfg,
+            "observer_min_altitude",
+            default=DEFAULT_OBSERVER_MIN_ALTITUDE,
+            low=MIN_OBSERVER_ALTITUDE,
+            high=MAX_OBSERVER_ALTITUDE,
+        ),
+        observer_min_minutes=_whole_from_config(
+            cfg,
+            "observer_min_minutes",
+            default=DEFAULT_OBSERVER_MIN_MINUTES,
+            low=MIN_OBSERVER_MINUTES,
+            high=MAX_OBSERVER_MINUTES,
         ),
         anthropic_api_key=_key(claude_key, "anthropic_api_key"),
         ai_overview_enabled=_bool_from_config(cfg, "ai_overview_enabled", default=False),
