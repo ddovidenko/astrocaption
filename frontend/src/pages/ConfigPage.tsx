@@ -19,6 +19,7 @@ import {
 import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import AiOverviewPanel from './AiOverviewPanel'
+import ObservingSitePanel from './ObservingSitePanel'
 import { buildUpdate, changedPanels, type ConfigForm } from './configForm'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
@@ -69,6 +70,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [showVersion, setShowVersion] = useState(true)
+  // The observing site (#444), as typed: a blank coordinate is "none", and 0 is a place.
+  const [siteLatitude, setSiteLatitude] = useState('')
+  const [siteLongitude, setSiteLongitude] = useState('')
+  const [siteMinAltitude, setSiteMinAltitude] = useState('')
+  const [siteMinMinutes, setSiteMinMinutes] = useState('')
   const [aiEnabled, setAiEnabled] = useState(false)
   const [aiKey, setAiKey] = useState('')
   const [aiModel, setAiModel] = useState('')
@@ -124,6 +130,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setShowVersion(fresh.show_version)
+    setSiteLatitude(fresh.observer_latitude === null ? '' : String(fresh.observer_latitude))
+    setSiteLongitude(fresh.observer_longitude === null ? '' : String(fresh.observer_longitude))
+    setSiteMinAltitude(String(fresh.observer_min_altitude))
+    setSiteMinMinutes(String(fresh.observer_min_minutes))
     setStyle(styleFormFromOverrides(fresh.default_style))
     setNovaKey('')
     setAiEnabled(fresh.ai_overview_enabled)
@@ -168,6 +178,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     cataloguesShowMissing,
     cataloguesShowCompletion,
     showVersion,
+    siteLatitude,
+    siteLongitude,
+    siteMinAltitude,
+    siteMinMinutes,
     aiEnabled,
     aiKey,
     aiModel,
@@ -334,6 +348,12 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     }
   }
 
+  const SITE_SETTERS = {
+    latitude: setSiteLatitude,
+    longitude: setSiteLongitude,
+    minAltitude: setSiteMinAltitude,
+    minMinutes: setSiteMinMinutes,
+  }
   const AI_SETTERS = {
     enabled: setAiEnabled,
     key: setAiKey,
@@ -576,6 +596,12 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           <span className="field-note">Off: visitors see only the entries that have a published photo.</span>
         </label>
       </section>
+
+      <ObservingSitePanel
+        values={{ latitude: siteLatitude, longitude: siteLongitude, minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
+        onChange={(field, value) => edit(SITE_SETTERS[field], value)}
+        busy={busy}
+      />
 
       <AiOverviewPanel
         config={config}

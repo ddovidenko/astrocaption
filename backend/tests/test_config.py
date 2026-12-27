@@ -934,3 +934,94 @@ def test_the_watermark_size_and_opacity_keep_every_marks_digest_until_they_are_c
         assert (s.watermark_size, s.watermark_opacity) == ("medium", 70), bad
         assert f"ignoring {next(iter(bad))} in config.json" in caplog.text
         caplog.clear()
+
+
+# The observing site and its rule (#444): config.json only, no environment override.
+
+
+def test_observer_settings_default_and_read_from_config(tmp_path: Path) -> None:
+    s = load_settings(env_for(tmp_path))
+    assert (s.observer_latitude, s.observer_longitude) == (None, None)
+    assert (s.observer_min_altitude, s.observer_min_minutes) == (30, 30)
+    (tmp_path / "config.json").write_text(
+        json.dumps(
+            {
+                "observer_latitude": -33.87,
+                "observer_longitude": 151,
+                "observer_min_altitude": 70,
+                "observer_min_minutes": 60,
+            }
+        )
+    )
+    s = load_settings(env_for(tmp_path))
+    assert (s.observer_latitude, s.observer_longitude) == (-33.87, 151.0)
+    assert isinstance(s.observer_longitude, float)
+    assert (s.observer_min_altitude, s.observer_min_minutes) == (70, 60)
+    assert s.locked_by == {}
+
+
+def test_a_site_on_the_equator_at_greenwich_is_set(tmp_path: Path) -> None:
+    (tmp_path / "config.json").write_text(
+        json.dumps({"observer_latitude": 0, "observer_longitude": 0})
+    )
+    s = load_settings(env_for(tmp_path))
+    assert (s.observer_latitude, s.observer_longitude) == (0.0, 0.0)
+    assert s.observer_latitude is not None and s.observer_longitude is not None
+
+
+@pytest.mark.parametrize(
+    "site",
+    [
+        {"observer_latitude": 47.1},  # one without the other
+        {"observer_longitude": 8.5},
+        {"observer_latitude": "SECRET", "observer_longitude": 8.5},  # not a number
+        {"observer_latitude": True, "observer_longitude": 8.5},
+        {"observer_latitude": 90.5, "observer_longitude": 8.5},  # out of range
+        {"observer_latitude": 47.1, "observer_longitude": -180.5},
+        {"observer_latitude": 10**400, "observer_longitude": 8.5},  # too big to be a float
+    ],
+)
+def test_a_site_that_is_not_two_good_numbers_is_unset(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, site: dict[str, object]
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps(site))
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert (s.observer_latitude, s.observer_longitude) == (None, None)
+    assert "observer_l" in caplog.text
+    assert "SECRET" not in caplog.text
+    assert "47.1" not in caplog.text
+
+
+@pytest.mark.parametrize("bad", ["30", 30.5, True, -1, 90, 0.0])
+def test_a_bad_minimum_altitude_keeps_the_default(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, bad: object
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"observer_min_altitude": bad}))
+    with caplog.at_level(logging.WARNING):
+        assert load_settings(env_for(tmp_path)).observer_min_altitude == 30
+    assert "observer_min_altitude" in caplog.text
+
+
+@pytest.mark.parametrize("bad", ["30", 30.5, True, 0, 721])
+def test_a_bad_minimum_time_keeps_the_default(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, bad: object
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"observer_min_minutes": bad}))
+    with caplog.at_level(logging.WARNING):
+        assert load_settings(env_for(tmp_path)).observer_min_minutes == 30
+    assert "observer_min_minutes" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("observer_min_altitude", 0),
+        ("observer_min_altitude", 89),
+        ("observer_min_minutes", 1),
+        ("observer_min_minutes", 720),
+    ],
+)
+def test_the_rule_bounds_are_values(tmp_path: Path, key: str, value: int) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({key: value}))
+    assert getattr(load_settings(env_for(tmp_path)), key) == value

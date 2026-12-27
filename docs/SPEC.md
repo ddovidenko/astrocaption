@@ -988,6 +988,15 @@ either is ignored with a warning, never clamped): the owner's mark on visitor co
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
+`observer_latitude` (−90 to 90, north positive), `observer_longitude` (−180 to 180, east
+positive), `observer_min_altitude` (whole degrees, 0 to 89; default 30) and
+`observer_min_minutes` (whole minutes, 1 to 720; default 30) are the owner's observing site and
+the rule an object must meet from it (#444); no environment override. The site is set when both
+coordinates are; a file with one of them, or with one that is not a number in range, reads as
+no site, with a warning that names the keys and never the values. A rule value that is not a
+whole number in range is ignored with a warning, never clamped. All four are the owner's
+alone: `GET /api/config` returns them and no other response, page or log line carries the
+position. Nothing reads them until the Catalogues work of #444 that follows.
 `show_version` (default true; the same rules as the last two) decides whether visitors are told
 the app's version (#384). The site header shows it as `v0.4.1`, a link to the project on GitHub
 that opens in a new tab. Off, a signed-out page has no version and no link, and `GET /health`
@@ -1183,13 +1192,17 @@ Owner (cookie session):
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
   watermark_font, watermark_size, watermark_opacity,
   catalogues_show_missing, catalogues_show_completion, show_version,
+  observer_latitude, observer_longitude, observer_min_altitude, observer_min_minutes,
   anthropic_api_key_set, ai_overview_enabled, ai_overview_model, ai_overview_web_search,
   ai_overview_signed_in_only, ai_overview_monthly_budget_usd, ai_prices_as_of,
   ai_usage {month_spend_usd, overviews_this_month, average_usd},
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
   (env-only knobs). The two `catalogues_` fields, `show_version`, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
-  before switching the watermark on.`). `PUT` takes `anthropic_api_key` as it takes
+  before switching the watermark on.`). The two `observer_` coordinates are numbers or null
+  (#444): on `PUT` a null clears one, and a save that would leave the site with one
+  coordinate is refused (422 `Enter both a latitude and a longitude, or clear both.`); the two
+  `observer_min_` values are whole numbers and never null. `PUT` takes `anthropic_api_key` as it takes
   `nova_api_key` (write-only; null or blank clears it) and the five `ai_overview_` settings
   (§ 7); `ai_prices_as_of` and `ai_usage` are read-only, `average_usd` is null until an overview
   has been written this month, and money is rounded to four places.
@@ -1216,6 +1229,18 @@ Owner (cookie session):
   panels, the password's included, flow into two balanced columns in the page's own order,
   down the first and then the second, each panel whole and the password's button under its
   panel (#397). The unsaved-changes bar stays pinned to the foot, in the middle of the page.
+  The **Observing site** panel (#444) comes after Catalogues: a line saying what it is for and
+  that visitors never see it, Latitude and Longitude in decimal degrees, Minimum altitude and
+  Minimum time above it. Each coordinate is required once the other is typed, so the page does
+  not save half a site. **Use this device's location** fills both coordinates from the
+  browser, rounded to two decimals (about a kilometre), as an unsaved change; it says
+  `This browser does not offer a location here.`, `Location access was refused. Enter the
+  coordinates by hand.` or `Could not get a location. Enter the coordinates by hand.` beside
+  the buttons when it cannot, and changes nothing. The first is also what a page not served
+  over HTTPS says (a browser refuses there without asking), and the last what a device that
+  has not answered in 20 s gets. **Clear** empties both coordinates; saved, that is no site.
+  A save sends the site whole when either coordinate changed. No control of the panel is ever
+  `disabled`: a button that cannot be used is `aria-disabled` and does nothing (#389).
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:
   Site, Watermark`) and carries **Discard** and **Save changes**; it is out of sight while there is

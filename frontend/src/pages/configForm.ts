@@ -36,6 +36,12 @@ export interface ConfigForm {
   cataloguesShowCompletion: boolean
   /** Visitors see the app's version (#384); no environment override. */
   showVersion: boolean
+  /** The observing site (#444), as typed. Both coordinates blank means no site; a blank rule
+   *  field means unchanged. No environment override. */
+  siteLatitude: string
+  siteLongitude: string
+  siteMinAltitude: string
+  siteMinMinutes: string
   /** The AI overview (#385). Only the key has an environment override. */
   aiEnabled: boolean
   /** A new Claude key as typed; blank means unchanged, and removing it is a separate action. */
@@ -46,6 +52,14 @@ export interface ConfigForm {
   /** The monthly budget in dollars as typed; blank means unchanged, "0" is a value. */
   aiBudget: string
 }
+
+/** The observing site's limits (#444), as the server checks them: [least, most]. */
+export const OBSERVER_LIMITS = {
+  latitude: [-90, 90],
+  longitude: [-180, 180],
+  altitude: [0, 89],
+  minutes: [1, 720],
+} as const
 
 export const MIN_AI_BUDGET_USD = 0
 export const MAX_AI_BUDGET_USD = 1000
@@ -90,6 +104,22 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
     body.catalogues_show_completion = form.cataloguesShowCompletion
   }
   if (form.showVersion !== config.show_version) body.show_version = form.showVersion
+  // A coordinate is a number or, blank, none: 0 is a place. Compared as numbers, so "0.00"
+  // over a saved 0 is no change. The site goes whole when either differs: one coordinate over
+  // a site another tab has changed since would save a place nobody entered. One blank beside
+  // one filled goes as it is, for the server to refuse in its own words (the page's fields
+  // stop it first).
+  const coordinate = (typed: string) => (typed.trim() === '' ? null : Number(typed))
+  const latitude = coordinate(form.siteLatitude)
+  const longitude = coordinate(form.siteLongitude)
+  if (latitude !== config.observer_latitude || longitude !== config.observer_longitude) {
+    body.observer_latitude = latitude
+    body.observer_longitude = longitude
+  }
+  const altitude = form.siteMinAltitude.trim()
+  if (altitude !== '' && Number(altitude) !== config.observer_min_altitude) body.observer_min_altitude = Number(altitude)
+  const minutes = form.siteMinMinutes.trim()
+  if (minutes !== '' && Number(minutes) !== config.observer_min_minutes) body.observer_min_minutes = Number(minutes)
   if (!locked('nova_api_key') && form.novaKey.trim()) body.nova_api_key = form.novaKey.trim()
   if (form.aiEnabled !== config.ai_overview_enabled) body.ai_overview_enabled = form.aiEnabled
   if (form.aiModel !== config.ai_overview_model) body.ai_overview_model = form.aiModel
@@ -104,7 +134,7 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
 }
 
 /** The config page's panels, in page order. */
-export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'AI overview', 'Solver', 'Default labels'] as const
+export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'Observing site', 'AI overview', 'Solver', 'Default labels'] as const
 export type ConfigPanel = (typeof CONFIG_PANELS)[number]
 
 /** Which panel shows each field of an update. A field added to `ConfigUpdate` fails the type
@@ -123,6 +153,10 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   watermark_opacity: 'Watermark',
   catalogues_show_missing: 'Catalogues',
   catalogues_show_completion: 'Catalogues',
+  observer_latitude: 'Observing site',
+  observer_longitude: 'Observing site',
+  observer_min_altitude: 'Observing site',
+  observer_min_minutes: 'Observing site',
   anthropic_api_key: 'AI overview',
   ai_overview_enabled: 'AI overview',
   ai_overview_model: 'AI overview',

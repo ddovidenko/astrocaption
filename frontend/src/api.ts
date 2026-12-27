@@ -208,6 +208,12 @@ export interface ConfigOut {
   catalogues_show_completion: boolean
   /** Visitors see the app's version, in the header and in the health answer (#384). */
   show_version: boolean
+  /** The owner's observing site (#444): degrees, north and east positive; both null while no
+   *  site is set. And its rule: whole degrees of altitude, whole minutes above it. */
+  observer_latitude: number | null
+  observer_longitude: number | null
+  observer_min_altitude: number
+  observer_min_minutes: number
   /** The AI overview (#385). The Claude key is write-only: only its presence is reported. */
   anthropic_api_key_set: boolean
   ai_overview_enabled: boolean
@@ -254,6 +260,11 @@ export interface ConfigUpdate {
   catalogues_show_missing?: boolean
   catalogues_show_completion?: boolean
   show_version?: boolean
+  /** The observing site (#444); a null clears a coordinate, and the server wants both or neither. */
+  observer_latitude?: number | null
+  observer_longitude?: number | null
+  observer_min_altitude?: number
+  observer_min_minutes?: number
   /** The AI overview (#385); `anthropic_api_key: null` clears the key. */
   anthropic_api_key?: string | null
   ai_overview_enabled?: boolean
