@@ -740,6 +740,23 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .sky-months span { padding: 0.1rem 0; border-radius: 2px; background: var(--panel); color: var(--muted); font-size: 0.6rem; font-weight: 400; line-height: 1.3; text-align: center; }
 .sky-months .lit { background: #5a4a12; color: var(--accent); font-weight: 700; }
 .sky-months .now { outline: 1px solid var(--text); outline-offset: -1px; }
+/* The altitude chart (#444), drawn by hand. The sky behind the curve goes from day through
+   twilight to night; the minimum is dashed and carries its value, so it is not told by colour
+   alone; the window that qualifies is a faint band of the accent. */
+.altitude-chart { display: block; width: 100%; height: auto; }
+.altitude-chart .plot { fill: var(--panel); }
+.altitude-chart .sky-day { fill: #2b3a5c; }
+.altitude-chart .sky-twilight { fill: #1a2438; }
+.altitude-chart .sky-night { fill: var(--bg); }
+.altitude-chart .window-band { fill: rgba(255, 213, 74, 0.13); }
+.altitude-chart .grid-line { stroke: var(--border); stroke-width: 1; }
+.altitude-chart :is(.horizon, .hour-tick) { stroke: var(--muted); stroke-width: 1; }
+.altitude-chart text { fill: var(--muted); font-size: 11px; }
+.altitude-chart .min-line { stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.altitude-chart .min-label { fill: var(--ok); font-weight: 600; }
+.altitude-chart .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.altitude-chart .now-line { stroke: var(--text); stroke-width: 1; }
+.altitude-chart .now-dot { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
 @media (max-width: 640px) {
   .catalogues { grid-template-columns: 1fr 1fr; }
   .catalogue-grid { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
