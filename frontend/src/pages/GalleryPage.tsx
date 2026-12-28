@@ -132,6 +132,8 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
             frame="uniform"
           >
             {item.title}
+            {/* A space the eye never sees (the day is a line of its own): without it a reading
+                of the text alone runs the title into the day (#448). */}{' '}
             <time className="day" dateTime={item.created_at}>
               {dayLabel(item.created_at)}
             </time>
