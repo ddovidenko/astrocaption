@@ -75,7 +75,8 @@ describe('hourLabels (#457)', () => {
   }
 
   it.each([
-    // An hour comes twice on each of these nights, and it is a multiple of the step that is chosen.
+    // An hour comes twice on each of these nights, and it is a multiple of the step chosen for
+    // at least one of the two label widths.
     ['Europe/Zurich', '2026-10-24T17:00:00Z', '2026-10-25T04:20:00Z', '02:00'],
     ['Europe/Helsinki', '2026-10-24T15:30:00Z', '2026-10-25T04:30:00Z', '03:00'],
     ['Europe/Athens', '2026-10-24T16:00:00Z', '2026-10-25T04:40:00Z', '03:00'],
@@ -94,6 +95,14 @@ describe('hourLabels (#457)', () => {
       expect(new Set(clock(labels)).size, where).toBe(labels.length)
       expect(labels.length, where).toBeGreaterThanOrEqual(3)
     }
+  })
+
+  it('writes a repeated hour once where its two instants would both have had room', () => {
+    // A chart short enough that an hour is wider than a label: the second 02:00 would not be
+    // over the first, only a second 02:00.
+    process.env.TZ = 'Europe/Zurich'
+    const [first, last] = [at('2026-10-24T20:00:00Z'), at('2026-10-25T05:30:00Z')]
+    expect(clock(hourLabels(first, last, WIDE_LABEL))).toEqual(['22:00', '00:00', '02:00', '04:00', '06:00'])
   })
 
   it.each([
