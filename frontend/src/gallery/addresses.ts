@@ -24,7 +24,12 @@ let version = 0
  *  path from a response is never somewhere else the app could be sent. An older address of
  *  the same image keeps leading to it. */
 export function remember(id: string, path: string | null | undefined): void {
-  if (!path || !PAGE.test(path) || paths.get(id) === path) return
+  if (!path || paths.get(id) === path) return
+  if (!PAGE.test(path)) {
+    // The server only ever sends a photo page here: this is a regression there, worth a line.
+    console.warn('gallery: ignoring an address that is not a photo page')
+    return
+  }
   paths.set(id, path)
   ids.set(path.slice('/gallery/'.length), id)
   told()

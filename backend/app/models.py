@@ -1151,7 +1151,8 @@ class ConfigUpdate(BaseModel):
                 {"max_length": MAX_SITE_DESCRIPTION},
             )
         if not is_one_line(line):
-            raise PydanticCustomError("not_one_line", "must be plain text")
+            # Its own wording (#475): the box takes line breaks, so "one line" is not it.
+            raise PydanticCustomError("not_plain_text", "has a character that is not text")
         return line
 
     @field_validator("watermark_text")
@@ -1238,6 +1239,9 @@ VALIDATION_MESSAGES: dict[str, str] = {
     "date_from_datetime_inexact": "must be a day as YYYY-MM-DD",
     "blank": "must not be blank",
     "not_one_line": "must be one line of plain text",
+    "not_plain_text": (
+        "has a character that is not text (a control character, or one that is nobody's); remove it"
+    ),
     "position_hint_incomplete": "centre RA, Dec and radius must be given together",
 }
 GENERIC_VALIDATION_MESSAGE = "is not valid"

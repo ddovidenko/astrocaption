@@ -157,6 +157,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 /* A note with a count at its end: the words wrap, the count stays whole on the right. */
 .field-count { display: flex; gap: 1rem; justify-content: space-between; }
 .field-count .count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.field-count .count.over { color: var(--danger); font-weight: 600; }
 .field input[type='number']:invalid { border-color: var(--danger); } /* number fields are never empty-and-required on first paint */
 /* A short value under a long label and note: the words run the panel's width, the input keeps a .row2 column's. */
 .field.half-input input { max-width: calc(50% - 0.625rem); }

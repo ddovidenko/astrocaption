@@ -109,12 +109,12 @@ describe('ConfigPage', () => {
     await mount()
     const box = screen.getByLabelText('Site description') as HTMLTextAreaElement
     expect(box.tagName).toBe('TEXTAREA')
-    expect(box.maxLength).toBe(300)
+    expect(box.hasAttribute('maxlength')).toBe(false) // counted as the server counts, not cut by the browser (#475)
     expect(box.value).toBe('')
     expect(screen.getByText('Shown on the gallery page, in search results and in link previews.')).toBeTruthy()
     expect(screen.getByText('300 left')).toBeTruthy()
     fireEvent.change(box, { target: { value: 'Deep sky\nfrom Texas ' } })
-    expect(screen.getByText('280 left')).toBeTruthy()
+    expect(screen.getByText('281 left')).toBeTruthy() // of the one line it is stored as
     expect(screen.getByRole('status').textContent).toBe('Unsaved changes: Site')
     vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_description: 'Deep sky from Texas' })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
@@ -122,6 +122,59 @@ describe('ConfigPage', () => {
     expect(vi.mocked(api.updateConfig)).toHaveBeenCalledWith({ site_description: 'Deep sky from Texas' })
     expect(box.value).toBe('Deep sky from Texas')
     expect(screen.getByText('281 left')).toBeTruthy()
+  })
+
+  it('a save that landed while the rest of the site could not be refreshed says so (#475)', async () => {
+    const { title, refreshHealth } = await mount()
+    refreshHealth.mockResolvedValue(null)
+    vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_title: 'New sky' })
+    fireEvent.change(title, { target: { value: 'New sky' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('Saved, but the rest of the site could not be refreshed; reload to see the new title or description.')
+    expect(title.value).toBe('New sky') // saved all the same
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+  })
+
+  describe('the site description is counted as the server counts it (#475)', () => {
+    const box = () => screen.getByLabelText('Site description') as HTMLTextAreaElement
+    const count = () => document.querySelector('.field-count .count')!
+
+    it('an emoji is one character', async () => {
+      await mount()
+      fireEvent.change(box(), { target: { value: 'Sky 🌌' } })
+      expect(count().textContent).toBe('295 left')
+    })
+
+    it('a pasted paragraph is counted, and saved, as its one line: line breaks do not cut it short', async () => {
+      await mount()
+      const pasted = Array.from({ length: 60 }, () => 'word').join('\n\n\n') // 299 characters as one line, far more as pasted
+      expect(pasted.length).toBeGreaterThan(300)
+      fireEvent.change(box(), { target: { value: pasted } })
+      expect(box().value).toBe(pasted)
+      expect(count().textContent).toBe('1 left')
+      expect(box().validity.valid).toBe(true)
+      const line = Array.from({ length: 60 }, () => 'word').join(' ')
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_description: line })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await screen.findByText('Saved.')
+      expect(vi.mocked(api.updateConfig)).toHaveBeenCalledWith({ site_description: line })
+    })
+
+    it('one too long says by how much, and is not saved until it is shortened', async () => {
+      await mount()
+      fireEvent.change(box(), { target: { value: 'y'.repeat(302) } })
+      expect(count().textContent).toBe('2 over')
+      expect(count().classList.contains('over')).toBe(true)
+      expect(box().validationMessage).toBe('Shorten the description by 2 characters.')
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(api.updateConfig).not.toHaveBeenCalled()
+      fireEvent.change(box(), { target: { value: 'y'.repeat(301) } })
+      expect(box().validationMessage).toBe('Shorten the description by 1 character.')
+      fireEvent.change(box(), { target: { value: 'y'.repeat(300) } })
+      expect(count().textContent).toBe('0 left')
+      expect(count().classList.contains('over')).toBe(false)
+      expect(box().validity.valid).toBe(true)
+    })
   })
 
   it('a refused save keeps the edits on the page and says why', async () => {
@@ -451,6 +504,64 @@ describe('ConfigPage', () => {
         expect(title.value).toBe('New sky') // the edits the save did not keep are still there
         // The fill is not the owner's edit: it must not take away the reason the save failed.
         expect(screen.getByText('The settings could not be saved.')).toBeTruthy()
+      })
+
+      it('held through a save whose refresh failed, it does not take that notice away (#475)', async () => {
+        const { title, refreshHealth } = await mount()
+        refreshHealth.mockResolvedValue(null)
+        ask()
+        let land: (got: ConfigOut) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((resolve) => (land = resolve)))
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+        await screen.findByText('Saving…')
+        act(() => answer(zurich))
+        await act(async () => land({ ...config, site_title: 'New sky' }))
+        await waitFor(() => expect(fields().latitude.value).toBe('47.38'))
+        expect(screen.getByRole('status').textContent).toBe(
+          'Saved, but the rest of the site could not be refreshed; reload to see the new title or description. Unsaved changes: Observing site',
+        )
+        // The owner's own next edit makes it stale, as it does "Saved.".
+        fireEvent.change(title, { target: { value: 'Newer sky' } })
+        expect(screen.getByRole('status').textContent).toBe('Unsaved changes: Site, Observing site')
+      })
+
+      it('Discard in the moment before a held one fills abandons it too (#475)', async () => {
+        const { title } = await mount()
+        ask()
+        let fail: (err: unknown) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+        await screen.findByText('Saving…')
+        act(() => answer(zurich))
+        // The fill waits a turn after the save's answer: hold the clock there.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await act(async () => fail(new ApiError(500, 'The settings could not be saved.')))
+        expect(screen.getByRole('status').textContent).toBe('The settings could not be saved.')
+        expect(fields().latitude.value).toBe('')
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+        act(() => void vi.runAllTimers())
+        expect([title.value, fields().latitude.value, fields().longitude.value]).toEqual(['Sky', '', ''])
+        expect(screen.getByRole('button', { name: "Use this device's location" })).toBeTruthy()
+        expect(bar()).toBeNull()
+      })
+
+      it('held through a key removal that fails, it fills the fields and the reason stays (#475)', async () => {
+        vi.mocked(api.config).mockResolvedValue({ ...config, nova_api_key_set: true })
+        await mount()
+        ask()
+        let fail: (err: unknown) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+        fireEvent.click(screen.getByRole('button', { name: 'Remove key' }))
+        await screen.findByText('Saving…')
+        act(() => answer(zurich))
+        expect(fields().latitude.value).toBe('')
+        await act(async () => fail(new ApiError(500, 'The settings could not be saved.')))
+        await waitFor(() => expect([fields().latitude.value, fields().longitude.value]).toEqual(['47.38', '8.54']))
+        expect(screen.getByRole('status').textContent).toBe('The settings could not be saved.')
+        expect(screen.getByRole('button', { name: 'Remove key' })).toBeTruthy() // the key is still there
+        expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy() // and the site is unsaved
       })
 
       it('Discard hands the focus back to a field of the panel, as it does anywhere else (#351)', async () => {
@@ -1001,6 +1112,27 @@ describe('ConfigPage', () => {
       answer('Save and leave')
       expect(await screen.findByText('elsewhere')).toBeTruthy()
       expect(vi.mocked(api.updateConfig).mock.calls).toEqual([[{ site_title: 'New sky' }]])
+    })
+
+    it('Save and leave with a device location held leaves, and the location is not saved (#475)', async () => {
+      type Ok = (position: { coords: { latitude: number; longitude: number } }) => void
+      let found: Ok = () => {}
+      vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (ok: Ok) => void (found = ok) } })
+      try {
+        let land!: (fresh: ConfigOut) => void
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((resolve) => (land = resolve)))
+        const { router } = await mount()
+        fireEvent.click(screen.getByRole('button', { name: "Use this device's location" }))
+        fireEvent.change(screen.getByLabelText('Site title'), { target: { value: 'New sky' } })
+        await leave(router)
+        answer('Save and leave')
+        act(() => found({ coords: { latitude: 47.3769, longitude: 8.5417 } })) // during the save: held
+        await act(async () => land({ ...config, site_title: 'New sky' }))
+        expect(await screen.findByText('elsewhere')).toBeTruthy()
+        expect(vi.mocked(api.updateConfig).mock.calls).toEqual([[{ site_title: 'New sky' }]])
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('Save and leave stays when the save is refused, with the reason in the bar', async () => {

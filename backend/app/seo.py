@@ -191,7 +191,7 @@ def _image_tags(base: str, rec: ImageRecord, settings: Settings | None = None) -
     # the stamped copy (#303), so a link-preview service that kept the clean picture by its
     # old address is asked for another.
     w, h = fit_within(rec.width, rec.height, PREVIEW_MAX_PX)
-    picture = gallery_item(rec, settings=settings).annotated_preview_url
+    picture = gallery_item(rec, settings=settings, addresses=None).annotated_preview_url
     return (
         _meta("property", "og:image", base + picture)
         + _meta("property", "og:image:width", str(w))
@@ -272,7 +272,7 @@ def image_head(
     description = (
         ready is not None and overview_description(ready.blocks or [])
     ) or image_description(names, rec.created_at)
-    picture = gallery_item(rec, settings=settings).annotated_preview_url
+    picture = gallery_item(rec, settings=settings, addresses=None).annotated_preview_url
     tags = (
         _common(url, "article", rec.title, description, site_title)
         + _image_tags(base, rec, settings)

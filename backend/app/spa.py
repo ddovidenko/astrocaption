@@ -139,13 +139,19 @@ def mount(app: FastAPI, static_dir: Path) -> None:
 
         return shell(request, settings.site_title, head, miss=404)
 
-    @app.api_route("/gallery/{image_id}/", methods=PUBLIC_METHODS, include_in_schema=False)
+    @app.api_route(
+        "/gallery/{image_id}/{rest:path}", methods=PUBLIC_METHODS, include_in_schema=False
+    )
     async def image_page_slash(
-        image_id: str, request: Request, settings: SettingsDep, db: DbDep
+        image_id: str, rest: str, request: Request, settings: SettingsDep, db: DbDep
     ) -> Response:
-        # A photo's address with a slash after it (#449): without this it fell to the
-        # catch-all below and answered 200 with the plain shell, a second address for the
-        # page with no title, picture or canonical link for a crawler or a link preview.
+        # A photo's address with a slash after it (#449), or several (#475): without this it
+        # fell to the catch-all below and answered 200 with the plain shell, a second address
+        # for the page with no title, picture or canonical link for a crawler or a link
+        # preview. Anything else after the slash is not a photo's address: the catch-all's.
+        if rest.strip("/"):
+            return await spa(f"gallery/{image_id}/{rest}", settings)
+
         def head() -> seo.Head | seo.Moved | None:
             return seo.image_head_for(settings, db, base_url(request), image_id, slash=True)
 

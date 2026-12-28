@@ -163,11 +163,13 @@ def gallery_item(
     zoom: GalleryZoom | None = None,
     settings: Settings | None = None,
     overview: PublicOverview = "none",
-    addresses: Addresses | None = None,
+    *,
+    addresses: Addresses | None,
 ) -> GalleryItem:
     """``rec`` as a visitor gets it. ``addresses`` gives its page's address (#449); a caller
-    that only wants one of its file addresses leaves it out. With ``settings`` that carry a watermark the addresses
-    name the stamped copies now on disk (their ``?v=`` changes when those are re-made), and
+    that only wants one of its file addresses says None, in so many words: with a default, one
+    that answers a client could forget it and send the id form of the address (#475). With
+    ``settings`` that carry a watermark the addresses name the stamped copies now on disk (their ``?v=`` changes when those are re-made), and
     there is a download only once its stamped copy exists. Without, or with none given (the
     head tags only need the address), they are what they have always been."""
     assert rec.exported_at  # export_exists() checked it
@@ -280,7 +282,9 @@ async def list_gallery(
         if not listable(settings, rec):
             continue  # its stamped previews are moments away (#303); nothing to tell anyone
         state = public_state(overviews.get(rec.id), settings, signed_in=signed_in)
-        items.append(gallery_item(rec, zoom_of(settings, rec), settings, state, addresses))
+        items.append(
+            gallery_item(rec, zoom_of(settings, rec), settings, state, addresses=addresses)
+        )
     return Page(items=items, next=page.next)
 
 
@@ -299,7 +303,7 @@ async def get_gallery_item(
     rec = _visible(settings, db, found)
     row = db.overviews_of([rec.id]).get(rec.id) if settings.ai_overview_on else None
     state = public_state(row, settings, signed_in=is_authenticated(request, settings))
-    return gallery_item(rec, zoom_of(settings, rec), settings, state, addresses)
+    return gallery_item(rec, zoom_of(settings, rec), settings, state, addresses=addresses)
 
 
 @router.get("/{image_id}/overview")
@@ -494,7 +498,8 @@ async def sitemap(request: Request, settings: SettingsDep, db: DbDep) -> Respons
             # The page's picture, for image search (#391): the annotated preview, under the
             # address the gallery gives it (the stamped copy while a watermark is on).
             picture = xml_escape(
-                base_url(request) + gallery_item(rec, settings=settings).annotated_preview_url
+                base_url(request)
+                + gallery_item(rec, settings=settings, addresses=None).annotated_preview_url
             )
             urls.append(
                 f"  <url><loc>{base}{xml_escape(addresses.path(rec.id, rec.title))}</loc>"
