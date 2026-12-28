@@ -725,6 +725,9 @@ describe('GalleryImagePage', () => {
       await waitFor(() => expect(where()).toBe(`${at('b')}?q=orion`))
       const next = await screen.findByRole('link', { name: 'Next image' })
       expect(next.getAttribute('href')).toBe(`${at('a')}?q=orion`)
+      // The item that got through is the one shown: the picture is never asked for again by
+      // its id, so nothing more can be lost on the way.
+      expect(asked.filter((ref) => ref !== 'a')).toEqual(['older-words-0000000b', 'older-words-0000000b'])
       // The lost question is on the console, not swallowed.
       expect(quiet).toHaveBeenCalled()
       quiet.mockRestore()

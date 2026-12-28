@@ -21,7 +21,7 @@ import { useSwipes, type Side } from '../gallery/swipe'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
-import { alias, pathFor, remember, takePrimed } from '../gallery/addresses'
+import { alias, pathFor, prime, remember, takePrimed } from '../gallery/addresses'
 import { usePageTitle } from '../usePageTitle'
 import { readListQuery, toPageQuery, viewerSearch } from './listQuery'
 
@@ -278,7 +278,12 @@ export default function GalleryImagePage({
           // Asked for by an address's last part, not an id: the route's own question about
           // it was lost and this one got through (#449). Told whose it is, the route hands
           // this viewer the id, and the arrows and the address follow.
-          if (got.id !== id) alias(id, got.id)
+          // The item goes with it (kept first: the telling draws the route again), so it is
+          // not asked for a third time, and a third loss cannot take down a picture that is up.
+          if (got.id !== id) {
+            prime(got)
+            alias(id, got.id)
+          }
           remember(got.id, got.path)
           landed(got)
           setError(null)
