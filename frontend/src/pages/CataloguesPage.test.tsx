@@ -437,7 +437,7 @@ describe('CataloguesPage', () => {
       expect(document.activeElement).toBe(again)
       expect(again.textContent).toBe('Try again')
       expect(again.getAttribute('aria-disabled')).toBe('false')
-      expect(line.getAttribute('aria-live')).toBe('polite')
+      expect([line.getAttribute('aria-live'), line.getAttribute('aria-atomic')]).toEqual(['polite', 'true'])
       fireEvent.click(again)
       await waitFor(() => expect(shown()).toEqual(['M 42', 'M 31'])) // Tonight applies
       expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()

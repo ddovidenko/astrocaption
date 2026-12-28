@@ -283,10 +283,11 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
             )}
           </div>
           {owner && config === 'failed' && askedTonight && (
-            // Spoken when its button changes, so a retry that fails again is heard. The button
+            // Spoken whole when its button changes, so a retry that fails again is heard as the
+            // line it is, not as the two words of its button. The button
             // is `aria-disabled`, never `disabled`, while the settings are read: it keeps the
             // focus it was pressed with (#389).
-            <p className="meta" aria-live="polite">
+            <p className="meta" aria-live="polite" aria-atomic="true">
               Tonight is not applied: your settings could not be read.{' '}
               <button
                 className="secondary"
