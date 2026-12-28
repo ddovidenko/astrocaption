@@ -22,6 +22,9 @@ BACKEND = Path(__file__).resolve().parent.parent
 PYPROJECT = BACKEND / "pyproject.toml"
 RUNTIME_LOCK = BACKEND / "requirements.txt"
 DEV_LOCK = BACKEND / "requirements-dev.txt"
+#: What `make sky-vectors` runs its generator with (#452): a tool's own list, never the project's.
+SKY_TOOLS = BACKEND / "tools" / "sky-vectors.in"
+SKY_LOCK = BACKEND / "tools" / "sky-vectors.txt"
 
 
 @dataclass(frozen=True)
@@ -104,3 +107,32 @@ def test_dev_lock_is_a_superset_of_the_runtime_lock() -> None:
         if pin.version != dev[name].version
     }
     assert not drift, f"runtime and dev lockfiles disagree (runtime, dev): {drift}; run `make lock`"
+
+
+def test_the_sky_generator_tools_are_pinned_with_hashes_and_stay_out_of_the_project() -> None:
+    """#452: astropy and everything it brings are exact pins with hashes, as the project's own
+    dependencies are, and none of it is declared by the project or reaches the image."""
+    assert SKY_LOCK.is_file(), (
+        "backend/tools/sky-vectors.txt is missing; run `make sky-vectors-lock`"
+    )
+    pins = read_pins(SKY_LOCK)
+    unhashed = sorted(name for name, pin in pins.items() if pin.hashes == 0)
+    assert not unhashed, f"{SKY_LOCK.name}: no --hash for {unhashed}"
+    wanted = [
+        Requirement(line)
+        for line in SKY_TOOLS.read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert [canonicalize_name(r.name) for r in wanted] == ["astropy"]
+    for requirement in wanted:
+        name = canonicalize_name(requirement.name)
+        assert name in pins, f"{SKY_LOCK.name} lacks {requirement}; run `make sky-vectors-lock`"
+        assert pins[name].version in requirement.specifier, (
+            f"{SKY_LOCK.name} pins {name}=={pins[name].version}, outside {requirement}; "
+            "run `make sky-vectors-lock`"
+        )
+    assert len(pins) > 1, "astropy brings numpy and pyerfa at least: the file pins them too"
+    runtime, dev = declared()
+    assert "astropy" not in {canonicalize_name(r.name) for r in runtime + dev}
+    assert "astropy" not in read_pins(RUNTIME_LOCK)
+    assert "astropy" not in read_pins(DEV_LOCK)

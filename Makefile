@@ -15,7 +15,7 @@ NODE_MODULES := frontend/node_modules/.install-stamp
 DEV_UNIT_ACTIVE := [ -d /run/systemd/system ] && systemctl is-active --quiet astrocaption-dev \
   && [ "$$INVOCATION_ID" != "$$(systemctl show astrocaption-dev -p InvocationID --value)" ]
 
-.PHONY: help install force-reinstall lock audit runtime-eol ai-prices ai-prices-check record-ai-fixtures ai-stream-fixtures dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors sky-vectors safari-probe tile-measure names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
+.PHONY: help install force-reinstall lock audit runtime-eol ai-prices ai-prices-check record-ai-fixtures ai-stream-fixtures dev dev-backend dev-frontend dev-service dev-service-remove test test-backend test-frontend lint lint-backend lint-frontend format build up reset-password reset-password-dev placement-vectors render-vectors names-vectors sky-vectors sky-vectors-lock safari-probe tile-measure names-catalog objects-catalog collections-catalog fonts record-fixtures favicons e2e-fixture e2e clean
 
 help:
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -179,8 +179,24 @@ safari-probe: $(VENV)/.installed ## Write a self-contained page that measures th
 names-vectors: $(VENV)/.installed ## Regenerate tests/fixtures/names/vectors.json from models.py (name ranking + alias line, pins the TypeScript port)
 	cd backend && .venv/bin/python scripts/make_names_vectors.py
 
-sky-vectors: $(VENV)/.installed ## Regenerate tests/fixtures/sky/vectors.json (what frontend/src/sky.ts is pinned against, #444) with astropy, fetched for the run by uv (network); never a project dependency
-	$(abspath $(VENV))/bin/uv run --no-project --with astropy==8.0.3 python backend/scripts/make_sky_vectors.py
+# The generator's tools are its own (#452): astropy and everything it brings are pinned with
+# hashes in backend/tools/sky-vectors.txt and installed, hash-checked, into a venv of their own
+# (backend/tools/.venv, ignored by git) on the Python named here. `uv pip sync` makes that venv
+# exactly the pins on every run. Not covered by `make audit`: the tool runs by hand, on the dev
+# host, on no input but its own script, and a re-pin to quiet an advisory could move the
+# reference's last digits (newer Earth-rotation predictions).
+SKY_PYTHON := 3.14
+SKY_VENV := backend/tools/.venv
+UV := $(abspath $(VENV))/bin/uv
+
+sky-vectors: $(VENV)/.installed ## Regenerate tests/fixtures/sky/vectors.json (what frontend/src/sky.ts is pinned against, #444) with astropy, installed hash-checked from backend/tools/sky-vectors.txt into a venv of its own (network); never a project dependency
+	$(UV) venv --quiet --allow-existing --python $(SKY_PYTHON) $(SKY_VENV)
+	$(UV) pip sync --quiet --require-hashes --python $(SKY_VENV)/bin/python backend/tools/sky-vectors.txt
+	$(SKY_VENV)/bin/python backend/scripts/make_sky_vectors.py
+
+sky-vectors-lock: $(VENV)/.installed ## Re-pin backend/tools/sky-vectors.txt from sky-vectors.in (UPGRADE=1 moves every pin to its latest); then run make sky-vectors and read the fixture's diff
+	cd backend && $(UV) pip compile --quiet --universal --generate-hashes --python-version $(SKY_PYTHON) \
+	  --custom-compile-command "make sky-vectors-lock" $(if $(UPGRADE),--upgrade,) -o tools/sky-vectors.txt tools/sky-vectors.in
 
 tile-measure: $(VENV)/.installed ## Compare tile formats and qualities on real images (#303): IMAGES="a.jpg b.jpg" OUT=dir; reads the images, writes a table and crops under OUT
 	@test -n "$(IMAGES)" -a -n "$(OUT)" || { echo 'usage: make tile-measure IMAGES="a.jpg b.jpg" OUT=dir'; exit 2; }
