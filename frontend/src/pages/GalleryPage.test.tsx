@@ -96,6 +96,19 @@ describe('GalleryPage', () => {
     await waitFor(() => expect(idFor('orion-0f502194')).toBe(id))
   })
 
+  // #448: Google's reading of the page had "…Clifton Park, NY)25 Dec 2026". The day is a line
+  // of its own to the eye and had nothing between it and the title to a text reading.
+  it("a card's title and day read as separate words in a text-only reading", async () => {
+    vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
+    const { container } = render(
+      <MemoryRouter>
+        <GalleryPage health={health()} />
+      </MemoryRouter>,
+    )
+    await screen.findByRole('link', { name: /Orion/ })
+    expect(container.querySelector('figcaption')!.textContent).toBe('Orion 21 Sep 2026')
+  })
+
   it('links each image with the filter of the list, and not its cursor (#303)', async () => {
     vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
     render(
