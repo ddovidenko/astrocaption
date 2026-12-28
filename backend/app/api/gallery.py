@@ -481,6 +481,7 @@ async def sitemap(request: Request, settings: SettingsDep, db: DbDep) -> Respons
         urls.extend(
             f"  <url><loc>{base}/catalogues/{c.key}</loc></url>" for c in collections().collections
         )
+        addresses = Addresses.load(db)
         for rec in db.published_images():
             if not export_exists(settings, rec):
                 log.warning(
@@ -496,7 +497,7 @@ async def sitemap(request: Request, settings: SettingsDep, db: DbDep) -> Respons
                 base_url(request) + gallery_item(rec, settings=settings).annotated_preview_url
             )
             urls.append(
-                f"  <url><loc>{base}/gallery/{rec.id}</loc>"
+                f"  <url><loc>{base}{xml_escape(addresses.path(rec.id, rec.title))}</loc>"
                 f"<lastmod>{xml_escape(rec.exported_at)}</lastmod>"
                 f"<image:image><image:loc>{picture}</image:loc></image:image></url>"
             )

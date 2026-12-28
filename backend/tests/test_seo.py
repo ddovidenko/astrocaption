@@ -306,6 +306,11 @@ def shell_client(
         yield client, settings
 
 
+def address(image: dict[str, Any]) -> str:
+    """Where a published image titled "Orion Field" lives (#449)."""
+    return f"/gallery/orion-field-{image['id'][:8]}"
+
+
 def head_of(text: str) -> str:
     return text[text.index("<head>") : text.index("</head>")]
 
@@ -324,7 +329,7 @@ def test_image_page_carries_its_tags_and_the_gallery_lists_it(
         assert resp.status_code == 200
         head = head_of(resp.text)
         assert "<title>Orion Field · Test Site</title>" in head
-        assert f'<link rel="canonical" href="http://testserver/gallery/{image["id"]}" />' in head
+        assert f'<link rel="canonical" href="http://testserver{address(image)}" />' in head
         assert '<meta name="description" content="' in head and "M 42" in head
         assert (
             f'content="http://testserver/api/gallery/{image["id"]}/files/annotated-preview?v='
@@ -353,7 +358,7 @@ def test_image_page_carries_its_tags_and_the_gallery_lists_it(
         listing = client.get("/gallery").text
         assert '<div id="root"><article class="page-text">\n<h1>Test Site</h1>' in listing
         assert "<p>1 annotated astrophoto.</p>" in listing
-        assert f'<li><a href="/gallery/{image["id"]}">Orion Field</a>, uploaded ' in listing
+        assert f'<li><a href="{address(image)}">Orion Field</a>, uploaded ' in listing
         assert '<a href="/catalogues">Catalogues</a>' in listing
         assert '<div id="root"></div>' in client.get("/").text
         # A picture that is not published is not linked to.
@@ -387,15 +392,14 @@ def test_catalogue_pages_carry_a_visitors_figures_and_newest_photo(
         assert '<div id="root"><article class="page-text">\n<h1>Messier catalogue</h1>' in page
         assert f"<p>{n} of 110 Messier objects photographed.</p>" in page
         assert (
-            f'<li><a href="/gallery/{image["id"]}">M 42</a> (Orion Nebula), in Orion Field</li>'
-            in page
+            f'<li><a href="{address(image)}">M 42</a> (Orion Nebula), in Orion Field</li>' in page
         )
         assert page.count("<li>") == n
         assert (
             '<a href="/catalogues/caldwell">Caldwell</a>' in page
             and '<a href="/gallery">Gallery</a>' in page
         )
-        assert page.count("/gallery/") == page.count(f"/gallery/{image['id']}")
+        assert page.count('"/gallery/') == page.count(f'"{address(image)}"')
         bare = client.get("/catalogues/caldwell").text
         assert "<h1>Caldwell catalogue</h1>" in bare and "<li>" not in bare
         empty = head_of(client.get("/catalogues/caldwell").text)
@@ -665,10 +669,10 @@ def test_sitemap_lists_the_gallery_and_every_published_image_newest_first(
             "  <url><loc>http://testserver/catalogues/caldwell</loc></url>\n"
             "  <url><loc>http://testserver/catalogues/sharpless</loc></url>\n"
             "  <url><loc>http://testserver/catalogues/barnard</loc></url>\n"
-            f"  <url><loc>http://testserver/gallery/{second['id']}</loc>"
+            f"  <url><loc>http://testserver{address(second)}</loc>"
             f"<lastmod>{second['exported_at']}</lastmod>"
             f"<image:image><image:loc>{picture(second)}</image:loc></image:image></url>\n"
-            f"  <url><loc>http://testserver/gallery/{first['id']}</loc>"
+            f"  <url><loc>http://testserver{address(first)}</loc>"
             f"<lastmod>{first['exported_at']}</lastmod>"
             f"<image:image><image:loc>{picture(first)}</image:loc></image:image></url>\n"
             "</urlset>\n"
@@ -678,7 +682,7 @@ def test_sitemap_lists_the_gallery_and_every_published_image_newest_first(
         ]
 
         set_published(client, second["id"], False)
-        assert f"/gallery/{second['id']}" not in client.get("/sitemap.xml").text
+        assert address(second) not in client.get("/sitemap.xml").text
 
 
 def test_sitemap_is_empty_when_the_gallery_is_off(
@@ -788,3 +792,100 @@ def test_without_a_site_description_the_gallery_says_what_it_did(
             '"isPartOf":{"@type":"WebSite","name":"Test Site","url":"http://testserver/gallery"}'
             in page
         )
+
+
+# --- readable addresses (#449) ----------------------------------------------------------------
+
+
+def rename(client: TestClient, image_id: str, title: str) -> None:
+    resp = client.put(f"/api/images/{image_id}/title", json={"title": title})
+    assert resp.status_code == 200, resp.text
+
+
+def test_a_photo_page_lives_at_its_address_and_every_other_form_moves_there(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, _):
+        x = published_image(client, sample_jpeg)["id"]
+        rename(client, x, "Orion Field")
+        path = f"/gallery/orion-field-{x[:8]}"
+        resp = client.get(path, follow_redirects=False)
+        assert resp.status_code == 200
+        head = head_of(resp.text)
+        assert f'<link rel="canonical" href="http://testserver{path}" />' in head
+        assert f'<meta property="og:url" content="http://testserver{path}" />' in head
+        assert f'"url":"http://testserver{path}"' in head  # the JSON-LD line
+        # The address from before, other words, another case: one move, to the one address.
+        for old in (
+            f"/gallery/{x}",
+            f"/gallery/other-words-{x[:8]}",
+            path.upper().replace("/GALLERY", "/gallery"),
+        ):
+            for method in (client.get, client.head):
+                moved = method(old, follow_redirects=False)
+                assert moved.status_code == 301, old
+                assert moved.headers["location"] == path, old
+                assert moved.headers["cache-control"] == "public, no-cache", old
+        # The list's filter travels with it: Previous and Next keep walking the same list.
+        moved = client.get(
+            f"/gallery/{x}", params={"q": "m 42", "entry": "messier:M 42"}, follow_redirects=False
+        )
+        assert moved.status_code == 301
+        assert moved.headers["location"] == f"{path}?q=m+42&entry=messier%3AM+42"
+        # Followed, it is the page.
+        assert client.get(f"/gallery/{x}").status_code == 200
+
+        # A rename moves the address; the one from before the rename moves there too.
+        rename(client, x, "Orion Nebula")
+        new = f"/gallery/orion-nebula-{x[:8]}"
+        moved = client.get(path, follow_redirects=False)
+        assert (moved.status_code, moved.headers["location"]) == (301, new)
+        assert client.get(new, follow_redirects=False).status_code == 200
+
+        # A title with nothing to make words of: the short id alone.
+        rename(client, x, "星雲")
+        bare = f"/gallery/{x[:8]}"
+        assert client.get(bare, follow_redirects=False).status_code == 200
+        assert f'<link rel="canonical" href="http://testserver{bare}" />' in client.get(bare).text
+        assert client.get(new, follow_redirects=False).headers["location"] == bare
+
+
+def test_a_photo_a_visitor_may_not_see_has_no_address_at_all(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, _):
+        x = published_image(client, sample_jpeg)["id"]
+        rename(client, x, "Orion Field")
+        assert (
+            client.put(f"/api/images/{x}/published", json={"published": False}).status_code == 200
+        )
+        # Not confirmed by a redirect either: every form is the plain 404 shell.
+        for path in (
+            f"/gallery/{x}",
+            f"/gallery/orion-field-{x[:8]}",
+            f"/gallery/other-{x[:8]}",
+            "/gallery/orion-field-00000000",
+            "/gallery/orion-field",
+        ):
+            resp = client.get(path, follow_redirects=False)
+            assert_plain_shell(resp, 404)
+            assert "location" not in resp.headers, path
+
+
+def test_everything_that_names_a_photo_page_names_its_address(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, _):
+        x = published_image(client, sample_jpeg)["id"]
+        rename(client, x, "Orion Field")
+        path = f"/gallery/orion-field-{x[:8]}"
+        assert f'<li><a href="{path}">Orion Field</a>, uploaded ' in client.get("/gallery").text
+        assert (
+            f'<li><a href="{path}">M 42</a> (Orion Nebula), in Orion Field</li>'
+            in client.get("/catalogues/messier").text
+        )
+        assert f"<url><loc>http://testserver{path}</loc>" in client.get("/sitemap.xml").text
+        # Nowhere is the page still named by its id (the files under /api/gallery are).
+        for page in ("/gallery", "/catalogues/messier", "/sitemap.xml", path):
+            text = client.get(page).text.replace(f"/api/gallery/{x}", "")
+            assert f"/gallery/{x}" not in text, page

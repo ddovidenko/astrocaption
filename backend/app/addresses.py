@@ -75,7 +75,10 @@ class Addresses:
         return self._short.get(image_id) or _hex(image_id)[:SHORT]
 
     def path(self, image_id: str, title: str) -> str:
-        """The image's current address."""
+        """The image's current address. An id that is not of the form the app gives out (a
+        hand-made row) has no short form to read back: its address is the id itself."""
+        if not _WHOLE_ID.fullmatch(image_id.lower()):
+            return f"/gallery/{image_id}"
         slug = slugify(title)
         return (
             f"/gallery/{slug}-{self.short(image_id)}"

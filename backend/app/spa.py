@@ -83,8 +83,11 @@ def mount(app: FastAPI, static_dir: Path) -> None:
     static_root = static_dir.resolve()
 
     def shell(
-        request: Request, settings_title: str, head: Callable[[], seo.Head | None], miss: int
-    ) -> HTMLResponse:
+        request: Request,
+        settings_title: str,
+        head: Callable[[], seo.Head | seo.Moved | None],
+        miss: int,
+    ) -> Response:
         """The shell with ``head()``'s tags, or the plain shell: with ``miss`` when the lookup
         says the visitor may not see the page, with 200 when the lookup itself fails. The
         shell is also the sign-in page, so a database fault must not take it down; the app
@@ -99,10 +102,21 @@ def mount(app: FastAPI, static_dir: Path) -> None:
             return HTMLResponse(template.render(settings_title))
         if found is None:
             return HTMLResponse(template.render(settings_title), status_code=miss)
+        if isinstance(found, seo.Moved):
+            # The photo's page under an address it no longer has (#449): its id, or an older
+            # title's words. Permanent, with the list's filter kept, and asked for again each
+            # time: a rename there and back must not leave a browser two moves that point at
+            # each other. A path, not a URL, so it is right behind any proxy.
+            query = request.url.query
+            return RedirectResponse(
+                f"{found.path}?{query}" if query else found.path,
+                status_code=301,
+                headers={"Cache-Control": "public, no-cache"},
+            )
         return HTMLResponse(template.render(found.title, found.tags, found.body))
 
     @app.api_route("/", methods=PUBLIC_METHODS, include_in_schema=False)
-    async def root_page(request: Request, settings: SettingsDep, db: DbDep) -> HTMLResponse:
+    async def root_page(request: Request, settings: SettingsDep, db: DbDep) -> Response:
         # Also the sign-in landing and the owner's page: never a 404, even with the gallery off.
         def head() -> seo.Head | None:
             return seo.gallery_head_for(settings, db, base_url(request))
@@ -110,7 +124,7 @@ def mount(app: FastAPI, static_dir: Path) -> None:
         return shell(request, settings.site_title, head, miss=200)
 
     @app.api_route("/gallery", methods=PUBLIC_METHODS, include_in_schema=False)
-    async def gallery_page(request: Request, settings: SettingsDep, db: DbDep) -> HTMLResponse:
+    async def gallery_page(request: Request, settings: SettingsDep, db: DbDep) -> Response:
         def head() -> seo.Head | None:
             return seo.gallery_head_for(settings, db, base_url(request), text=True)
 
@@ -119,8 +133,8 @@ def mount(app: FastAPI, static_dir: Path) -> None:
     @app.api_route("/gallery/{image_id}", methods=PUBLIC_METHODS, include_in_schema=False)
     async def image_page(
         image_id: str, request: Request, settings: SettingsDep, db: DbDep
-    ) -> HTMLResponse:
-        def head() -> seo.Head | None:
+    ) -> Response:
+        def head() -> seo.Head | seo.Moved | None:
             return seo.image_head_for(settings, db, base_url(request), image_id)
 
         return shell(request, settings.site_title, head, miss=404)
@@ -129,7 +143,7 @@ def mount(app: FastAPI, static_dir: Path) -> None:
     @app.api_route("/catalogues/{key}", methods=PUBLIC_METHODS, include_in_schema=False)
     async def catalogue_page(
         request: Request, settings: SettingsDep, db: DbDep, key: str | None = None
-    ) -> HTMLResponse:
+    ) -> Response:
         # Without a key it is the first catalogue's head: that is what /catalogues shows.
         def head() -> seo.Head | None:
             return seo.catalogue_head_for(settings, db, base_url(request), key)

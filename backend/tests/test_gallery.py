@@ -1365,14 +1365,15 @@ def test_the_link_preview_picture_gets_a_new_address_with_the_watermark(
         wait_idle(client)
         db: Database = client.app.state.db  # type: ignore[attr-defined]
         item = client.get(f"/api/gallery/{image['id']}").json()
+        ref = item["path"].removeprefix("/gallery/")  # the page's own address (#449)
         for head in (
-            seo.image_head_for(on, db, "http://x", image["id"]),
+            seo.image_head_for(on, db, "http://x", ref),
             seo.gallery_head_for(on, db, "http://x"),
         ):
-            assert head is not None
+            assert isinstance(head, seo.Head)
             assert f'content="http://x{item["annotated_preview_url"]}"' in head.tags
-        clean = seo.image_head_for(settings, db, "http://x", image["id"])
-        assert clean is not None and item["annotated_preview_url"] not in clean.tags
+        clean = seo.image_head_for(settings, db, "http://x", ref)
+        assert isinstance(clean, seo.Head) and item["annotated_preview_url"] not in clean.tags
         # The tiles' addresses name the stamp too.
         with make_client(settings, lambda: fake_solver) as plain_app:
             login(plain_app)
