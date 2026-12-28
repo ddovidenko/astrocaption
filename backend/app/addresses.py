@@ -1,0 +1,101 @@
+"""A photo's readable address (#449, SPEC § 5.5): ``/gallery/{slug}-{short id}``.
+
+The words are for reading and the short id finds the photo, so a rename changes the address
+without breaking the old one: any address that still carries the id leads to the photo, and
+the page route sends it on to the current one. Nothing is stored. This module is the one
+place the rule lives: the API hands each photo's address to the app, which never builds one.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .db import Database
+
+#: The longest slug. A title may be 200 characters; an address that long is not read.
+MAX_SLUG = 80
+#: The fewest hex digits of an image id an address carries, and the step it grows by.
+SHORT = 8
+SHORT_STEP = 4
+
+_NOT_SLUG = re.compile(r"[^a-z0-9]+")
+_WHOLE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_HEX = re.compile(r"[0-9a-f]+")
+
+
+def slugify(title: str) -> str:
+    """``title`` as the words of an address: accents dropped, lower case, every run of
+    anything but ``a-z0-9`` one hyphen, at most ``MAX_SLUG`` characters, cut at a hyphen
+    where there is one. Empty for a title with no ASCII letter or digit."""
+    plain = "".join(
+        ch for ch in unicodedata.normalize("NFKD", title) if not unicodedata.combining(ch)
+    )
+    slug = _NOT_SLUG.sub("-", plain.lower()).strip("-")
+    if len(slug) <= MAX_SLUG:
+        return slug
+    head = slug[:MAX_SLUG]
+    if slug[MAX_SLUG] != "-" and "-" in head:
+        head = head[: head.rindex("-")]  # the cut fell inside a word: drop the piece of it
+    return head.strip("-")
+
+
+def _hex(image_id: str) -> str:
+    return image_id.replace("-", "").lower()
+
+
+class Addresses:
+    """The addresses of the images there are. ``ids`` is every image's id, published or
+    not, oldest first: an image's short id is the first eight hex digits of its id, or as
+    many more (in fours) as it takes for no older image to start the same way, so an
+    address already given out never comes to mean a newer image."""
+
+    def __init__(self, ids: Sequence[str]) -> None:
+        self._order = list(ids)
+        self._hex = {image_id: _hex(image_id) for image_id in self._order}
+        self._short: dict[str, str] = {}
+        older: list[str] = []
+        for image_id in self._order:
+            digits = self._hex[image_id]
+            length = SHORT
+            while length < len(digits) and any(o.startswith(digits[:length]) for o in older):
+                length += SHORT_STEP
+            self._short[image_id] = digits[:length]
+            older.append(digits)
+
+    @classmethod
+    def load(cls, db: Database) -> Addresses:
+        return cls(db.image_ids())
+
+    def short(self, image_id: str) -> str:
+        # An image this list was read before (uploaded since): its own first eight.
+        return self._short.get(image_id) or _hex(image_id)[:SHORT]
+
+    def path(self, image_id: str, title: str) -> str:
+        """The image's current address."""
+        slug = slugify(title)
+        return (
+            f"/gallery/{slug}-{self.short(image_id)}"
+            if slug
+            else f"/gallery/{self.short(image_id)}"
+        )
+
+    def find(self, ref: str) -> str | None:
+        """The id of the image the last part of an address names, or None. A whole image id
+        (the address before #449) is that image. Otherwise what follows the last hyphen must
+        be at least eight hex digits that some image's id starts with: the image whose own
+        short id they are, else the oldest that starts so."""
+        ref = ref.lower()
+        if _WHOLE_ID.fullmatch(ref):
+            return ref if ref in self._hex else None
+        digits = ref.rsplit("-", 1)[-1]
+        if len(digits) < SHORT or not _HEX.fullmatch(digits):
+            return None
+        starting = [image_id for image_id in self._order if self._hex[image_id].startswith(digits)]
+        for image_id in starting:
+            if self._short[image_id] == digits:
+                return image_id
+        return starting[0] if starting else None
