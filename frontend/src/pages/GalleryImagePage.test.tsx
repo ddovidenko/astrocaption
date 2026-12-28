@@ -6,8 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type GalleryItem, type ImageOut, type ImageOverview, type GalleryNeighbours, type TileSet } from '../api'
 import type { ZoomViewerProps } from '../gallery/ZoomViewer'
 import { IDLE_MS } from '../gallery/useIdle'
+import { forget as forgetAddresses } from '../gallery/addresses'
 import { galleryItem } from './galleryTestItem'
 import GalleryImagePage, { NEIGHBOURS_RETRIES, NEIGHBOURS_RETRY_MS, TILES_RETRIES, TILES_RETRY_MS } from './GalleryImagePage'
+import GalleryImageRoute from './GalleryImageRoute'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
@@ -79,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  forgetAddresses() // the addresses a test's pictures had are not the next test's
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.mocked(api.galleryImage).mockReset()
@@ -657,6 +660,77 @@ describe('GalleryImagePage', () => {
       expect(step('Previous image')!.getAttribute('href')).toBe('/gallery/c?q=orion')
       expect(screen.getByTestId('viewer-count').textContent).toBe('2 of 3')
       expect(api.galleryNeighbours).toHaveBeenCalledWith('b', { q: 'orion' })
+    })
+
+    // #449: through the route that reads addresses. A neighbour is linked by its readable
+    // address as soon as the list names it, a step lands there, and the pictures themselves
+    // are still asked for by id.
+    it("links Previous and Next to the neighbours' addresses, and a step lands on one", async () => {
+      const at = (id: string) => `/gallery/picture-${id}-0000000${id}`
+      vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve({ ...item, id, path: at(id), title: `Picture ${id}` }))
+      vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+        Promise.resolve(id === 'b' ? { previous: 'c', next: 'a', previous_path: at('c'), next_path: at('a'), position: 2, total: 3 } : ALONE),
+      )
+      render(
+        <MemoryRouter initialEntries={['/gallery?q=orion', '/gallery/b?q=orion']}>
+          <Where />
+          <Routes>
+            <Route path="/gallery" element={<p>The list</p>} />
+            <Route path="/gallery/:ref" element={<GalleryImageRoute siteTitle="Sky" />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      // Opened by id, the address bar moves to the photo's address, filter kept.
+      await waitFor(() => expect(where()).toBe(`${at('b')}?q=orion`))
+      const next = await screen.findByRole('link', { name: 'Next image' })
+      expect(next.getAttribute('href')).toBe(`${at('a')}?q=orion`)
+      expect(step('Previous image')!.getAttribute('href')).toBe(`${at('c')}?q=orion`)
+      fireEvent.click(next)
+      await screen.findByRole('heading', { name: 'Picture a' })
+      expect(where()).toBe(`${at('a')}?q=orion`)
+      // Only ever asked for by id: the route's one question about "b" was by that id too.
+      expect(vi.mocked(api.galleryImage).mock.calls.map(([id]) => id).filter((id) => !['a', 'b', 'c'].includes(id))).toEqual([])
+      expect(vi.mocked(api.galleryNeighbours).mock.calls.map(([id]) => id).filter((id) => !['a', 'b'].includes(id))).toEqual([])
+    })
+
+    // #449: the route's question about an older address is lost (a dropped connection) and
+    // the viewer's own gets through. The picture must not be left half-working under words
+    // that are not its id: no arrows, the old address in the bar, nothing said.
+    it('finds its feet when only its own request for an older address gets through', async () => {
+      const at = (id: string) => `/gallery/picture-${id}-0000000${id}`
+      const asked: string[] = []
+      vi.mocked(api.galleryImage).mockImplementation((ref) => {
+        asked.push(ref)
+        if (asked.length === 1) return Promise.reject(new TypeError('Failed to fetch'))
+        const id = ref === 'older-words-0000000b' ? 'b' : ref
+        return Promise.resolve({ ...item, id, path: at(id), title: `Picture ${id}` })
+      })
+      vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+        id === 'b'
+          ? Promise.resolve({ previous: null, next: 'a', previous_path: null, next_path: at('a'), position: 1, total: 2 })
+          : id === 'a'
+            ? Promise.resolve(ALONE)
+            : Promise.reject(new ApiError(404, 'Image not found.')),
+      )
+      const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      render(
+        <MemoryRouter initialEntries={['/gallery/older-words-0000000b?q=orion']}>
+          <Where />
+          <Routes>
+            <Route path="/gallery/:ref" element={<GalleryImageRoute siteTitle="Sky" />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      await screen.findByRole('heading', { name: 'Picture b' })
+      await waitFor(() => expect(where()).toBe(`${at('b')}?q=orion`))
+      const next = await screen.findByRole('link', { name: 'Next image' })
+      expect(next.getAttribute('href')).toBe(`${at('a')}?q=orion`)
+      // The item that got through is the one shown: the picture is never asked for again by
+      // its id, so nothing more can be lost on the way.
+      expect(asked.filter((ref) => ref !== 'a')).toEqual(['older-words-0000000b', 'older-words-0000000b'])
+      // The lost question is on the console, not swallowed.
+      expect(quiet).toHaveBeenCalled()
+      quiet.mockRestore()
     })
 
     it('shows no arrow where the list ends', async () => {

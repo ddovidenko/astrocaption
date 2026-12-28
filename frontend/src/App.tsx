@@ -4,7 +4,7 @@ import { api, describeError, setUnauthorizedHandler, type HealthOut } from './ap
 import EditorPage from './editor/EditorPage'
 import CataloguesPage from './pages/CataloguesPage'
 import ConfigPage from './pages/ConfigPage'
-import GalleryImagePage from './pages/GalleryImagePage'
+import GalleryImageRoute from './pages/GalleryImageRoute'
 import GalleryPage from './pages/GalleryPage'
 import ImagesPage from './pages/ImagesPage'
 import LoginPage from './pages/LoginPage'
@@ -177,10 +177,10 @@ export default function App() {
               }
             />
             <Route
-              path="/gallery/:id"
+              path="/gallery/:ref"
               element={
                 <Guard health={health} requireAuth={false}>
-                  <GalleryImagePage siteTitle={health.site_title} owner={health.authenticated} />
+                  <GalleryImageRoute siteTitle={health.site_title} owner={health.authenticated} />
                 </Guard>
               }
             />

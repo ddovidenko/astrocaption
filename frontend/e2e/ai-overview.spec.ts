@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { ConfigOut, ImageOut } from '../src/api'
 import { expect, test } from './fixtures'
-import { CLAUDE_KEY, FAKE_ANTHROPIC_URL, FakeAnthropic, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled, touchDriver } from './helpers'
+import { CLAUDE_KEY, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, FAKE_ANTHROPIC_URL, FakeAnthropic, imagesTitled, photoPage, touchDriver } from './helpers'
 
 // The AI overview (#385, SPEC § 5.5) from end to end in a real browser, against the fake
 // Anthropic (fake-anthropic.mjs): nothing here reaches the real API or costs anything. The
@@ -187,7 +187,7 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
         await expect(title).toBeVisible()
         await touch.path([grip, { x: grip.x, y: grip.y + 30 }, { x: grip.x, y: grip.y + 300 }])
         await expect(sheet).toHaveCount(0)
-        await expect(tab).toHaveURL(new RegExp(`/gallery/${id}$`))
+        await expect(tab).toHaveURL(photoPage(id))
       } finally {
         await phone.close()
       }

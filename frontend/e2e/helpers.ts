@@ -134,6 +134,12 @@ export class FakeAnthropic {
 }
 
 /** Uploads the fixture under `title` and returns its card, without waiting for a solve status. */
+/** A photo's page as the address bar shows it (#449): `/gallery/{its title's words}-{the first
+ *  eight of its id}`, with `query` (a regular expression's source) after it. */
+export function photoPage(id: string, query = ''): RegExp {
+  return new RegExp(`/gallery/(?:[a-z0-9-]+-)?${id.slice(0, 8)}${query}$`)
+}
+
 export async function uploadImage(page: Page, title: string): Promise<Locator> {
   await page.locator('input[type=file]').setInputFiles(FIXTURE)
   await page.getByPlaceholder('Title (optional)').fill(title)

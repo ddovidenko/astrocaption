@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type GalleryItem, type HealthOut } from '../api'
+import { forget, idFor } from '../gallery/addresses'
 import { galleryItem as item } from './galleryTestItem'
 import GalleryPage from './GalleryPage'
 import { SEARCH_DEBOUNCE_MS } from './ListFilters'
@@ -16,6 +17,7 @@ vi.mock('../api', async (importOriginal) => {
 
 afterEach(() => {
   cleanup()
+  forget()
   vi.mocked(api.gallery).mockReset()
   vi.mocked(api.galleryImage).mockReset()
 })
@@ -79,6 +81,19 @@ describe('GalleryPage', () => {
     expect(link.getAttribute('href')).toBe('/gallery/img-1')
     expect(api.gallery).toHaveBeenCalledWith({ before: null })
     expect(screen.queryByRole('link', { name: 'Show more' })).toBeNull()
+  })
+
+  it("links each card to its photo's address, and tells the viewer whose it is (#449)", async () => {
+    const id = '0f502194-3d47-49b9-ac16-7f92712b7a93'
+    vi.mocked(api.gallery).mockResolvedValue({ items: [{ ...item, id, path: '/gallery/orion-0f502194' }], next: null })
+    render(
+      <MemoryRouter initialEntries={['/gallery?q=orion']}>
+        <GalleryPage health={health()} />
+      </MemoryRouter>,
+    )
+    const link = await screen.findByRole('link', { name: /Orion/ })
+    expect(link.getAttribute('href')).toBe('/gallery/orion-0f502194?q=orion')
+    await waitFor(() => expect(idFor('orion-0f502194')).toBe(id))
   })
 
   it('links each image with the filter of the list, and not its cursor (#303)', async () => {

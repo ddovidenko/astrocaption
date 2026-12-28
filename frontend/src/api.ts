@@ -446,6 +446,9 @@ export interface TileSet {
 export interface GalleryNeighbours {
   previous: string | null
   next: string | null
+  /** Each neighbour's page address (#449), as its own item's `path`. */
+  previous_path?: string | null
+  next_path?: string | null
   /** 1 for the newest image of the list. */
   position: number | null
   total: number
@@ -455,6 +458,9 @@ export interface GalleryNeighbours {
  *  under /api/gallery and need no session. */
 export interface GalleryItem {
   id: string
+  /** The image's page (#449): `/gallery/{its title's words}-{the start of its id}`. The
+   *  server makes it; the app links to it and never builds one. */
+  path: string
   title: string
   width: number
   height: number
@@ -869,7 +875,8 @@ export const api = {
   // Public: no session. A 404 means unpublished, unknown, or the gallery is switched off.
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),
-  galleryImage: (id: string) => request<GalleryItem>(`/api/gallery/${id}`, undefined, { sessionAware: false }),
+  // An id, or the last part of a photo's address (#449), which arrives from the address bar.
+  galleryImage: (id: string) => request<GalleryItem>(`/api/gallery/${encodeURIComponent(id)}`, undefined, { sessionAware: false }),
   /** A published photo's AI overview (#385); 404 when this reader has none. */
   galleryOverview: (id: string) => request<GalleryOverview>(`/api/gallery/${id}/overview`, undefined, { sessionAware: false }),
   /** Where the image stands in the gallery list `filter` gives: the viewer's Previous and Next. */

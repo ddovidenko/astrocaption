@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { deleteImageIfPresent, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
+import { deleteImageIfPresent, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled, photoPage } from './helpers'
 
 // The gallery viewer (SPEC § 5.5, #303) with the real OpenSeadragon on the real tiles: the
 // picture fills the window with the site header put away, zooming in fetches the full-size
@@ -176,7 +176,8 @@ test('tiles arriving under an open picture leave the visitor where they were', a
     pub.on('response', (res) => {
       if (/\/tiles\/annotated\//.test(res.url()) && res.status() === 200) tiles++
     })
-    await pub.route(`**/api/gallery/${image!.id}`, async (route) => {
+    // The item, asked for by the image's id or, on arriving, by the page's address (#449).
+    await pub.route(new RegExp(`/api/gallery/(?:[a-z0-9-]+-)?(?:${image!.id}|${image!.id.slice(0, 8)})$`), async (route) => {
       const response = await route.fetch()
       const item = await response.json()
       await route.fulfill({ response, json: cut ? item : { ...item, zoom: { ...item.zoom, plain: null, annotated: null } } })
@@ -249,7 +250,7 @@ test('Previous and Next walk the list the visitor came from', async ({ page, bro
     const pub = await visitor.newPage()
     const count = pub.getByTestId('viewer-count')
     const readout = pub.getByTestId('zoom-readout')
-    const at = (id: string) => new RegExp(`/gallery/${id}\\?q=M\\+42$`)
+    const at = (id: string) => photoPage(id, '\\?q=M\\+42')
     try {
       // Both pictures hold M 42, so the search lists both, the newer one first.
       await pub.goto('/gallery?q=M+42')

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { deleteImageIfPresent, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled, touchDriver } from './helpers'
+import { deleteImageIfPresent, ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled, photoPage, touchDriver } from './helpers'
 
 // Finger swipes in the gallery viewer (#405, SPEC § 5.5) with the real OpenSeadragon under the
 // finger: a swipe on a photo that is whole in its stage steps through the list, the photo
@@ -57,7 +57,7 @@ test('a finger swipes through the list on a phone, and still pans and pinches a 
         await pub.waitForTimeout(250) // rested: no flick
         await touch.end()
         await settled()
-        await expect(pub).toHaveURL(new RegExp(`/gallery/${newer!.id}$`))
+        await expect(pub).toHaveURL(photoPage(newer!.id))
         // OpenSeadragon had the same finger and a photo with nowhere to go: nothing has moved.
         await expect(readout).toHaveText(fitted)
         await expect.poll(async () => (await pub.screenshot({ clip: middle })).equals(before)).toBe(true)
@@ -75,12 +75,12 @@ test('a finger swipes through the list on a phone, and still pans and pinches a 
 
       await test.step('a swipe to the left steps to the older photo, to the right back again', async () => {
         await touch.path([{ x: 320, y: 420 }, { x: 300, y: 420 }, { x: 200, y: 420 }, { x: 80, y: 420 }])
-        await expect(pub).toHaveURL(new RegExp(`/gallery/${older!.id}$`))
+        await expect(pub).toHaveURL(photoPage(older!.id))
         await expect(heading('Orion')).toBeVisible()
         await expect(pub.getByTestId('viewer-count')).toHaveText('2 of 2')
         await settled()
         await touch.path([{ x: 80, y: 420 }, { x: 100, y: 420 }, { x: 200, y: 420 }, { x: 320, y: 420 }])
-        await expect(pub).toHaveURL(new RegExp(`/gallery/${newer!.id}$`))
+        await expect(pub).toHaveURL(photoPage(newer!.id))
         await expect(heading(SECOND)).toBeVisible()
         await settled()
       })
@@ -93,7 +93,7 @@ test('a finger swipes through the list on a phone, and still pans and pinches a 
         await touch.path([{ x: 320, y: 420 }, { x: 300, y: 420 }, { x: 200, y: 420 }, { x: 80, y: 420 }])
         expect(await shift()).toBe(0)
         await pub.waitForTimeout(400)
-        await expect(pub).toHaveURL(new RegExp(`/gallery/${newer!.id}$`))
+        await expect(pub).toHaveURL(photoPage(newer!.id))
         await expect(readout).toHaveText(zoomed)
       })
 
@@ -107,7 +107,7 @@ test('a finger swipes through the list on a phone, and still pans and pinches a 
         await touch.path([{ x: 195, y: 600 }, { x: 195, y: 580 }, { x: 195, y: 400 }])
         await expect(pub.getByRole('complementary', { name: 'AI overview' })).toHaveCount(0)
         await expect.poll(async () => (await pub.screenshot({ clip: middle })).equals(before)).toBe(true)
-        await expect(pub).toHaveURL(new RegExp(`/gallery/${newer!.id}$`))
+        await expect(pub).toHaveURL(photoPage(newer!.id))
       })
     } finally {
       await visitor.close()

@@ -830,6 +830,13 @@ class Database:
         with self.connect() as conn:
             conn.execute(f"INSERT INTO images ({cols}) VALUES ({params})", values)
 
+    def image_ids(self) -> list[str]:
+        """Every image's id, published or not, oldest first: what a photo's short address is
+        worked out against (#449)."""
+        with self.connect() as conn:
+            rows = conn.execute("SELECT id FROM images ORDER BY rowid").fetchall()
+        return [str(row["id"]) for row in rows]
+
     def get_image(self, image_id: str) -> ImageRecord | None:
         with self.connect() as conn:
             row = conn.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone()

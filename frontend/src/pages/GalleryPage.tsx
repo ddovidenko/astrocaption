@@ -3,6 +3,7 @@ import { api, describeError, isPageGone, type GalleryItem, type HealthOut, type 
 import { dayLabel } from '../day'
 import GalleryCard from './GalleryCard'
 import ListFilters from './ListFilters'
+import { pathFor, remember } from '../gallery/addresses'
 import { isFiltered, publicQuery, toPageQuery, viewerSearch } from './listQuery'
 import ShowMore from './ShowMore'
 import { useListQuery } from './useListQuery'
@@ -99,6 +100,12 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
     }
   }, [next, start, page, query, current, dropStart])
 
+  // Each card links to its photo's address (#449). The viewer is told whose each address is,
+  // so that a card opens without the app first asking.
+  useEffect(() => {
+    for (const item of items ?? []) remember(item.id, item.path)
+  }, [items])
+
   if (!enabled) {
     return (
       <section className="gallery-off">
@@ -121,7 +128,7 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
             item={item}
             plain={item.thumb_url}
             annotated={item.annotated_preview_url}
-            to={`/gallery/${item.id}${viewerSearch(query)}`}
+            to={`${item.path || pathFor(item.id)}${viewerSearch(query)}`}
             frame="uniform"
           >
             {item.title}

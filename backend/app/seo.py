@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
+from .addresses import Addresses
 from .ai.facts import drawn_facts
 from .ai.parse import Block, Span
 from .ai.view import OverviewOut, public_overview
@@ -44,6 +45,20 @@ NEWEST_CANDIDATES = 3
 #: every one; this is the page for a reader without the app, and each one costs a file check.
 MAX_LISTED = 500
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+@dataclass(frozen=True)
+class Moved:
+    """The page asked for is at another address (#449): an image's id, or words its title
+    no longer gives. ``path`` is where it lives now."""
+
+    path: str
+
+
+def page_path(addresses: Addresses | None, rec: ImageRecord) -> str:
+    """The image's page: its address, or the id form for a caller that has none to give
+    (which the route sends on to the address)."""
+    return addresses.path(rec.id, rec.title) if addresses is not None else f"/gallery/{rec.id}"
 
 
 @dataclass(frozen=True)
@@ -213,6 +228,7 @@ def image_data(
     description: str,
     names: list[str],
     site_description: str = "",
+    path: str | None = None,
 ) -> dict[str, object]:
     """The photo as schema.org's ImageObject: what the page says in words, for a search
     engine that reads structured data. ``about`` names the labelled objects; the site it is
@@ -226,7 +242,7 @@ def image_data(
         "@type": "ImageObject",
         "name": rec.title,
         "description": description,
-        "url": f"{base}/gallery/{rec.id}",
+        "url": base + (path or f"/gallery/{rec.id}"),
         "contentUrl": base + picture,
         "width": w,
         "height": h,
@@ -245,10 +261,13 @@ def image_head(
     names: list[str],
     settings: Settings | None = None,
     overview: OverviewOut | None = None,
+    addresses: Addresses | None = None,
 ) -> Head:
     """``overview`` is the one a signed-out visitor may read, if any: its opening is the
-    description, and its text is in the body."""
-    url = f"{base}/gallery/{rec.id}"
+    description, and its text is in the body. ``addresses`` gives the page's own address
+    (#449), which the canonical link, ``og:url`` and the structured data name."""
+    path = page_path(addresses, rec)
+    url = base + path
     ready = overview if overview is not None and overview.state == "ready" else None
     description = (
         ready is not None and overview_description(ready.blocks or [])
@@ -266,6 +285,7 @@ def image_head(
                 description,
                 names,
                 settings.site_description if settings is not None else "",
+                path,
             )
         )
     )
@@ -277,7 +297,11 @@ def image_head(
 
 
 def gallery_body(
-    site_title: str, count_line: str, listed: list[ImageRecord], site_description: str = ""
+    site_title: str,
+    count_line: str,
+    listed: list[ImageRecord],
+    site_description: str = "",
+    addresses: Addresses | None = None,
 ) -> str:
     """The gallery page without the app (#391): the owner's words about the site when there
     are some (#448), how many pictures there are, and a link to every picture a visitor may
@@ -288,7 +312,7 @@ def gallery_body(
     lines.append(f"<p>{_esc(count_line)}.</p>")
     if listed:
         items = "".join(
-            f'<li><a href="/gallery/{_esc(rec.id)}">{_esc(rec.title)}</a>, '
+            f'<li><a href="{_esc(page_path(addresses, rec))}">{_esc(rec.title)}</a>, '
             f"uploaded {day_label(rec.created_at)}</li>"
             for rec in listed
         )
@@ -303,6 +327,7 @@ def catalogue_body(
     description: str,
     photos: dict[str, list[ImageRecord]],
     others: list[Collection],
+    addresses: Addresses | None = None,
 ) -> str:
     """A catalogue page without the app (#391): its photographed entries in catalogue order,
     each a link to the newest picture that has it. The entries still missing are not listed:
@@ -316,7 +341,8 @@ def catalogue_body(
             continue
         name = f" ({_esc(entry.name)})" if entry.name else ""
         items.append(
-            f'<li><a href="/gallery/{_esc(recs[0].id)}">{_esc(entry.designation)}</a>{name}, '
+            f'<li><a href="{_esc(page_path(addresses, recs[0]))}">'
+            f"{_esc(entry.designation)}</a>{name}, "
             f"in {_esc(recs[0].title)}</li>"
         )
     if items:
@@ -336,6 +362,7 @@ def gallery_head(
     newest: ImageRecord | None,
     settings: Settings | None = None,
     listed: list[ImageRecord] | None = None,
+    addresses: Addresses | None = None,
 ) -> Head:
     """``listed``: the pictures the page's own text links to, or None for a page that
     carries none (``/``, which is also the sign-in landing). The description a search result
@@ -352,7 +379,11 @@ def gallery_head(
     )
     if newest is not None:
         tags += _image_tags(base, newest, settings)
-    body = "" if listed is None else gallery_body(site_title, count_line, listed, site_description)
+    body = (
+        ""
+        if listed is None
+        else gallery_body(site_title, count_line, listed, site_description, addresses)
+    )
     return Head(title=site_title, tags=tags, body=body)
 
 
@@ -365,6 +396,7 @@ def catalogue_head(
     newest: ImageRecord | None,
     settings: Settings | None = None,
     photos: dict[str, list[ImageRecord]] | None = None,
+    addresses: Addresses | None = None,
 ) -> Head:
     """A catalogue page's head (#302). ``total`` is None while the owner hides completion from
     visitors; ``newest`` is the card image, the newest photo a visitor may see. ``photos``:
@@ -384,7 +416,9 @@ def catalogue_head(
     body = (
         ""
         if photos is None
-        else catalogue_body(collection, description, photos, list(collections().collections))
+        else catalogue_body(
+            collection, description, photos, list(collections().collections), addresses
+        )
     )
     return Head(title=f"{name} · {site_title}", tags=tags, body=body)
 
@@ -411,18 +445,36 @@ def gallery_head_for(
                 "head tags: skipping published image %s: its export files are missing", rec.id
             )
     return gallery_head(
-        base, settings.site_title, db.count_published_images(), newest, settings, listed
+        base,
+        settings.site_title,
+        db.count_published_images(),
+        newest,
+        settings,
+        listed,
+        Addresses.load(db) if listed else None,
     )
 
 
-def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -> Head | None:
-    """An image page's head, or None when a visitor may not see the image (the gallery is
-    off, or the id is unknown, unpublished or without its files: one answer for all)."""
+def image_head_for(
+    settings: Settings, db: Database, base: str, ref: str, *, slash: bool = False
+) -> Head | Moved | None:
+    """An image page's head; where it lives when ``ref`` (the last part of the address asked
+    for) names a visible image by anything but its current address (#449: its id, an older
+    title's words); or None when a visitor may not see the image (the gallery is off, or
+    it is unknown, unpublished or without its files: one answer for all, and never a move,
+    which would say the image is there)."""
     if not settings.public_gallery_enabled:
         return None
-    rec = visible_image(settings, db, image_id)
+    addresses = Addresses.load(db)
+    image_id = addresses.find(ref)
+    rec = visible_image(settings, db, image_id) if image_id is not None else None
     if rec is None:
         return None
+    path = addresses.path(rec.id, rec.title)
+    # With ``slash`` the address asked for ended in one: another address, even after the
+    # current words, so it moves like the rest and only one answers 200.
+    if slash or path != f"/gallery/{ref}":
+        return Moved(path)
     try:
         # The labels the published picture carries (#391). Where that is not on record (an
         # export from before the list was kept, edited since), the page names none: the
@@ -437,7 +489,13 @@ def image_head_for(settings: Settings, db: Database, base: str, image_id: str) -
         )
         names = []
     return image_head(
-        base, settings.site_title, rec, names, settings, _visitors_overview(settings, db, rec.id)
+        base,
+        settings.site_title,
+        rec,
+        names,
+        settings,
+        _visitors_overview(settings, db, rec.id),
+        addresses,
     )
 
 
@@ -477,4 +535,5 @@ def catalogue_head_for(
         newest,
         settings,
         photos,
+        Addresses.load(db),
     )
