@@ -53,12 +53,17 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const [config, setConfig] = useState<ConfigOut | 'failed' | null>(null)
   // The settings alone can be asked for again (#453): the catalogue itself was read.
   const [configAttempt, setConfigAttempt] = useState(0)
+  // While that asking is under way. The line that offers it stays, with its button: taken
+  // away, the button would take the keyboard's focus with it, and a read that never answers
+  // would leave nothing on the page to say that Tonight is not applied.
+  const [retrying, setRetrying] = useState(false)
   // What was read, or could not be, belongs to the session it was read in (#453): signed out
   // and in again on this page, the last session's failure is not said of this one's read.
   const [session, setSession] = useState(owner)
   if (session !== owner) {
     setSession(owner)
     setConfig(null)
+    setRetrying(false)
   }
   const [now, setNow] = useState(() => new Date())
   // The entry whose altitude chart is open, with the catalogue it was opened in: another
@@ -72,6 +77,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
       .config()
       .then((fresh) => {
         if (cancelled) return
+        setRetrying(false)
         setConfig(fresh)
         // With the settings, in one step (#453): they may arrive long after the page was
         // opened (a load that failed, and Try again hours later), and the first frame drawn
@@ -82,7 +88,9 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
       // extra. The one thing it must not do in silence is ignore a Tonight filter the URL asks
       // for; that case has a line of its own below. A lost session is the shell's to handle.
       .catch((err: unknown) => {
-        if (!cancelled && pageError(err) !== null) setConfig('failed')
+        if (cancelled) return
+        setRetrying(false)
+        if (pageError(err) !== null) setConfig('failed')
       })
     return () => {
       cancelled = true
@@ -275,16 +283,21 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
             )}
           </div>
           {owner && config === 'failed' && askedTonight && (
-            <p className="meta">
+            // Spoken when its button changes, so a retry that fails again is heard. The button
+            // is `aria-disabled`, never `disabled`, while the settings are read: it keeps the
+            // focus it was pressed with (#389).
+            <p className="meta" aria-live="polite">
               Tonight is not applied: your settings could not be read.{' '}
               <button
                 className="secondary"
+                aria-disabled={retrying}
                 onClick={() => {
-                  setConfig(null) // the line goes while the settings are asked for again
+                  if (retrying) return
+                  setRetrying(true)
                   setConfigAttempt((n) => n + 1)
                 }}
               >
-                Try again
+                {retrying ? 'Trying again…' : 'Try again'}
               </button>
             </p>
           )}

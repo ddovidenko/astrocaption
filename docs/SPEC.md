@@ -696,7 +696,8 @@ photographed and which are still missing.
   after dawn. With no site saved, or when the settings cannot be read, the page is the one it
   was, with no message; except under `?tonight=1`, where a filter the URL asks for is not
   dropped in silence: `Tonight is not applied: your settings could not be read.` with a
-  **Try again** that reads the settings alone again (#453). The line belongs to the session
+  **Try again** that reads the settings alone again (#453); while it does the line stays and
+  the button reads `Trying again…`, `aria-disabled` and still holding the focus. The line belongs to the session
   it was read in: signed out and in again on the page, it is not shown for the old failure.
 - **Altitude chart** (owner only, with a site saved, #444): beside every card whose entry can
   reach the minimum altitude is a round button over the picture's top right corner, named

@@ -409,17 +409,36 @@ describe('CataloguesPage', () => {
       vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
       vi.mocked(api.catalogues).mockResolvedValue(tiles)
       vi.mocked(api.catalogue).mockResolvedValue(sky)
+      let fail: (err: unknown) => void = () => {}
       vi.mocked(api.config)
         .mockRejectedValueOnce(new ApiError(500, 'no'))
-        .mockRejectedValueOnce(new ApiError(500, 'no'))
+        .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
         .mockResolvedValue(siteConfig(ZURICH))
       show('/catalogues/messier?tonight=1')
       const line = await screen.findByText(/^Tonight is not applied/)
       expect(line.textContent).toBe('Tonight is not applied: your settings could not be read. Try again')
-      // Still out of reach: the line is back, and can be pressed again.
-      fireEvent.click(line.querySelector('button')!)
+      const again = line.querySelector('button')!
+      again.focus()
+      fireEvent.click(again)
       await waitFor(() => expect(api.config).toHaveBeenCalledTimes(2))
-      fireEvent.click((await screen.findByText(/^Tonight is not applied/)).querySelector('button')!)
+      // While the settings are read the line stays, and the button with it: it keeps the
+      // focus, says what it is doing, and a second press asks nothing more.
+      expect(line.isConnected).toBe(true)
+      expect(again.isConnected).toBe(true)
+      expect(document.activeElement).toBe(again)
+      expect(again.textContent).toBe('Trying again…')
+      expect(again.getAttribute('aria-disabled')).toBe('true')
+      expect(again.disabled).toBe(false) // never disabled: that would drop the focus (#389)
+      fireEvent.click(again)
+      expect(api.config).toHaveBeenCalledTimes(2)
+      // Still out of reach: the same button can be pressed again, the focus still on it.
+      await act(async () => fail(new ApiError(500, 'no')))
+      expect(again.isConnected).toBe(true)
+      expect(document.activeElement).toBe(again)
+      expect(again.textContent).toBe('Try again')
+      expect(again.getAttribute('aria-disabled')).toBe('false')
+      expect(line.getAttribute('aria-live')).toBe('polite')
+      fireEvent.click(again)
       await waitFor(() => expect(shown()).toEqual(['M 42', 'M 31'])) // Tonight applies
       expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()
       expect(chip()!.getAttribute('aria-pressed')).toBe('true')
