@@ -88,6 +88,8 @@ class Addresses:
         (the address before #449) is that image. Otherwise what follows the last hyphen must
         be at least eight hex digits that some image's id starts with: the image whose own
         short id they are, else the oldest that starts so."""
+        if ref in self._hex:
+            return ref  # an id as it is stored, whatever its form
         ref = ref.lower()
         if _WHOLE_ID.fullmatch(ref):
             return ref if ref in self._hex else None

@@ -815,6 +815,10 @@ class GalleryNeighbours(BaseModel):
 
     previous: str | None = None
     next: str | None = None
+    #: Each neighbour's page address (#449), as its own item's ``path``: what the viewer's
+    #: Previous and Next link to, known before the neighbour itself has been read.
+    previous_path: str | None = None
+    next_path: str | None = None
     #: 1 for the newest image of the list.
     position: int | None = None
     total: int = 0
@@ -828,6 +832,10 @@ class GalleryItem(BaseModel):
     ``/api/gallery``; never a path, never anything about the solve."""
 
     id: str
+    #: The image's page (#449): ``/gallery/{its title as a slug}-{the start of its id}``.
+    #: The app links to this and never builds one; it changes with a rename, and the address
+    #: from before still leads here.
+    path: str
     title: str
     width: int
     height: int

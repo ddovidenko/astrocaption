@@ -21,6 +21,7 @@ from xml.sax.saxutils import escape as xml_escape
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 
+from ..addresses import Addresses
 from ..ai.view import OverviewOut, public_overview, public_state
 from ..catalog.collections import collections
 from ..config import Settings
@@ -162,12 +163,15 @@ def gallery_item(
     zoom: GalleryZoom | None = None,
     settings: Settings | None = None,
     overview: PublicOverview = "none",
+    addresses: Addresses | None = None,
 ) -> GalleryItem:
-    """``rec`` as a visitor gets it. With ``settings`` that carry a watermark the addresses
+    """``rec`` as a visitor gets it. ``addresses`` gives its page's address (#449); a caller
+    that only wants one of its file addresses leaves it out. With ``settings`` that carry a watermark the addresses
     name the stamped copies now on disk (their ``?v=`` changes when those are re-made), and
     there is a download only once its stamped copy exists. Without, or with none given (the
     head tags only need the address), they are what they have always been."""
     assert rec.exported_at  # export_exists() checked it
+    path = addresses.path(rec.id, rec.title) if addresses is not None else f"/gallery/{rec.id}"
     base = f"/api/gallery/{rec.id}/files"
     v = quote(rec.exported_at)
     # The unlabelled download lives in the unlabelled set (#437): named exactly when that
@@ -188,6 +192,7 @@ def gallery_item(
         download = public_version(download_dir(settings, rec.id)) if there else None
         return GalleryItem(
             id=rec.id,
+            path=path,
             title=rec.title,
             width=rec.width,
             height=rec.height,
@@ -203,6 +208,7 @@ def gallery_item(
         )
     return GalleryItem(
         id=rec.id,
+        path=path,
         title=rec.title,
         width=rec.width,
         height=rec.height,
@@ -260,6 +266,7 @@ async def list_gallery(
     # Each item's AI overview state (#385): one read for the page.
     overviews = db.overviews_of([rec.id for rec in page.items]) if settings.ai_overview_on else {}
     signed_in = is_authenticated(request, settings)
+    addresses = Addresses.load(db)
     items: list[GalleryItem] = []
     for rec in page.items:
         if not export_exists(settings, rec):
@@ -273,7 +280,7 @@ async def list_gallery(
         if not listable(settings, rec):
             continue  # its stamped previews are moments away (#303); nothing to tell anyone
         state = public_state(overviews.get(rec.id), settings, signed_in=signed_in)
-        items.append(gallery_item(rec, zoom_of(settings, rec), settings, state))
+        items.append(gallery_item(rec, zoom_of(settings, rec), settings, state, addresses))
     return Page(items=items, next=page.next)
 
 
@@ -282,10 +289,17 @@ async def list_gallery(
 async def get_gallery_item(
     image_id: str, request: Request, settings: SettingsDep, db: DbDep
 ) -> GalleryItem:
-    rec = _visible(settings, db, image_id)
+    # The one route that also reads the last part of a page address (#449): the app opened at
+    # ``/gallery/{words}-{short id}`` has nothing else to ask with. The answer carries the
+    # whole id, which everything under it takes.
+    addresses = Addresses.load(db)
+    found = addresses.find(image_id)
+    if found is None:
+        raise _not_found()
+    rec = _visible(settings, db, found)
     row = db.overviews_of([rec.id]).get(rec.id) if settings.ai_overview_on else None
     state = public_state(row, settings, signed_in=is_authenticated(request, settings))
-    return gallery_item(rec, zoom_of(settings, rec), settings, state)
+    return gallery_item(rec, zoom_of(settings, rec), settings, state, addresses)
 
 
 @router.get("/{image_id}/overview")
@@ -332,10 +346,10 @@ async def get_gallery_neighbours(
     if around is None:
         return GalleryNeighbours()
 
-    def nearest(rows: list[ImageRecord]) -> str | None:
+    def nearest(rows: list[ImageRecord]) -> ImageRecord | None:
         for rec in rows:
             if listable(settings, rec):
-                return rec.id
+                return rec
             if not export_exists(settings, rec):
                 log.warning(
                     "gallery: passing over published image %s: its export files are missing",
@@ -343,9 +357,13 @@ async def get_gallery_neighbours(
                 )
         return None
 
+    addresses = Addresses.load(db)
+    previous, following = nearest(around.newer), nearest(around.older)
     return GalleryNeighbours(
-        previous=nearest(around.newer),
-        next=nearest(around.older),
+        previous=previous.id if previous else None,
+        next=following.id if following else None,
+        previous_path=addresses.path(previous.id, previous.title) if previous else None,
+        next_path=addresses.path(following.id, following.title) if following else None,
         position=around.position,
         total=around.total,
     )

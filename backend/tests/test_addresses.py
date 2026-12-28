@@ -49,6 +49,8 @@ def test_find() -> None:
     a = Addresses([A, B, C])
     assert a.find(C) == C  # the old form; its own last group is twelve hex digits
     assert a.find(C.upper()) == C
+    # An id that is not of the usual form (a hand-made row) is still its image.
+    assert Addresses(["img-1", C]).find("img-1") == "img-1"
     assert a.find("m-42-friends-b1e8cfcf") == C
     assert a.find("ANY-Words-B1E8CFCF") == C and a.find("b1e8cfcf") == C
     assert a.find("x-0f502194") == A and a.find("x-0f502194aaaa") == B

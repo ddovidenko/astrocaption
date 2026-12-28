@@ -148,6 +148,7 @@ def test_gallery_lists_published_images_newest_first_and_nothing_else(
         "plain_export_url",
         "created_at",
         "overview",
+        "path",
     }
     assert item["plain_export_url"] is None  # only with the unlabelled-zoom setting (#437)
     assert item["overview"] == "none"  # the AI overview is off unless the owner switches it on
@@ -356,12 +357,16 @@ def test_neighbours_of_a_published_image(
     assert neighbours(anon_client, middle["id"]) == {
         "previous": newest["id"],
         "next": oldest["id"],
+        "previous_path": address_of(anon_client, newest["id"]),
+        "next_path": address_of(anon_client, oldest["id"]),
         "position": 2,
         "total": 3,
     }
     assert neighbours(anon_client, newest["id"]) == {
         "previous": None,
         "next": middle["id"],
+        "previous_path": None,
+        "next_path": address_of(anon_client, middle["id"]),
         "position": 1,
         "total": 3,
     }
@@ -375,9 +380,23 @@ def test_neighbours_follow_each_public_filter_and_no_owner_one(
     older = published_image(client, sample_jpeg)
     newer = published_image(client, sample_jpeg)
     day = newer["created_at"][:10]
-    inside = {"previous": None, "next": older["id"], "position": 1, "total": 2}
+    inside = {
+        "previous": None,
+        "next": older["id"],
+        "previous_path": None,
+        "next_path": address_of(anon_client, older["id"]),
+        "position": 1,
+        "total": 2,
+    }
     # Seen from an image the filter leaves out there is no list to step through.
-    outside = {"previous": None, "next": None, "position": None, "total": 0}
+    outside = {
+        "previous": None,
+        "next": None,
+        "previous_path": None,
+        "next_path": None,
+        "position": None,
+        "total": 0,
+    }
     for within, without in (
         ({"q": "orion"}, {"q": "andromeda"}),
         ({"kind": "nebula"}, {"kind": "cluster"}),
@@ -1184,7 +1203,14 @@ def test_an_image_with_no_stamped_previews_yet_is_not_in_the_gallery(
                 assert resp.status_code == 404 and resp.json() == {"detail": NOT_FOUND}, url
             around = visitor.get(f"/api/gallery/{ready['id']}/neighbours").json()
             # No way to step to it; the count is of the list's rows, as documented.
-            assert around == {"previous": None, "next": None, "position": 2, "total": 2}
+            assert around == {
+                "previous": None,
+                "next": None,
+                "previous_path": None,
+                "next_path": None,
+                "position": 2,
+                "total": 2,
+            }
         # The owner still has it, unchanged.
         assert client.get(f"/api/images/{waiting['id']}").json()["published"] is True
 
@@ -1387,3 +1413,60 @@ def test_no_download_link_while_the_stamped_download_file_is_missing(
             (download_dir(on, image["id"]) / "annotated.jpg").unlink()
             assert visitor.get(f"/api/gallery/{image['id']}").json()["export_url"] is None
             assert visitor.get("/api/gallery").json()["items"][0]["export_url"] is None
+
+
+# --- readable addresses (#449) ----------------------------------------------------------------
+
+
+def address_of(client: TestClient, image_id: str) -> str:
+    path: str = client.get(f"/api/gallery/{image_id}").json()["path"]
+    return path
+
+
+def test_every_item_names_its_address_and_an_address_finds_its_item(
+    client: TestClient, anon_client: TestClient, sample_jpeg: Path
+) -> None:
+    image = published_image(client, sample_jpeg)
+    hidden = exported_image(client, sample_jpeg)  # never published
+    x = image["id"]
+    assert client.put(f"/api/images/{x}/title", json={"title": "Orion Field"}).status_code == 200
+    path = f"/gallery/orion-field-{x[:8]}"
+    assert [item["path"] for item in anon_client.get("/api/gallery").json()["items"]] == [path]
+    by_id = anon_client.get(f"/api/gallery/{x}").json()
+    assert by_id["path"] == path and by_id["id"] == x
+    # The last part of an address reads as the id does: whatever its words or its case.
+    for ref in (f"orion-field-{x[:8]}", f"Whatever-{x[:8].upper()}", x[:8], x.upper()):
+        assert anon_client.get(f"/api/gallery/{ref}").json() == by_id, ref
+    assert anon_client.head(f"/api/gallery/orion-field-{x[:8]}").status_code == 200
+    # No such image, and one a visitor may not see: the one 404, by address as by id.
+    gone = anon_client.get("/api/gallery/nope")
+    for ref in (
+        "orion-field-00000000",
+        "orion-field",
+        f"orion-field-{x[:7]}",
+        hidden["id"],
+        f"x-{hidden['id'][:8]}",
+    ):
+        resp = anon_client.get(f"/api/gallery/{ref}")
+        assert (resp.status_code, resp.json()) == (404, gone.json()), ref
+    # What hangs off an image takes the whole id only: the app has it from the item.
+    assert anon_client.get(f"/api/gallery/orion-field-{x[:8]}/neighbours").status_code == 404
+    assert anon_client.get(f"/api/gallery/orion-field-{x[:8]}/files/thumb").status_code == 404
+    # A rename changes the words; the old ones still find it.
+    assert client.put(f"/api/images/{x}/title", json={"title": "星雲"}).status_code == 200
+    assert address_of(anon_client, x) == f"/gallery/{x[:8]}"
+    assert anon_client.get(f"/api/gallery/orion-field-{x[:8]}").json()["id"] == x
+
+
+def test_neighbours_name_their_addresses(
+    client: TestClient, anon_client: TestClient, sample_jpeg: Path
+) -> None:
+    older = published_image(client, sample_jpeg)
+    newer = published_image(client, sample_jpeg)
+    around = neighbours(anon_client, newer["id"])
+    assert around["previous"] is None and around["previous_path"] is None
+    assert around["next"] == older["id"]
+    assert around["next_path"] == address_of(anon_client, older["id"])
+    around = neighbours(anon_client, older["id"])
+    assert around["previous_path"] == address_of(anon_client, newer["id"])
+    assert around["next_path"] is None
