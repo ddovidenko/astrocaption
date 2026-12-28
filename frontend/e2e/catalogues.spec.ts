@@ -254,8 +254,10 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
       const at = `${size.width} × ${size.height}`
       await expect(dialog.getByRole('button', { name: 'Close' }), at).toBeInViewport({ ratio: 1 })
       const chart = await dialog.getByRole('img').evaluate((svg) => {
-        const scale = svg.getBoundingClientRect().width / 600
-        const shown = [...svg.querySelectorAll('.hour-label')].filter((t) => getComputedStyle(t).display !== 'none')
+        // The picture's own scale on the screen, exact even where the chart is letterboxed (#457).
+        const scale = (svg as SVGSVGElement).getScreenCTM()!.a
+        // The hours are written twice, for two sizes of type; the stylesheet shows one set.
+        const shown = [...svg.querySelectorAll('.hour-label')].filter((t) => t.getClientRects().length > 0)
         const boxes = shown.map((t) => t.getBoundingClientRect())
         return {
           type: parseFloat(getComputedStyle(shown[0]!).fontSize) * scale,

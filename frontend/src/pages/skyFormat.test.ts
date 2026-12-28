@@ -116,6 +116,12 @@ describe('nowLine', () => {
     expect(nowLine({ altitude: -40, azimuth: 10 })).toBe('Now: below the horizon')
     expect(nowLine({ altitude: 0, azimuth: 90 })).toBe('Now: alt 0°, az 90° (E)')
   })
+
+  it('never prints a number that is not one (#457)', () => {
+    expect(nowLine({ altitude: NaN, azimuth: 90 })).toBe('Now: position not known')
+    expect(nowLine({ altitude: 30, azimuth: NaN })).toBe('Now: position not known')
+    expect(nowLine({ altitude: Infinity, azimuth: 90 })).toBe('Now: position not known')
+  })
 })
 
 describe('reasonLine', () => {
@@ -125,7 +131,9 @@ describe('reasonLine', () => {
     expect(reasonLine('too-low', rule)).toBe('Does not qualify tonight: it stays below 30°.')
     expect(reasonLine('too-short', { minAltitude: 70, minMinutes: 60 })).toBe('Does not qualify tonight: above 70° for less than 60 min.')
     expect(reasonLine('over', rule)).toBe('Does not qualify tonight: its time above 30° has passed.')
-    expect(reasonLine('ending', rule)).toBe('Does not qualify tonight: less than 30 min above 30° is left.')
+    // True of an object that is up there now and of one that will be again (#457): "is left"
+    // read as if it were still up.
+    expect(reasonLine('ending', rule)).toBe('Does not qualify tonight: the rest of the night has less than 30 min above 30°.')
     expect(reasonLine('no-darkness', rule)).toBe('Does not qualify tonight: the sky does not get dark.')
   })
 })

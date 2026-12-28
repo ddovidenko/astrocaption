@@ -790,11 +790,14 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .altitude-chart .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .altitude-chart .now-line { stroke: var(--text); stroke-width: 1; }
 .altitude-chart .now-dot { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
+/* The hours are written twice (#457), spaced for this type and for the larger one below. */
+.altitude-chart .hours.narrow { display: none; }
 /* On a phone the picture is drawn at about half its size: its words are set larger to stay
-   legible, and every other hour is left out to make room for them. */
+   legible, and the hours are the set spaced for them. */
 @media (max-width: 640px) {
   .altitude-chart text { font-size: 17px; }
-  .altitude-chart .hour-label.minor { display: none; }
+  .altitude-chart .hours.wide { display: none; }
+  .altitude-chart .hours.narrow { display: inline; }
 }
 /* Its dialog (#444): the leave question's backdrop and panel, wider for the chart. The lines
    under it are the card's own, in the card's colours; on a phone Close is a full-width target. */
@@ -823,10 +826,11 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .sky-dialog .actions button { min-height: 44px; }
 }
 /* On the narrower of those windows the chart is drawn well under its own size: its words are
-   set larger and every other hour is left out, as on a phone held upright. */
+   set larger and its hours are the set spaced for them, as on a phone held upright. */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 840px) {
   .altitude-chart text { font-size: 15px; }
-  .altitude-chart .hour-label.minor { display: none; }
+  .altitude-chart .hours.wide { display: none; }
+  .altitude-chart .hours.narrow { display: inline; }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
   .altitude-chart text { font-size: 17px; }

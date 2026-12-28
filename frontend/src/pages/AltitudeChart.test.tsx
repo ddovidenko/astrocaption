@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { longestWindow, nightCurve, tonight, type Night, type SkyWindow } from '../sky'
 import AltitudeChart from './AltitudeChart'
+import { hourLabels, NARROW_LABEL, WIDE_LABEL } from './chartHours'
 
 afterEach(cleanup)
 
@@ -20,6 +21,7 @@ function show(over: Partial<Parameters<typeof AltitudeChart>[0]> = {}) {
       minAltitude={30}
       window={window42}
       now={NINE}
+      nowAltitude={25}
       label="Altitude of M 42 tonight. 21:27–01:46 · peak 37°"
       {...over}
     />,
@@ -91,9 +93,28 @@ describe('AltitudeChart (#444)', () => {
     const noon = show({ now: new Date('2026-12-28T12:00:00Z') })
     expect(noon.querySelector('.now-line, .now-dot')).toBeNull()
     cleanup()
-    const below = show({ points: low(), window: null })
+    const below = show({ points: low(), window: null, nowAltitude: -12 })
     expect(below.querySelector('line.now-line')).toBeTruthy()
     expect(below.querySelector('circle.now-dot')).toBeNull()
+  })
+
+  it('puts the dot at the altitude it is given, not between two samples (#457)', () => {
+    // 45° is half way up the plot, which runs from 12 at the zenith to 212 at the horizon.
+    expect(show({ nowAltitude: 45 }).querySelector('circle.now-dot')!.getAttribute('cy')).toBe('112')
+    cleanup()
+    // A hair under the horizon is under it, whatever the samples either side would suggest.
+    expect(show({ nowAltitude: -0.05 }).querySelector('circle.now-dot')).toBeNull()
+    cleanup()
+    expect(show({ nowAltitude: 0 }).querySelector('circle.now-dot')!.getAttribute('cy')).toBe('212')
+  })
+
+  it('draws nothing for a curve with no extent in time (#457)', () => {
+    const points = nightCurve(M42.ra, M42.dec, zurich, night)
+    for (const few of [[], points.slice(0, 1)]) {
+      const view = render(<AltitudeChart points={few} minAltitude={30} window={null} now={NINE} nowAltitude={25} label="x" />)
+      expect(view.container.innerHTML).toBe('')
+      cleanup()
+    }
   })
 
   it('keeps everything inside the viewBox, with no number that is not one', () => {
@@ -109,76 +130,56 @@ describe('AltitudeChart (#444)', () => {
     }
   })
 
-  it('labels whole hours along the bottom', () => {
-    const labels = [...show().querySelectorAll('.hour-label')].map((t) => t.textContent!)
-    expect(labels.length).toBeGreaterThanOrEqual(4)
-    expect(labels.every((label) => /^\d{1,2}:00(\s?[AP]M)?$/.test(label))).toBe(true)
-    expect(new Set(labels).size).toBe(labels.length)
-  })
+  // Which hours are written is `hourLabels`' to say (chartHours.test.ts); here, that the chart
+  // writes them, once for each size of type, each with its tick.
+  describe('the hours along the bottom (#457)', () => {
+    const hours = (svg: Element, size: 'wide' | 'narrow') => [...svg.querySelectorAll(`.hours.${size} .hour-label`)]
 
-  it('writes no hour so near an edge that it would be cut off', () => {
-    // An hour label is centred on its hour and, in a phone's larger type, some 80 units wide
-    // ("12:00 AM"): none may start within half of that of either end of the picture.
-    const xs = [...show().querySelectorAll('.hour-label')].map((t) => Number(t.getAttribute('x')))
-    expect(xs.every((x) => x >= 40 + 40 && x <= 590 - 40)).toBe(true) // the plot runs from 40 to 590
-    // Every one that is written has its tick, and no tick stands without its hour.
-    expect(show().querySelectorAll('.hour-tick')).toHaveLength(xs.length)
-  })
+    it('are whole hours on the clock, written once for each size of type', () => {
+      const svg = show()
+      expect(svg.querySelectorAll('.hours')).toHaveLength(2)
+      for (const size of ['wide', 'narrow'] as const) {
+        const labels = hours(svg, size).map((t) => t.textContent!)
+        expect(labels.length, size).toBeGreaterThanOrEqual(4)
+        expect(labels.every((label) => /^\d{1,2}:00(\s?[AP]M)?$/.test(label)), size).toBe(true)
+        expect(new Set(labels).size, size).toBe(labels.length)
+        // Every one that is written has its tick, and no tick stands without its hour.
+        expect(svg.querySelectorAll(`.hours.${size} .hour-tick`), size).toHaveLength(labels.length)
+      }
+      // The larger type has room for fewer.
+      expect(hours(svg, 'narrow').length).toBeLessThan(hours(svg, 'wide').length)
+    })
 
-  it('labels whole hours where the clock is 45 minutes off the hour from UTC', () => {
-    const zone = process.env.TZ
-    process.env.TZ = 'Asia/Kathmandu' // UTC+5:45
-    try {
-      const labels = [...show().querySelectorAll('.hour-label')].map((t) => t.textContent!)
-      expect(labels.length).toBeGreaterThanOrEqual(4)
-      expect(labels.every((label) => /^\d{1,2}:00(\s?[AP]M)?$/.test(label))).toBe(true)
-    } finally {
-      if (zone === undefined) delete process.env.TZ
-      else process.env.TZ = zone
-    }
-  })
+    it('are those the rule gives for the chart and the room a label takes', () => {
+      const points = nightCurve(M42.ra, M42.dec, zurich, night)
+      const [first, last] = [points[0]!.at.getTime(), points.at(-1)!.at.getTime()]
+      const svg = show()
+      for (const [size, width] of [['wide', WIDE_LABEL], ['narrow', NARROW_LABEL]] as const) {
+        const expected = hourLabels(first, last, width)
+        expect(hours(svg, size)).toHaveLength(expected.length)
+        // Centred on its hour, and whole inside the picture.
+        const xs = hours(svg, size).map((t) => Number(t.getAttribute('x')))
+        expect(xs.every((x) => x - width / 2 >= 0 && x + width / 2 <= 600), size).toBe(true)
+        expect(hours(svg, size).every((t) => t.getAttribute('text-anchor') === 'middle')).toBe(true)
+      }
+    })
 
-  it("leaves out an hour whose label a phone's larger type would cut off", () => {
-    const zone = process.env.TZ
-    process.env.TZ = 'UTC'
-    try {
-      // The chart runs 20:26 to 04:26: 04:00 is 26 minutes, some 30 units, from its right end.
-      const night = { start: new Date('2026-12-27T21:26:00Z'), end: new Date('2026-12-28T03:26:00Z') }
-      const svg = show({ points: nightCurve(M42.ra, M42.dec, zurich, night), window: null })
-      const labels = [...svg.querySelectorAll('.hour-label')]
-      expect(labels).toHaveLength(3) // ten, midnight and two, in whatever habit the locale has
-      expect(labels.some((t) => /^0?4:00/.test(t.textContent!))).toBe(false)
-      expect(labels.every((t) => Number(t.getAttribute('x')) <= 590 - 40)).toBe(true)
-    } finally {
-      if (zone === undefined) delete process.env.TZ
-      else process.env.TZ = zone
-    }
-  })
-
-  it.each([
-    ['an hour of darkness', '2026-06-21T23:20:00Z', 60],
-    // The chart runs 22:02 to 00:08: its one whole hour clear of the edges is 23:00, an odd one.
-    ['a few minutes of darkness, with only an odd hour on the chart', '2026-06-21T23:02:00Z', 6],
-  ])('a short night still has an hour a phone will show: %s', (_name, from, minutes) => {
-    const zone = process.env.TZ
-    process.env.TZ = 'UTC'
-    try {
-      // High summer at 49° N: the chart is the dark stretch and an hour either side.
-      const start = new Date(from)
-      const short = { start, end: new Date(start.getTime() + minutes * 60_000) }
-      const labels = [...show({ points: nightCurve(M42.ra, M42.dec, zurich, short), window: null, now: start }).querySelectorAll('.hour-label')]
-      expect(labels.length).toBeGreaterThanOrEqual(1)
-      expect(labels[0]!.classList.contains('minor')).toBe(false)
-    } finally {
-      if (zone === undefined) delete process.env.TZ
-      else process.env.TZ = zone
-    }
-  })
-
-  it('marks every other hour as one a narrow window can leave out', () => {
-    const labels = [...show().querySelectorAll('.hour-label')]
-    const minor = labels.map((t) => t.classList.contains('minor'))
-    expect(minor.filter(Boolean).length).toBeGreaterThanOrEqual(1)
-    expect(minor.every((is, i) => i === 0 || is !== minor[i - 1])).toBe(true) // alternating
+    it.each([
+      ['an hour of darkness', '2026-06-21T23:20:00Z', 60, 3],
+      ['a few minutes of darkness', '2026-06-21T23:02:00Z', 6, 2],
+    ])('a short night has as many hours on a phone as the chart holds: %s', (_name, from, minutes, count) => {
+      const zone = process.env.TZ
+      process.env.TZ = 'UTC'
+      try {
+        // High summer at 49° N: the chart is the dark stretch and an hour either side.
+        const start = new Date(from)
+        const short = { start, end: new Date(start.getTime() + minutes * 60_000) }
+        const svg = show({ points: nightCurve(M42.ra, M42.dec, zurich, short), window: null, now: start })
+        expect(hours(svg, 'narrow')).toHaveLength(count)
+      } finally {
+        if (zone === undefined) delete process.env.TZ
+        else process.env.TZ = zone
+      }
+    })
   })
 })
