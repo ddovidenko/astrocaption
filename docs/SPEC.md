@@ -1345,7 +1345,13 @@ Owner (cookie session):
   coordinates by hand.` or `Could not get a location. Enter the coordinates by hand.` beside
   the buttons when it cannot, and changes nothing. The first is also what a page not served
   over HTTPS says (a browser refuses there without asking), and the last what a device that
-  has not answered in 20 s gets. **Clear** empties both coordinates; saved, that is no site.
+  has not answered in 20 s gets. The browser's permission question can stay open across
+  another action (#446): a location that arrives while a save runs is held, the button still
+  reading `Locating…`, and fills the fields once the save has finished, whether it succeeded
+  or not, as an unsaved change (put in under the save, it was wiped by what the save brought
+  back, with nothing said). That fill is not an edit of the moment: the reason a failed save
+  gave stays in the bar. **Discard** abandons a request still on its way, and the page
+  stays as it was put back, the focus handed back to the field it came from as anywhere else. **Clear** empties both coordinates; saved, that is no site.
   A save sends the site whole when either coordinate changed. No control of the panel is ever
   `disabled`: a button that cannot be used is `aria-disabled` and does nothing (#389).
   The config page never saves on its own (#348). While its form differs from the saved config, a

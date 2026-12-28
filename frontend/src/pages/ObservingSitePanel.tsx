@@ -1,5 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { OBSERVER_LIMITS } from './configForm'
+
+/** What the page can ask of the panel. */
+export interface SitePanelHandle {
+  /** Give up on a device location still on its way (and one that is held): the page was put
+   *  back to what is saved, and an answer after that is not wanted (#446). */
+  abandon(): void
+}
 
 /** The panel's part of the config form, as the page holds it: all as typed. */
 export interface SiteValues {
@@ -27,17 +34,31 @@ export const LOCATE_GIVE_UP_MS = 20_000
  *  location is rounded to two decimals, about a kilometre: enough for the sky, and no more of
  *  the owner's address than that is kept.
  *
+ *  The browser's permission question can stay open across another action (#446). A location
+ *  that arrives while a save runs is held, the button still waiting, and fills the fields
+ *  once the save has finished, as an unsaved change: put in under the save it would be wiped
+ *  by what the save brings back, with nothing said. It reaches the page through `onLate`
+ *  and not `onChange`: it is not the owner's edit of that moment, and must not clear what the
+ *  save has just said (why it failed, for one). A Discard abandons the request with the rest
+ *  of what was not saved, through `abandon()`; the fields themselves stay, and the focus the
+ *  page hands back to one of them with them (#351).
+ *
  *  Nothing here is ever `disabled`: the fields stay as the page's others do during a save, and
  *  a button that cannot be used is `aria-disabled` and does nothing, so the browser never takes
  *  the focus from a control that was just pressed (#389). */
 export default function ObservingSitePanel({
   values,
   onChange,
+  onLate,
   busy,
+  ref,
 }: {
   values: SiteValues
   onChange: (field: keyof SiteValues, value: string) => void
+  /** A device location that was held through a save, now that the save has finished. */
+  onLate: (latitude: string, longitude: string) => void
   busy: boolean
+  ref?: Ref<SitePanelHandle>
 }) {
   const [locating, setLocating] = useState(false)
   const [message, setMessage] = useState('')
@@ -46,7 +67,39 @@ export default function ObservingSitePanel({
    *  outlived, answers late into nothing: it must not overwrite what was typed since, nor end
    *  the wait of the request that followed it. */
   const current = useRef(0)
+  /** A location that arrived during a save, kept until the save has finished. */
+  const [held, setHeld] = useState<{ latitude: string; longitude: string } | null>(null)
+  const saving = useRef(busy)
+  useEffect(() => {
+    saving.current = busy
+  }, [busy])
+  useEffect(() => {
+    if (busy || held === null) return
+    // After the save's own answer has been put on the page, not in the same breath.
+    const timer = window.setTimeout(() => {
+      onLate(held.latitude, held.longitude)
+      setHeld(null)
+      setLocating(false)
+    }, 0)
+    return () => window.clearTimeout(timer)
+    // `onLate` is the page's and new on every draw; only the save ending or a location
+    // arriving is a reason to act.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, held])
   const noSite = values.latitude.trim() === '' && values.longitude.trim() === ''
+  useImperativeHandle(
+    ref,
+    () => ({
+      abandon() {
+        current.current += 1 // whatever is on its way answers into nothing
+        window.clearTimeout(giveUp.current)
+        setHeld(null)
+        setLocating(false)
+        setMessage('')
+      },
+    }),
+    [],
+  )
   useEffect(
     () => () => {
       window.clearTimeout(giveUp.current)
@@ -64,12 +117,13 @@ export default function ObservingSitePanel({
       return
     }
     const mine = ++current.current
-    /** Ends this request's wait; false when it is no longer the one being waited for. */
-    const done = () => {
+    /** Ends this request's wait; false when it is no longer the one being waited for.
+     *  With `stillWaiting` the button goes on saying so: the answer is being held. */
+    const done = (stillWaiting = false) => {
       if (current.current !== mine) return false
       current.current += 1
       window.clearTimeout(giveUp.current)
-      setLocating(false)
+      if (!stillWaiting) setLocating(false)
       return true
     }
     setLocating(true)
@@ -79,11 +133,16 @@ export default function ObservingSitePanel({
     }, LOCATE_GIVE_UP_MS)
     geolocation.getCurrentPosition(
       ({ coords }) => {
-        if (!done()) return
+        if (!done(saving.current)) return
         // Through a number, so a west or south value that rounds to nothing reads "0.00", not "-0.00".
         const rounded = (degrees: number) => (Math.round(degrees * 100) / 100 + 0).toFixed(2)
-        onChange('latitude', rounded(coords.latitude))
-        onChange('longitude', rounded(coords.longitude))
+        const found = { latitude: rounded(coords.latitude), longitude: rounded(coords.longitude) }
+        if (saving.current) {
+          setHeld(found) // a save is running: after it (#446)
+          return
+        }
+        onChange('latitude', found.latitude)
+        onChange('longitude', found.longitude)
       },
       (error) => {
         if (!done()) return

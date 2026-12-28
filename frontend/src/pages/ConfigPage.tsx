@@ -19,7 +19,7 @@ import {
 import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import AiOverviewPanel from './AiOverviewPanel'
-import ObservingSitePanel from './ObservingSitePanel'
+import ObservingSitePanel, { type SitePanelHandle } from './ObservingSitePanel'
 import { buildUpdate, changedPanels, MAX_SITE_DESCRIPTION, type ConfigForm } from './configForm'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
@@ -84,6 +84,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [aiBudget, setAiBudget] = useState('')
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
   const [busy, setBusy] = useState(false)
+  const sitePanel = useRef<SitePanelHandle>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -324,6 +325,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   /** Back to what is saved, at once: nothing is lost that Save had not been asked to keep. */
   function discard() {
     if (busy) return // what is being saved is not put back under the save
+    sitePanel.current?.abandon() // a device location still on its way is not wanted either (#446)
     adopt(config!)
     setError(null)
     setSaved(null)
@@ -621,8 +623,15 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
       </section>
 
       <ObservingSitePanel
+        ref={sitePanel}
         values={{ latitude: siteLatitude, longitude: siteLongitude, minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
         onChange={(field, value) => edit(SITE_SETTERS[field], value)}
+        // Not through `edit`: a location held through a save is not an edit of this moment,
+        // and what the save has just said (why it failed, above all) stays in the bar (#446).
+        onLate={(latitude, longitude) => {
+          setSiteLatitude(latitude)
+          setSiteLongitude(longitude)
+        }}
         busy={busy}
       />
 

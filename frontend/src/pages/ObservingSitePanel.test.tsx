@@ -17,7 +17,7 @@ function stubGeolocation(answer: (ok: Ok, fail: Fail) => void) {
 
 function mount(values: Partial<SiteValues> = {}, busy = false) {
   const onChange = vi.fn()
-  render(<ObservingSitePanel values={{ ...blank, ...values }} onChange={onChange} busy={busy} />)
+  render(<ObservingSitePanel values={{ ...blank, ...values }} onChange={onChange} onLate={vi.fn()} busy={busy} />)
   return {
     onChange,
     latitude: screen.getByLabelText(/^Latitude/) as HTMLInputElement,
@@ -177,11 +177,11 @@ describe('ObservingSitePanel (#444)', () => {
 
   it('Clear keeps the focus once there is nothing left to clear', () => {
     const onChange = vi.fn()
-    const { rerender } = render(<ObservingSitePanel values={{ ...blank, latitude: '1', longitude: '2' }} onChange={onChange} busy={false} />)
+    const { rerender } = render(<ObservingSitePanel values={{ ...blank, latitude: '1', longitude: '2' }} onChange={onChange} onLate={vi.fn()} busy={false} />)
     const clear = screen.getByRole('button', { name: 'Clear' }) as HTMLButtonElement
     clear.focus()
     fireEvent.click(clear)
-    rerender(<ObservingSitePanel values={blank} onChange={onChange} busy={false} />)
+    rerender(<ObservingSitePanel values={blank} onChange={onChange} onLate={vi.fn()} busy={false} />)
     expect(document.activeElement).toBe(clear)
     expect(clear.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(clear)
