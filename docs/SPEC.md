@@ -691,10 +691,13 @@ photographed and which are still missing.
   `No month is good enough from here`. An entry whose highest possible altitude, 90° −
   |latitude − Dec|, is below the minimum has one line in its place, `Never above 30° from
   here`. The strip never wraps, also on a phone's two columns.
-  The page reads the clock when it opens, every five minutes while it is in view and on coming
-  back to it, so cards lose the mark as the night goes on and gain the next night's after
-  dawn. With no site saved, or when the settings cannot be read, the page is the one it was,
-  with no message.
+  The page reads the clock as the settings arrive, every five minutes while it is in view and
+  on coming back to it, so cards lose the mark as the night goes on and gain the next night's
+  after dawn. With no site saved, or when the settings cannot be read, the page is the one it
+  was, with no message; except under `?tonight=1`, where a filter the URL asks for is not
+  dropped in silence: `Tonight is not applied: your settings could not be read.` with a
+  **Try again** that reads the settings alone again (#453). The line belongs to the session
+  it was read in: signed out and in again on the page, it is not shown for the old failure.
 - **Altitude chart** (owner only, with a site saved, #444): beside every card whose entry can
   reach the minimum altitude is a round button over the picture's top right corner, named
   `Altitude chart for M 42`. It is the card's neighbour in its grid cell (`.catalogue-cell`),

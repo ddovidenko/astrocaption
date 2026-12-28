@@ -399,10 +399,33 @@ describe('CataloguesPage', () => {
       vi.mocked(api.catalogue).mockResolvedValue(sky)
       vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'The settings could not be read.'))
       const { container } = show('/catalogues/messier?show=missing&tonight=1')
-      expect(await screen.findByText('Tonight is not applied: your settings could not be read. Reload the page to try again.')).toBeTruthy()
+      expect(await screen.findByText(/^Tonight is not applied: your settings could not be read\./)).toBeTruthy()
       expect(shown()).toEqual(['M 31', 'M 14', 'C 80']) // Missing still applies; Tonight does not
       expect(container.querySelector('.error')).toBeNull()
       expect(where()).toBe('/catalogues/messier?show=missing&tonight=1')
+    })
+
+    it('that line has a Try again of its own, which reads the settings again and nothing else (#453)', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config)
+        .mockRejectedValueOnce(new ApiError(500, 'no'))
+        .mockRejectedValueOnce(new ApiError(500, 'no'))
+        .mockResolvedValue(siteConfig(ZURICH))
+      show('/catalogues/messier?tonight=1')
+      const line = await screen.findByText(/^Tonight is not applied/)
+      expect(line.textContent).toBe('Tonight is not applied: your settings could not be read. Try again')
+      // Still out of reach: the line is back, and can be pressed again.
+      fireEvent.click(line.querySelector('button')!)
+      await waitFor(() => expect(api.config).toHaveBeenCalledTimes(2))
+      fireEvent.click((await screen.findByText(/^Tonight is not applied/)).querySelector('button')!)
+      await waitFor(() => expect(shown()).toEqual(['M 42', 'M 31'])) // Tonight applies
+      expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()
+      expect(chip()!.getAttribute('aria-pressed')).toBe('true')
+      expect(api.config).toHaveBeenCalledTimes(3)
+      expect(api.catalogue).toHaveBeenCalledTimes(1) // the catalogue was fine and is not asked again
+      expect(api.catalogues).toHaveBeenCalledTimes(1)
     })
 
     it('a re-read that fails after a good one stops applying Tonight, and says so: never both', async () => {
@@ -428,13 +451,28 @@ describe('CataloguesPage', () => {
       const again = await screen.findByRole('button', { name: 'Try again' })
       vi.setSystemTime(new Date('2026-12-28T01:00:00Z'))
       fireEvent.click(again)
-      // Waited for together: the first render after the settings arrive still has the old hour,
-      // and the one that follows it has the new.
-      await waitFor(() => {
-        expect(card('M 42')?.querySelector('.sky-months')).toBeTruthy()
-        expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
-        expect(card('M 31')!.querySelector('.tonight-pill')).toBeNull()
+      // No frame is drawn from the hour the page was opened at (#453): a pill that was there
+      // for one render and gone the next would still have been put into the page.
+      let pills = 0
+      const watch = new MutationObserver((changes) => {
+        for (const change of changes) {
+          for (const node of change.addedNodes) {
+            if (node instanceof Element && (node.matches('.tonight-pill') || node.querySelector('.tonight-pill'))) pills += 1
+          }
+        }
       })
+      watch.observe(document.body, { childList: true, subtree: true })
+      try {
+        await waitFor(() => {
+          expect(card('M 42')?.querySelector('.sky-months')).toBeTruthy()
+          expect(card('M 42')!.querySelector('.tonight-pill')).toBeNull()
+          expect(card('M 31')!.querySelector('.tonight-pill')).toBeNull()
+        })
+        await act(async () => {})
+        expect(pills).toBe(0)
+      } finally {
+        watch.disconnect()
+      }
     })
 
     it('the line about unread settings does not outlive the session', async () => {
@@ -452,6 +490,12 @@ describe('CataloguesPage', () => {
       expect(await screen.findByText(/^Tonight is not applied/)).toBeTruthy()
       rerender(page(health({ authenticated: false }))) // signed out; the page stays, as a visitor's
       await waitFor(() => expect(api.catalogue).toHaveBeenCalledWith('messier', false))
+      expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()
+      // Signed in again on the same page (#453): the old failure is not this session's, and
+      // nothing is said until this session's own read has answered.
+      vi.mocked(api.config).mockReturnValue(new Promise(() => {}))
+      rerender(page(health()))
+      await waitFor(() => expect(api.config).toHaveBeenCalledTimes(2))
       expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()
     })
 
