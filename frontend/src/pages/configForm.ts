@@ -13,6 +13,7 @@ export function sameOverrides(a: StyleOverrides, b: StyleOverrides): boolean {
 /** Everything the config page lets the owner edit, as the form holds it. */
 export interface ConfigForm {
   siteTitle: string
+  siteDescription: string
   uploadMb: string
   /** `min_label_radius_percent` as typed; blank means unchanged, "0" is a value. */
   labelRadiusPercent: string
@@ -67,6 +68,12 @@ export const MAX_AI_BUDGET_USD = 1000
 /** The partial update for a save: only what changed, never a locked field, and
  *  default_style as the whole override set (the server replaces it) only when it differs.
  *  A blank upload limit means "unchanged"; removing the key is a separate action. */
+/** The site description's limit, as the server checks it (#448). */
+export const MAX_SITE_DESCRIPTION = 300
+
+/** Text as one line: every run of white space, line breaks included, is one space. */
+export const oneLine = (text: string) => text.trim().split(/\s+/).join(' ')
+
 export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   const locked = (field: string) => config.locked.includes(field)
   const body: ConfigUpdate = {}
@@ -78,6 +85,10 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   // Against the saved value trimmed too: a hand-edited config.json with spaces around the title
   // is not a change the owner made (#351).
   if (!locked('site_title') && title !== config.site_title.trim()) body.site_title = title
+  // As the one line the server stores (#448), so a line break or a trailing space the save
+  // would fold away is not a change.
+  const description = oneLine(form.siteDescription)
+  if (description !== oneLine(config.site_description)) body.site_description = description
   const mb = form.uploadMb.trim()
   if (!locked('max_upload_mb') && mb !== '' && mb !== String(config.max_upload_mb)) {
     body.max_upload_mb = Number(mb)
@@ -141,6 +152,7 @@ export type ConfigPanel = (typeof CONFIG_PANELS)[number]
  *  check here until it is placed, so the unsaved-changes bar (#348) can always name it. */
 const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   site_title: 'Site',
+  site_description: 'Site',
   max_upload_mb: 'Site',
   public_gallery_enabled: 'Site',
   public_plain_zoom: 'Site',

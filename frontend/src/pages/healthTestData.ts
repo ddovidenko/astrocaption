@@ -6,6 +6,7 @@ export const healthFixture = (over: Partial<HealthOut> = {}): HealthOut => ({
   status: 'ok',
   version: '0.5.0',
   site_title: 'Sky',
+  site_description: '',
   setup_required: false,
   authenticated: true,
   config_error: null,

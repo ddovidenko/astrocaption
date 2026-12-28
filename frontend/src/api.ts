@@ -78,6 +78,8 @@ export interface HealthOut {
   /** Null for a visitor while the owner keeps the version to themselves (#384). */
   version: string | null
   site_title: string
+  /** The owner's words about the site (#448), one line; empty when there are none. */
+  site_description: string
   setup_required: boolean
   authenticated: boolean
   /** False when the owner switched the public gallery off: the logged-out shell then shows
@@ -178,6 +180,7 @@ export interface StyleDefaults {
 
 export interface ConfigOut {
   site_title: string
+  site_description: string
   max_upload_mb: number
   public_gallery_enabled: boolean
   /** Visitors may zoom the unlabelled photo at full resolution (#303) and download it (#437). */
@@ -245,6 +248,8 @@ export const WATERMARK_OPACITY = { min: 30, max: 100, step: 5 } as const
 /** Partial: absent keeps, `nova_api_key: null` clears; `default_style` replaces the override set. */
 export interface ConfigUpdate {
   site_title?: string
+  /** Stored as one line; an empty one clears it (#448). */
+  site_description?: string
   max_upload_mb?: number
   public_gallery_enabled?: boolean
   public_plain_zoom?: boolean
