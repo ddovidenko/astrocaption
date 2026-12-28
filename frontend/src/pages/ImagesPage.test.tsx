@@ -39,6 +39,7 @@ const health = healthFixture()
 
 const config: ConfigOut = {
   site_title: 'Sky',
+  site_description: '',
   max_upload_mb: 50,
   public_gallery_enabled: true,
   public_plain_zoom: false,

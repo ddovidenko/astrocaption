@@ -1138,3 +1138,62 @@ def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyP
                 assert 'rel="canonical"' in resp.text and "page-text" in resp.text, path
             for leak in ("observer_", "47.1234", "8.5678"):
                 assert leak not in resp.text, f"{path} carries {leak}"
+
+
+# --- the site description (#448) --------------------------------------------------------------
+
+
+def test_the_site_description_is_saved_as_one_line_and_is_public(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        # A fresh install has none.
+        assert client.get("/api/config").json()["site_description"] == ""
+        assert client.get("/api/health").json()["site_description"] == ""
+        assert "site_description" not in read_config(tmp_path)
+
+        resp = client.put("/api/config", json={"site_description": "  Deep sky\n from \t Texas "})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["site_description"] == "Deep sky from Texas"
+        assert read_config(tmp_path)["site_description"] == "Deep sky from Texas"
+        # A visitor reads it: it is on the gallery page.
+        client.post("/api/logout")
+        assert client.get("/api/health").json()["site_description"] == "Deep sky from Texas"
+        login(client, PASSWORD)
+
+        # With the gallery off no page shows it, and a visitor is not told it either; the
+        # owner's own pages still are.
+        assert client.put("/api/config", json={"public_gallery_enabled": False}).status_code == 200
+        assert client.get("/api/health").json()["site_description"] == "Deep sky from Texas"
+        client.post("/api/logout")
+        assert client.get("/api/health").json()["site_description"] == ""
+        login(client, PASSWORD)
+        assert client.put("/api/config", json={"public_gallery_enabled": True}).status_code == 200
+
+        # Only white space is no description: the key goes.
+        resp = client.put("/api/config", json={"site_description": "   \n "})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["site_description"] == ""
+        assert client.get("/api/health").json()["site_description"] == ""
+        assert "site_description" not in read_config(tmp_path)
+
+
+def test_the_site_description_is_validated_without_echoing_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        for body in (
+            {"site_description": "y" * 301},
+            {"site_description": "bell\x07here"},
+            {"site_description": 7},
+            {"site_description": None},
+        ):
+            resp = client.put("/api/config", json=body)
+            assert resp.status_code == 422, body
+            assert "yyyy" not in resp.text and "bell" not in resp.text
+        assert "site_description" not in read_config(tmp_path)
+        # The limit counts what is stored: white space that collapses does not count twice.
+        long = "y" * 150 + " \n " + "y" * 149
+        resp = client.put("/api/config", json={"site_description": long})
+        assert resp.status_code == 200, resp.text
+        assert len(resp.json()["site_description"]) == 300

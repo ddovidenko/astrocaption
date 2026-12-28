@@ -531,6 +531,26 @@ def is_one_line(text: str) -> bool:
     return all(unicodedata.category(ch) not in _NOT_IN_ONE_LINE for ch in text)
 
 
+#: The site's own words about itself (#448): the gallery's description for search results and
+#: link previews, and a paragraph above the gallery.
+MAX_SITE_DESCRIPTION = 300
+
+
+def one_line(text: str) -> str:
+    """``text`` as one line: every run of white space, line breaks included, is one space,
+    and none at either end. What a multi-line box's contents are stored as when they go into
+    one paragraph and one meta tag."""
+    return " ".join(text.split())
+
+
+def is_site_description(value: object) -> bool:
+    """A string that, as one line, is ordinary text of a length the setting allows."""
+    if not isinstance(value, str):
+        return False
+    line = one_line(value)
+    return len(line) <= MAX_SITE_DESCRIPTION and is_one_line(line)
+
+
 MAX_UPLOAD_MB = 1024  # the bounds config.json is clamped to and PUT /api/config validates
 
 
@@ -868,6 +888,8 @@ class HealthOut(BaseModel):
     #: None for a visitor while the owner has ``show_version`` off (#384); the owner always gets it.
     version: str | None
     site_title: str
+    #: The owner's words about the site (#448), drawn above the gallery; empty when none.
+    site_description: str = ""
     setup_required: bool
     authenticated: bool
     public_gallery_enabled: bool = True
@@ -917,6 +939,8 @@ class ConfigOut(BaseModel):
     """Owner-facing settings. The nova key is write-only: only its presence is reported."""
 
     site_title: str
+    #: The owner's words about the site (#448), one line; empty when there are none.
+    site_description: str
     max_upload_mb: int
     public_gallery_enabled: bool
     #: Visitors may zoom the unlabelled photo at full resolution (#303).
@@ -1044,6 +1068,9 @@ class ConfigUpdate(BaseModel):
         Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
         | None
     ) = None
+    #: The site's description (#448). Stored as one line, so the limit counts that line; an
+    #: empty one (or only white space) clears it.
+    site_description: str | None = None
     max_upload_mb: int | None = Field(default=None, ge=MIN_UPLOAD_MB, le=MAX_UPLOAD_MB)
     public_gallery_enabled: bool | None = None
     nova_api_key: str | None = Field(default=None, max_length=200)
@@ -1103,6 +1130,22 @@ class ConfigUpdate(BaseModel):
     watermark_size: Literal["small", "medium", "large", "xlarge"] | None = None
     watermark_opacity: Annotated[StrictInt, Field(ge=30, le=100)] | None = None
 
+    @field_validator("site_description")
+    @classmethod
+    def _one_line_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        line = one_line(value)
+        if len(line) > MAX_SITE_DESCRIPTION:
+            raise PydanticCustomError(
+                "string_too_long",
+                "must be at most {max_length} characters long",
+                {"max_length": MAX_SITE_DESCRIPTION},
+            )
+        if not is_one_line(line):
+            raise PydanticCustomError("not_one_line", "must be plain text")
+        return line
+
     @field_validator("watermark_text")
     @classmethod
     def _one_printable_line(cls, value: str | None) -> str | None:
@@ -1112,6 +1155,7 @@ class ConfigUpdate(BaseModel):
 
     @field_validator(
         "site_title",
+        "site_description",
         "max_upload_mb",
         "public_gallery_enabled",
         "min_label_radius_percent",

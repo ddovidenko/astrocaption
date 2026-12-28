@@ -20,7 +20,7 @@ import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import AiOverviewPanel from './AiOverviewPanel'
 import ObservingSitePanel from './ObservingSitePanel'
-import { buildUpdate, changedPanels, type ConfigForm } from './configForm'
+import { buildUpdate, changedPanels, MAX_SITE_DESCRIPTION, type ConfigForm } from './configForm'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
 import { NOVA_COPIES_NOTE } from './novaNote'
@@ -30,7 +30,7 @@ const SAVED_NOTICE_MS = 3000
 /** The two write-only keys, each removed by its own button. */
 type KeyField = 'nova_api_key' | 'anthropic_api_key'
 
-const HEADER_NOT_REFRESHED = 'Saved, but the page header could not be refreshed; reload to see the new title.'
+const HEADER_NOT_REFRESHED = 'Saved, but the rest of the site could not be refreshed; reload to see the new title or description.'
 
 const SIZE_LABELS: Record<WatermarkSize, string> = {
   small: 'Small',
@@ -56,6 +56,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [config, setConfig] = useState<ConfigOut | null>(null)
   const [fonts, setFonts] = useState<FontOut[] | null>(null) // null: the font list did not load
   const [siteTitle, setSiteTitle] = useState('')
+  const [siteDescription, setSiteDescription] = useState('')
   const [uploadMb, setUploadMb] = useState('')
   const [labelRadiusPercent, setLabelRadiusPercent] = useState('')
   const [novaKey, setNovaKey] = useState('')
@@ -110,6 +111,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const watermarkTextId = useId()
   const watermarkCornerId = useId()
   const watermarkFontId = useId()
+  const siteDescriptionId = useId()
   const watermarkSizeId = useId()
   const watermarkOpacityId = useId()
 
@@ -117,6 +119,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const adopt = useCallback((fresh: ConfigOut) => {
     setConfig(fresh)
     setSiteTitle(fresh.site_title)
+    setSiteDescription(fresh.site_description)
     setUploadMb(String(fresh.max_upload_mb))
     setLabelRadiusPercent(String(fresh.min_label_radius_percent))
     setPublicGallery(fresh.public_gallery_enabled)
@@ -163,6 +166,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
 
   const form: ConfigForm = {
     siteTitle,
+    siteDescription,
     uploadMb,
     labelRadiusPercent,
     novaKey,
@@ -288,7 +292,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setSaved(null)
     try {
       adopt(await api.updateConfig(buildUpdate(form, config)))
-      const health = await refreshHealth() // the header title follows site_title
+      const health = await refreshHealth() // the header follows site_title, the gallery site_description
       setSaved(health ? 'Saved.' : HEADER_NOT_REFRESHED)
       return true
     } catch (err) {
@@ -406,6 +410,25 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             />
             {locked('max_upload_mb') && <span className="field-note">{lockedNote('max_upload_mb')}</span>}
           </label>
+        </div>
+        {/* The owner's words about the site (#448). Stored as one line, so the box wraps and a
+            line break is only a space; the count is of what is in the box. */}
+        <div className="field below-row">
+          <label className="field-label" htmlFor={siteDescriptionId}>
+            Site description
+          </label>
+          <textarea
+            id={siteDescriptionId}
+            aria-describedby={`${siteDescriptionId}-note`}
+            rows={4}
+            maxLength={MAX_SITE_DESCRIPTION}
+            value={siteDescription}
+            onChange={(e) => edit(setSiteDescription, e.target.value)}
+          />
+          <span className="field-note field-count" id={`${siteDescriptionId}-note`}>
+            <span>Shown on the gallery page, in search results and in link previews.</span>
+            <span className="count">{MAX_SITE_DESCRIPTION - siteDescription.length} left</span>
+          </span>
         </div>
         <label className="field checkbox">
           <span>

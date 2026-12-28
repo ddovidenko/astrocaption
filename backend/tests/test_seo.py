@@ -740,3 +740,51 @@ def test_robots_allows_what_a_signed_out_page_asks_for(
 ) -> None:
     with shell_client(tmp_path, fake_solver) as (client, _):
         assert _allowed(client.get("/robots.txt").text, path) is allowed
+
+
+# --- the site description (#448) --------------------------------------------------------------
+
+
+def test_the_site_description_is_the_gallery_description_and_opens_its_text(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    words = 'Photos "of" <the> sky & more</script>'
+    escaped = "Photos &quot;of&quot; &lt;the&gt; sky &amp; more&lt;/script&gt;"
+    with shell_client(tmp_path, fake_solver, site_description=words) as (client, _):
+        image = published_image(client, sample_jpeg)
+        for path in ("/", "/gallery"):
+            head = head_of(client.get(path).text)
+            assert f'<meta name="description" content="{escaped}" />' in head, path
+            assert f'<meta property="og:description" content="{escaped}" />' in head, path
+            assert "annotated astrophoto" not in head, path
+        # The page's own text: the owner's words first, then the count as before.
+        text = client.get("/gallery").text
+        assert f"<h1>Test Site</h1>\n<p>{escaped}</p>\n<p>1 annotated astrophoto.</p>" in text
+        assert words not in text
+        # A photo's structured data names the site it is part of in the same words; no
+        # character of them can end the script element.
+        page = client.get(f"/gallery/{image['id']}").text
+        line = page[page.index('<script type="application/ld+json">') :]
+        line = line[len('<script type="application/ld+json">') : line.index("</script>")]
+        assert "<" not in line
+        assert json.loads(line)["isPartOf"] == {
+            "@type": "WebSite",
+            "name": "Test Site",
+            "url": "http://testserver/gallery",
+            "description": words,
+        }
+
+
+def test_without_a_site_description_the_gallery_says_what_it_did(
+    tmp_path: Path, sample_jpeg: Path, fake_solver: Any
+) -> None:
+    with shell_client(tmp_path, fake_solver) as (client, _):
+        image = published_image(client, sample_jpeg)
+        text = client.get("/gallery").text
+        assert '<meta name="description" content="1 annotated astrophoto" />' in text
+        assert "<h1>Test Site</h1>\n<p>1 annotated astrophoto.</p>\n<ul>" in text
+        page = client.get(f"/gallery/{image['id']}").text
+        assert (
+            '"isPartOf":{"@type":"WebSite","name":"Test Site","url":"http://testserver/gallery"}'
+            in page
+        )

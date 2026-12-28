@@ -66,6 +66,7 @@ def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigO
     return ConfigOut(
         solve_timeout_seconds=worker.timeout,
         site_title=settings.site_title,
+        site_description=settings.site_description,
         max_upload_mb=settings.max_upload_mb,
         upload_chunk_mb=settings.upload_chunk_mb,
         public_gallery_enabled=settings.public_gallery_enabled,
@@ -138,6 +139,9 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     updates: dict[str, object | None] = {}
     if body.site_title is not None:
         updates["site_title"] = body.site_title  # the model already stripped and length-checked it
+    if body.site_description is not None:
+        # Already one line and length-checked; an empty one takes the key out of the file.
+        updates["site_description"] = body.site_description or None
     if body.max_upload_mb is not None:
         updates["max_upload_mb"] = body.max_upload_mb
     if body.public_gallery_enabled is not None:

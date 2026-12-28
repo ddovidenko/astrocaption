@@ -33,6 +33,8 @@ from .models import (
     MIN_UPLOAD_MB,
     StyleOverrides,
     is_one_line,
+    is_site_description,
+    one_line,
     validate_dropping_bad_fields,
 )
 
@@ -151,6 +153,8 @@ class Settings:
     nova_api_key: str | None = field(repr=False)
     max_upload_mb: int
     site_title: str
+    #: The owner's words about the site (#448): one line, empty when there are none.
+    site_description: str = ""
     public_gallery_enabled: bool = True  # SPEC § 5.5: the logged-out gallery can be switched off
     #: Visitors may zoom the unlabelled photo at full resolution (#303). Off unless the owner
     #: says otherwise: it publishes the originals of every published image.
@@ -432,6 +436,18 @@ def is_watermark_text(value: object) -> bool:
     )
 
 
+def _site_description(cfg: Mapping[str, object]) -> str:
+    raw = cfg.get("site_description")
+    if raw is None:
+        return ""
+    if is_site_description(raw):
+        assert isinstance(raw, str)
+        return one_line(raw)
+    # By key, never by value: the text is the owner's.
+    log.warning("ignoring site_description in config.json: not text of at most 300 characters")
+    return ""
+
+
 def _watermark_enabled(cfg: Mapping[str, object]) -> bool:
     """Off when unset. A value that is there and is not true/false counts as on: the owner
     wrote something about wanting a mark, and reading that as "none" would publish clean
@@ -686,6 +702,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         nova_api_key=_key(key, "nova_api_key"),
         max_upload_mb=max_mb,
         site_title=str(title),
+        site_description=_site_description(cfg),
         public_gallery_enabled=gallery_on,
         public_plain_zoom=plain_zoom,
         watermark_enabled=_watermark_enabled(cfg),

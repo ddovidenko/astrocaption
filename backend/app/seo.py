@@ -206,10 +206,20 @@ def structured_data(data: dict[str, object]) -> str:
 
 
 def image_data(
-    base: str, site_title: str, rec: ImageRecord, picture: str, description: str, names: list[str]
+    base: str,
+    site_title: str,
+    rec: ImageRecord,
+    picture: str,
+    description: str,
+    names: list[str],
+    site_description: str = "",
 ) -> dict[str, object]:
     """The photo as schema.org's ImageObject: what the page says in words, for a search
-    engine that reads structured data. ``about`` names the labelled objects."""
+    engine that reads structured data. ``about`` names the labelled objects; the site it is
+    part of carries the owner's description of it (#448) when there is one."""
+    site: dict[str, object] = {"@type": "WebSite", "name": site_title, "url": f"{base}/gallery"}
+    if site_description:
+        site["description"] = site_description
     w, h = fit_within(rec.width, rec.height, PREVIEW_MAX_PX)
     data: dict[str, object] = {
         "@context": "https://schema.org",
@@ -221,7 +231,7 @@ def image_data(
         "width": w,
         "height": h,
         "uploadDate": rec.created_at,
-        "isPartOf": {"@type": "WebSite", "name": site_title, "url": f"{base}/gallery"},
+        "isPartOf": site,
     }
     if names:
         data["about"] = [{"@type": "Thing", "name": name} for name in names]
@@ -247,7 +257,17 @@ def image_head(
     tags = (
         _common(url, "article", rec.title, description, site_title)
         + _image_tags(base, rec, settings)
-        + structured_data(image_data(base, site_title, rec, picture, description, names))
+        + structured_data(
+            image_data(
+                base,
+                site_title,
+                rec,
+                picture,
+                description,
+                names,
+                settings.site_description if settings is not None else "",
+            )
+        )
     )
     return Head(
         title=f"{rec.title} · {site_title}",
@@ -256,11 +276,16 @@ def image_head(
     )
 
 
-def gallery_body(site_title: str, description: str, listed: list[ImageRecord]) -> str:
-    """The gallery page without the app (#391): a link to every picture a visitor may open,
-    newest first, by its title. The app replaces it when it starts."""
+def gallery_body(
+    site_title: str, count_line: str, listed: list[ImageRecord], site_description: str = ""
+) -> str:
+    """The gallery page without the app (#391): the owner's words about the site when there
+    are some (#448), how many pictures there are, and a link to every picture a visitor may
+    open, newest first, by its title. The app replaces it when it starts."""
     lines = ['<article class="page-text">', f"<h1>{_esc(site_title)}</h1>"]
-    lines.append(f"<p>{_esc(description)}.</p>")
+    if site_description:
+        lines.append(f"<p>{_esc(site_description)}</p>")
+    lines.append(f"<p>{_esc(count_line)}.</p>")
     if listed:
         items = "".join(
             f'<li><a href="/gallery/{_esc(rec.id)}">{_esc(rec.title)}</a>, '
@@ -313,17 +338,21 @@ def gallery_head(
     listed: list[ImageRecord] | None = None,
 ) -> Head:
     """``listed``: the pictures the page's own text links to, or None for a page that
-    carries none (``/``, which is also the sign-in landing)."""
+    carries none (``/``, which is also the sign-in landing). The description a search result
+    or a link preview shows is the owner's (#448), or the count while they have written none."""
     if count == 0:
-        description = "Annotated astrophotos"
+        count_line = "Annotated astrophotos"
     elif count == 1:
-        description = "1 annotated astrophoto"
+        count_line = "1 annotated astrophoto"
     else:
-        description = f"{count} annotated astrophotos"
-    tags = _common(f"{base}/gallery", "website", site_title, description, site_title)
+        count_line = f"{count} annotated astrophotos"
+    site_description = settings.site_description if settings is not None else ""
+    tags = _common(
+        f"{base}/gallery", "website", site_title, site_description or count_line, site_title
+    )
     if newest is not None:
         tags += _image_tags(base, newest, settings)
-    body = "" if listed is None else gallery_body(site_title, description, listed)
+    body = "" if listed is None else gallery_body(site_title, count_line, listed, site_description)
     return Head(title=site_title, tags=tags, body=body)
 
 

@@ -57,6 +57,7 @@ describe('config form helpers', () => {
   describe('buildUpdate', () => {
     const config: ConfigOut = {
       site_title: 'Sky',
+      site_description: '',
       max_upload_mb: 60,
       public_gallery_enabled: true,
       public_plain_zoom: false,
@@ -102,6 +103,7 @@ describe('config form helpers', () => {
     }
     const form = {
       siteTitle: 'Sky',
+      siteDescription: '',
       uploadMb: '60',
       labelRadiusPercent: '0.4',
       novaKey: '',
@@ -131,6 +133,15 @@ describe('config form helpers', () => {
     it('sends only the changed scalars, trimmed, and treats a blank limit as unchanged', () => {
       expect(buildUpdate({ ...form, siteTitle: '  New sky ', uploadMb: '' }, config)).toEqual({ site_title: 'New sky' })
       expect(buildUpdate({ ...form, uploadMb: '12' }, config)).toEqual({ max_upload_mb: 12 })
+    })
+
+    // #448: stored as one line, so white space the server would fold is not a change.
+    it('sends the site description as one line, only when that line differs', () => {
+      expect(buildUpdate({ ...form, siteDescription: ' Deep sky\n from  Texas ' }, config)).toEqual({ site_description: 'Deep sky from Texas' })
+      const saved = { ...config, site_description: 'Deep sky from Texas' }
+      expect(buildUpdate({ ...form, siteDescription: 'Deep sky\nfrom Texas ' }, saved)).toEqual({})
+      expect(buildUpdate({ ...form, siteDescription: '  \n ' }, saved)).toEqual({ site_description: '' })
+      expect(changedPanels({ site_description: 'x' })).toEqual(['Site'])
     })
 
     it('sends the label threshold as a number, 0 included, and a blank one as unchanged (#211)', () => {
@@ -261,6 +272,7 @@ describe('config form helpers', () => {
   describe('buildUpdate public gallery', () => {
     const config: ConfigOut = {
       site_title: 'Sky',
+      site_description: '',
       max_upload_mb: 60,
       public_gallery_enabled: true,
       public_plain_zoom: false,
@@ -306,6 +318,7 @@ describe('config form helpers', () => {
     }
     const form = {
       siteTitle: 'Sky',
+      siteDescription: '',
       uploadMb: '60',
       labelRadiusPercent: '0.4',
       novaKey: '',

@@ -26,6 +26,7 @@ vi.mock('../api', async (importOriginal) => {
 
 const config: ConfigOut = {
   site_title: 'Sky',
+  site_description: '',
   max_upload_mb: 60,
   public_gallery_enabled: true,
   public_plain_zoom: false,
@@ -103,6 +104,26 @@ async function mount() {
 }
 
 describe('ConfigPage', () => {
+  // #448: the owner's words about the site, for the gallery page, search results and previews.
+  it('the site description is a counted box in the Site panel, saved as the server stores it', async () => {
+    await mount()
+    const box = screen.getByLabelText('Site description') as HTMLTextAreaElement
+    expect(box.tagName).toBe('TEXTAREA')
+    expect(box.maxLength).toBe(300)
+    expect(box.value).toBe('')
+    expect(screen.getByText('Shown on the gallery page, in search results and in link previews.')).toBeTruthy()
+    expect(screen.getByText('300 left')).toBeTruthy()
+    fireEvent.change(box, { target: { value: 'Deep sky\nfrom Texas ' } })
+    expect(screen.getByText('280 left')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Unsaved changes: Site')
+    vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_description: 'Deep sky from Texas' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('Saved.')
+    expect(vi.mocked(api.updateConfig)).toHaveBeenCalledWith({ site_description: 'Deep sky from Texas' })
+    expect(box.value).toBe('Deep sky from Texas')
+    expect(screen.getByText('281 left')).toBeTruthy()
+  })
+
   it('a refused save keeps the edits on the page and says why', async () => {
     const { title } = await mount()
     vi.mocked(api.updateConfig).mockRejectedValue(new ApiError(500, 'The settings could not be saved: the disk holding ./data is full.'))

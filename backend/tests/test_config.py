@@ -1025,3 +1025,20 @@ def test_a_bad_minimum_time_keeps_the_default(
 def test_the_rule_bounds_are_values(tmp_path: Path, key: str, value: int) -> None:
     (tmp_path / "config.json").write_text(json.dumps({key: value}))
     assert getattr(load_settings(env_for(tmp_path)), key) == value
+
+
+def test_an_unreadable_site_description_means_none_and_is_not_echoed(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    secretish = "x" * 301
+    for bad in ({"site_description": secretish}, {"site_description": 5}):
+        (tmp_path / "config.json").write_text(json.dumps(bad))
+        with caplog.at_level(logging.WARNING):
+            s = load_settings(env_for(tmp_path))
+        assert s.site_description == "", bad
+    assert "site_description" in caplog.text and secretish not in caplog.text
+    # A hand-written one is read the way a saved one is stored: one line.
+    (tmp_path / "config.json").write_text(json.dumps({"site_description": " Deep\n sky "}))
+    assert load_settings(env_for(tmp_path)).site_description == "Deep sky"
+    (tmp_path / "config.json").write_text(json.dumps({}))
+    assert load_settings(env_for(tmp_path)).site_description == ""

@@ -57,6 +57,7 @@ def test_health_and_fonts(client: TestClient) -> None:
         "status": "ok",
         "version": health["version"],
         "site_title": "Test Site",
+        "site_description": "",
         "setup_required": False,
         "authenticated": True,
         "public_gallery_enabled": True,
@@ -67,6 +68,7 @@ def test_health_and_fonts(client: TestClient) -> None:
     style_defaults = StyleConfig().model_dump(exclude=set(SIZE_RELATIVE))
     assert config == {
         "site_title": "Test Site",
+        "site_description": "",
         "max_upload_mb": 5,
         "public_gallery_enabled": True,
         "public_plain_zoom": False,

@@ -64,6 +64,7 @@ a new one inside the running container and logs every browser out; on a source c
 | nova API key | `NOVA_API_KEY` env (alias: `ASTROMETRY_API_KEY`), or `"nova_api_key"` in `data/config.json`, or the config page | unset (solves fail with a hint) |
 | Upload limit | `ASTROCAPTION_MAX_UPLOAD_MB` env, or `"max_upload_mb"`, or the config page | 60 (and 300 megapixels) |
 | Site title | `ASTROCAPTION_SITE_TITLE` env, or `"site_title"`, or the config page | AstroCaption |
+| Site description | `"site_description"` (text, at most 300 characters, kept as one line), or the config page (Site panel); no environment variable. Your own words about the site: shown at the top of the gallery's search panel, and used as the description in search results and link previews for the home page and the gallery | none (search results say how many photos there are) |
 | Public gallery | `ASTROCAPTION_PUBLIC_GALLERY` env (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, case-insensitive), or `"public_gallery_enabled"`, or the config page | on |
 | Watermark | `"watermark_enabled"` (`true`/`false`), `"watermark_text"` (one line, at most 80 characters) , `"watermark_corner"` (`top-left`, `top-right`, `bottom-left`, `bottom-right`), `"watermark_font"` (the file name of a bundled font, such as `Ubuntu-Bold.ttf`; `Inter-Regular.ttf` unless set), `"watermark_size"` (`small`, `medium`, `large`, `xlarge`; `medium` unless set) and `"watermark_opacity"` (a whole number from 30 to 100; 70 unless set) in `data/config.json`, or the config page (Watermark panel); no environment variables. On, every picture a visitor sees at 2048 px or more, zooms into or downloads carries the text; see below | off |
 | Unlabelled zoom and download | `ASTROCAPTION_PUBLIC_PLAIN_ZOOM` env (the same words as above), or `"public_plain_zoom"` (`true`/`false`), or the config page. On, visitors can zoom the photo without labels at full resolution and download it, which hands anyone its pixels; see below | off |
@@ -159,6 +160,7 @@ Setup adds `password_hash` and `session_secret` to this file; leave those two al
   "nova_api_key": "your-key-here",
   "max_upload_mb": 60,
   "site_title": "My sky",
+  "site_description": "Deep-sky photographs from my back garden, with every object labelled.",
   "default_style": { "name_preference": "popular", "font_file": "Inter-Regular.ttf" }
 }
 ```

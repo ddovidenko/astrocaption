@@ -471,8 +471,16 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   `Thing` per label name. It is ASCII JSON with `<`, `>` and `&` written as escapes, so
   nothing in a title can end the script element. In `/sitemap.xml` each image's entry names
   that same picture in an `<image:image><image:loc>` (the image sitemap extension).
+- The site description (#448): the owner's own words about the site, a setting on the Config
+  page (Site panel: a box of a few lines under the title, with the characters left; at most
+  300, stored as one line, every run of white space a single space; empty means none). With
+  one, it is the `description` and `og:description` of `/` and `/gallery` in place of the
+  count ("38 annotated astrophotos"), the first paragraph of the gallery's own text below, the
+  `description` of the `WebSite` in an image page's JSON-LD, and one quiet paragraph at the
+  top of the gallery's search panel, above the box and set off by a hairline, for the owner and for visitors (plain text, never markup; not
+  drawn while the gallery is off). Without one, every page is what it was.
 - The list pages' text (#391), in the same root element: `/gallery` carries the site title
-  as `<h1>`, its description, a link to each of the newest 500 pictures a visitor may open
+  as `<h1>`, the site description when there is one, the count of pictures, a link to each of the newest 500 pictures a visitor may open
   (its title, then the upload day; the sitemap lists every one) and a link to
   `/catalogues`. `/` carries none: it is also the sign-in landing and the owner's page.
   `/catalogues` and `/catalogues/{key}` carry the catalogue's name, its description, the
@@ -1045,7 +1053,8 @@ together: an export asked for during a cut waits for that image to finish. Unpub
 the tiles; deleting the image removes them.
 
 Config (`data/config.json`, never in DB): `password_hash`, `session_secret`, `nova_api_key`,
-`site_title`, `max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
+`site_title`, `site_description` (one line, at most 300 characters; unset by default, § 5.5),
+`max_upload_mb`, `default_style`, `public_gallery_enabled`, `public_plain_zoom`
 (default false, § 5.5), `watermark_enabled` (default false), `watermark_text` (one line, at most
 80 characters), `watermark_corner` (`top-left`, `top-right`, `bottom-left`, `bottom-right`;
 default `bottom-right`), `watermark_font` (a bundled font's file name; default
@@ -1255,7 +1264,7 @@ Owner (cookie session):
   entry with no photo carries `unlabelled`: the newest solved image (`{id, title, thumb_url}`)
   that has it in frame with its label off (#307), else null. The public routes always send
   null there.
-- `GET/PUT /config` → {site_title, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
+- `GET/PUT /config` → {site_title, site_description, max_upload_mb, nova_api_key_set, default_style, style_defaults, locked,
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
   watermark_font, watermark_size, watermark_opacity,
   catalogues_show_missing, catalogues_show_completion, show_version,
@@ -1427,8 +1436,10 @@ Owner (cookie session):
 - `GET /fonts` → list of bundled fonts {file, family, weight, sample, ascents}; `ascents` is Pillow's ascent at
   every allowed size (index `size − 6`, sizes 6–500), which the editor adds to a label's `y` to draw on the
   canvas baseline where the export draws (§ 9). The files are served at `/fonts/<file>`
-- `GET /health` (public, used by the Docker healthcheck) → {status, version, site_title, setup_required,
-  authenticated, config_error, locked, public_gallery_enabled}; `version` is null for a signed-out
+- `GET /health` (public, used by the Docker healthcheck) → {status, version, site_title, site_description,
+  setup_required, authenticated, config_error, locked, public_gallery_enabled}; `site_description` is the
+  owner's words about the site (#448), empty when there are none, and for a signed-out request while
+  the gallery is off; `version` is null for a signed-out
   request while `show_version` is off (#384); `config_error` is a fixed plain sentence about an unreadable
   `config.json` (details in the server log) and `locked` lists the field names pinned by environment
   variables, never their values, so the setup page can disable those inputs. Everything owner-facing
