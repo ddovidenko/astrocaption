@@ -46,36 +46,46 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
   const tonight = sky?.tonight ?? null
   const upTonight = tonight ? ' up-tonight' : ''
   const pill = tonight && <span className="tonight-pill">Tonight</span>
+  // Two blocks, the text every card has and what the sky adds: across a row of the grid the
+  // first is as tall as the tallest of them, so the month strips sit at one height even when
+  // a long name or a detail wraps onto another line (#453; the grid's rows are shared with
+  // the cards in styles.css).
   const caption = (
     <figcaption>
-      <span className="designation">{entry.designation}</span>
-      {entry.name && <span className="common"> · {entry.name}</span>}
-      {/* A space before every line (#448): each is a block to the eye, so it is not drawn, but
-          a reading of the text alone (a crawler's snippet) otherwise runs them together:
-          "Crab NebulaSupernova remnant". */}
-      {detailLines(entry).map((line) => (
-        <Fragment key={line}>
-          {' '}
-          <span className="detail">{line}</span>
-        </Fragment>
-      ))}
-      {/* The months first, straight after the lines every card has: they are then at one height
-          across a row, whichever cards qualify tonight (#455). Tonight's two lines come below. */}
-      {sky &&
-        (sky.months === null ? (
-          <>
+      <span className="card-text">
+        <span className="designation">{entry.designation}</span>
+        {entry.name && <span className="common"> · {entry.name}</span>}
+        {/* A space before every line (#448): each is a block to the eye, so it is not drawn, but
+            a reading of the text alone (a crawler's snippet) otherwise runs them together:
+            "Crab NebulaSupernova remnant". */}
+        {detailLines(entry).map((line) => (
+          <Fragment key={line}>
             {' '}
-            <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
-          </>
-        ) : (
-          <MonthStrip months={sky.months} thisMonth={sky.now.getMonth()} />
+            <span className="detail">{line}</span>
+          </Fragment>
         ))}
-      {sky && tonight && (
-        <>
-          {' '}
-          <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>{' '}
-          <span className="detail sky-path">{pathLine(tonight)}</span>
-        </>
+      </span>
+      {sky && (
+        <span className="card-sky">
+          {/* The months first, straight after the lines every card has: they are then at one
+              height across a row, whichever cards qualify tonight (#455). Tonight's two lines
+              come below. */}
+          {sky.months === null ? (
+            <>
+              {' '}
+              <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
+            </>
+          ) : (
+            <MonthStrip months={sky.months} thisMonth={sky.now.getMonth()} />
+          )}
+          {tonight && (
+            <>
+              {' '}
+              <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>{' '}
+              <span className="detail sky-path">{pathLine(tonight)}</span>
+            </>
+          )}
+        </span>
       )}
     </figcaption>
   )
