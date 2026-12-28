@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
+import { ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled, photoPage } from './helpers'
 
 // The visitor's side of SPEC § 5.5: an exported image is published from its card, a signed-out
 // browser finds it on `/`, hovering swaps to the annotated preview, the full view downloads the
@@ -43,7 +43,7 @@ test('publish, gallery hover, full view download, unpublish', async ({ page, bro
         const touch = await phone.newPage()
         await touch.goto('/')
         await touch.locator('.gallery-card', { hasText: 'Orion' }).tap()
-        await expect(touch).toHaveURL(new RegExp(`/gallery/${image!.id}$`))
+        await expect(touch).toHaveURL(photoPage(image!.id))
       } finally {
         await phone.close()
       }
@@ -88,7 +88,7 @@ test('publish, gallery hover, full view download, unpublish', async ({ page, bro
       await expect(galleryCard).toBeVisible()
 
       await galleryCard.click()
-      await expect(pub).toHaveURL(new RegExp(`/gallery/${image!.id}$`))
+      await expect(pub).toHaveURL(photoPage(image!.id))
       const download = pub.getByRole('link', { name: /^Download annotated image/ })
       const href = await download.getAttribute('href')
       expect(href).toBeTruthy()

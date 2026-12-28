@@ -443,6 +443,32 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   `/api/health`, which the preview-card image and a rendering crawler need. Behind nginx the
   proxy must forward `Host` (INSTALL), or every absolute link names the upstream address. The
   app sets the same title on the viewer when a visitor navigates to it in-app.
+- A photo's address (#449): its page is `/gallery/{slug}-{short}`, for example
+  `/gallery/m37-salt-and-pepper-cluster-seestar-s50-pro-cypress-tx-0f502194`. `slug` is the
+  title with accents dropped, in lower case, every run of anything but `a-z0-9` one hyphen,
+  at most 80 characters, cut at a hyphen; a title with no ASCII letter or digit has none and
+  the address is `/gallery/{short}`. `short` is the first eight hex digits of the image id,
+  or as many more (in fours) as it takes for no older image to start the same way, so an
+  address already given out never comes to mean a newer image. The words are for reading and
+  the short id finds the photo: an address is read by what follows its last hyphen (at least
+  eight hex digits, any case; where several images start so, the one whose own short id it
+  is, else the oldest), and a whole image id, the address before #449, still reads. Nothing
+  is stored, and the rule lives in `backend/app/addresses.py` alone: the API hands each
+  photo's address to the app as `path` (§ 8), which links to it and never builds one.
+  Exactly one address answers 200. Any other address of a photo a visitor may see (its id,
+  an older title's words, other words, another case) is a 301 to the current one, as a path,
+  with the query string kept and `Cache-Control: public, no-cache` (a rename there and back
+  must not leave a browser two moves pointing at each other). A photo a visitor may not see
+  is the plain shell with 404 whatever the address, never a move, which would say it is
+  there. The canonical link, `og:url`, the JSON-LD `url`, `/sitemap.xml` and the links in
+  the server's page text all name the current address; after a rename the old one moves
+  there, so the index follows. In the app the route is `/gallery/:ref`: it finds the image
+  from what the app was told (a gallery card, the viewer's neighbours) or, for an address it
+  was not told, by asking `GET /api/gallery/{ref}` once and handing the viewer that item;
+  and it keeps the address bar on the photo's current address (opened by id or by older
+  words inside the app or under the Vite dev server, or renamed while open): replaced, the
+  list's filter kept, no history entry. Catalogue cards still link to the filtered list, and
+  the owner's pages (`/images/{id}`) are unchanged.
 - An image page's text (#391): for `/gallery/{id}` the server also writes the page's own
   text into the app's root element (the `<!--app-body-->` marker in `frontend/index.html`),
   for a crawler or a reader without JavaScript: the title as `<h1>`, the annotated preview
@@ -1172,7 +1198,7 @@ caller of the writer. No public route queues anything: a visitor can never start
 Public (no cookie; every miss is 404 `Image not found.`, whether the id is unknown, the image is
 unpublished or not currently solved, its export files are missing, or the gallery is switched off):
 - `GET /gallery?limit=24&before=<id>&q=<text>` → one page of published images newest first,
-  `{items: GalleryItem[], next: <id> | null}`. `GalleryItem` is {id, title, width, height,
+  `{items: GalleryItem[], next: <id> | null}`. `GalleryItem` is {id, path, title, width, height,
   created_at, exported_at, thumb_url, preview_url, annotated_preview_url, export_url, plain_export_url, zoom}; the URLs are all under
   `/api/gallery/{id}/files/…` and carry `?v=<exported_at>` where the file changes with an export.
   `zoom` is `{annotated: TileSet | null, plain: TileSet | null}` (#303), a `TileSet` being
@@ -1204,7 +1230,10 @@ unpublished or not currently solved, its export files are missing, or the galler
   page can tell a gone cursor from a malformed parameter). An unpublished id gets the same answer as
   an unknown one, so the cursor cannot confirm that a private id exists. A published row whose
   export files are missing is skipped but still counted, so a page can be short by one.
-- `GET /gallery/{id}` → one `GalleryItem`. While a watermark is on (§ 5.5): `preview_url` and
+- `GET /gallery/{id}` → one `GalleryItem`. `path` is the image's page (#449, § 5.5), such as
+  `/gallery/orion-field-0f502194`. This one route also takes the last part of such an address
+  in place of the id (current or older words, any case), for an app opened at an address it
+  was not told; every route below takes the whole id only. While a watermark is on (§ 5.5): `preview_url` and
   `annotated_preview_url` carry `?v=` naming the stamped copies now on disk, `export_url` is
   `null` until the stamped download exists, and an image whose stamped previews do not exist
   yet is 404 here and absent from the list, the neighbours and the head tags. A `GalleryItem`
@@ -1216,7 +1245,8 @@ unpublished or not currently solved, its export files are missing, or the galler
   reader, and when the stored text does not read. Read-only: there is no public route that
   starts or changes an overview.
 - `GET /gallery/{id}/neighbours?q=&kind=&since=&until=&entry=` → `{previous: <id> | null, next:
-  <id> | null, position: <n> | null, total: <n>}` (#303): where the image stands in the list
+  <id> | null, previous_path, next_path, position: <n> | null, total: <n>}` (#303; the two paths
+  are the neighbours' pages, #449, `null` where there is no neighbour): where the image stands in the list
   those filters give, for the viewer's Previous and Next. The list's order: `previous` is the
   newer image, `next` the older one, `position` 1 the newest. A row the list skips (its export
   files are missing) is passed over, with a line in the server log, though `position` and
