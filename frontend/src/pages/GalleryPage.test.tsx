@@ -33,7 +33,7 @@ describe('GalleryPage', () => {
         </MemoryRouter>,
       )
 
-    it('is one paragraph of plain text before the search box, with photos, without, and with a filter on', async () => {
+    it('is one paragraph of plain text at the top of the search panel, with photos, without, and with a filter on', async () => {
       for (const [items, url] of [
         [[item], '/gallery'],
         [[], '/gallery'],
@@ -47,6 +47,8 @@ describe('GalleryPage', () => {
         expect(paragraph.querySelector('b')).toBeNull() // drawn as typed, never as markup
         const search = screen.getByRole('searchbox', { name: 'Search the gallery' })
         expect(paragraph.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        // The panel's own first line: it and the search box are one block, not two.
+        expect(container.querySelector('.list-filters')!.firstElementChild).toBe(paragraph)
         unmount()
       }
     })

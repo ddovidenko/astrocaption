@@ -476,8 +476,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   300, stored as one line, every run of white space a single space; empty means none). With
   one, it is the `description` and `og:description` of `/` and `/gallery` in place of the
   count ("38 annotated astrophotos"), the first paragraph of the gallery's own text below, the
-  `description` of the `WebSite` in an image page's JSON-LD, and one muted paragraph above
-  the gallery's search box, for the owner and for visitors (plain text, never markup; not
+  `description` of the `WebSite` in an image page's JSON-LD, and one quiet paragraph at the
+  top of the gallery's search panel, above the box and set off by a hairline, for the owner and for visitors (plain text, never markup; not
   drawn while the gallery is off). Without one, every page is what it was.
 - The list pages' text (#391), in the same root element: `/gallery` carries the site title
   as `<h1>`, the site description when there is one, the count of pictures, a link to each of the newest 500 pictures a visitor may open

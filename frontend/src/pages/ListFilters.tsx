@@ -29,11 +29,15 @@ export default function ListFilters({
   onChange,
   owner = false,
   label,
+  intro,
 }: {
   query: ListQuery
   onChange: (patch: Partial<ListQuery>) => void
   owner?: boolean
   label: string
+  /** A line of plain text at the top of the panel, above the box: the gallery's site
+   *  description (#448). Nothing is drawn for an empty one. */
+  intro?: string
 }) {
   // Uncontrolled, as the Objects tab's box is (#90): the DOM owns the text while the owner
   // types, and the query only writes it back when it changed elsewhere (Clear, back button).
@@ -84,6 +88,7 @@ export default function ListFilters({
 
   return (
     <div className={open ? 'list-filters open' : 'list-filters'} role="search">
+      {intro && <p className="site-description">{intro}</p>}
       <div className="filter-row">
         <input
           ref={box}
