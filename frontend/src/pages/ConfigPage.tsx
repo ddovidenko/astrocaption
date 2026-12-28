@@ -209,9 +209,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const panels = config ? changedPanels(buildUpdate(form, config)) : []
   const dirty = panels.length > 0
 
-  // "Saved." is a passing notice: it leaves, and the bar with it, on its own.
+  // "Saved." is a passing notice: it leaves, and the bar with it, on its own. Not the word
+  // that the rest of the site was not refreshed (#475): it asks for a reload, so it stays
+  // until it is dismissed or the owner's next edit makes it stale.
   useEffect(() => {
-    if (saved === null) return
+    if (saved === null || saved === HEADER_NOT_REFRESHED) return
     const timer = window.setTimeout(() => setSaved(null), SAVED_NOTICE_MS)
     return () => window.clearTimeout(timer)
   }, [saved])
@@ -760,8 +762,15 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             </button>
           </>
         )}
-        {!dirty && !busy && error !== null && (
-          <button type="button" className="secondary" onClick={() => setError(null)}>
+        {!dirty && !busy && (error !== null || saved === HEADER_NOT_REFRESHED) && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setError(null)
+              setSaved(null)
+            }}
+          >
             Dismiss
           </button>
         )}
