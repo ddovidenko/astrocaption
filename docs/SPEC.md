@@ -1349,8 +1349,9 @@ Owner (cookie session):
   another action (#446): a location that arrives while a save runs is held, the button still
   reading `Locating…`, and fills the fields once the save has finished, whether it succeeded
   or not, as an unsaved change (put in under the save, it was wiped by what the save brought
-  back, with nothing said); **Discard** abandons a request still on its way, and the page
-  stays as it was put back. **Clear** empties both coordinates; saved, that is no site.
+  back, with nothing said). That fill is not an edit of the moment: the reason a failed save
+  gave stays in the bar. **Discard** abandons a request still on its way, and the page
+  stays as it was put back, the focus handed back to the field it came from as anywhere else. **Clear** empties both coordinates; saved, that is no site.
   A save sends the site whole when either coordinate changed. No control of the panel is ever
   `disabled`: a button that cannot be used is `aria-disabled` and does nothing (#389).
   The config page never saves on its own (#348). While its form differs from the saved config, a

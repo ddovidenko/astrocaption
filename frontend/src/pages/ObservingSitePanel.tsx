@@ -1,5 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { OBSERVER_LIMITS } from './configForm'
+
+/** What the page can ask of the panel. */
+export interface SitePanelHandle {
+  /** Give up on a device location still on its way (and one that is held): the page was put
+   *  back to what is saved, and an answer after that is not wanted (#446). */
+  abandon(): void
+}
 
 /** The panel's part of the config form, as the page holds it: all as typed. */
 export interface SiteValues {
@@ -30,9 +37,11 @@ export const LOCATE_GIVE_UP_MS = 20_000
  *  The browser's permission question can stay open across another action (#446). A location
  *  that arrives while a save runs is held, the button still waiting, and fills the fields
  *  once the save has finished, as an unsaved change: put in under the save it would be wiped
- *  by what the save brings back, with nothing said. A Discard abandons the request with the
- *  rest of what was not saved: the page gives the panel a new `key`, and a panel that goes
- *  answers into nothing.
+ *  by what the save brings back, with nothing said. It reaches the page through `onLate`
+ *  and not `onChange`: it is not the owner's edit of that moment, and must not clear what the
+ *  save has just said (why it failed, for one). A Discard abandons the request with the rest
+ *  of what was not saved, through `abandon()`; the fields themselves stay, and the focus the
+ *  page hands back to one of them with them (#351).
  *
  *  Nothing here is ever `disabled`: the fields stay as the page's others do during a save, and
  *  a button that cannot be used is `aria-disabled` and does nothing, so the browser never takes
@@ -40,11 +49,16 @@ export const LOCATE_GIVE_UP_MS = 20_000
 export default function ObservingSitePanel({
   values,
   onChange,
+  onLate,
   busy,
+  ref,
 }: {
   values: SiteValues
   onChange: (field: keyof SiteValues, value: string) => void
+  /** A device location that was held through a save, now that the save has finished. */
+  onLate: (latitude: string, longitude: string) => void
   busy: boolean
+  ref?: Ref<SitePanelHandle>
 }) {
   const [locating, setLocating] = useState(false)
   const [message, setMessage] = useState('')
@@ -63,17 +77,29 @@ export default function ObservingSitePanel({
     if (busy || held === null) return
     // After the save's own answer has been put on the page, not in the same breath.
     const timer = window.setTimeout(() => {
-      onChange('latitude', held.latitude)
-      onChange('longitude', held.longitude)
+      onLate(held.latitude, held.longitude)
       setHeld(null)
       setLocating(false)
     }, 0)
     return () => window.clearTimeout(timer)
-    // `onChange` is the page's and new on every draw; only the save ending or a location
+    // `onLate` is the page's and new on every draw; only the save ending or a location
     // arriving is a reason to act.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, held])
   const noSite = values.latitude.trim() === '' && values.longitude.trim() === ''
+  useImperativeHandle(
+    ref,
+    () => ({
+      abandon() {
+        current.current += 1 // whatever is on its way answers into nothing
+        window.clearTimeout(giveUp.current)
+        setHeld(null)
+        setLocating(false)
+        setMessage('')
+      },
+    }),
+    [],
+  )
   useEffect(
     () => () => {
       window.clearTimeout(giveUp.current)

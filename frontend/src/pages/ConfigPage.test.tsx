@@ -432,9 +432,24 @@ describe('ConfigPage', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
         await screen.findByText('Saving…')
         act(() => answer(zurich))
+        expect(fields().latitude.value).toBe('') // held, as under a save that succeeds
         await act(async () => fail(new ApiError(500, 'The settings could not be saved.')))
         await waitFor(() => expect(fields().latitude.value).toBe('47.38'))
         expect(title.value).toBe('New sky') // the edits the save did not keep are still there
+        // The fill is not the owner's edit: it must not take away the reason the save failed.
+        expect(screen.getByText('The settings could not be saved.')).toBeTruthy()
+      })
+
+      it('Discard hands the focus back to a field of the panel, as it does anywhere else (#351)', async () => {
+        await mount()
+        const { latitude } = fields()
+        latitude.focus()
+        fireEvent.change(latitude, { target: { value: '47.37' } })
+        const discard = screen.getByRole('button', { name: 'Discard' })
+        discard.focus()
+        fireEvent.click(discard)
+        await waitFor(() => expect(document.activeElement).toBe(fields().latitude))
+        expect(fields().latitude).toBe(latitude) // the same field, not a new one in its place
       })
 
       it('after Discard it is abandoned: the page stays as it was put back', async () => {
