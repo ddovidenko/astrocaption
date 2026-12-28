@@ -110,17 +110,28 @@ describe('CatalogueCard', () => {
       expect(screen.queryAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(href === null ? [] : [href])
     })
 
-    it('the months come straight after the lines the card already had, so they sit at one height across a row (#455)', () => {
-      const { container } = show(m2, up)
-      const classes = [...container.querySelectorAll('figcaption > *')].map((el) => el.className)
-      expect(classes).toEqual(['designation', 'detail', 'detail', 'sky-months', 'detail sky-window', 'detail sky-path'])
+    it('the months open the sky block, straight after the block of lines every card has, so they sit at one height across a row (#455, #453)', () => {
+      /** The caption's two blocks, each as the classes of what it holds. */
+      const blocks = (container: HTMLElement) =>
+        [...container.querySelectorAll('figcaption > *')].map((block) => [block.className, [...block.children].map((el) => el.className)])
+      expect(blocks(show(m2, up).container)).toEqual([
+        ['card-text', ['designation', 'detail', 'detail']],
+        ['card-sky', ['sky-months', 'detail sky-window', 'detail sky-path']],
+      ])
       cleanup()
       // The same place on a card that does not qualify, and for the line that stands in for the strip.
-      const plain = [...show(m2, { ...up, tonight: null }).container.querySelectorAll('figcaption > *')].map((el) => el.className)
-      expect(plain).toEqual(['designation', 'detail', 'detail', 'sky-months'])
+      expect(blocks(show(m2, { ...up, tonight: null }).container)).toEqual([
+        ['card-text', ['designation', 'detail', 'detail']],
+        ['card-sky', ['sky-months']],
+      ])
       cleanup()
-      const never = [...show(m2, { tonight: null, months: null, minAltitude: 30, now: up.now }).container.querySelectorAll('figcaption > *')].map((el) => el.className)
-      expect(never).toEqual(['designation', 'detail', 'detail', 'detail sky-never'])
+      expect(blocks(show(m2, { tonight: null, months: null, minAltitude: 30, now: up.now }).container)).toEqual([
+        ['card-text', ['designation', 'detail', 'detail']],
+        ['card-sky', ['detail sky-never']],
+      ])
+      cleanup()
+      // Without a site there is the text alone.
+      expect(blocks(show(m2).container)).toEqual([['card-text', ['designation', 'detail', 'detail']]])
     })
 
     it('a card that does not qualify tonight keeps the strip and has no pill or lines', () => {

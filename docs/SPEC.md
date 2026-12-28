@@ -671,6 +671,9 @@ photographed and which are still missing.
   `tests/fixtures/sky/vectors.json`).
   Every card's months come straight after the card's own lines, so that across a row they sit
   at one height whichever cards qualify (#455); what a qualifying card adds comes below them.
+  A row's cards share their rows (CSS subgrid): the text block is as tall as the tallest
+  card's, so a name or a detail that wraps onto another line does not push that card's strip
+  below its neighbours' (#453). A browser without subgrid lays the cards out one by one.
   A card that qualifies has its frame outlined in the accent colour, a **Tonight** pill at
   the frame's top left, and two lines after the months: the window in the browser's time
   zone and habit with the highest altitude in it, `19:10–03:20 · peak 47°` (a window already

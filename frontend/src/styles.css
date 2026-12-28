@@ -754,6 +754,19 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    corner that opens the altitude chart. Beside the card, not in it: the card is a link. On a
    touch-width window its target grows to 44 px without the disc growing. */
 .catalogue-cell { position: relative; min-width: 0; }
+/* A row of such cards shares its three rows (#453): the picture, the text every card has, and
+   what the sky adds. The text row is as tall as the tallest card's, so a name or a detail
+   that wraps onto another line no longer pushes that card's month strip below its
+   neighbours'. Every box from the cell down to the caption hands the grid's rows on; the
+   chart button is placed over the picture and takes no row. Where a browser has no subgrid
+   the cards are laid out as they were. */
+:is(.card-text, .card-sky) { display: block; }
+@supports (grid-template-rows: subgrid) {
+  .catalogue-cell,
+  .catalogue-cell > .catalogue-entry,
+  .catalogue-cell > .catalogue-entry > figure { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; }
+  .catalogue-cell figcaption { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 2; row-gap: 0; }
+}
 .sky-chart-button { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(0, 0, 0, 0.7); color: var(--text); }
 .sky-chart-button:is(:hover, :focus-visible) { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 640px) {
