@@ -404,6 +404,19 @@ describe('ConfigPage', () => {
       const zurich = { coords: { latitude: 47.3769, longitude: 8.5417 } }
       afterEach(() => vi.unstubAllGlobals())
 
+      it('at an ordinary moment it fills the fields and the form reads as unsaved (#459)', async () => {
+        await mount()
+        ask()
+        expect(bar()).toBeNull()
+        act(() => answer(zurich))
+        expect([fields().latitude.value, fields().longitude.value]).toEqual(['47.38', '8.54'])
+        expect(bar()!.textContent).toBe('Unsaved changes: Observing site')
+        vi.mocked(api.updateConfig).mockResolvedValue({ ...config, observer_latitude: 47.38, observer_longitude: 8.54 })
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+        await screen.findByText('Saved.')
+        expect(vi.mocked(api.updateConfig).mock.calls).toEqual([[{ observer_latitude: 47.38, observer_longitude: 8.54 }]])
+      })
+
       it('during a save it is held, and fills the fields as an unsaved change once the save has finished', async () => {
         const { title } = await mount()
         ask()

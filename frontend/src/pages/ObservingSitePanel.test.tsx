@@ -136,6 +136,26 @@ describe('ObservingSitePanel (#444)', () => {
     expect(message()).toBe('')
   })
 
+  it.each(['latitude', 'longitude'] as const)('drops an old message once the %s is typed by hand (#459)', (field) => {
+    stubGeolocation((_ok, fail) => fail({ code: 1 }))
+    const fields = mount()
+    fireEvent.click(fields.locate)
+    expect(message()).not.toBe('')
+    fireEvent.change(fields[field], { target: { value: '12' } })
+    expect(message()).toBe('')
+    expect(fields.onChange).toHaveBeenCalledWith(field, '12')
+  })
+
+  it('drops an old message on Clear, and keeps it while the rule is edited (#459)', () => {
+    stubGeolocation((_ok, fail) => fail({ code: 3 }))
+    const { locate, clear, altitude } = mount({ latitude: '1', longitude: '2' })
+    fireEvent.click(locate)
+    fireEvent.change(altitude, { target: { value: '40' } })
+    expect(message()).toBe('Could not get a location. Enter the coordinates by hand.')
+    fireEvent.click(clear)
+    expect(message()).toBe('')
+  })
+
   it('requires the other coordinate once one is typed', () => {
     const half = mount({ latitude: '47', longitude: '' })
     expect([half.latitude.required, half.longitude.required]).toEqual([true, true])
