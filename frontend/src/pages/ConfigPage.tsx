@@ -20,7 +20,7 @@ import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import AiOverviewPanel from './AiOverviewPanel'
 import ObservingSitePanel, { type SitePanelHandle } from './ObservingSitePanel'
-import { buildUpdate, changedPanels, MAX_SITE_DESCRIPTION, type ConfigForm } from './configForm'
+import { buildUpdate, changedPanels, descriptionLength, MAX_SITE_DESCRIPTION, type ConfigForm } from './configForm'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
 import { NOVA_COPIES_NOTE } from './novaNote'
@@ -113,6 +113,16 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const watermarkCornerId = useId()
   const watermarkFontId = useId()
   const siteDescriptionId = useId()
+  const siteDescriptionBox = useRef<HTMLTextAreaElement>(null)
+  // Counted as the server counts (#475), so the box has no `maxLength`: that counts an emoji
+  // twice and cuts a pasted paragraph before its line breaks are folded away. One too long
+  // stays in the box, says by how much, and is the browser's to stop at Save.
+  const descriptionOver = descriptionLength(siteDescription) - MAX_SITE_DESCRIPTION
+  useEffect(() => {
+    siteDescriptionBox.current?.setCustomValidity(
+      descriptionOver > 0 ? `Shorten the description by ${descriptionOver} character${descriptionOver === 1 ? '' : 's'}.` : '',
+    )
+  }) // every draw: the box is not there until the settings are
   const watermarkSizeId = useId()
   const watermarkOpacityId = useId()
 
@@ -370,6 +380,9 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   }
   const d = config.style_defaults
   const barShown = dirty || busy || saved !== null || error !== null
+  // An edit of the owner's own clears `saved`, so this is only ever beside a change that came
+  // by itself: a device location that was held through the save (#475).
+  const keptNotice = saved === HEADER_NOT_REFRESHED ? `${saved} ` : ''
 
   return (
     <form
@@ -414,7 +427,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           </label>
         </div>
         {/* The owner's words about the site (#448). Stored as one line, so the box wraps and a
-            line break is only a space; the count is of what is in the box. */}
+            line break is only a space; the count is of that line (#475). */}
         <div className="field below-row">
           <label className="field-label" htmlFor={siteDescriptionId}>
             Site description
@@ -422,14 +435,16 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           <textarea
             id={siteDescriptionId}
             aria-describedby={`${siteDescriptionId}-note`}
+            ref={siteDescriptionBox}
             rows={4}
-            maxLength={MAX_SITE_DESCRIPTION}
             value={siteDescription}
             onChange={(e) => edit(setSiteDescription, e.target.value)}
           />
           <span className="field-note field-count" id={`${siteDescriptionId}-note`}>
             <span>Shown on the gallery page, in search results and in link previews.</span>
-            <span className="count">{MAX_SITE_DESCRIPTION - siteDescription.length} left</span>
+            <span className={descriptionOver > 0 ? 'count over' : 'count'}>
+              {descriptionOver > 0 ? `${descriptionOver} over` : `${-descriptionOver} left`}
+            </span>
           </span>
         </div>
         <label className="field checkbox">
@@ -626,8 +641,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         ref={sitePanel}
         values={{ latitude: siteLatitude, longitude: siteLongitude, minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
         onChange={(field, value) => edit(SITE_SETTERS[field], value)}
-        // Not through `edit`: a location held through a save is not an edit of this moment,
-        // and what the save has just said (why it failed, above all) stays in the bar (#446).
+        // Not through `edit`: a location held through a save is not an edit of this moment.
+        // Why the save failed stays in the bar (#446), and so does the word that it landed
+        // without the rest of the site being refreshed (#475); a plain "Saved." gives way to
+        // the unsaved change, as the bar has room for one or the other.
         onLate={(latitude, longitude) => {
           setSiteLatitude(latitude)
           setSiteLongitude(longitude)
@@ -727,7 +744,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           The words alone are the region, so the buttons are not read out with them. */}
       <div className={`unsaved-bar${barShown ? ' shown' : ''}${dirty ? ' pending' : ''}`}>
         <span className={`unsaved-text${error && !busy ? ' error' : ''}`} role="status">
-          {busy ? 'Saving…' : (error ?? (dirty ? `Unsaved changes: ${panels.join(', ')}` : saved))}
+          {busy ? 'Saving…' : (error ?? (dirty ? `${keptNotice}Unsaved changes: ${panels.join(', ')}` : saved))}
         </span>
         {dirty && (
           <>

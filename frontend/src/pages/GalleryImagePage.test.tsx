@@ -733,6 +733,77 @@ describe('GalleryImagePage', () => {
       quiet.mockRestore()
     })
 
+    // #475: the two awkward steps, through the route that reads addresses. The viewer works on
+    // ids and the address bar on addresses; a step that is passed on, or overtaken, must end
+    // with both on the same picture.
+    describe('through the route that reads addresses (#449)', () => {
+      const at = (id: string) => `/gallery/picture-${id}-0000000${id}`
+      const picture = (id: string) => ({ ...item, id, path: at(id), title: `Picture ${id}` })
+      const around = (previous: string | null, next: string | null): GalleryNeighbours => ({
+        previous,
+        next,
+        previous_path: previous && at(previous),
+        next_path: next && at(next),
+        position: 2,
+        total: 4,
+      })
+      const routed = (start: string) =>
+        render(
+          <MemoryRouter initialEntries={[start]}>
+            <Where />
+            <Routes>
+              <Route path="/gallery/:ref" element={<GalleryImageRoute siteTitle="Sky" />} />
+            </Routes>
+          </MemoryRouter>,
+        )
+
+      it('a step passes over a neighbour unpublished since, and lands on the address of the picture after', async () => {
+        vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve(picture(id)))
+        vi.mocked(api.galleryNeighbours).mockImplementation((id) => Promise.resolve(id === 'c' ? around('d', 'b') : ALONE))
+        routed('/gallery/c?q=orion')
+        const next = await screen.findByRole('link', { name: 'Next image' })
+        expect(next.getAttribute('href')).toBe(`${at('b')}?q=orion`)
+        // "b" is unpublished now, and the list from "c" goes on to "a".
+        const gone = () => Promise.reject(new ApiError(404, 'Image not found.'))
+        vi.mocked(api.galleryImage).mockImplementation((id) => (id === 'b' ? gone() : Promise.resolve(picture(id))))
+        vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+          id === 'b' ? gone() : Promise.resolve(id === 'c' ? around('d', 'a') : id === 'a' ? around('c', null) : ALONE),
+        )
+        fireEvent.click(next)
+        expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+        await waitFor(() => expect(where()).toBe(`${at('a')}?q=orion`))
+        expect(screen.queryByText('This image is not published.')).toBeNull()
+        expect(step('Previous image')!.getAttribute('href')).toBe(`${at('c')}?q=orion`)
+        // The gone picture's address was known, so nobody was asked whose it is.
+        expect(vi.mocked(api.galleryImage).mock.calls.map(([id]) => id).filter((id) => !['a', 'b', 'c', 'd'].includes(id))).toEqual([])
+      })
+
+      it('a second step pressed before the first has landed waits for it, then goes on from there', async () => {
+        let land: (got: GalleryItem) => void = () => {}
+        const slow = new Promise<GalleryItem>((resolve) => (land = resolve))
+        vi.mocked(api.galleryImage).mockImplementation((id) => (id === 'a' ? slow : Promise.resolve(picture(id))))
+        vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+          Promise.resolve(id === 'b' ? around('c', 'a') : id === 'a' ? around('b', 'z') : ALONE),
+        )
+        routed('/gallery/b')
+        await screen.findByRole('link', { name: 'Next image' })
+        key('ArrowRight')
+        expect(where()).toBe(at('a'))
+        // "a" has not arrived: its neighbours are not "b"'s, so a second press goes nowhere.
+        key('ArrowRight')
+        key('ArrowRight')
+        expect(where()).toBe(at('a'))
+        await act(async () => land(picture('a')))
+        expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+        const next = await screen.findByRole('link', { name: 'Next image' })
+        expect(next.getAttribute('href')).toBe(at('z'))
+        expect(where()).toBe(at('a'))
+        key('ArrowRight')
+        expect(await screen.findByRole('heading', { name: 'Picture z' })).toBeTruthy()
+        expect(where()).toBe(at('z'))
+      })
+    })
+
     it('shows no arrow where the list ends', async () => {
       gallery(MIDDLE)
       renderAt('/gallery/a')

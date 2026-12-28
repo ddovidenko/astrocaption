@@ -457,7 +457,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   photo's address to the app as `path` (§ 8), which links to it and never builds one.
   Exactly one address answers 200. Any other address of a photo a visitor may see (its id,
   an older title's words, other words, another case, any of these or the current one with a
-  slash after it) is a 301 to the current one, as a path,
+  slash or several after it; #475) is a 301 to the current one, as a path,
   with the query string kept and `Cache-Control: public, no-cache` (a rename there and back
   must not leave a browser two moves pointing at each other). A photo a visitor may not see
   is the plain shell with 404 whatever the address, never a move, which would say it is
@@ -500,7 +500,12 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   that same picture in an `<image:image><image:loc>` (the image sitemap extension).
 - The site description (#448): the owner's own words about the site, a setting on the Config
   page (Site panel: a box of a few lines under the title, with the characters left; at most
-  300, stored as one line, every run of white space a single space; empty means none). With
+  300, stored as one line, every run of white space a single space; empty means none). The
+  box counts that one line as the server does, an emoji as one character, and does not cut
+  what is typed or pasted: one too long reads `2 over` and the browser stops the save at the
+  box with `Shorten the description by 2 characters.` (#475). A character that is not text
+  is refused with `has a character that is not text (a control character, or one that is
+  nobody's); remove it`. With
   one, it is the `description` and `og:description` of `/` and `/gallery` in place of the
   count ("38 annotated astrophotos"), the first paragraph of the gallery's own text below, the
   `description` of the `WebSite` in an image page's JSON-LD, and one quiet paragraph at the
@@ -1354,7 +1359,10 @@ Owner (cookie session):
   reading `Locating…`, and fills the fields once the save has finished, whether it succeeded
   or not, as an unsaved change (put in under the save, it was wiped by what the save brought
   back, with nothing said). That fill is not an edit of the moment: the reason a failed save
-  gave stays in the bar. **Discard** abandons a request still on its way, and the page
+  gave stays in the bar, and so does `Saved, but the rest of the site could not be
+  refreshed; …`, ahead of `Unsaved changes: Observing site` (#475). A location held through
+  **Save and leave** is not waited for: the page is left as soon as the save lands, and the
+  location, never on the page, is not saved. **Discard** abandons a request still on its way, and the page
   stays as it was put back, the focus handed back to the field it came from as anywhere else. **Clear** empties both coordinates; saved, that is no site.
   A save sends the site whole when either coordinate changed. No control of the panel is ever
   `disabled`: a button that cannot be used is `aria-disabled` and does nothing (#389).

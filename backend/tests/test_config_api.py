@@ -1230,6 +1230,14 @@ def test_the_site_description_is_validated_without_echoing_it(
             resp = client.put("/api/config", json=body)
             assert resp.status_code == 422, body
             assert "yyyy" not in resp.text and "bell" not in resp.text
+            # The box takes line breaks, so "one line" is never what is wrong with it (#475).
+            assert "one line" not in resp.text, body
+        resp = client.put("/api/config", json={"site_description": "private\ue000use"})
+        assert resp.status_code == 422
+        assert resp.json()["detail"] == (
+            "site_description: has a character that is not text (a control character, or one "
+            "that is nobody's); remove it"
+        )
         assert "site_description" not in read_config(tmp_path)
         # The limit counts what is stored: white space that collapses does not count twice.
         long = "y" * 150 + " \n " + "y" * 149

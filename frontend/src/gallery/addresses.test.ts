@@ -39,6 +39,19 @@ describe('the memory of photo addresses (#449)', () => {
     }
   })
 
+  it('says so on the console when a path that is not a photo page is dropped, and not for none at all (#475)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (const none of ['', null, undefined]) remember(ID, none)
+      expect(warn).not.toHaveBeenCalled()
+      remember(ID, '/gallery/a/b')
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(knownPath(ID)).toBeNull()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('tells a listener of a new address, and not of one it already had', () => {
     const tell = vi.fn()
     const stop = subscribe(tell)

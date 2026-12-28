@@ -71,6 +71,10 @@ export const MAX_SITE_DESCRIPTION = 300
 /** Text as one line: every run of white space, line breaks included, is one space. */
 export const oneLine = (text: string) => text.trim().split(/\s+/).join(' ')
 
+/** How long the server will find the description (#475): the characters of its one line, an
+ *  emoji or any other character outside the basic plane counted once, as Python counts. */
+export const descriptionLength = (text: string) => Array.from(oneLine(text)).length
+
 /** The partial update for a save: only what changed, never a locked field, and
  *  default_style as the whole override set (the server replaces it) only when it differs.
  *  A blank upload limit means "unchanged"; removing the key is a separate action. */

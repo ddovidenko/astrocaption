@@ -836,7 +836,14 @@ def test_a_photo_page_lives_at_its_address_and_every_other_form_moves_there(
         # Followed, it is the page.
         assert client.get(f"/gallery/{x}").status_code == 200
         # A slash after it is another address: the current one included, it moves, query kept.
-        for old in (f"{path}/", f"/gallery/{x}/", f"/gallery/other-{x[:8]}/"):
+        # More than one slash too (#475): it fell to the plain shell and answered 200.
+        for old in (
+            f"{path}/",
+            f"/gallery/{x}/",
+            f"/gallery/other-{x[:8]}/",
+            f"{path}//",
+            f"/gallery/{x}///",
+        ):
             moved = client.get(old, params={"q": "m42"}, follow_redirects=False)
             assert (moved.status_code, moved.headers["location"]) == (301, f"{path}?q=m42"), old
             assert client.head(old, follow_redirects=False).status_code == 301, old
