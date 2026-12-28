@@ -21,6 +21,7 @@ import { useSwipes, type Side } from '../gallery/swipe'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
+import { pathFor, remember, takePrimed } from '../gallery/addresses'
 import { usePageTitle } from '../usePageTitle'
 import { readListQuery, toPageQuery, viewerSearch } from './listQuery'
 
@@ -106,13 +107,18 @@ interface Step {
 export default function GalleryImagePage({
   siteTitle,
   owner = false,
+  id: given,
 }: {
+  /** The image to show, where the route has already worked it out from a readable address
+   *  (`GalleryImageRoute`, #449). Left out, it is the route's own `:id`. */
+  id?: string
   siteTitle: string
   /** The reader is signed in: they also see how each photo's AI overview stands and can ask
    *  for one (#385). A visitor's viewer makes none of the owner's requests. */
   owner?: boolean
 }) {
-  const { id = '' } = useParams()
+  const { id: routed = '' } = useParams()
+  const id = given ?? routed
   const navigate = useNavigate()
   // Kept here and not in the history entry: only the step just taken is passed over. A reload,
   // or Back to a picture unpublished since, says that it is not published.
@@ -185,7 +191,9 @@ export default function GalleryImagePage({
   const shown = around?.found ?? null
   const neighbours = settled ? shown : null
   const list = `/gallery${search}`
-  const pictureAt = (other: string) => `/gallery/${other}${search}`
+  // A neighbour's address as its item or the neighbours answer told it (#449); by its id
+  // until then, which the route accepts and then replaces.
+  const pictureAt = (other: string) => `${pathFor(other)}${search}`
   const faded = useIdle() && !focused && !hovered
 
   usePageTitle(item?.title, siteTitle)
@@ -261,11 +269,13 @@ export default function GalleryImagePage({
     // setState synchronously in the effect body. A param change shows the previous picture
     // until the next one arrives.
     let cancelled = false
-    api
-      .galleryImage(id)
+    // The route may have read this very item a moment ago, to learn whose address it was at.
+    const kept = takePrimed(id)
+    ;(kept ? Promise.resolve(kept) : api.galleryImage(id))
       .then((got) => {
         if (!cancelled) {
           stepping.current = null // landed
+          remember(got.id, got.path)
           landed(got)
           setError(null)
         }
@@ -292,6 +302,8 @@ export default function GalleryImagePage({
         .galleryNeighbours(id, toPageQuery(readListQuery(new URLSearchParams(search))))
         .then((found) => {
           if (cancelled) return
+          if (found.previous) remember(found.previous, found.previous_path)
+          if (found.next) remember(found.next, found.next_path)
           setAround({ of: `${id} ${search}`, found })
           // Both neighbours are read ahead, so that a step shows the picture at once (#409).
           // The next one is the likeliest a visitor asks for: its previews are fetched into
@@ -306,6 +318,7 @@ export default function GalleryImagePage({
               .galleryImage(other)
               .then((got) => {
                 if (cancelled) return
+                remember(got.id, got.path)
                 known.set(other, got)
                 if (other === found.next) headStart(got)
               })
@@ -344,6 +357,7 @@ export default function GalleryImagePage({
     api
       .galleryImage(reading)
       .then((got) => {
+        remember(got.id, got.path) // a rename since moves the address, and the route follows
         if (route.current === reading) found(got)
       })
       .catch((err: unknown) => {

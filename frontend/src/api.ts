@@ -446,6 +446,9 @@ export interface TileSet {
 export interface GalleryNeighbours {
   previous: string | null
   next: string | null
+  /** Each neighbour's page address (#449), as its own item's `path`. */
+  previous_path?: string | null
+  next_path?: string | null
   /** 1 for the newest image of the list. */
   position: number | null
   total: number
@@ -455,6 +458,9 @@ export interface GalleryNeighbours {
  *  under /api/gallery and need no session. */
 export interface GalleryItem {
   id: string
+  /** The image's page (#449): `/gallery/{its title's words}-{the start of its id}`. The
+   *  server makes it; the app links to it and never builds one. */
+  path: string
   title: string
   width: number
   height: number
