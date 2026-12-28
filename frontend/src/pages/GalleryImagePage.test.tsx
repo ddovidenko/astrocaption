@@ -1671,6 +1671,10 @@ describe("the AI overview for the photo's owner (#385)", () => {
     expect(panel()!.dataset.of).toBe('img-2')
     expect(panel()!.dataset.hold).toBe('true')
     expect(pill()).toBeTruthy()
+    // The heading can be drawn before the page has asked how img-2's overview stands (#464):
+    // answered then, `land` is still the stand-in above, nothing arrives and the panel stays
+    // held. Wait for the question before answering it.
+    await waitFor(() => expect(api.ownerOverview).toHaveBeenCalledWith('img-2'))
     await act(async () => land(ov('none')))
     expect(panel()!.dataset.hold).toBe('false')
     expect(panel()!.dataset.owner).toBe('none')
