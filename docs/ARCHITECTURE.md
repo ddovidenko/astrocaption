@@ -109,7 +109,8 @@ works out, in the browser, where the catalogues' objects are in the owner's sky 
 precessed from J2000, a low-precision Sun, the dark stretch, the longest window above a minimum
 altitude, the good months, a night's curve and the verdict with its reason). There is no server
 part. `backend/scripts/make_sky_vectors.py` (`make sky-vectors`) writes
-`tests/fixtures/sky/vectors.json` with astropy, which `uv` fetches for that run and which is
+`tests/fixtures/sky/vectors.json` with astropy, installed hash-checked from the tool's own
+pins (`backend/tools/sky-vectors.txt`, #452) into a venv of its own and
 never a project dependency; `frontend/src/sky.test.ts` replays it within half a degree and three
 minutes. Unlike the two above, no test fails when this file is stale: it is not rebuilt from the
 repo's own code, and regenerating it is a deliberate act.

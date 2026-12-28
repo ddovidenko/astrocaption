@@ -1,7 +1,10 @@
 """Reference values for frontend/src/sky.ts (#444): where catalogue objects and the Sun are
 from a few sites at a few instants, the dark stretch around each instant, and the longest
 stretch an object spends above 30 degrees in it. Made with astropy, which is not a project
-dependency: ``make sky-vectors`` fetches it for the run.
+dependency: ``make sky-vectors`` runs this in a venv of the tool's own, installed hash-checked
+from ``backend/tools/sky-vectors.txt`` (#452). The Earth-rotation table is the one bundled in
+the pinned ``astropy-iers-data``, so the same pins give the same file; a re-pin
+(``make sky-vectors-lock``) can move its last digits.
 
 The model is the real sky without air: ICRS positions through astropy's full chain (precession,
 nutation, aberration) to AltAz at pressure 0. sky.ts is simpler (precession only) and must
@@ -14,7 +17,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-# Not installed in the project's venv (mypy runs there): `make sky-vectors` brings them for the run.
+# Not installed in the project's venv (mypy runs there): `make sky-vectors` has a venv of its own.
 import astropy  # type: ignore[import-not-found]
 import astropy.units as u  # type: ignore[import-not-found]
 import numpy as np  # type: ignore[import-not-found]

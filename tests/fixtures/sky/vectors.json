@@ -1,6 +1,6 @@
 {
  "source": "astropy 8.0.3, AltAz at pressure 0, IERS auto-download off",
- "generated": "2026-12-27",
+ "generated": "2026-12-28",
  "positions": [
   {
    "site": {
@@ -507,7 +507,7 @@
    "ra": 270.922,
    "dec": -24.3802,
    "altitude": -66.5709,
-   "azimuth": 8.7969
+   "azimuth": 8.7968
   },
   {
    "site": {
@@ -676,7 +676,7 @@
    "ra": 148.8882,
    "dec": 69.0653,
    "altitude": -19.9325,
-   "azimuth": 342.1907
+   "azimuth": 342.1908
   },
   {
    "site": {
@@ -702,7 +702,7 @@
    "ra": 201.6912,
    "dec": -47.4769,
    "altitude": 76.2513,
-   "azimuth": 181.3374
+   "azimuth": 181.3373
   },
   {
    "site": {
@@ -793,7 +793,7 @@
    "ra": 83.8187,
    "dec": -5.3897,
    "altitude": 15.0658,
-   "azimuth": 86.3389
+   "azimuth": 86.339
   },
   {
    "site": {
@@ -987,7 +987,7 @@
    "name": "M 81",
    "ra": 148.8882,
    "dec": 69.0653,
-   "altitude": 63.9587,
+   "altitude": 63.9586,
    "azimuth": 53.5271
   },
   {
@@ -1481,7 +1481,7 @@
    "name": "C 80",
    "ra": 201.6912,
    "dec": -47.4769,
-   "altitude": 17.9084,
+   "altitude": 17.9083,
    "azimuth": 140.8303
   },
   {

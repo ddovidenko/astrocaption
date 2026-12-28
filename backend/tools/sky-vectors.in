@@ -1,0 +1,4 @@
+# What `make sky-vectors` runs backend/scripts/make_sky_vectors.py with (#452). A tool's own
+# list, apart from the project's: astropy is never a project dependency and never reaches the
+# image. Pinned with hashes into sky-vectors.txt by `make sky-vectors-lock`.
+astropy==8.0.3
