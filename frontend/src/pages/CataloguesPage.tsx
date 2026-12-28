@@ -218,10 +218,17 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
         <nav className="catalogues" aria-label="Catalogues">
           {tiles.map((t) => (
             <Link key={t.key} className="catalogue" to={`/catalogues/${t.key}${search}`} aria-current={t.key === key ? 'page' : undefined}>
+              {/* Spaces the eye never sees (the tile lays its pieces out itself): without them a
+                  reading of the text alone joins the name, the percentage and the count (#474). */}
               <span className="catalogue-top">
                 <span className="catalogue-name">{t.title}</span>
-                {t.total !== null && <span className="catalogue-pct">{percent(t.photographed, t.total)}%</span>}
-              </span>
+                {t.total !== null && (
+                  <>
+                    {' '}
+                    <span className="catalogue-pct">{percent(t.photographed, t.total)}%</span>
+                  </>
+                )}
+              </span>{' '}
               {t.total !== null && (
                 <span className="bar">
                   <span style={{ width: `${percent(t.photographed, t.total)}%` }} />
