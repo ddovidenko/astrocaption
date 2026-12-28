@@ -1343,7 +1343,8 @@ Owner (cookie session):
   browser, rounded to two decimals (about a kilometre), as an unsaved change; it says
   `This browser does not offer a location here.`, `Location access was refused. Enter the
   coordinates by hand.` or `Could not get a location. Enter the coordinates by hand.` beside
-  the buttons when it cannot, and changes nothing. The first is also what a page not served
+  the buttons when it cannot, and changes nothing; the line goes once a coordinate is typed by
+  hand or cleared (#459). The first is also what a page not served
   over HTTPS says (a browser refuses there without asking), and the last what a device that
   has not answered in 20 s gets. The browser's permission question can stay open across
   another action (#446): a location that arrives while a save runs is held, the button still

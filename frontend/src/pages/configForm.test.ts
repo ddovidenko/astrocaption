@@ -136,6 +136,14 @@ describe('config form helpers', () => {
     })
 
     // #448: stored as one line, so white space the server would fold is not a change.
+    it('never sends a coordinate that is not a number, which would read as a cleared one (#459)', () => {
+      for (const typed of ['abc', '1e999', '-']) {
+        expect(buildUpdate({ ...form, siteLatitude: typed, siteLongitude: '8.5' }, config)).toEqual({})
+        expect(buildUpdate({ ...form, siteLatitude: '47.1', siteLongitude: typed }, config)).toEqual({})
+      }
+      expect(buildUpdate({ ...form, siteLatitude: '47.1', siteLongitude: '8.5' }, config)).toEqual({ observer_latitude: 47.1, observer_longitude: 8.5 })
+    })
+
     it('sends the site description as one line, only when that line differs', () => {
       expect(buildUpdate({ ...form, siteDescription: ' Deep sky\n from  Texas ' }, config)).toEqual({ site_description: 'Deep sky from Texas' })
       const saved = { ...config, site_description: 'Deep sky from Texas' }

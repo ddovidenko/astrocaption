@@ -1106,6 +1106,45 @@ def test_observer_values_out_of_range_or_of_the_wrong_kind_are_refused(
         assert read_config(tmp_path) == before
 
 
+def test_a_refused_coordinate_is_not_echoed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        for body in (
+            {"observer_latitude": 91.2345, "observer_longitude": 8.5678},
+            {"observer_latitude": 47.1234, "observer_longitude": 181.5678},
+            {"observer_latitude": "47.1234N", "observer_longitude": 8.5678},
+            {"observer_latitude": 47.1234},
+        ):
+            resp = client.put("/api/config", json=body)
+            assert resp.status_code == 422, body
+            for value in ("91.2345", "181.5678", "47.1234", "8.5678"):
+                assert value not in resp.text, f"{body} echoes {value}"
+
+
+def test_half_a_site_is_checked_against_the_settings_as_they_stand_under_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#343 for the site (#459): one coordinate is a fair change to a saved site, but a save
+    that waited for the lock behind one that cleared the site would leave half of one. The
+    stale snapshot stands in for the wait."""
+    from app.api.deps import get_settings
+
+    with owner_client(tmp_path, monkeypatch) as client:
+        site = {"observer_latitude": 47.1, "observer_longitude": 8.5}
+        assert client.put("/api/config", json=site).status_code == 200
+        stale = client.app.state.settings_source.current()  # type: ignore[attr-defined]
+        cleared = {"observer_latitude": None, "observer_longitude": None}
+        assert client.put("/api/config", json=cleared).status_code == 200
+        client.app.dependency_overrides[get_settings] = lambda: stale  # type: ignore[attr-defined]
+        try:
+            resp = client.put("/api/config", json={"observer_longitude": 9})
+        finally:
+            client.app.dependency_overrides.pop(get_settings)  # type: ignore[attr-defined]
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_BOTH}
+        assert "observer_longitude" not in read_config(tmp_path)  # nothing was written
+
+
 def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # A built page of the test's own: a checkout with no frontend build (CI) serves no pages.
     static = tmp_path / "static"

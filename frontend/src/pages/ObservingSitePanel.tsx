@@ -28,7 +28,7 @@ const PERMISSION_DENIED = 1
  *  permission question is open, and a question dismissed unanswered is never answered at all. */
 export const LOCATE_GIVE_UP_MS = 20_000
 
-/** The config page's Observing site panel (#444, SPEC § 5.6). The four values are the page's:
+/** The config page's Observing site panel (#444, SPEC § 8). The four values are the page's:
  *  they are saved by its one Save. A site is both coordinates or neither, so each is required
  *  once the other is typed, and the page's own check stops a half-entered one. The device's
  *  location is rounded to two decimals, about a kilometre: enough for the sky, and no more of
@@ -108,6 +108,13 @@ export default function ObservingSitePanel({
     [],
   )
 
+  /** The owner's own edit of a coordinate. What the last attempt at a device location said
+   *  ("Enter the coordinates by hand.") has been done, so it goes (#459). */
+  const edit = (field: 'latitude' | 'longitude', value: string) => {
+    setMessage('')
+    onChange(field, value)
+  }
+
   const locate = () => {
     if (busy || locating) return
     // On a page not served securely a browser refuses without asking anyone; say what is true.
@@ -166,7 +173,7 @@ export default function ObservingSitePanel({
             step="any"
             required={!noSite}
             value={values.latitude}
-            onChange={(e) => onChange('latitude', e.target.value)}
+            onChange={(e) => edit('latitude', e.target.value)}
           />
           <span className="field-note">Degrees, −90 to 90. South is negative.</span>
         </label>
@@ -179,7 +186,7 @@ export default function ObservingSitePanel({
             step="any"
             required={!noSite}
             value={values.longitude}
-            onChange={(e) => onChange('longitude', e.target.value)}
+            onChange={(e) => edit('longitude', e.target.value)}
           />
           <span className="field-note">Degrees, −180 to 180. West is negative.</span>
         </label>
@@ -194,8 +201,8 @@ export default function ObservingSitePanel({
           aria-disabled={busy || noSite}
           onClick={() => {
             if (busy || noSite) return
-            onChange('latitude', '')
-            onChange('longitude', '')
+            edit('latitude', '')
+            edit('longitude', '')
           }}
         >
           Clear

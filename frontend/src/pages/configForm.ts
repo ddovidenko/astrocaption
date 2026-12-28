@@ -123,7 +123,10 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   const coordinate = (typed: string) => (typed.trim() === '' ? null : Number(typed))
   const latitude = coordinate(form.siteLatitude)
   const longitude = coordinate(form.siteLongitude)
-  if (latitude !== config.observer_latitude || longitude !== config.observer_longitude) {
+  // Text that is not a number goes nowhere (#459): as JSON it would be a null, which clears.
+  // A number box cannot hold such text; this keeps that from mattering.
+  const sendable = (value: number | null) => value === null || Number.isFinite(value)
+  if (sendable(latitude) && sendable(longitude) && (latitude !== config.observer_latitude || longitude !== config.observer_longitude)) {
     body.observer_latitude = latitude
     body.observer_longitude = longitude
   }
