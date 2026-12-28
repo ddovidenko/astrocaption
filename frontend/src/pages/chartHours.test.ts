@@ -61,6 +61,28 @@ describe('hourLabels (#457)', () => {
     expect(clock(hourLabels(first, last, WIDE_LABEL))).toEqual(['12:00', '16:00', '20:00', '00:00', '04:00', '08:00', '12:00', '16:00'])
   })
 
+  it.each([
+    // The clock's repeated hour is a multiple of the step on each of these nights.
+    ['Europe/Zurich', '2026-10-24T17:00:00Z', '2026-10-25T04:20:00Z'],
+    ['Europe/Helsinki', '2026-10-24T15:30:00Z', '2026-10-25T04:30:00Z'],
+    ['Europe/Athens', '2026-10-24T16:00:00Z', '2026-10-25T04:40:00Z'],
+    ['Atlantic/Azores', '2026-10-24T19:00:00Z', '2026-10-25T07:30:00Z'],
+    ['America/Havana', '2026-10-31T22:30:00Z', '2026-11-01T11:30:00Z'],
+    ['America/New_York', '2026-10-31T21:30:00Z', '2026-11-01T11:00:00Z'],
+    ['Australia/Lord_Howe', '2026-04-04T07:00:00Z', '2026-04-04T19:30:00Z'],
+  ])('writes an hour the clock repeats once, on the night the clocks go back: %s', (tz, from, to) => {
+    process.env.TZ = tz
+    const [first, last] = [at(from), at(to)]
+    for (const width of [WIDE_LABEL, NARROW_LABEL]) {
+      const labels = hourLabels(first, last, width)
+      const xs = labels.map((ms) => x(ms, first, last))
+      const where = `${tz}, label ${width}: ${clock(labels).join(' ')}`
+      expect(xs.every((c, i) => i === 0 || c - xs[i - 1]! >= width), where).toBe(true)
+      expect(new Set(clock(labels)).size, where).toBe(labels.length)
+      expect(labels.length, where).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   it('labels whole hours where the clock is 45 minutes off the hour from UTC', () => {
     process.env.TZ = 'Asia/Kathmandu'
     const labels = clock(hourLabels(at('2026-12-27T12:00:00Z'), at('2026-12-28T02:00:00Z'), WIDE_LABEL))

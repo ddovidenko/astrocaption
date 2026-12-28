@@ -16,8 +16,8 @@ const STEPS = [1, 2, 3, 4, 6, 12]
 /** The whole hours to write along the bottom of a chart that runs from `first` to `last`
  *  (#457), as instants: every hour of the reader's clock that is a multiple of the smallest
  *  step (1, 2, 3, 4, 6 or 12 h) at which labels `labelWidth` wide stand clear of each other,
- *  less any whose label would run off the picture. One rule for a short night, a polar one
- *  and every window size.
+ *  less any whose label would run off the picture or over the one before it. One rule for a
+ *  short night, a polar one, the night the clocks change and every window size.
  *
  *  The hours are looked for on the quarters of UTC, not stepped from the first: a clock is a
  *  whole number of quarters from UTC everywhere, but not of hours (Nepal), and not by the same
@@ -31,6 +31,10 @@ export function hourLabels(first: number, last: number, labelWidth: number): num
     if (at.getMinutes() !== 0 || at.getHours() % step !== 0) continue
     const centre = PICTURE.left + (ms - first) * perMs
     if (centre - labelWidth / 2 < 0 || centre + labelWidth / 2 > PICTURE.width) continue
+    // An hour the clock has twice (the night it goes back) is a multiple of the step at both
+    // instants, an hour apart whatever the step: the second would be written over the first.
+    const before = labels.at(-1)
+    if (before !== undefined && (ms - before) * perMs < labelWidth * APART) continue
     labels.push(ms)
   }
   return labels
