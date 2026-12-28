@@ -868,9 +868,14 @@ describe('ConfigPage', () => {
       // It asks for something to be done (a reload), so three seconds is not long enough to read it in.
       await act(() => vi.advanceTimersByTimeAsync(10_000))
       expect(screen.getByText(notice)).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+      // Reached by the keyboard: when the button leaves with its message, the focus goes back
+      // to the field that was edited, as it does for a refused save's Dismiss (#351).
+      const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+      dismiss.focus()
+      fireEvent.click(dismiss)
       expect(screen.queryByText(notice)).toBeNull()
       expect(document.querySelector('.unsaved-bar')!.classList.contains('shown')).toBe(false)
+      await waitFor(() => expect(document.activeElement).toBe(title))
     })
 
     it('a refused save keeps the bar, its buttons and the reason; the next edit clears the reason', async () => {

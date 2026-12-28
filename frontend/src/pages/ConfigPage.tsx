@@ -260,7 +260,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     focusInBar.current = false
     const back = [lastEdited.current, cameFrom.current].find((el) => el?.isConnected)
     back?.focus()
-  }, [dirty, error])
+    // `saved` too: Dismiss also leaves with the one saved notice that stays (#475).
+  }, [dirty, error, saved])
 
   // Remove key leaves once the key is gone, and the focus would fall to the page body with it.
   // It goes to the Key field, or stays on the button when the removal was refused (the button
