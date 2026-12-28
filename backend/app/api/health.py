@@ -18,7 +18,10 @@ async def health(request: Request, settings: SettingsDep) -> HealthOut:
         # link reads it from here, so hiding it there alone would hide nothing.
         version=__version__ if settings.show_version or authenticated else None,
         site_title=settings.site_title,
-        site_description=settings.site_description,
+        # Drawn above the gallery (#448), so a visitor is told it only while there is one.
+        site_description=(
+            settings.site_description if settings.public_gallery_enabled or authenticated else ""
+        ),
         setup_required=settings.setup_required,
         authenticated=authenticated,
         public_gallery_enabled=settings.public_gallery_enabled,

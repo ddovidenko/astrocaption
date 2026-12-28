@@ -30,7 +30,7 @@ const SAVED_NOTICE_MS = 3000
 /** The two write-only keys, each removed by its own button. */
 type KeyField = 'nova_api_key' | 'anthropic_api_key'
 
-const HEADER_NOT_REFRESHED = 'Saved, but the page header could not be refreshed; reload to see the new title.'
+const HEADER_NOT_REFRESHED = 'Saved, but the rest of the site could not be refreshed; reload to see the new title or description.'
 
 const SIZE_LABELS: Record<WatermarkSize, string> = {
   small: 'Small',
@@ -292,7 +292,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setSaved(null)
     try {
       adopt(await api.updateConfig(buildUpdate(form, config)))
-      const health = await refreshHealth() // the header title follows site_title
+      const health = await refreshHealth() // the header follows site_title, the gallery site_description
       setSaved(health ? 'Saved.' : HEADER_NOT_REFRESHED)
       return true
     } catch (err) {

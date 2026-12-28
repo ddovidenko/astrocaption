@@ -1161,6 +1161,15 @@ def test_the_site_description_is_saved_as_one_line_and_is_public(
         assert client.get("/api/health").json()["site_description"] == "Deep sky from Texas"
         login(client, PASSWORD)
 
+        # With the gallery off no page shows it, and a visitor is not told it either; the
+        # owner's own pages still are.
+        assert client.put("/api/config", json={"public_gallery_enabled": False}).status_code == 200
+        assert client.get("/api/health").json()["site_description"] == "Deep sky from Texas"
+        client.post("/api/logout")
+        assert client.get("/api/health").json()["site_description"] == ""
+        login(client, PASSWORD)
+        assert client.put("/api/config", json={"public_gallery_enabled": True}).status_code == 200
+
         # Only white space is no description: the key goes.
         resp = client.put("/api/config", json={"site_description": "   \n "})
         assert resp.status_code == 200, resp.text

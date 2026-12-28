@@ -65,15 +65,15 @@ export const OBSERVER_LIMITS = {
 export const MIN_AI_BUDGET_USD = 0
 export const MAX_AI_BUDGET_USD = 1000
 
-/** The partial update for a save: only what changed, never a locked field, and
- *  default_style as the whole override set (the server replaces it) only when it differs.
- *  A blank upload limit means "unchanged"; removing the key is a separate action. */
 /** The site description's limit, as the server checks it (#448). */
 export const MAX_SITE_DESCRIPTION = 300
 
 /** Text as one line: every run of white space, line breaks included, is one space. */
 export const oneLine = (text: string) => text.trim().split(/\s+/).join(' ')
 
+/** The partial update for a save: only what changed, never a locked field, and
+ *  default_style as the whole override set (the server replaces it) only when it differs.
+ *  A blank upload limit means "unchanged"; removing the key is a separate action. */
 export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   const locked = (field: string) => config.locked.includes(field)
   const body: ConfigUpdate = {}

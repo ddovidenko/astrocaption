@@ -1438,7 +1438,8 @@ Owner (cookie session):
   canvas baseline where the export draws (§ 9). The files are served at `/fonts/<file>`
 - `GET /health` (public, used by the Docker healthcheck) → {status, version, site_title, site_description,
   setup_required, authenticated, config_error, locked, public_gallery_enabled}; `site_description` is the
-  owner's words about the site (#448), empty when there are none; `version` is null for a signed-out
+  owner's words about the site (#448), empty when there are none, and for a signed-out request while
+  the gallery is off; `version` is null for a signed-out
   request while `show_version` is off (#384); `config_error` is a fixed plain sentence about an unreadable
   `config.json` (details in the server log) and `locked` lists the field names pinned by environment
   variables, never their values, so the setup page can disable those inputs. Everything owner-facing
