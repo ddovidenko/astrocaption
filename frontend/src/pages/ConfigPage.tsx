@@ -84,6 +84,9 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [aiBudget, setAiBudget] = useState('')
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
   const [busy, setBusy] = useState(false)
+  /** How many times Discard was used: a new Observing site panel each time, so that a device
+   *  location asked for before it answers into nothing (#446). */
+  const [discards, setDiscards] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -324,6 +327,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   /** Back to what is saved, at once: nothing is lost that Save had not been asked to keep. */
   function discard() {
     if (busy) return // what is being saved is not put back under the save
+    setDiscards((n) => n + 1) // and a device location still on its way is not wanted either (#446)
     adopt(config!)
     setError(null)
     setSaved(null)
@@ -621,6 +625,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
       </section>
 
       <ObservingSitePanel
+        key={discards}
         values={{ latitude: siteLatitude, longitude: siteLongitude, minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
         onChange={(field, value) => edit(SITE_SETTERS[field], value)}
         busy={busy}

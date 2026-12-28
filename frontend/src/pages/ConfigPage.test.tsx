@@ -392,6 +392,65 @@ describe('ConfigPage', () => {
       expect([latitude.value, longitude.value]).toEqual(['47.37', '8.54'])
     })
 
+    // #446: the browser's permission question can stay open across another action.
+    describe("a device location that answers at an awkward moment", () => {
+      type Ok = (position: { coords: { latitude: number; longitude: number } }) => void
+      let answer: Ok = () => {}
+      const ask = () => {
+        vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (ok: Ok) => void (answer = ok) } })
+        fireEvent.click(screen.getByRole('button', { name: "Use this device's location" }))
+        expect(screen.getByRole('button', { name: 'Locating…' })).toBeTruthy()
+      }
+      const zurich = { coords: { latitude: 47.3769, longitude: 8.5417 } }
+      afterEach(() => vi.unstubAllGlobals())
+
+      it('during a save it is held, and fills the fields as an unsaved change once the save has finished', async () => {
+        const { title } = await mount()
+        ask()
+        let land: (got: ConfigOut) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((resolve) => (land = resolve)))
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+        await screen.findByText('Saving…')
+        act(() => answer(zurich))
+        // Not under the save: what is being saved is what was on the page when it was asked for.
+        expect([fields().latitude.value, fields().longitude.value]).toEqual(['', ''])
+        expect(screen.getByRole('button', { name: 'Locating…' })).toBeTruthy()
+        await act(async () => land({ ...config, site_title: 'New sky' }))
+        await waitFor(() => expect([fields().latitude.value, fields().longitude.value]).toEqual(['47.38', '8.54']))
+        expect(bar()!.textContent).toBe('Unsaved changes: Observing site')
+        expect(screen.getByRole('button', { name: "Use this device's location" })).toBeTruthy()
+        expect(vi.mocked(api.updateConfig).mock.calls).toEqual([[{ site_title: 'New sky' }]])
+      })
+
+      it('held through a save that fails, it still fills the fields', async () => {
+        const { title } = await mount()
+        ask()
+        let fail: (err: unknown) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+        await screen.findByText('Saving…')
+        act(() => answer(zurich))
+        await act(async () => fail(new ApiError(500, 'The settings could not be saved.')))
+        await waitFor(() => expect(fields().latitude.value).toBe('47.38'))
+        expect(title.value).toBe('New sky') // the edits the save did not keep are still there
+      })
+
+      it('after Discard it is abandoned: the page stays as it was put back', async () => {
+        const { title } = await mount()
+        ask()
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+        expect(title.value).toBe('Sky')
+        // The wait is over with the request: the button can be pressed again.
+        expect(screen.getByRole('button', { name: "Use this device's location" })).toBeTruthy()
+        act(() => answer(zurich))
+        expect([fields().latitude.value, fields().longitude.value]).toEqual(['', ''])
+        expect(bar()).toBeNull()
+      })
+    })
+
     it('does not save a site with one coordinate', async () => {
       await mount()
       fireEvent.change(fields().latitude, { target: { value: '47.37' } })
