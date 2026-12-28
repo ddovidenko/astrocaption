@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app.addresses import Addresses, slugify
 from app.db import Database
+from tests.test_seo import _rec
 
 A = "0f502194-3d47-49b9-ac16-7f92712b7a93"
 B = "0f502194-aaaa-4bbb-8ccc-111122223333"  # newer than A, same first eight
@@ -83,3 +84,25 @@ def test_load_reads_every_image_oldest_first(tmp_path: Path) -> None:
     db.init()
     assert Addresses.load(db).find("x-0f502194") is None
     assert db.image_ids() == []
+    # Uploaded B then A, which sorts first: the order is of arrival, so B keeps the eight.
+    for image_id in (B, A, C):
+        db.insert_image(_rec(id=image_id))
+    assert db.image_ids() == [B, A, C]
+    loaded = Addresses.load(db)
+    assert (loaded.short(B), loaded.short(A)) == ("0f502194", "0f5021943d47")
+    assert loaded.find("x-0f502194") == B
+
+
+def test_many_images_are_read_quickly() -> None:
+    # Once per request: it must not grow with the square of the gallery (it took 0.4 s at 5000).
+    import time
+    import uuid
+
+    ids = [
+        str(uuid.UUID(int=n * 0x9E3779B97F4A7C15F39CC0605CEDC835 % (1 << 128)))
+        for n in range(1, 20001)
+    ]
+    start = time.perf_counter()
+    made = Addresses(ids)
+    assert time.perf_counter() - start < 1.0
+    assert made.find(f"x-{made.short(ids[777])}") == ids[777]

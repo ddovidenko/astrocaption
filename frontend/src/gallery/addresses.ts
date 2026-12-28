@@ -27,13 +27,19 @@ export function remember(id: string, path: string | null | undefined): void {
   if (!path || !PAGE.test(path) || paths.get(id) === path) return
   paths.set(id, path)
   ids.set(path.slice('/gallery/'.length), id)
+  told()
+}
+
+function told(): void {
   version += 1
   for (const tell of listeners) tell()
 }
 
 /** `ref`, the last part of an address the visitor is at, turned out to be the image `id`. */
 export function alias(ref: string, id: string): void {
+  if (ids.get(ref) === id) return
   ids.set(ref, id)
+  told()
 }
 
 /** Where the image lives: its address, or its id's page while no address is known. */

@@ -51,20 +51,24 @@ class Addresses:
     """The addresses of the images there are. ``ids`` is every image's id, published or
     not, oldest first: an image's short id is the first eight hex digits of its id, or as
     many more (in fours) as it takes for no older image to start the same way, so an
-    address already given out never comes to mean a newer image."""
+    address already given out never comes to mean a newer image while the older one is
+    there. (Once it is deleted its address is nobody's, and the newer image's becomes the
+    eight; what led to the deleted one then leads here.)"""
 
     def __init__(self, ids: Sequence[str]) -> None:
         self._order = list(ids)
         self._hex = {image_id: _hex(image_id) for image_id in self._order}
         self._short: dict[str, str] = {}
-        older: list[str] = []
+        # How every older id starts, at each length a short id can have: one look-up per
+        # length, so reading the addresses grows with the gallery and not with its square.
+        taken: set[str] = set()
         for image_id in self._order:
             digits = self._hex[image_id]
             length = SHORT
-            while length < len(digits) and any(o.startswith(digits[:length]) for o in older):
+            while length < len(digits) and digits[:length] in taken:
                 length += SHORT_STEP
             self._short[image_id] = digits[:length]
-            older.append(digits)
+            taken.update(digits[:n] for n in range(SHORT, len(digits) + 1, SHORT_STEP))
 
     @classmethod
     def load(cls, db: Database) -> Addresses:

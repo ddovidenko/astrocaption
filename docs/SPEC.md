@@ -456,7 +456,8 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   is stored, and the rule lives in `backend/app/addresses.py` alone: the API hands each
   photo's address to the app as `path` (§ 8), which links to it and never builds one.
   Exactly one address answers 200. Any other address of a photo a visitor may see (its id,
-  an older title's words, other words, another case) is a 301 to the current one, as a path,
+  an older title's words, other words, another case, any of these or the current one with a
+  slash after it) is a 301 to the current one, as a path,
   with the query string kept and `Cache-Control: public, no-cache` (a rename there and back
   must not leave a browser two moves pointing at each other). A photo a visitor may not see
   is the plain shell with 404 whatever the address, never a move, which would say it is

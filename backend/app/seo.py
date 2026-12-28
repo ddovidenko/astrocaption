@@ -455,7 +455,9 @@ def gallery_head_for(
     )
 
 
-def image_head_for(settings: Settings, db: Database, base: str, ref: str) -> Head | Moved | None:
+def image_head_for(
+    settings: Settings, db: Database, base: str, ref: str, *, slash: bool = False
+) -> Head | Moved | None:
     """An image page's head; where it lives when ``ref`` (the last part of the address asked
     for) names a visible image by anything but its current address (#449: its id, an older
     title's words); or None when a visitor may not see the image (the gallery is off, or
@@ -469,7 +471,9 @@ def image_head_for(settings: Settings, db: Database, base: str, ref: str) -> Hea
     if rec is None:
         return None
     path = addresses.path(rec.id, rec.title)
-    if path != f"/gallery/{ref}":
+    # With ``slash`` the address asked for ended in one: another address, even after the
+    # current words, so it moves like the rest and only one answers 200.
+    if slash or path != f"/gallery/{ref}":
         return Moved(path)
     try:
         # The labels the published picture carries (#391). Where that is not on record (an

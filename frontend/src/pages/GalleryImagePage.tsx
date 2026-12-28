@@ -21,7 +21,7 @@ import { useSwipes, type Side } from '../gallery/swipe'
 import { useIdle } from '../gallery/useIdle'
 import { ViewerBoundary } from '../gallery/ViewerBoundary'
 import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
-import { pathFor, remember, takePrimed } from '../gallery/addresses'
+import { alias, pathFor, remember, takePrimed } from '../gallery/addresses'
 import { usePageTitle } from '../usePageTitle'
 import { readListQuery, toPageQuery, viewerSearch } from './listQuery'
 
@@ -275,6 +275,10 @@ export default function GalleryImagePage({
       .then((got) => {
         if (!cancelled) {
           stepping.current = null // landed
+          // Asked for by an address's last part, not an id: the route's own question about
+          // it was lost and this one got through (#449). Told whose it is, the route hands
+          // this viewer the id, and the arrows and the address follow.
+          if (got.id !== id) alias(id, got.id)
           remember(got.id, got.path)
           landed(got)
           setError(null)

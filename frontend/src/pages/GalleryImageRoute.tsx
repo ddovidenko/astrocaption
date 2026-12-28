@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { alias, idFor, knownPath, prime, remember, snapshot, subscribe } from '../gallery/addresses'
 import GalleryImagePage from './GalleryImagePage'
 
@@ -38,9 +38,12 @@ export default function GalleryImageRoute({ siteTitle, owner = false }: { siteTi
         remember(got.id, got.path)
         setAsked({ ref, id: got.id })
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         // Unknown, unpublished, or the request failed: the viewer asks in its own right and
-        // says which.
+        // says which. A 404 is its to say; anything else is worth a line here too.
+        if (!(err instanceof ApiError && err.status === 404)) {
+          console.warn('gallery viewer: could not find whose address this is', err)
+        }
         if (!cancelled) setAsked({ ref, id: null })
       })
     return () => {

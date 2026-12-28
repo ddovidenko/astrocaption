@@ -693,6 +693,43 @@ describe('GalleryImagePage', () => {
       expect(vi.mocked(api.galleryNeighbours).mock.calls.map(([id]) => id).filter((id) => !['a', 'b'].includes(id))).toEqual([])
     })
 
+    // #449: the route's question about an older address is lost (a dropped connection) and
+    // the viewer's own gets through. The picture must not be left half-working under words
+    // that are not its id: no arrows, the old address in the bar, nothing said.
+    it('finds its feet when only its own request for an older address gets through', async () => {
+      const at = (id: string) => `/gallery/picture-${id}-0000000${id}`
+      const asked: string[] = []
+      vi.mocked(api.galleryImage).mockImplementation((ref) => {
+        asked.push(ref)
+        if (asked.length === 1) return Promise.reject(new TypeError('Failed to fetch'))
+        const id = ref === 'older-words-0000000b' ? 'b' : ref
+        return Promise.resolve({ ...item, id, path: at(id), title: `Picture ${id}` })
+      })
+      vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+        id === 'b'
+          ? Promise.resolve({ previous: null, next: 'a', previous_path: null, next_path: at('a'), position: 1, total: 2 })
+          : id === 'a'
+            ? Promise.resolve(ALONE)
+            : Promise.reject(new ApiError(404, 'Image not found.')),
+      )
+      const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      render(
+        <MemoryRouter initialEntries={['/gallery/older-words-0000000b?q=orion']}>
+          <Where />
+          <Routes>
+            <Route path="/gallery/:ref" element={<GalleryImageRoute siteTitle="Sky" />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      await screen.findByRole('heading', { name: 'Picture b' })
+      await waitFor(() => expect(where()).toBe(`${at('b')}?q=orion`))
+      const next = await screen.findByRole('link', { name: 'Next image' })
+      expect(next.getAttribute('href')).toBe(`${at('a')}?q=orion`)
+      // The lost question is on the console, not swallowed.
+      expect(quiet).toHaveBeenCalled()
+      quiet.mockRestore()
+    })
+
     it('shows no arrow where the list ends', async () => {
       gallery(MIDDLE)
       renderAt('/gallery/a')

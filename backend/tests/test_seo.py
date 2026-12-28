@@ -471,7 +471,8 @@ def test_misses_are_the_plain_shell_with_404(
             assert resp.status_code == 404, path
             assert resp.text == plain, path
         # Not image pages: the shell, 200, no tags (the SPA shows its own route).
-        for path in ("/gallery/", f"/gallery/{published['id']}/", f"/gallery/{published['id']}/x"):
+        # (A photo's address with a slash after it is not one of them: it moves, #449.)
+        for path in ("/gallery/", f"/gallery/{published['id']}/x"):
             assert_plain_shell(client.get(path), 200)
         # The gallery's card image skips the row without files and says so, as the list does;
         # the count is the gallery's row count (a hand-emptied render dir is the owner's to fix).
@@ -834,6 +835,11 @@ def test_a_photo_page_lives_at_its_address_and_every_other_form_moves_there(
         assert moved.headers["location"] == f"{path}?q=m+42&entry=messier%3AM+42"
         # Followed, it is the page.
         assert client.get(f"/gallery/{x}").status_code == 200
+        # A slash after it is another address: the current one included, it moves, query kept.
+        for old in (f"{path}/", f"/gallery/{x}/", f"/gallery/other-{x[:8]}/"):
+            moved = client.get(old, params={"q": "m42"}, follow_redirects=False)
+            assert (moved.status_code, moved.headers["location"]) == (301, f"{path}?q=m42"), old
+            assert client.head(old, follow_redirects=False).status_code == 301, old
 
         # A rename moves the address; the one from before the rename moves there too.
         rename(client, x, "Orion Nebula")
@@ -866,6 +872,9 @@ def test_a_photo_a_visitor_may_not_see_has_no_address_at_all(
             f"/gallery/other-{x[:8]}",
             "/gallery/orion-field-00000000",
             "/gallery/orion-field",
+            f"/gallery/{x}/",
+            f"/gallery/orion-field-{x[:8]}/",
+            "/gallery/orion-field-00000000/",
         ):
             resp = client.get(path, follow_redirects=False)
             assert_plain_shell(resp, 404)
