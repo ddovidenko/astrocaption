@@ -135,6 +135,8 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
   }
   return (
     <>
+      {/* The owner's words about the site (#448): plain text, above the gallery's own controls. */}
+      {health.site_description && <p className="site-description">{health.site_description}</p>}
       <ListFilters query={filter} onChange={changeQuery} label="Search the gallery" />
       {body()}
       <ShowMore next={next} busy={more.busy} error={more.error} onMore={() => void showMore()} query={filter} />

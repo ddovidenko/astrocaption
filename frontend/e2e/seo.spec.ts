@@ -141,3 +141,42 @@ test('a signed-out page asks the API for nothing robots.txt refuses', async ({ p
     await page.request.put(`/api/images/${id}/published`, { data: { published: false } })
   }
 })
+
+// #448: the owner's words about the site reach a search result (the served page's description)
+// and a visitor (a paragraph above the gallery), and the longest unbroken one fits a phone.
+test('the site description is in the served gallery page and above the gallery', async ({ page, browser }) => {
+  await ensureSetUpAndSignedIn(page)
+  const origin = new URL(page.url()).origin
+  const words = `Deep sky "photos" & <more> ${'w'.repeat(273)}`
+  expect(words.length).toBe(300)
+  try {
+    const saved = await page.request.put('/api/config', { data: { site_description: words } })
+    expect(saved.status()).toBe(200)
+    const html = await (await page.request.get('/gallery')).text()
+    const escaped = words.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    expect(html).toContain(`<meta name="description" content="${escaped}" />`)
+    expect(html).toContain(`<p>${escaped}</p>`)
+
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      const visitor = await browser.newContext({ viewport })
+      try {
+        const reader = await visitor.newPage()
+        await reader.goto(`${origin}/gallery`)
+        const paragraph = reader.locator('p.site-description')
+        await expect(paragraph).toHaveText(words)
+        const search = reader.getByRole('searchbox', { name: 'Search the gallery' })
+        expect((await paragraph.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y)
+        // Nothing scrolls sideways, however long the word.
+        expect(await reader.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+      } finally {
+        await visitor.close()
+      }
+    }
+  } finally {
+    await page.request.put('/api/config', { data: { site_description: '' } })
+  }
+  expect((await (await page.request.get('/api/health')).json()).site_description).toBe('')
+})

@@ -413,14 +413,14 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         </div>
         {/* The owner's words about the site (#448). Stored as one line, so the box wraps and a
             line break is only a space; the count is of what is in the box. */}
-        <div className="field">
+        <div className="field below-row">
           <label className="field-label" htmlFor={siteDescriptionId}>
             Site description
           </label>
           <textarea
             id={siteDescriptionId}
             aria-describedby={`${siteDescriptionId}-note`}
-            rows={3}
+            rows={4}
             maxLength={MAX_SITE_DESCRIPTION}
             value={siteDescription}
             onChange={(e) => edit(setSiteDescription, e.target.value)}

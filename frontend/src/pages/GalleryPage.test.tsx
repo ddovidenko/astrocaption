@@ -23,6 +23,49 @@ afterEach(() => {
 const health = (over: Partial<HealthOut> = {}) => healthFixture({ authenticated: false, ...over })
 
 describe('GalleryPage', () => {
+  // #448: the owner's words about the site, above the gallery's own search box.
+  describe('the site description', () => {
+    const words = 'Deep sky <b>from</b> Texas & beyond'
+    const mount = (h: HealthOut, url = '/gallery') =>
+      render(
+        <MemoryRouter initialEntries={[url]}>
+          <GalleryPage health={h} />
+        </MemoryRouter>,
+      )
+
+    it('is one paragraph of plain text before the search box, with photos, without, and with a filter on', async () => {
+      for (const [items, url] of [
+        [[item], '/gallery'],
+        [[], '/gallery'],
+        [[], '/gallery?q=m42'],
+      ] as const) {
+        vi.mocked(api.gallery).mockResolvedValue({ items: [...items], next: null })
+        const { container, unmount } = mount(health({ site_description: words }), url)
+        await waitFor(() => expect(container.querySelector('.gallery, .gallery-empty')).not.toBeNull())
+        const paragraph = container.querySelector('p.site-description')!
+        expect(paragraph.textContent).toBe(words)
+        expect(paragraph.querySelector('b')).toBeNull() // drawn as typed, never as markup
+        const search = screen.getByRole('searchbox', { name: 'Search the gallery' })
+        expect(paragraph.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        unmount()
+      }
+    })
+
+    it('is not there when the owner wrote none, nor while the gallery is off', async () => {
+      vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
+      const { container, unmount } = mount(health())
+      await screen.findByRole('link', { name: /Orion/ })
+      expect(container.querySelector('.site-description')).toBeNull()
+      unmount()
+      for (const authenticated of [false, true]) {
+        const off = mount(health({ site_description: words, public_gallery_enabled: false, authenticated }))
+        expect(off.container.querySelector('.site-description')).toBeNull()
+        expect(off.container.textContent).not.toContain('Deep sky')
+        off.unmount()
+      }
+    })
+  })
+
   it('lists published images as links to the full view', async () => {
     vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
     render(
