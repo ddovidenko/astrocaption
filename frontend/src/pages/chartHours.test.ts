@@ -61,18 +61,31 @@ describe('hourLabels (#457)', () => {
     expect(clock(hourLabels(first, last, WIDE_LABEL))).toEqual(['12:00', '16:00', '20:00', '00:00', '04:00', '08:00', '12:00', '16:00'])
   })
 
+  /** The whole clock hours that come twice between two instants: the night the clock goes back. */
+  const repeated = (first: number, last: number) => {
+    const seen = new Map<string, number>()
+    const twice = new Set<string>()
+    for (let ms = Math.ceil(first / 900_000) * 900_000; ms <= last; ms += 900_000) {
+      const label = new Date(ms).toTimeString().slice(0, 5)
+      if (!label.endsWith(':00')) continue
+      if (seen.has(label) && ms - seen.get(label)! < 2 * HOUR) twice.add(label)
+      seen.set(label, ms)
+    }
+    return [...twice]
+  }
+
   it.each([
-    // The clock's repeated hour is a multiple of the step on each of these nights.
-    ['Europe/Zurich', '2026-10-24T17:00:00Z', '2026-10-25T04:20:00Z'],
-    ['Europe/Helsinki', '2026-10-24T15:30:00Z', '2026-10-25T04:30:00Z'],
-    ['Europe/Athens', '2026-10-24T16:00:00Z', '2026-10-25T04:40:00Z'],
-    ['Atlantic/Azores', '2026-10-24T19:00:00Z', '2026-10-25T07:30:00Z'],
-    ['America/Havana', '2026-10-31T22:30:00Z', '2026-11-01T11:30:00Z'],
-    ['America/New_York', '2026-10-31T21:30:00Z', '2026-11-01T11:00:00Z'],
-    ['Australia/Lord_Howe', '2026-04-04T07:00:00Z', '2026-04-04T19:30:00Z'],
-  ])('writes an hour the clock repeats once, on the night the clocks go back: %s', (tz, from, to) => {
+    // An hour comes twice on each of these nights, and it is a multiple of the step that is chosen.
+    ['Europe/Zurich', '2026-10-24T17:00:00Z', '2026-10-25T04:20:00Z', '02:00'],
+    ['Europe/Helsinki', '2026-10-24T15:30:00Z', '2026-10-25T04:30:00Z', '03:00'],
+    ['Europe/Athens', '2026-10-24T16:00:00Z', '2026-10-25T04:40:00Z', '03:00'],
+    ['Atlantic/Azores', '2026-10-24T19:00:00Z', '2026-10-25T07:30:00Z', '00:00'],
+    // 2025: the zone's rules for later years have changed between releases of the time-zone data.
+    ['America/Havana', '2025-11-01T22:30:00Z', '2025-11-02T11:30:00Z', '00:00'],
+  ])('writes an hour the clock repeats once, on the night the clocks go back: %s', (tz, from, to, hour) => {
     process.env.TZ = tz
     const [first, last] = [at(from), at(to)]
+    expect(repeated(first, last), `${tz} has no repeated hour on this night: the row tests nothing`).toEqual([hour])
     for (const width of [WIDE_LABEL, NARROW_LABEL]) {
       const labels = hourLabels(first, last, width)
       const xs = labels.map((ms) => x(ms, first, last))
@@ -81,6 +94,30 @@ describe('hourLabels (#457)', () => {
       expect(new Set(clock(labels)).size, where).toBe(labels.length)
       expect(labels.length, where).toBeGreaterThanOrEqual(3)
     }
+  })
+
+  it.each([
+    // The repeated hour is 01:00, a multiple of neither step; and a half hour repeats, no whole one.
+    ['America/New_York', '2026-10-31T21:30:00Z', '2026-11-01T11:00:00Z'],
+    ['Australia/Lord_Howe', '2026-04-04T07:00:00Z', '2026-04-04T19:30:00Z'],
+  ])('keeps its labels apart on a fall-back night whose repeated time is not labelled: %s', (tz, from, to) => {
+    process.env.TZ = tz
+    const [first, last] = [at(from), at(to)]
+    for (const width of [WIDE_LABEL, NARROW_LABEL]) {
+      const labels = hourLabels(first, last, width)
+      const xs = labels.map((ms) => x(ms, first, last))
+      expect(xs.every((c, i) => i === 0 || c - xs[i - 1]! >= width), `${tz}, label ${width}: ${clock(labels).join(' ')}`).toBe(true)
+      expect(new Set(clock(labels)).size).toBe(labels.length)
+    }
+  })
+
+  it('keeps a label that still has room the night the clock goes forward', () => {
+    // Miami, 7 to 8 March 2026: 02:00 does not exist, so midnight and 03:00 are two hours
+    // apart, not three. On a phone that is 94 units for an 80-unit label: nearer than the
+    // step allows, and not over its neighbour. (06:00 is too near the chart's end.)
+    process.env.TZ = 'America/New_York'
+    const [first, last] = [at('2026-03-07T22:35:00Z'), at('2026-03-08T10:14:00Z')]
+    expect(clock(hourLabels(first, last, NARROW_LABEL))).toEqual(['18:00', '21:00', '00:00', '03:00'])
   })
 
   it('labels whole hours where the clock is 45 minutes off the hour from UTC', () => {

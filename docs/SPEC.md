@@ -714,7 +714,8 @@ photographed and which are still missing.
   a dashed line with its value written on it, the window that qualifies as a band, whole hours
   along the bottom on the browser's clock (every hour that is a multiple of the smallest step
   of 1, 2, 3, 4, 6 or 12 h at which the labels stand clear of each other in the type the
-  window gives the chart, less any whose label would run off the picture; #457), and a line
+  window gives the chart, less any whose label would run off the picture or over the one
+  before it, an hour the clock has twice written once; #457), and a line
   at now with a dot at the entry's altitude, the one the line below prints, while it is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
   window and path lines, or why there is none: `Does not qualify tonight: it stays below
   30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… the rest

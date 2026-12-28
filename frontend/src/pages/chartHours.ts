@@ -32,9 +32,12 @@ export function hourLabels(first: number, last: number, labelWidth: number): num
     const centre = PICTURE.left + (ms - first) * perMs
     if (centre - labelWidth / 2 < 0 || centre + labelWidth / 2 > PICTURE.width) continue
     // An hour the clock has twice (the night it goes back) is a multiple of the step at both
-    // instants, an hour apart whatever the step: the second would be written over the first.
+    // instants, an hour apart whatever the step: it is written once, at the first. Nor is
+    // any label written over the one before it; one that only stands a little nearer than
+    // the step allows (an hour is missing between them the night the clock goes forward) stays.
     const before = labels.at(-1)
-    if (before !== undefined && (ms - before) * perMs < labelWidth * APART) continue
+    if (before !== undefined && (new Date(before).getHours() === at.getHours() && ms - before < 2 * HOUR)) continue
+    if (before !== undefined && (ms - before) * perMs < labelWidth) continue
     labels.push(ms)
   }
   return labels
