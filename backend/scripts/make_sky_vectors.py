@@ -15,7 +15,9 @@ astropy's built-in ephemeris), how much of it is lit (worked out here from astro
 geocentric Sun and Moon: astropy has no function for it), how far it is from a few objects as
 seen from the site, and the stretches of a day it is up at the mid-latitude sites. "Up" is the
 Moon's centre at or above -0.8 degrees, the almanac's allowance for refraction and the Moon's
-half-width: its rise and set are printed on the page. sky.ts uses the Astronomical Almanac's
+half-width: its rise and set are printed on the page. The new and full Moons either side of
+each instant are here as well (where the Moon's ecliptic longitude passes the Sun's, and is
+opposite it), for the days the page counts to them: sky.ts must find each within two hours. sky.ts uses the Astronomical Almanac's
 low-precision series and must agree within 0.4 degrees, 0.005 of the lit fraction and three
 minutes of a rise or set. No high-latitude site has rise and set rows: the Moon's path there
 is too shallow for a time tolerance to mean anything.
@@ -34,6 +36,7 @@ import numpy as np  # type: ignore[import-not-found]
 from astropy.coordinates import (  # type: ignore[import-not-found]
     AltAz,
     EarthLocation,
+    GeocentricTrueEcliptic,
     SkyCoord,
     get_body,
     get_sun,
@@ -239,6 +242,54 @@ def moon_crossing(site: str, at: str) -> dict[str, object]:
     }
 
 
+def elongation(times: Time) -> np.ndarray:
+    """How far east of the Sun the Moon is along the ecliptic, 0 to 360 degrees, geocentric:
+    0 at new, 180 at full, under 180 while it waxes."""
+    ecliptic = GeocentricTrueEcliptic(equinox=times)
+    moon = get_body("moon", times).transform_to(ecliptic).lon.deg
+    sun = get_sun(times).transform_to(ecliptic).lon.deg
+    return (moon - sun) % 360.0
+
+
+def moon_phase_row(at: str) -> dict[str, object]:
+    """The new and full Moons either side of ``at``, each to the minute: where the elongation
+    passes 0 and 180 on a ten-minute grid of 31 days each way, then by a straight line."""
+    now = Time(at)
+    step_s = 600
+    span_s = 31 * DAY_S
+    times = now + TimeDelta(np.arange(-span_s, span_s + step_s, step_s), format="sec")
+    east = elongation(times)
+    middle = span_s // step_s
+
+    def crossings(target: float) -> list[Time]:
+        # Measured from the target, folded to -180..180: a crossing is a change of sign upward.
+        off = (east - target + 180.0) % 360.0 - 180.0
+        found = []
+        for i in range(len(off) - 1):
+            if off[i] < 0 <= off[i + 1] and off[i + 1] - off[i] < 90:
+                found.append(
+                    times[i] + TimeDelta(step_s * (-off[i]) / (off[i + 1] - off[i]), format="sec")
+                )
+        return found
+
+    def around(target: float) -> tuple[str, str]:
+        found = crossings(target)
+        before = [t for t in found if t <= now]
+        after = [t for t in found if t > now]
+        return iso(before[-1]), iso(after[0])
+
+    last_new, next_new = around(0.0)
+    last_full, next_full = around(180.0)
+    return {
+        "at": at,
+        "waxing": bool(east[middle] < 180.0),
+        "last_new": last_new,
+        "next_new": next_new,
+        "last_full": last_full,
+        "next_full": next_full,
+    }
+
+
 def main() -> None:
     positions = []
     sun = []
@@ -284,6 +335,7 @@ def main() -> None:
                 crossings.extend(crossing(site, name, *found) for name in OBJECTS)
     moon = [moon_row(site, at) for site in SITES for at in MOON_INSTANTS]
     moon_crossings = [moon_crossing(site, at) for site in MOON_CROSSING_SITES for at in INSTANTS]
+    moon_phases = [moon_phase_row(at) for at in MOON_INSTANTS]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(
         json.dumps(
@@ -296,6 +348,7 @@ def main() -> None:
                 "crossings": crossings,
                 "moon": moon,
                 "moon_crossings": moon_crossings,
+                "moon_phases": moon_phases,
             },
             indent=1,
         )
@@ -303,7 +356,8 @@ def main() -> None:
     )
     print(
         f"wrote {OUT}: {len(positions)} positions, {len(sun)} sun, {len(nights)} nights, "
-        f"{len(crossings)} crossings, {len(moon)} moon, {len(moon_crossings)} moon crossings"
+        f"{len(crossings)} crossings, {len(moon)} moon, {len(moon_crossings)} moon crossings, "
+        f"{len(moon_phases)} moon phases"
     )
 
 

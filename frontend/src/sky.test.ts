@@ -7,6 +7,7 @@ import {
   longestWindow,
   moonHorizontal,
   moonLit,
+  moonPhases,
   moonSeparation,
   moonUp,
   MOON_HORIZON,
@@ -35,6 +36,7 @@ describe('positions against astropy (tests/fixtures/sky/vectors.json)', () => {
     expect(vectors.sun).toHaveLength(20)
     expect(vectors.moon).toHaveLength(60)
     expect(vectors.moon_crossings).toHaveLength(16)
+    expect(vectors.moon_phases).toHaveLength(12)
     expect(vectors.moon.every((v) => v.lit >= 0 && v.lit <= 1 && v.separations.length === 3)).toBe(true)
   })
 
@@ -164,6 +166,71 @@ describe('when the Moon is up (#458)', () => {
     expect(stretch!.start).toEqual(from) // up as the span begins
     expect(Math.abs(moonHorizontal(zurich, stretch!.end).altitude - MOON_HORIZON)).toBeLessThan(0.01)
     expect(moonHorizontal(zurich, new Date(stretch!.end.getTime() + 60_000)).altitude).toBeLessThan(MOON_HORIZON)
+  })
+})
+
+describe('the new and full Moons either side of an instant (#458)', () => {
+  // The series finds them within about 25 minutes over many years; at two hours a cruder
+  // one would pass.
+  const CLOSE = 45 * 60_000
+
+  it.each(vectors.moon_phases)('around $at', (v) => {
+    const got = moonPhases(new Date(v.at))
+    expect(got.waxing).toBe(v.waxing)
+    expect(Math.abs(got.lastNew.getTime() - Date.parse(v.last_new))).toBeLessThan(CLOSE)
+    expect(Math.abs(got.nextNew.getTime() - Date.parse(v.next_new))).toBeLessThan(CLOSE)
+    expect(Math.abs(got.lastFull.getTime() - Date.parse(v.last_full))).toBeLessThan(CLOSE)
+    expect(Math.abs(got.nextFull.getTime() - Date.parse(v.next_full))).toBeLessThan(CLOSE)
+  })
+
+  it('the last is before the instant and the next after it, a lunation apart', () => {
+    const at = new Date('2026-12-27T21:00:00Z')
+    const got = moonPhases(at)
+    for (const [last, next] of [
+      [got.lastNew, got.nextNew],
+      [got.lastFull, got.nextFull],
+    ] as const) {
+      expect(last.getTime()).toBeLessThanOrEqual(at.getTime())
+      expect(next.getTime()).toBeGreaterThan(at.getTime())
+      const days = (next.getTime() - last.getTime()) / 86_400_000
+      expect(days).toBeGreaterThan(29.2)
+      expect(days).toBeLessThan(29.9)
+    }
+  })
+
+  it('on a new or a full Moon, and seconds either side of it, the last is still before and the next after', () => {
+    const { nextNew, nextFull } = moonPhases(new Date('2026-12-27T21:00:00Z'))
+    for (const event of [nextNew, nextFull]) {
+      for (const offset of [-120_000, -1000, 0, 1000, 120_000]) {
+        const at = new Date(event.getTime() + offset)
+        const got = moonPhases(at)
+        for (const last of [got.lastNew, got.lastFull]) expect(last.getTime()).toBeLessThanOrEqual(at.getTime())
+        for (const next of [got.nextNew, got.nextFull]) expect(next.getTime()).toBeGreaterThan(at.getTime())
+      }
+    }
+  })
+
+  it('just after a new Moon the next is a whole lunation off, and is still found', () => {
+    const { nextNew } = moonPhases(new Date('2026-12-27T21:00:00Z'))
+    const after = moonPhases(new Date(nextNew.getTime() + 5 * 60_000))
+    const days = (after.nextNew.getTime() - nextNew.getTime()) / 86_400_000
+    expect(days).toBeGreaterThan(29.2)
+    expect(days).toBeLessThan(29.9)
+    const before = moonPhases(new Date(nextNew.getTime() - 5 * 60_000))
+    expect((nextNew.getTime() - before.lastNew.getTime()) / 86_400_000).toBeGreaterThan(29.2)
+  })
+
+  it('waxes from new to full and wanes from full to new', () => {
+    const { nextNew, nextFull } = moonPhases(new Date('2026-12-27T21:00:00Z')) // waning: new comes first
+    expect(nextNew.getTime()).toBeLessThan(nextFull.getTime())
+    expect(moonPhases(new Date(nextNew.getTime() + 86_400_000)).waxing).toBe(true)
+    expect(moonPhases(new Date(nextFull.getTime() + 86_400_000)).waxing).toBe(false)
+  })
+
+  it('an instant that is not a number gives no dates, at once', () => {
+    const got = moonPhases(new Date(Number.NaN))
+    expect(got.nextNew.getTime()).toBeNaN()
+    expect(got.lastFull.getTime()).toBeNaN()
   })
 })
 

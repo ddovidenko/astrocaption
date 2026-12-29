@@ -1,8 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SkyWindow } from '../sky'
+import type { MoonPhases, SkyWindow } from '../sky'
 import type { MoonNight } from './moonTonight'
 import type { SiteClock } from './siteClock'
-import { clockTime, MONTH_LETTERS, monthsLabel, moonDetailLine, moonLine, neverLine, nowLine, pathLine, reasonLine, timeOn, windowLine } from './skyFormat'
+import {
+  clockTime,
+  MONTH_LETTERS,
+  monthsLabel,
+  moonAhead,
+  moonDetailLine,
+  moonLine,
+  moonPhaseWord,
+  moonSince,
+  neverLine,
+  nowLine,
+  pathLine,
+  reasonLine,
+  timeOn,
+  windowLine,
+} from './skyFormat'
 
 const w: SkyWindow = { start: new Date('2026-12-27T19:10:00Z'), end: new Date('2026-12-28T03:20:00Z'), peak: 47, path: ['ESE', 'S', 'WSW'] }
 const utc = { locale: 'en-GB', timeZone: 'UTC' }
@@ -180,7 +195,7 @@ describe('the Moon\'s lines (#458)', () => {
   const rest = { start: at('2026-12-27T21:00:00Z'), end: at('2026-12-28T05:00:00Z') }
   const mine: SiteClock = { zone: undefined, label: null, note: null }
   const windhoek: SiteClock = { zone: 'Africa/Windhoek', label: 'CAT', note: "Times are the site's (CAT), 8 hours ahead of yours." }
-  const night = (up: { start: Date; end: Date }[], lit = 0.8006, underWay = false): MoonNight => ({ lit, rest, underWay, up })
+  const night = (up: { start: Date; end: Date }[], lit = 0.8006, underWay = false): MoonNight => ({ lit, at: rest.start, rest, underWay, up })
   const SETS = at('2026-12-28T01:40:00Z')
   const RISES = at('2026-12-27T23:20:00Z')
   const sets = night([{ start: rest.start, end: SETS }])
@@ -228,8 +243,73 @@ describe('the Moon\'s lines (#458)', () => {
   })
 
   it('with no dark stretch, the lines are what can still be said', () => {
-    const none: MoonNight = { lit: 0.8006, rest: null, underWay: false, up: [] }
+    const none: MoonNight = { lit: 0.8006, at: rest.start, rest: null, underWay: false, up: [] }
     expect(moonLine(none, mine)).toBe('Moon 80% lit')
     expect(moonDetailLine(none, 34, mine)).toBe('Moon 80% lit · 34° away')
+  })
+})
+
+describe('the Moon\'s phase in words (#458)', () => {
+  const at = (iso: string) => new Date(iso)
+  const NOW = at('2026-12-27T21:00:00Z')
+  /** That evening: full was on the 24th at 01:28, new comes on 7 January at 20:24. */
+  const waning: MoonPhases = {
+    waxing: false,
+    lastNew: at('2026-12-09T00:52:00Z'),
+    nextNew: at('2027-01-07T20:24:00Z'),
+    lastFull: at('2026-12-24T01:28:00Z'),
+    nextFull: at('2027-01-22T12:17:00Z'),
+  }
+  const mine: SiteClock = { zone: undefined, label: null, note: null }
+  const rest = { start: NOW, end: at('2026-12-28T05:00:00Z') }
+  const night: MoonNight = { lit: 0.78, at: NOW, rest, underWay: true, up: [rest] }
+
+  it('says waxing or waning, or new or full within half a day of one', () => {
+    expect(moonPhaseWord(waning, NOW)).toBe('waning')
+    expect(moonPhaseWord({ ...waning, waxing: true }, NOW)).toBe('waxing')
+    expect(moonPhaseWord(waning, at('2026-12-24T10:00:00Z'))).toBe('full') // 8.5 h after
+    expect(moonPhaseWord(waning, at('2027-01-07T10:00:00Z'))).toBe('new') // 10.4 h before
+    expect(moonPhaseWord(waning, at('2026-12-24T14:00:00Z'))).toBe('waning') // 12.5 h after
+  })
+
+  it('the page line carries the word after the percentage', () => {
+    expect(moonLine(night, mine, 'waning')).toBe('Moon 78% lit, waning · up until dawn')
+    expect(moonLine(night, mine)).toBe('Moon 78% lit · up until dawn')
+    expect(moonLine({ ...night, rest: null, underWay: false, up: [] }, mine, 'waning')).toBe('Moon 78% lit, waning')
+  })
+
+  it('counts whole days to the next new and the next full, the nearer first', () => {
+    expect(moonAhead(waning, NOW)).toBe('new in 11 days · full in 26 days')
+    const waxing = { ...waning, waxing: true, nextFull: at('2026-12-31T21:00:00Z'), nextNew: at('2027-01-15T21:00:00Z') }
+    expect(moonAhead(waxing, NOW)).toBe('full in 4 days · new in 19 days')
+  })
+
+  it('one day is a day, and under half a day is today', () => {
+    const soon = { ...waning, nextNew: at('2026-12-28T20:00:00Z'), nextFull: at('2026-12-28T06:00:00Z') }
+    expect(moonAhead(soon, NOW)).toBe('full today · new in 1 day')
+  })
+
+  it('and how long since the last of each, the more recent first', () => {
+    expect(moonSince(waning, NOW)).toBe('Full 4 days ago · New 19 days ago')
+    const fresh = { ...waning, lastNew: at('2026-12-27T15:00:00Z'), lastFull: at('2026-12-26T20:00:00Z') }
+    expect(moonSince(fresh, NOW)).toBe('New today · Full 1 day ago')
+  })
+
+  it('a passing that is still to come as the page is read is today\'s, not a day ago', () => {
+    // Read at eight in the morning, described for the night 16 hours on: the Moon is full
+    // three hours from now, which is 13 hours before that night's middle.
+    const read = at('2027-07-18T13:00:00Z')
+    const tonight = at('2027-07-19T05:00:00Z')
+    const morning = { ...waning, lastFull: at('2027-07-18T15:48:00Z'), lastNew: at('2027-07-04T03:00:00Z') }
+    expect(moonSince(morning, tonight)).toBe('Full 1 day ago · New 15 days ago')
+    expect(moonSince(morning, tonight, read)).toBe('Full today · New 15 days ago')
+    // One that has happened by the time of reading is counted as ever.
+    expect(moonSince(morning, tonight, at('2027-07-18T16:00:00Z'))).toBe('Full 1 day ago · New 15 days ago')
+  })
+
+  it('says nothing where the dates are not numbers', () => {
+    const none = { ...waning, nextNew: at('x'), nextFull: at('x'), lastNew: at('x'), lastFull: at('x') }
+    expect(moonAhead(none, NOW)).toBe('')
+    expect(moonSince(none, NOW)).toBe('')
   })
 })

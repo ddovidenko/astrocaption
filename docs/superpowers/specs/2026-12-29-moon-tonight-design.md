@@ -120,6 +120,9 @@ there is none:
   - down and rises before the end: `rises 11:20 PM`
   - up throughout: `up all night`
   - down throughout: `down all night`
+  - (added after the owner's smoke test of PR 2, their choice of mockup B: a small drawn
+    Moon before the words, `waxing` / `waning` after the percentage, the days to the next new
+    and full Moon at the end, and the days since the last of each on a press or a hover)
   - (as built, after review: once the night is under way these two read `up until dawn` and
     `down until dawn`, since the Moon may have risen or set earlier in it; the percentage is
     read in the middle of what is left of the night, and the mark is decided on the whole
