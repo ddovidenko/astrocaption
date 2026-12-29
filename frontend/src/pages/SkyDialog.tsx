@@ -95,8 +95,15 @@ export default function SkyDialog({
   // The chart's name and the one-clock line: the site's times, with its letters when they are
   // not the reader's. Under the chart, a site on another clock gets both, the site's first.
   const summary = verdict.window ? windowLine(verdict.window, now, there, (at) => zoneLabelAt(clock, at)) : reasonLine(verdict.reason, rule)
+  // With no window there is no time to hang the letters on, so a note names them: both sets,
+  // on the night the site's clock changes under the chart.
+  const lettersOf = (n: { start: Date; end: Date }) => {
+    const first = zoneLabelAt(clock, n.start)
+    const last = zoneLabelAt(clock, n.end)
+    return first === last ? first : `${first}, then ${last}`
+  }
   const clockNote =
-    clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${clock.label}).` : null
+    clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${lettersOf(night)}).` : null
   // In three pieces: on the smallest phone held sideways the stylesheet leaves the last out,
   // so that the dialog still fits without scrolling inside (the peak is on the chart).
   const bothClocks =

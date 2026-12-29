@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CatalogueEntry } from '../api'
 import CatalogueCard, { type EntrySky } from './CatalogueCard'
+import { siteClock } from './siteClock'
 import { clockTime } from './skyFormat'
 import { crab, m2 } from './catalogueTestData'
 
@@ -178,6 +179,24 @@ describe('CatalogueCard', () => {
       const line = container.querySelector('.sky-window')!.textContent!
       const { start, end } = up.tonight!
       expect(line).toBe(`${clockTime(start, { timeZone: 'Africa/Windhoek' })}–${clockTime(end, { timeZone: 'Africa/Windhoek' })} CAT · peak 47°`)
+    })
+
+    it('each time takes the letters in force at that time, on the night the clock changes', () => {
+      // Los Angeles goes back at 09:00 UTC on 1 November 2026; the reader is in Phoenix.
+      const zone = process.env.TZ
+      process.env.TZ = 'America/Phoenix'
+      try {
+        const now = new Date('2026-11-01T02:00:00Z')
+        const tonight = { ...up.tonight!, start: new Date('2026-11-01T05:00:00Z'), end: new Date('2026-11-01T11:00:00Z') }
+        const { container } = show(m2, { ...up, now, tonight, clock: siteClock('America/Los_Angeles', now) })
+        const la = { timeZone: 'America/Los_Angeles' }
+        expect(container.querySelector('.sky-window')!.textContent).toBe(
+          `${clockTime(tonight.start, la)} PDT–${clockTime(tonight.end, la)} PST · peak 47°`,
+        )
+      } finally {
+        if (zone === undefined) delete process.env.TZ
+        else process.env.TZ = zone
+      }
     })
 
     it('outlines the month it is at the site, not here', () => {

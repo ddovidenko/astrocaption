@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogueEntry } from '../api'
 import { skySettings, type SkySettings } from './catalogueSky'
-import { m14, m2, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
+import { m14, m2, omegaCen, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
 import { nightCurve, tonight, verdictTonight } from '../sky'
 import { hourLabels, WIDE_LABEL } from './chartHours'
 import SkyDialog, { SKY_DIALOG_TICK_MS } from './SkyDialog'
@@ -256,6 +256,32 @@ describe('SkyDialog (#444)', () => {
       expect(document.querySelector('.sky-window')).toBeNull()
       expect(document.querySelector('.sky-reason')).toBeTruthy()
       expect(document.querySelector('.sky-clock-note')!.textContent).toBe("The chart's hours are the site's (CAT).")
+    })
+
+    describe('on the night the site\'s clock changes', () => {
+      // Los Angeles goes back at 09:00 UTC on 1 November 2026; the reader is in Phoenix.
+      const la = skySettings(siteConfig(siteAt(34.05, -118.24, 'America/Los_Angeles')))!
+      const EVENING = new Date('2026-11-01T02:00:00Z')
+      const zoneLA = { timeZone: 'America/Los_Angeles' }
+
+      it('the chart is named with each time\'s own letters', () => {
+        process.env.TZ = 'America/Phoenix'
+        const night = tonight(la.site, EVENING)!
+        const w = verdictTonight(orion.ra, orion.dec, la.site, la.rule, night, EVENING).window!
+        expect(w.start.getTime()).toBeLessThan(Date.parse('2026-11-01T09:00:00Z'))
+        expect(w.end.getTime()).toBeGreaterThan(Date.parse('2026-11-01T09:00:00Z'))
+        open(orion, la, EVENING)
+        expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
+          `Altitude of M 42 tonight. ${clockTime(w.start, zoneLA)} PDT–${clockTime(w.end, zoneLA)} PST · peak ${w.peak}°`,
+        )
+      })
+
+      it('with no window, the note gives both sets of letters', () => {
+        process.env.TZ = 'America/Phoenix'
+        open(omegaCen, la, EVENING)
+        expect(document.querySelector('.sky-window')).toBeNull()
+        expect(document.querySelector('.sky-clock-note')!.textContent).toBe("The chart's hours are the site's (PDT, then PST).")
+      })
     })
 
     it('says so when the site\'s zone is one this browser does not know, and not otherwise', () => {

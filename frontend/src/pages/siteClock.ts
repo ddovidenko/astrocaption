@@ -100,8 +100,8 @@ const lettersAt = (zone: string, at: Date) => zoneShortName(zone, at) || offsetL
  *  another zone of the same offset is on "your" clock, and says nothing. They must read the
  *  same at every hour of the day ahead as well: the times printed are tonight's, hours from
  *  now, and on the night one of the two clocks changes and the other does not, an unlabelled
- *  time would be an hour off the reader's own. On such a night the sentence says that a
- *  clock changes; each time printed takes its own letters (`zoneLabelAt`). */
+ *  time would be an hour off the reader's own. On such a night the sentence says that the
+ *  gap changes (either clock may be the one, or both, hours apart); each time printed takes its own letters (`zoneLabelAt`). */
 export function siteClock(timeZone: string | null, at: Date): SiteClock {
   const zone = usableZone(timeZone)
   if (zone === undefined) return { zone, label: null, note: timeZone ? UNKNOWN_ZONE : null }
@@ -112,7 +112,7 @@ export function siteClock(timeZone: string | null, at: Date): SiteClock {
   if (now === 0 && !changes) return { zone, label: null, note: null }
   const label = lettersAt(zone, at)
   const apart = now === 0 ? '' : `, ${span(Math.abs(now))} ${now > 0 ? 'ahead of' : 'behind'} yours`
-  return { zone, label, note: `Times are the site's (${label})${apart}.${changes ? ' One of the two clocks changes within a day.' : ''}` }
+  return { zone, label, note: `Times are the site's (${label})${apart}.${changes ? ' The gap between the two clocks changes within a day.' : ''}` }
 }
 
 /** What to write after a time printed on this clock: the zone's letters as they are at that

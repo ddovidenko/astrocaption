@@ -90,7 +90,7 @@ describe('a site clock (#451)', () => {
       expect(siteClock('America/Los_Angeles', evening)).toEqual({
         zone: 'America/Los_Angeles',
         label: 'PDT',
-        note: "Times are the site's (PDT). One of the two clocks changes within a day.",
+        note: "Times are the site's (PDT). The gap between the two clocks changes within a day.",
       })
       // Each time is labelled with the letters in force at that time, not at this one.
       const clock = siteClock('America/Los_Angeles', evening)
@@ -105,7 +105,7 @@ describe('a site clock (#451)', () => {
       process.env.TZ = 'America/Los_Angeles'
       expect(siteClock('America/Phoenix', at('2026-11-01T02:00:00Z'))).toMatchObject({
         label: 'MST',
-        note: "Times are the site's (MST). One of the two clocks changes within a day.",
+        note: "Times are the site's (MST). The gap between the two clocks changes within a day.",
       })
     })
 
@@ -113,7 +113,16 @@ describe('a site clock (#451)', () => {
       // Chicago and Namibia: 7 hours until Chicago's clocks go back, 8 after.
       process.env.TZ = 'America/Chicago'
       expect(siteClock('Africa/Windhoek', at('2026-11-01T02:00:00Z')).note).toBe(
-        "Times are the site's (CAT), 7 hours ahead of yours. One of the two clocks changes within a day.",
+        "Times are the site's (CAT), 7 hours ahead of yours. The gap between the two clocks changes within a day.",
+      )
+    })
+
+    it('and when both change, hours apart: the sentence does not say that only one does', () => {
+      // Chicago goes back at 07:00 UTC on 1 November 2026, Los Angeles at 09:00: two hours
+      // apart before and after, three in between.
+      process.env.TZ = 'America/Chicago'
+      expect(siteClock('America/Los_Angeles', at('2026-11-01T02:00:00Z')).note).toBe(
+        "Times are the site's (PDT), 2 hours behind yours. The gap between the two clocks changes within a day.",
       )
     })
 
@@ -124,9 +133,9 @@ describe('a site clock (#451)', () => {
       const before = at('2027-03-14T01:00:00Z')
       expect(offsetMinutes('America/Havana', before)).toBe(offsetMinutes(undefined, before))
       expect(offsetMinutes('America/Havana', at('2027-03-15T01:00:00Z'))).toBe(offsetMinutes(undefined, at('2027-03-15T01:00:00Z')))
-      if (offsetMinutes('America/Havana', at('2027-03-14T06:00:00Z')) !== offsetMinutes(undefined, at('2027-03-14T06:00:00Z'))) {
-        expect(siteClock('America/Havana', before).label).not.toBeNull()
-      }
+      // If this runtime's zone data ever stops saying so, the test must fail, not pass unasked.
+      expect(offsetMinutes('America/Havana', at('2027-03-14T06:00:00Z'))).not.toBe(offsetMinutes(undefined, at('2027-03-14T06:00:00Z')))
+      expect(siteClock('America/Havana', before).label).not.toBeNull()
     })
 
     it('zoneLabelAt has nothing to add to a clock that is the reader\'s', () => {

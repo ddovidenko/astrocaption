@@ -711,15 +711,15 @@ photographed and which are still missing.
   with the same **Try again**.
 - **Whose clock** (#451): a site's times are read on its own time zone's clock where the
   browser knows the zone, else on the browser's. Two clocks are the same when they read the
-  same at the moment the page last read the time and a day on from it, whatever their zones
-  are called (the times printed are tonight's: on the night one clock changes and the other
+  same at the moment the page last read the time and at every hour of the day after it,
+  whatever their zones are called (the times printed are tonight's: on the night one clock changes and the other
   does not, they are two clocks). Where the
   site's is not the browser's: a line under the heading, the picker's when there is one and
   its own for a single site, says `Times are the site's (CAT), 8 hours ahead of
   yours.` (`behind`; `1 hour`; `11 hours 30 minutes`; `15 minutes`); a card's window carries
   the zone's letters as they are at the time printed, `21:10–02:35 CAT · peak 72°` (after
   each time on the night the clock changes between them, `9:00 PM PDT–3:00 AM PST · …`, and
-  the line then ends `One of the two clocks changes within a day.`; the clocks are compared
+  the line then ends `The gap between the two clocks changes within a day.`; the clocks are compared
   at every hour of the day ahead) (its offset, `UTC+2`, where the browser
   has no letters for it in the reader's locale or a few English ones); the altitude chart's
   hours are the site's, and the dialog gives the window on both, the site's first:
@@ -729,7 +729,7 @@ photographed and which are still missing.
   what it was, with no zone on it. A zone the browser does not know: the browser's clock,
   no letters, and `This browser does not know the site's time zone; times are on your
   clock.` in the sentence's place, and again in the altitude chart's dialog; with no window
-  to give on both clocks the dialog says `The chart's hours are the site's (CAT).` (neither
+  to give on both clocks the dialog says `The chart's hours are the site's (CAT).` (`(PDT, then PST)` on the night its clock changes; neither
   on a phone held sideways, where the column has no room and the page has said it). A zone the
   browser knows and will not name gets its offset, worked out (`UTC+5:45`): the letters are
   never left empty.
