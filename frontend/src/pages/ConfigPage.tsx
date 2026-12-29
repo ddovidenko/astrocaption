@@ -256,7 +256,13 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   useEffect(() => {
     if (dirty || !focusInBar.current) return
     const at = document.activeElement
-    if (at && at !== document.body) return // still on a button that stayed, or already elsewhere
+    if (at && at !== document.body) {
+      // Still on a button that stayed, or already elsewhere. Elsewhere, the owner has taken
+      // the focus themselves (a link in the site header, which no handler of the form sees):
+      // it is not fetched back the next time this runs, for a notice coming or going (#475).
+      if (!at.closest('.unsaved-bar')) focusInBar.current = false
+      return
+    }
     focusInBar.current = false
     const back = [lastEdited.current, cameFrom.current].find((el) => el?.isConnected)
     back?.focus()

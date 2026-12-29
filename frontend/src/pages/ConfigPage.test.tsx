@@ -878,6 +878,35 @@ describe('ConfigPage', () => {
       await waitFor(() => expect(document.activeElement).toBe(title))
     })
 
+    it('the focus is not fetched back later, once the owner has taken it out of the form (#475)', async () => {
+      // Save pressed with the keyboard; while it runs the focus goes to a link in the site
+      // header, which is outside the form. That it was once in the bar is then no reason to
+      // move it when "Saved." comes or goes.
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const header = document.body.appendChild(document.createElement('button'))
+      try {
+        const { title } = await mount()
+        let land: (got: ConfigOut) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((resolve) => (land = resolve)))
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        const save = screen.getByRole('button', { name: 'Save changes' })
+        save.focus()
+        fireEvent.click(save)
+        await screen.findByText('Saving…')
+        header.focus()
+        await act(async () => land({ ...config, site_title: 'New sky' }))
+        await screen.findByText('Saved.')
+        expect(document.activeElement).toBe(header)
+        header.blur() // a click on the empty page
+        expect(document.activeElement).toBe(document.body)
+        await act(() => vi.advanceTimersByTimeAsync(3200)) // "Saved." leaves
+        expect(screen.queryByText('Saved.')).toBeNull()
+        expect(document.activeElement).toBe(document.body)
+      } finally {
+        header.remove()
+      }
+    })
+
     it('a refused save keeps the bar, its buttons and the reason; the next edit clears the reason', async () => {
       const { title } = await mount()
       vi.mocked(api.updateConfig).mockRejectedValue(new ApiError(500, 'The settings could not be saved: the disk holding ./data is full.'))
