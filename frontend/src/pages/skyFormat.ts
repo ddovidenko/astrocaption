@@ -1,4 +1,6 @@
 import { compass16, type Horizontal, type NoWindowReason, type Rule, type SkyWindow } from '../sky'
+import { moonEvent, type MoonNight } from './moonTonight'
+import { zoneLabelAt, type SiteClock } from './siteClock'
 
 /** How a catalogue card says what the sky module worked out (#444, SPEC § 5.6). Pure, as
  *  `catalogueFormat` is: the card and, later, the chart print the same words. */
@@ -101,4 +103,38 @@ export function reasonLine(reason: NoWindowReason, rule: Rule): string {
     over: `its time above ${rule.minAltitude}° has passed`,
   }
   return `Does not qualify tonight: ${why[reason]}.`
+}
+
+/** One time on a site's clock (#458): bare where that clock is the reader's, "1:40 AM"; with
+ *  the zone's letters as they are at that time where it is not, "01:40 CAT". */
+export function timeOn(at: Date, clock: SiteClock): string {
+  const letters = zoneLabelAt(clock, at)
+  return `${clockTime(at, { timeZone: clock.zone })}${letters ? ` ${letters}` : ''}`
+}
+
+const moonLitPart = (moon: MoonNight) => `Moon ${Math.round(moon.lit * 100)}% lit`
+
+/** The Catalogues page's line about tonight's Moon: "Moon 78% lit · sets 1:40 AM", or
+ *  "rises …", "up all night", "down all night": the first thing it does in what is left of
+ *  the night. The percentage alone where the sky does not get dark. */
+export function moonLine(moon: MoonNight, clock: SiteClock): string {
+  const event = moonEvent(moon)
+  if (event === null) return moonLitPart(moon)
+  const does = event.kind === 'up' ? 'up all night' : event.kind === 'down' ? 'down all night' : `${event.kind} ${timeOn(event.at, clock)}`
+  return `${moonLitPart(moon)} · ${does}`
+}
+
+/** The altitude chart dialog's line: "Moon 78% lit · 34° away · up until 1:40 AM". A Moon
+ *  that sets is "up until" then here, beside a chart that shows it up. */
+export function moonDetailLine(moon: MoonNight, separation: number, clock: SiteClock): string {
+  const event = moonEvent(moon)
+  const apart = `${moonLitPart(moon)} · ${separation}° away`
+  if (event === null) return apart
+  const does =
+    event.kind === 'up'
+      ? 'up all night'
+      : event.kind === 'down'
+        ? 'down all night'
+        : `${event.kind === 'sets' ? 'up until' : 'rises'} ${timeOn(event.at, clock)}`
+  return `${apart} · ${does}`
 }
