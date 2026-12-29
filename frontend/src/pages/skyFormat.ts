@@ -160,8 +160,11 @@ export function moonAhead(phases: MoonPhases, now: Date): string {
     .join(' · ')
 }
 
-/** "Full 4 days ago · New 19 days ago": the last of each, the more recent first. */
-export function moonSince(phases: MoonPhases, now: Date): string {
+/** "Full 4 days ago · New 19 days ago": the last of each before `at`, the more recent first.
+ *  The page describes the Moon at the middle of tonight, hours after it is read (`read`): a
+ *  passing between the two is behind tonight's Moon and still ahead of the reader, and is
+ *  "today", never "1 day ago". */
+export function moonSince(phases: MoonPhases, now: Date, read: Date = now): string {
   const gone = [
     { name: 'New', at: phases.lastNew },
     { name: 'Full', at: phases.lastFull },
@@ -169,7 +172,7 @@ export function moonSince(phases: MoonPhases, now: Date): string {
   return gone
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .map((p) => {
-      const days = wholeDays(p.at, now)
+      const days = p.at.getTime() >= read.getTime() ? 0 : wholeDays(p.at, now)
       return days === 0 ? `${p.name} today` : `${p.name} ${dayCount(days)} ago`
     })
     .join(' · ')

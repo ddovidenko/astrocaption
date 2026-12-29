@@ -371,7 +371,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                 className="moon-more"
                 aria-expanded={sinceShown}
                 // For a mouse, on hover; not while the same words are on the page.
-                title={sinceShown ? undefined : moonSince(phases, moon.night.at)}
+                title={sinceShown ? undefined : moonSince(phases, moon.night.at, now)}
                 onClick={() => setSinceShown((shown) => !shown)}
               >
                 {/* The drawn Moon and the words it belongs to stay together: on a narrow
@@ -388,7 +388,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               {sinceShown && (
                 <>
                   {' '}
-                  <span className="moon-since">{moonSince(phases, moon.night.at)}</span>
+                  <span className="moon-since">{moonSince(phases, moon.night.at, now)}</span>
                 </>
               )}
             </p>

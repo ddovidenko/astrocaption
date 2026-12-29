@@ -753,7 +753,8 @@ photographed and which are still missing.
     ago · New 19 days ago`), and pressed again takes that away; a mouse has the same words
     on hover (not while they are on the page). The phase in words and the days are read at
     the same instant as the lit part, so a full Moon that falls in the coming night is
-    tonight's. The new and full Moons are found within about half an hour. The drawn Moon
+    tonight's; one that falls between the reading and that instant is `today` in the days
+    since, never `1 day ago`. The new and full Moons are found within about half an hour. The drawn Moon
     stays with the words it belongs to: on a narrow window they wrap beside it.
     As to the rest: how much of the disc is lit, as a whole per cent, read in the middle of
     what is left of tonight's dark stretch (by day the Moon is a few per cent off what it

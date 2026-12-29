@@ -295,6 +295,18 @@ describe('the Moon\'s phase in words (#458)', () => {
     expect(moonSince(fresh, NOW)).toBe('New today · Full 1 day ago')
   })
 
+  it('a passing that is still to come as the page is read is today\'s, not a day ago', () => {
+    // Read at eight in the morning, described for the night 16 hours on: the Moon is full
+    // three hours from now, which is 13 hours before that night's middle.
+    const read = at('2027-07-18T13:00:00Z')
+    const tonight = at('2027-07-19T05:00:00Z')
+    const morning = { ...waning, lastFull: at('2027-07-18T15:48:00Z'), lastNew: at('2027-07-04T03:00:00Z') }
+    expect(moonSince(morning, tonight)).toBe('Full 1 day ago · New 15 days ago')
+    expect(moonSince(morning, tonight, read)).toBe('Full today · New 15 days ago')
+    // One that has happened by the time of reading is counted as ever.
+    expect(moonSince(morning, tonight, at('2027-07-18T16:00:00Z'))).toBe('Full 1 day ago · New 15 days ago')
+  })
+
   it('says nothing where the dates are not numbers', () => {
     const none = { ...waning, nextNew: at('x'), nextFull: at('x'), lastNew: at('x'), lastFull: at('x') }
     expect(moonAhead(none, NOW)).toBe('')
