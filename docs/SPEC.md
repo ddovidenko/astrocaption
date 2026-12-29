@@ -699,6 +699,27 @@ photographed and which are still missing.
   **Try again** that reads the settings alone again (#453); while it does the line stays and
   the button reads `Trying again…`, `aria-disabled` and still holding the focus. The line belongs to the session
   it was read in: signed out and in again on the page, it is not shown for the old failure.
+- **Which site** (owner only, #451): with more than one site saved, a line of its own under
+  the heading, `Planning for` and a list of the sites in their saved order. The choice lives
+  in the address as `?site=<id>`, beside `show` and `tonight`, kept across the four tiles, a
+  reload and a bookmark, and never saved; the default site is the address without the
+  parameter, and an id that names no site reads as the default and is left as it came.
+  Everything the page works out follows the chosen site. With one site there is no list and
+  the page is what it was; a visitor has none of it.
+- **Whose clock** (#451): a site's times are read on its own time zone's clock where the
+  browser knows the zone, else on the browser's. Two clocks are the same when they read the
+  same at the moment the page last read the time, whatever their zones are called. Where the
+  site's is not the browser's: the line says `Times are the site's (CAT), 8 hours ahead of
+  yours.` (`behind`; `1 hour`; `11 hours 30 minutes`; `15 minutes`); a card's window carries
+  the zone's letters, `21:10–02:35 CAT · peak 72°` (its offset, `UTC+2`, where the browser
+  has no letters for it in the reader's locale or a few English ones); the altitude chart's
+  hours are the site's, and the dialog gives the window on both, the site's first:
+  `21:10–02:35 at the site · 1:10 PM–6:35 PM for you · peak 72°` (on the smallest phone held
+  sideways, without the peak, so the dialog still fits). The month the strip outlines and
+  the year it is for are the site's. Where they are the same clock, every line is exactly
+  what it was, with no zone on it. A zone the browser does not know: the browser's clock,
+  no letters, and `This browser does not know the site's time zone; times are on your
+  clock.` in the sentence's place.
 - **Altitude chart** (owner only, with a site saved, #444): beside every card whose entry can
   reach the minimum altitude is a round button over the picture's top right corner, named
   `Altitude chart for M 42`. It is the card's neighbour in its grid cell (`.catalogue-cell`),
