@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogueEntry } from '../api'
 import { skySettings, type SkySettings } from './catalogueSky'
 import { m14, m2, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
+import { nightCurve, tonight, verdictTonight } from '../sky'
+import { hourLabels, WIDE_LABEL } from './chartHours'
 import SkyDialog, { SKY_DIALOG_TICK_MS } from './SkyDialog'
+import { clockTime } from './skyFormat'
 
 const NINE = new Date('2026-12-27T21:00:00Z')
 const zurich = skySettings(siteConfig(ZURICH))!
@@ -189,5 +192,72 @@ describe('SkyDialog (#444)', () => {
     const cleared = vi.spyOn(window, 'clearInterval')
     unmount()
     expect(cleared).toHaveBeenCalled()
+  })
+  describe('for a site on a clock that is not the reader\'s (#451)', () => {
+    const zone = process.env.TZ
+    afterEach(() => {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    })
+    const at = (timeZone: string | null) => skySettings(siteConfig(siteAt(-23.24, 16.36, timeZone)))!
+    const windhoek = { timeZone: 'Africa/Windhoek' }
+    /** M 42 from Namibia, with the night's window still to come or under way. */
+    const facts = (now: Date) => {
+      const settings = at('Africa/Windhoek')
+      const night = tonight(settings.site, now)!
+      return verdictTonight(orion.ra, orion.dec, settings.site, settings.rule, night, now).window!
+    }
+    const BEFORE = new Date('2026-12-27T15:00:00Z')
+
+    it('gives the window on both clocks, the site\'s first', () => {
+      process.env.TZ = 'America/Chicago'
+      const w = facts(BEFORE)
+      open(orion, at('Africa/Windhoek'), BEFORE)
+      const site = `${clockTime(w.start, windhoek)}–${clockTime(w.end, windhoek)}`
+      const mine = `${clockTime(w.start)}–${clockTime(w.end)}`
+      expect(site).not.toBe(mine)
+      expect(document.querySelector('.sky-window')!.textContent).toBe(`${site} at the site · ${mine} for you · peak ${w.peak}°`)
+    })
+
+    it('says "now" on both for a window under way', () => {
+      process.env.TZ = 'America/Chicago'
+      const during = new Date('2026-12-27T21:00:00Z')
+      const w = facts(during)
+      expect(w.start.getTime()).toBeLessThanOrEqual(during.getTime())
+      open(orion, at('Africa/Windhoek'), during)
+      expect(document.querySelector('.sky-window')!.textContent).toBe(
+        `now–${clockTime(w.end, windhoek)} at the site · now–${clockTime(w.end)} for you · peak ${w.peak}°`,
+      )
+    })
+
+    it('names the chart by the site\'s times, and writes its hours on the site\'s clock', () => {
+      process.env.TZ = 'America/Chicago'
+      const w = facts(BEFORE)
+      open(orion, at('Africa/Windhoek'), BEFORE)
+      const chart = screen.getByRole('img')
+      expect(chart.getAttribute('aria-label')).toBe(
+        `Altitude of M 42 tonight. ${clockTime(w.start, windhoek)}–${clockTime(w.end, windhoek)} CAT · peak ${w.peak}°`,
+      )
+      const hours = [...chart.querySelectorAll('.hours.wide .hour-label')].map((t) => t.textContent!)
+      expect(hours.length).toBeGreaterThanOrEqual(4)
+      // Whole hours at the site, in the site's own reading of them (Chicago's would be 8 hours off).
+      const settings = at('Africa/Windhoek')
+      const night = tonight(settings.site, BEFORE)!
+      const curve = nightCurve(orion.ra, orion.dec, settings.site, night)
+      const expected = hourLabels(curve[0]!.at.getTime(), curve.at(-1)!.at.getTime(), WIDE_LABEL, 'Africa/Windhoek')
+      expect(hours).toEqual(expected.map((ms) => clockTime(new Date(ms), windhoek)))
+    })
+
+    it.each([
+      ['a site with no zone', null],
+      ['a site whose zone reads the same as this clock today', 'America/Mexico_City'],
+      ['a site whose zone this browser does not know', 'Mars/Olympus'],
+    ])('for %s the dialog is what it was: one clock, no letters', (_what, timeZone) => {
+      process.env.TZ = 'America/Chicago'
+      const w = facts(BEFORE)
+      open(orion, at(timeZone), BEFORE)
+      expect(document.querySelector('.sky-window')!.textContent).toBe(`${clockTime(w.start)}–${clockTime(w.end)} · peak ${w.peak}°`)
+      expect(screen.getByRole('img').getAttribute('aria-label')).toBe(`Altitude of M 42 tonight. ${clockTime(w.start)}–${clockTime(w.end)} · peak ${w.peak}°`)
+    })
   })
 })

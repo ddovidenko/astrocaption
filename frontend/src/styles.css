@@ -865,6 +865,9 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 600px) {
   .altitude-chart text { font-size: 18px; }
+  /* The window on two clocks (#451) is a line longer than on one: here it goes without its
+     peak, which the chart shows, and the dialog still fits. */
+  .sky-dialog .sky-window .sky-peak { display: none; }
 }
 @media (max-width: 640px) {
   .catalogues { grid-template-columns: 1fr 1fr; }
