@@ -4,8 +4,9 @@ import { api, CATALOGUE_KEYS, pageError, type CatalogueDetail, type CatalogueKey
 import Chip from '../Chip'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
-import { monthsOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
+import { monthsOf, moonOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
 import { siteClock, wallClock } from './siteClock'
+import { moonLine } from './skyFormat'
 import SkyDialog from './SkyDialog'
 import { usePageTitle } from '../usePageTitle'
 
@@ -189,6 +190,9 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const thisMonth = there.month
   const months = useMemo(() => (settings && entries ? monthsOf(entries, settings, year) : null), [settings, entries, year])
   const upTonight = useMemo(() => (settings && entries ? tonightOf(entries, settings, now) : null), [settings, entries, now])
+  // Tonight's Moon at the site, and the entries it may affect (#458). Said, never applied:
+  // what qualifies tonight is `upTonight`, which knows nothing of it.
+  const moon = useMemo(() => (settings && entries && upTonight ? moonOf(entries, settings, now, upTonight) : null), [settings, entries, now, upTonight])
   const siteTitle = health.site_title
   usePageTitle(detail ? `${detail.title} catalogue` : null, siteTitle)
 
@@ -350,6 +354,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               </span>
             </p>
           )}
+          {moon !== null && <p className="moon-line">{moonLine(moon.night, clock)}</p>}
           {owner && config === 'failed' && (askedTonight || siteParam !== null) && (
             <p className="meta" aria-live="polite" aria-atomic="true">
               {/* What the address asks for and cannot have: never dropped in silence. Spoken
@@ -390,7 +395,15 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                     <CatalogueCard
                       entry={entry}
                       to={to}
-                      sky={{ tonight: upTonight.get(entry.designation) ?? null, months: entryMonths, minAltitude: settings.rule.minAltitude, now, thisMonth, clock }}
+                      sky={{
+                        tonight: upTonight.get(entry.designation) ?? null,
+                        months: entryMonths,
+                        minAltitude: settings.rule.minAltitude,
+                        now,
+                        thisMonth,
+                        clock,
+                        moon: moon?.marks.get(entry.designation),
+                      }}
                     />
                     {entryMonths !== null && (
                       <button

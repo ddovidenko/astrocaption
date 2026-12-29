@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type ConfigOut, type HealthOut } from '../api'
 import CataloguesPage from './CataloguesPage'
 import { SKY_TICK_MS } from './catalogueSky'
-import { andromeda, crab, m14, m2, omegaCen, orion, siteAt, siteConfig, THREE_SITES, ZURICH } from './catalogueTestData'
+import { andromeda, beehive, crab, m14, m2, omegaCen, orion, siteAt, siteConfig, THREE_SITES, ZURICH } from './catalogueTestData'
+import { moonEvent, moonNight } from './moonTonight'
+import { tonight } from '../sky'
 import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
@@ -379,6 +381,78 @@ describe('CataloguesPage', () => {
       expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
       expect(where()).toBe('/catalogues/messier?tonight=1')
       expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell')
+    })
+
+    describe('the Moon (#458)', () => {
+      const moonLineText = () => document.querySelector('.moon-line')?.textContent ?? null
+      const pillOf = (designation: string) => card(designation)?.querySelector('.moon-pill')?.textContent ?? null
+      const withBeehive = { ...sky, entries: [...sky.entries, beehive] }
+      const at = (now: Date, detail: CatalogueDetail, config: ConfigOut) => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(detail)
+        vi.mocked(api.config).mockResolvedValue(config)
+      }
+
+      it('says once what the Moon is doing tonight, and marks the entries it is near', async () => {
+        at(NIGHT, withBeehive, siteConfig(ZURICH))
+        show('/catalogues/messier')
+        await waitFor(() => expect(card('M 44')).toBeTruthy())
+        // From Zurich the Moon, 80 % lit, is up until after dawn.
+        await waitFor(() => expect(moonLineText()).toBe('Moon 80% lit · up all night'))
+        expect(pillOf('M 44')).toMatch(/^Moon \d+° away$/)
+        expect(pillOf('M 42')).toBeNull() // 69° away
+        expect(pillOf('M 31')).toBeNull()
+      })
+
+      it('changes nothing about Tonight: the same entries, with or without the Moon near them', async () => {
+        at(NIGHT, withBeehive, siteConfig(ZURICH))
+        show('/catalogues/messier?tonight=1')
+        await waitFor(() => expect(shown()).toEqual(['M 42', 'M 31', 'M 44']))
+      })
+
+      it('with no site saved there is no Moon on the page', async () => {
+        await open('/catalogues/messier', siteConfig())
+        await waitFor(() => expect(card('M 42')).toBeTruthy())
+        expect(document.querySelector('.moon-line, .moon-pill')).toBeNull()
+      })
+
+      it('signed out there is no Moon on the page', async () => {
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue({ ...withBeehive, show_missing: true, show_completion: true })
+        show('/catalogues/messier', health({ authenticated: false }))
+        await screen.findByRole('heading', { name: /Messier/ })
+        expect(document.querySelector('.moon-line, .moon-pill')).toBeNull()
+      })
+
+      it('where the sky does not get dark, the line is the percentage alone', async () => {
+        at(new Date('2026-06-21T22:30:00Z'), sky, siteConfig(siteAt(69.65, 18.96)))
+        show('/catalogues/messier')
+        await waitFor(() => expect(moonLineText()).toMatch(/^Moon \d+% lit$/))
+        expect(document.querySelector('.moon-pill')).toBeNull()
+      })
+
+      it('for a site on another clock, a rise or set is on that clock, with its letters', async () => {
+        const zone = process.env.TZ
+        process.env.TZ = 'America/Chicago'
+        try {
+          // The first evening from the tests' own on which the Moon rises or sets in Namibia's night.
+          const namibia = { latitude: -23.24, longitude: 16.36 }
+          let when = NIGHT
+          let kind: string | undefined
+          for (let day = 0; day < 30 && kind !== 'sets' && kind !== 'rises'; day += 1) {
+            when = new Date(NIGHT.getTime() + day * 86_400_000)
+            kind = moonEvent(moonNight(namibia, tonight(namibia, when), when))?.kind
+          }
+          expect(['sets', 'rises']).toContain(kind)
+          at(when, sky, siteConfig(THREE_SITES))
+          show('/catalogues/messier?site=namibia')
+          await waitFor(() => expect(moonLineText()).toMatch(/^Moon \d+% lit · (sets|rises) .+ CAT$/))
+        } finally {
+          if (zone === undefined) delete process.env.TZ
+          else process.env.TZ = zone
+        }
+      })
     })
 
     describe('planning for one of several sites (#451)', () => {

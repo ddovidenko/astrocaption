@@ -38,6 +38,8 @@ export const orion: CatalogueEntry = { ...crab, designation: 'M 42', name: 'Orio
 export const andromeda: CatalogueEntry = { ...m2, designation: 'M 31', name: 'Andromeda Galaxy', ra: 10.6848, dec: 41.2691 }
 export const m14: CatalogueEntry = { ...m2, designation: 'M 14', ra: 264.4, dec: -3.2458 }
 export const omegaCen: CatalogueEntry = { ...m2, designation: 'C 80', name: 'Omega Centauri', ra: 201.6912, dec: -47.4769 }
+/** The Beehive: about 20° from the Moon on the tests' evening (2026-12-27), with a window from Zurich. */
+export const beehive: CatalogueEntry = { ...m2, designation: 'M 44', name: 'Beehive Cluster', ra: 130.1, dec: 19.67 }
 
 /** One site, the default, at a position: what a `ConfigOut` holds of it. No time zone unless given. */
 export const siteAt = (latitude: number, longitude: number, time_zone: string | null = null) => ({

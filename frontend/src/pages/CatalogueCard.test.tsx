@@ -171,6 +171,38 @@ describe('CatalogueCard', () => {
       expect(container.querySelector('.sky-window')?.textContent).toMatch(/^now–\S.* · peak 47°$/)
     })
   })
+  describe('the Moon pill (#458)', () => {
+    const frameText = (container: HTMLElement) => container.querySelector('.catalogue-frame')!.textContent
+
+    it.each([
+      ['photographed', crab],
+      ['a gap', m2],
+      ['a gap with the label off', labelOff],
+    ])('%s: a marked entry wears it after Tonight, read as "Moon 34° away"', (_kind, entry) => {
+      const { container } = show(entry, { ...up, moon: 34 })
+      const pill = container.querySelector('.moon-pill')!
+      expect(pill.textContent).toBe('Moon 34° away')
+      expect(pill.querySelector('.visually-hidden')!.textContent).toBe(' away')
+      expect(frameText(container)!.startsWith('Tonight Moon 34° away')).toBe(true)
+      expect(container.querySelector('.pills')!.children).toHaveLength(2)
+    })
+
+    it('leaves the card\'s text as it was: no card is taller for the Moon', () => {
+      const caption = (sky: EntrySky) => show(m2, sky).container.querySelector('figcaption')!.innerHTML
+      const without = caption(up)
+      cleanup()
+      expect(caption({ ...up, moon: 34 })).toBe(without)
+    })
+
+    it('is not there for an entry that is not marked, or one with no window tonight', () => {
+      expect(show(m2, up).container.querySelector('.moon-pill')).toBeNull()
+      cleanup()
+      const { container } = show(m2, { ...up, tonight: null, moon: 34 })
+      expect(container.querySelector('.moon-pill')).toBeNull()
+      expect(container.querySelector('.tonight-pill')).toBeNull()
+    })
+  })
+
   describe('on a site clock that is not the reader\'s (#451)', () => {
     const windhoek = { zone: 'Africa/Windhoek', label: 'CAT', note: "Times are the site's (CAT), 8 hours ahead of yours." }
 

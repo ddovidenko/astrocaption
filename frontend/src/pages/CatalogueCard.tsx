@@ -21,6 +21,9 @@ export interface EntrySky {
    *  were: the page passes them for a site on a clock that is not the reader's. */
   thisMonth?: number
   clock?: SiteClock
+  /** How far the Moon is, in whole degrees, for an entry it marks tonight (#458): bright,
+   *  near and up during the window. Left out for every other entry. */
+  moon?: number
 }
 
 /** The good months as a strip of twelve, January first: lit ones filled and bold, this month
@@ -45,13 +48,30 @@ function MonthStrip({ months, thisMonth }: { months: boolean[]; thisMonth: numbe
  *  All carry the same three lines of text.
  *
  *  With `sky` (the owner, with an observing site saved; #444) every kind of card also says what
- *  the sky allows: an entry that qualifies tonight is outlined, wears a "Tonight" pill and adds
+ *  the sky allows: an entry that qualifies tonight is outlined, wears a "Tonight" pill (and a
+ *  "Moon 34°" one beside it when the Moon may affect it, #458) and adds
  *  its window and its path across the sky; every entry shows its good months as a strip of
  *  twelve, read to a screen reader as words, or one line when it never gets high enough. */
 export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntry; to: string; sky?: EntrySky }) {
   const tonight = sky?.tonight ?? null
   const upTonight = tonight ? ' up-tonight' : ''
-  const pill = tonight && <span className="tonight-pill">Tonight</span>
+  // The pills over the picture: "Tonight", and after it the Moon's for an entry it may affect
+  // (#458), with how far away it is. Words apart when read as text ("Tonight Moon 34° away"),
+  // by a space and a word the eye does not see. The Moon says nothing about whether the
+  // entry qualifies: it is a fact for the owner to weigh.
+  const pill = tonight && (
+    <span className="pills">
+      <span className="tonight-pill">Tonight</span>
+      {sky?.moon !== undefined && (
+        <>
+          {' '}
+          <span className="moon-pill">
+            Moon {sky.moon}°<span className="visually-hidden"> away</span>
+          </span>
+        </>
+      )}
+    </span>
+  )
   // Two blocks, the text every card has and what the sky adds: across a row of the grid the
   // first is as tall as the tallest of them, so the month strips sit at one height even when
   // a long name or a detail wraps onto another line (#453; the grid's rows are shared with
