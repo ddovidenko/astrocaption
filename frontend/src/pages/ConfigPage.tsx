@@ -19,8 +19,8 @@ import {
 import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import AiOverviewPanel from './AiOverviewPanel'
-import ObservingSitePanel, { type SitePanelHandle } from './ObservingSitePanel'
-import { buildUpdate, changedPanels, descriptionLength, MAX_SITE_DESCRIPTION, type ConfigForm } from './configForm'
+import ObservingSitesPanel, { type SitesPanelHandle } from './ObservingSitesPanel'
+import { buildUpdate, changedPanels, descriptionLength, draftsOf, MAX_SITE_DESCRIPTION, type ConfigForm, type SiteDraft } from './configForm'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
 import { NOVA_COPIES_NOTE } from './novaNote'
@@ -71,9 +71,9 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [cataloguesShowMissing, setCataloguesShowMissing] = useState(false)
   const [cataloguesShowCompletion, setCataloguesShowCompletion] = useState(true)
   const [showVersion, setShowVersion] = useState(true)
-  // The observing site (#444), as typed: a blank coordinate is "none", and 0 is a place.
-  const [siteLatitude, setSiteLatitude] = useState('')
-  const [siteLongitude, setSiteLongitude] = useState('')
+  // The observing sites (#451) as typed, and the default one's id; then the one rule (#444).
+  const [sites, setSites] = useState<SiteDraft[]>([])
+  const [defaultSite, setDefaultSite] = useState('')
   const [siteMinAltitude, setSiteMinAltitude] = useState('')
   const [siteMinMinutes, setSiteMinMinutes] = useState('')
   const [aiEnabled, setAiEnabled] = useState(false)
@@ -84,7 +84,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [aiBudget, setAiBudget] = useState('')
   const [style, setStyle] = useState<StyleFormValues>(styleFormFromOverrides({}))
   const [busy, setBusy] = useState(false)
-  const sitePanel = useRef<SitePanelHandle>(null)
+  const sitePanel = useRef<SitesPanelHandle>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -144,8 +144,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setShowVersion(fresh.show_version)
-    setSiteLatitude(fresh.observer_latitude === null ? '' : String(fresh.observer_latitude))
-    setSiteLongitude(fresh.observer_longitude === null ? '' : String(fresh.observer_longitude))
+    setSites(draftsOf(fresh))
+    setDefaultSite(fresh.observer_default_site ?? '')
     setSiteMinAltitude(String(fresh.observer_min_altitude))
     setSiteMinMinutes(String(fresh.observer_min_minutes))
     setStyle(styleFormFromOverrides(fresh.default_style))
@@ -193,8 +193,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     cataloguesShowMissing,
     cataloguesShowCompletion,
     showVersion,
-    siteLatitude,
-    siteLongitude,
+    sites,
+    defaultSite,
     siteMinAltitude,
     siteMinMinutes,
     aiEnabled,
@@ -373,12 +373,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     }
   }
 
-  const SITE_SETTERS = {
-    latitude: setSiteLatitude,
-    longitude: setSiteLongitude,
-    minAltitude: setSiteMinAltitude,
-    minMinutes: setSiteMinMinutes,
-  }
+  const RULE_SETTERS = { minAltitude: setSiteMinAltitude, minMinutes: setSiteMinMinutes }
   const AI_SETTERS = {
     enabled: setAiEnabled,
     key: setAiKey,
@@ -646,18 +641,23 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         </label>
       </section>
 
-      <ObservingSitePanel
+      <ObservingSitesPanel
         ref={sitePanel}
-        values={{ latitude: siteLatitude, longitude: siteLongitude, minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
-        onChange={(field, value) => edit(SITE_SETTERS[field], value)}
+        sites={sites}
+        defaultSite={defaultSite}
+        rule={{ minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
+        onSites={(next, nextDefault) =>
+          edit((to: { sites: SiteDraft[]; defaultSite: string }) => {
+            setSites(to.sites)
+            setDefaultSite(to.defaultSite)
+          }, { sites: next, defaultSite: nextDefault })
+        }
+        onRule={(field, value) => edit(RULE_SETTERS[field], value)}
         // Not through `edit`: a location held through a save is not an edit of this moment.
         // Why the save failed stays in the bar (#446), and so does the word that it landed
         // without the rest of the site being refreshed (#475); a plain "Saved." gives way to
         // the unsaved change, as the bar has room for one or the other.
-        onLate={(latitude, longitude) => {
-          setSiteLatitude(latitude)
-          setSiteLongitude(longitude)
-        }}
+        onLate={(siteId, latitude, longitude) => setSites((now) => now.map((site) => (site.id === siteId ? { ...site, latitude, longitude } : site)))}
         busy={busy}
       />
 

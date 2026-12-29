@@ -662,7 +662,7 @@ photographed and which are still missing.
   anything else is All). They are drawn whenever gaps are in the response: always for the
   owner, for a visitor only while missing entries are shown. A choice that leaves nothing says
   "Nothing photographed yet." or, for Missing, "Every entry is photographed."
-- **Tonight and the good months** (owner only, #444): with an observing site saved (§ 7,
+- **Tonight and the good months** (owner only, #444): with an observing site saved, the default one of several (#451; § 7,
   `observer_`), every card, photographed or not, also says what the sky allows from it. The
   browser works it out from each entry's position and the four settings (`sky.ts`); the server
   takes no part and a visitor's page never asks for the settings. The terms:
@@ -1106,13 +1106,24 @@ either is ignored with a warning, never clamped): the owner's mark on visitor co
 `catalogues_show_missing` (default false) and `catalogues_show_completion` (default true): what
 a visitor's Catalogues pages show (#302). The last two have no environment override; a value
 that is not a JSON boolean is ignored with a warning and the default applies.
-`observer_latitude` (−90 to 90, north positive), `observer_longitude` (−180 to 180, east
-positive), `observer_min_altitude` (whole degrees, 0 to 89; default 30) and
-`observer_min_minutes` (whole minutes, 1 to 720; default 30) are the owner's observing site and
-the rule an object must meet from it (#444); no environment override. The site is set when both
-coordinates are; a file with one of them, or with one that is not a number in range, reads as
-no site, with a warning that names the keys and never the values. A rule value that is not a
-whole number in range is ignored with a warning, never clamped. All four are the owner's
+`observer_sites` and `observer_default_site` are the owner's observing sites (#451), and
+`observer_min_altitude` (whole degrees, 0 to 89; default 30) and `observer_min_minutes`
+(whole minutes, 1 to 720; default 30) the one rule an object must meet from any of them
+(#444); no environment override. A site is `{id, name, latitude, longitude, time_zone}`: an
+id of 1 to 32 of `a-z 0-9 -` that never changes; a name of one line, 1 to 40 characters,
+unlike any other's whatever its case; degrees, north and east positive, −90 to 90 and −180
+to 180; and an IANA zone name or null, null meaning the clock of whatever device is looking.
+The zone is checked for its shape alone (1 to 64 letters, digits and `_ + - /`): the browser
+is the only thing that uses it, and browsers offer spellings a server's zone data may lack.
+At most 20 sites, in the order they were added. `observer_default_site` is the id of the one
+the Catalogues page opens on, and is set exactly when there is a site. A file from before
+the list, with `observer_latitude` and `observer_longitude`, is read as one site, id `home`,
+name `Home`, no time zone, the default; it is rewritten as a list by the first save of the
+sites, never on start-up. In a hand-edited file an entry that is not a site is dropped and
+the rest kept, a zone that is not the shape of one is read as none, sites past the twentieth
+are dropped, and a default that names none falls to the first; each with a warning that
+names the entry by its position and never a value. A rule value that is not a whole number
+in range is ignored with a warning, never clamped. All of it is the owner's
 alone: `GET /api/config` returns them and no other response, page or log line carries the
 position. The owner's Catalogues page reads them (§ 5.6).
 `show_version` (default true; the same rules as the last two) decides whether visitors are told
@@ -1314,16 +1325,22 @@ Owner (cookie session):
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
   watermark_font, watermark_size, watermark_opacity,
   catalogues_show_missing, catalogues_show_completion, show_version,
-  observer_latitude, observer_longitude, observer_min_altitude, observer_min_minutes,
+  observer_sites, observer_default_site, observer_min_altitude, observer_min_minutes,
   anthropic_api_key_set, ai_overview_enabled, ai_overview_model, ai_overview_web_search,
   ai_overview_signed_in_only, ai_overview_monthly_budget_usd, ai_prices_as_of,
   ai_usage {month_spend_usd, overviews_this_month, average_usd},
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
   (env-only knobs). The two `catalogues_` fields, `show_version`, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
-  before switching the watermark on.`). The two `observer_` coordinates are numbers or null
-  (#444): on `PUT` a null clears one, and a save that would leave the site with one
-  coordinate is refused (422 `Enter both a latitude and a longitude, or clear both.`); the two
+  before switching the watermark on.`). `observer_sites` is the whole list (#451): on `PUT` it replaces what is
+  stored, an empty one removes every site and the default with them, and any save of it
+  removes the two coordinate keys of before the list. The sites as they will stand after the
+  save must have a default among them (422 `Choose a default site from the list.`), sent with
+  them or the one stored; `observer_default_site` alone moves it among the stored sites. A
+  problem with a site is said by its place in the list, from 1, and never by a value: `Site
+  2 latitude: must be at most 90`, `Site 2: another site already has this name.`, `Site 2:
+  another site already has this id.`, `At most 20 sites can be saved.` The checks are made
+  again under the write lock (#343). The two
   `observer_min_` values are whole numbers and never null. `PUT` takes `anthropic_api_key` as it takes
   `nova_api_key` (write-only; null or blank clears it) and the five `ai_overview_` settings
   (§ 7); `ai_prices_as_of` and `ai_usage` are read-only, `average_usd` is null until an overview
@@ -1351,29 +1368,47 @@ Owner (cookie session):
   panels, the password's included, flow into two balanced columns in the page's own order,
   down the first and then the second, each panel whole and the password's button under its
   panel (#397). The unsaved-changes bar stays pinned to the foot, in the middle of the page.
-  The **Observing site** panel (#444) comes after Catalogues: a line saying what it is for and
-  that visitors never see it, Latitude and Longitude in decimal degrees, Minimum altitude and
-  Minimum time above it. Each coordinate is required once the other is typed, so the page does
-  not save half a site. **Use this device's location** fills both coordinates from the
+  The **Observing sites** panel (#451) comes after Catalogues: a line saying what it is for
+  and that visitors never see it, then the sites, one line each: the name, `Default` on one,
+  the coordinates to two decimals and the zone (or `this device's clock`), and **Edit**, which
+  opens that site's fields under its line. One site is open at a time. Its fields are Name,
+  Latitude and Longitude in decimal degrees, and Time zone, a list of the browser's own zones
+  each with its letters and offset today (`Africa/Windhoek (CAT, UTC+2)`; the letters are
+  looked for in the reader's locale and then in a few English ones, since a browser gives
+  them only where they are in everyday use), led by `This device's clock`; a stored zone the
+  browser does not list is still shown and kept. **Make default** moves the mark, and is not
+  offered on the default. **Remove site** takes the site off the list with no question:
+  nothing is saved yet, and Discard brings it back; removing the default makes the first
+  site left the default. **+ Add a site** appends one named `New site`, open, with its name
+  selected; its id is made then, from that name, and is kept when it is renamed; the first
+  site is the default; at 20 the button does nothing and says `At most 20 sites.` With no
+  site the list's place says `No site yet.` A site with something wrong (a blank name, one
+  another site has: `Another site has this name.`, half a position, a number out of range)
+  cannot be closed, nor another opened or added over it: its fields are then on the page,
+  where the browser stops the save at the one that is wrong. Under the list, **What counts,
+  at every site**: Minimum altitude and Minimum time above it.
+  **Use this device's location** fills the open site's coordinates from the
   browser, rounded to two decimals (about a kilometre), as an unsaved change; it says
   `This browser does not offer a location here.`, `Location access was refused. Enter the
   coordinates by hand.` or `Could not get a location. Enter the coordinates by hand.` beside
-  the buttons when it cannot, and changes nothing; the line goes once a coordinate is typed by
-  hand or cleared (#459). The first is also what a page not served
+  the buttons when it cannot, and changes nothing; the line goes once a coordinate of that
+  site is typed by hand (#459). The first is also what a page not served
   over HTTPS says (a browser refuses there without asking), and the last what a device that
-  has not answered in 20 s gets. The browser's permission question can stay open across
+  has not answered in 20 s gets. The answer fills the site it was asked for even if that
+  site has been closed since; a site removed meanwhile takes the request with it. The
+  browser's permission question can stay open across
   another action (#446): a location that arrives while a save runs is held, the button still
-  reading `Locating…`, and fills the fields once the save has finished, whether it succeeded
+  reading `Locating…`, and fills the site once the save has finished, whether it succeeded
   or not, as an unsaved change (put in under the save, it was wiped by what the save brought
   back, with nothing said). That fill is not an edit of the moment: the reason a failed save
   gave stays in the bar, and so does `Saved, but the rest of the site could not be
-  refreshed; …`, ahead of `Unsaved changes: Observing site` (#475). That notice asks for a
+  refreshed; …`, ahead of `Unsaved changes: Observing sites` (#475). That notice asks for a
   reload, so unlike a plain saved notice it does not leave after three seconds: it stays
   until **Dismiss** is pressed or the owner's next edit makes it stale. A location held through
   **Save and leave** is not waited for: the page is left as soon as the save lands, and the
   location, never on the page, is not saved. **Discard** abandons a request still on its way, and the page
-  stays as it was put back, the focus handed back to the field it came from as anywhere else. **Clear** empties both coordinates; saved, that is no site.
-  A save sends the site whole when either coordinate changed. No control of the panel is ever
+  stays as it was put back, the focus handed back to the field it came from as anywhere else.
+  A save sends the list whole, with the default, when anything about the sites changed. No control of the panel is ever
   `disabled`: a button that cannot be used is `aria-disabled` and does nothing (#389).
   The config page never saves on its own (#348). While its form differs from the saved config, a
   bar pinned to the foot of the window names the panels that hold a change (`Unsaved changes:

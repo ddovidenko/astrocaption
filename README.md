@@ -36,7 +36,7 @@ what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/is
   default; it costs money on your Anthropic account and has a monthly budget (docs/INSTALL.md).
 - **Collect.** The Catalogues page lists every Messier, Caldwell, Sharpless and Barnard entry:
   your photo where a labelled image has it, a gap where none does, and how far along you are.
-- **Plan.** Tell it where you observe from, how high an object must be and for how long, and
+- **Plan.** Tell it where you observe from (one place or several), how high an object must be and for how long, and
   your Catalogues page marks what qualifies tonight, with its window, its highest point and
   its path across the sky, and shows every entry's good months. A Tonight filter beside
   Missing gives the list of what you could photograph now and have not; a button on each card

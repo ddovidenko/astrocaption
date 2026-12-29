@@ -5,7 +5,7 @@ import io
 import json
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -1015,7 +1015,7 @@ DARK = _site(id="dark-site", name="Dark site", latitude=0.0, longitude=0.0)
 NEEDS_DEFAULT = "Choose a default site from the list."
 
 
-def _put_sites(client: Any, sites: list[object], default: object = ..., **more: object) -> Any:
+def _put_sites(client: Any, sites: Sequence[object], default: object = ..., **more: object) -> Any:
     body: dict[str, object] = {"observer_sites": sites} | more
     if default is not ...:
         body["observer_default_site"] = default
@@ -1177,10 +1177,8 @@ def test_a_zone_the_server_does_not_know_is_accepted(
         sites = [_site(time_zone="Asia/Calcutta"), NAMIBIA | {"time_zone": "Etc/GMT+12"}]
         resp = _put_sites(client, sites, "home")
         assert resp.status_code == 200, resp.text
-        assert [s["time_zone"] for s in read_config(tmp_path)["observer_sites"]] == [
-            "Asia/Calcutta",
-            "Etc/GMT+12",
-        ]
+        stored: Any = read_config(tmp_path)["observer_sites"]
+        assert [site["time_zone"] for site in stored] == ["Asia/Calcutta", "Etc/GMT+12"]
 
 
 def test_the_sites_are_checked_against_the_settings_as_they_stand_under_the_lock(

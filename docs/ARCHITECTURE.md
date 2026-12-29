@@ -118,7 +118,8 @@ repo's own code, and regenerating it is a deliberate act.
 ## Catalogues and the sky
 
 `frontend/src/pages/CataloguesPage.tsx` is one page for the owner and the visitor (SPEC § 5.6).
-For the owner with an observing site saved it reads the four `observer_` settings from
+For the owner with an observing site saved it reads the `observer_` settings (the sites, the
+default one and the rule, #451) from
 `GET /api/config` (the only response that carries them; a visitor's page never asks) and hands
 each card what `sky.ts` says: `pages/catalogueSky.ts` turns the config into a site and a rule,
 works a whole catalogue's months out once per catalogue and tonight's windows each time the

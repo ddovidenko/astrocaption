@@ -132,7 +132,7 @@ test('the config page is two balanced columns from 1200 px, one column below', a
   await expect(page.getByLabel('Site title')).toBeVisible()
   const panel = (name: string) => page.locator('section.panel', { has: page.getByRole('heading', { name, exact: true }) })
   const box = async (of: Locator) => (await of.boundingBox())!
-  const names = ['Site', 'Watermark', 'Catalogues', 'Observing site', 'AI overview', 'Solver', 'Default labels', 'Password']
+  const names = ['Site', 'Watermark', 'Catalogues', 'Observing sites', 'AI overview', 'Solver', 'Default labels', 'Password']
 
   const wide = await Promise.all(names.map((name) => box(panel(name))))
   const lefts = [...new Set(wide.map((b) => Math.round(b.x)))].sort((a, b) => a - b)

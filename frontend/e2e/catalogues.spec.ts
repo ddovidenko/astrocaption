@@ -170,7 +170,7 @@ test('a visitor sees published entries only, and the gaps when the owner shows t
 test('with a site saved, cards say what qualifies tonight, and the Tonight chip narrows the grid', async ({ page, browser }) => {
   await ensureSetUpAndSignedIn(page)
   await ensureSolvedImage(page, 'Orion')
-  const site = { observer_latitude: 47.37, observer_longitude: 8.54, observer_min_altitude: 30, observer_min_minutes: 30 }
+  const site = { observer_sites: [{ id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null }], observer_default_site: 'home', observer_min_altitude: 30, observer_min_minutes: 30 }
   expect((await page.request.put('/api/config', { data: site })).status()).toBe(200)
   try {
     await page.clock.setFixedTime(new Date('2026-12-27T21:00:00Z'))
@@ -307,7 +307,7 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
       await visitor.close()
     }
   } finally {
-    await putBack(page, '/api/config', { observer_latitude: null, observer_longitude: null })
+    await putBack(page, '/api/config', { observer_sites: [] })
   }
 })
 
