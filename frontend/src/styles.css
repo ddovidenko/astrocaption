@@ -789,7 +789,8 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .moon-more { all: unset; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.35rem; cursor: pointer; border-radius: 4px; white-space: pre-wrap; }
 .moon-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .moon-more:hover .moon-ahead, .moon-more[aria-expanded='true'] .moon-ahead { color: var(--text); }
-.moon-glyph { width: 1.3em; height: 1.3em; flex: none; margin-right: 0.1rem; }
+.moon-now { display: flex; align-items: flex-start; gap: 0.45rem; min-width: 0; }
+.moon-glyph { width: 1.3em; height: 1.3em; flex: none; }
 .moon-glyph-disc { fill: var(--panel); stroke: var(--muted); stroke-width: 1; }
 .moon-glyph-lit { fill: var(--moon); }
 .moon-since { color: var(--moon); }

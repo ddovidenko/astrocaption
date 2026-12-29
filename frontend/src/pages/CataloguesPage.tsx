@@ -195,8 +195,10 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   // Tonight's Moon at the site, and the entries it may affect (#458). Said, never applied:
   // what qualifies tonight is `upTonight`, which knows nothing of it.
   const moon = useMemo(() => (settings && entries && upTonight ? moonOf(entries, settings, now, upTonight) : null), [settings, entries, now, upTonight])
-  // Where the Moon is in its month: the same from any site, so worked out from the clock alone.
-  const phases = useMemo(() => (moon !== null ? moonPhases(now) : null), [moon, now])
+  // Where the Moon is in its month, at the instant its lit part is read at (the middle of what
+  // is left of tonight): a full Moon that falls in the coming night is tonight's, not
+  // tomorrow's, and the word never contradicts the percentage beside it.
+  const phases = useMemo(() => (moon !== null ? moonPhases(moon.night.at) : null), [moon])
   const [sinceShown, setSinceShown] = useState(false)
   const siteTitle = health.site_title
   usePageTitle(detail ? `${detail.title} catalogue` : null, siteTitle)
@@ -364,18 +366,29 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               {/* The line is a button: pressed, it adds how long since the last new and full
                   Moons (a mouse also has them on hover). The drawn Moon is for the eye; the
                   words say the same. */}
-              <button type="button" className="moon-more" aria-expanded={sinceShown} title={moonSince(phases, now)} onClick={() => setSinceShown((shown) => !shown)}>
-                <MoonGlyph lit={moon.night.lit} waxing={phases.waxing} south={settings.site.latitude < 0} />
-                {/* The dot ends the first part, so that a part that wraps onto the next line
-                    does not begin with one. */}
-                <span>{moonLine(moon.night, clock, moonPhaseWord(phases, now))} · </span>
-                <span className="moon-ahead">{moonAhead(phases, now)}</span>
+              <button
+                type="button"
+                className="moon-more"
+                aria-expanded={sinceShown}
+                // For a mouse, on hover; not while the same words are on the page.
+                title={sinceShown ? undefined : moonSince(phases, moon.night.at)}
+                onClick={() => setSinceShown((shown) => !shown)}
+              >
+                {/* The drawn Moon and the words it belongs to stay together: on a narrow
+                    window the words wrap beside it, and it is never left on a line alone. The
+                    dot ends the first part, so that a part that wraps onto the next line does
+                    not begin with one. */}
+                <span className="moon-now">
+                  <MoonGlyph lit={moon.night.lit} waxing={phases.waxing} south={settings.site.latitude < 0} />
+                  <span>{moonLine(moon.night, clock, moonPhaseWord(phases, moon.night.at))} · </span>
+                </span>
+                <span className="moon-ahead">{moonAhead(phases, moon.night.at)}</span>
               </button>
               {/* A space the eye never sees (#448): read as text, the two do not run together. */}
               {sinceShown && (
                 <>
                   {' '}
-                  <span className="moon-since">{moonSince(phases, now)}</span>
+                  <span className="moon-since">{moonSince(phases, moon.night.at)}</span>
                 </>
               )}
             </p>

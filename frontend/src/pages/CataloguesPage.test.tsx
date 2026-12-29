@@ -399,7 +399,7 @@ describe('CataloguesPage', () => {
         show('/catalogues/messier')
         await waitFor(() => expect(card('M 44')).toBeTruthy())
         // From Zurich the Moon, 78 % lit over what is left of the night, is up until after dawn.
-        await waitFor(() => expect(moonLineText()).toBe('Moon 78% lit, waning · up until dawn · new in 11 days · full in 26 days'))
+        await waitFor(() => expect(moonLineText()).toBe('Moon 78% lit, waning · up until dawn · new in 11 days · full in 25 days'))
         expect(pillOf('M 44')).toMatch(/^Moon \d+° away$/)
         expect(pillOf('M 42')).toBeNull() // 69° away
         expect(pillOf('M 31')).toBeNull()
@@ -409,18 +409,31 @@ describe('CataloguesPage', () => {
         at(NIGHT, withBeehive, siteConfig(ZURICH))
         show('/catalogues/messier')
         const line = await screen.findByRole('button', { name: /^Moon 78% lit, waning/ })
-        // Waning, from the north: lit on the left.
+        // Waning, from the north: lit on the left; 78 % of the disc, not all of it.
         expect(line.querySelector('.moon-glyph-lit')!.getAttribute('transform')).toBe('translate(20 0) scale(-1 1)')
+        expect(line.querySelector('.moon-glyph-lit')!.getAttribute('d')).toMatch(/^M10 1 A9 9 0 0 1 10 19 A(4\.[5-9]|5\.[0-4]) 9 0 0 1 10 1 Z$/)
         expect(line.getAttribute('aria-expanded')).toBe('false')
         expect(line.getAttribute('title')).toBe('Full 4 days ago · New 19 days ago') // on hover, for a mouse
         expect(document.querySelector('.moon-since')).toBeNull()
         fireEvent.click(line)
         expect(line.getAttribute('aria-expanded')).toBe('true')
+        expect(line.hasAttribute('title')).toBe(false) // on the page now: not said twice
         expect(document.querySelector('.moon-since')!.textContent).toBe('Full 4 days ago · New 19 days ago')
         // Read as text, the two parts are apart.
-        expect(moonLineText()).toBe('Moon 78% lit, waning · up until dawn · new in 11 days · full in 26 days Full 4 days ago · New 19 days ago')
+        expect(moonLineText()).toBe('Moon 78% lit, waning · up until dawn · new in 11 days · full in 25 days Full 4 days ago · New 19 days ago')
         fireEvent.click(line)
         expect(document.querySelector('.moon-since')).toBeNull()
+      })
+
+      it('the phase is tonight\'s, as the percentage is: a full Moon that falls in the coming night is today\'s', async () => {
+        // Sydney, five in the morning of 22 January 2027: the Moon is full at 23:10 that
+        // evening, 18 hours off and inside tonight's dark stretch.
+        at(new Date('2027-01-21T18:00:00Z'), sky, siteConfig(siteAt(-33.87, 151.21)))
+        show('/catalogues/messier')
+        await waitFor(() => expect(moonLineText()).toMatch(/^Moon 100% lit, full · /))
+        // Read at now it said "waxing … full in 1 day", of the Moon that is full tonight.
+        expect(moonLineText()).not.toContain('waxing')
+        expect(moonLineText()).not.toContain('full in 1 day')
       })
 
       it('from a southern site the drawn Moon is lit on the other side', async () => {

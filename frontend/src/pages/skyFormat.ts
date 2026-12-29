@@ -120,8 +120,8 @@ const throughout = (kind: 'up' | 'down', moon: MoonNight) => `${kind} ${moon.und
 
 /** The Catalogues page's line about tonight's Moon: "Moon 78% lit · sets 1:40 AM", or
  *  "rises …", "up all night", "down all night" ("until dawn" once the night has begun): the
- *  first thing it does in what is left of the night. The percentage alone where the sky does
- *  not get dark. */
+ *  first thing it does in what is left of the night; nothing after the percentage where the
+ *  sky does not get dark. With `word`, the phase after the percentage: "78% lit, waning". */
 export function moonLine(moon: MoonNight, clock: SiteClock, word?: string): string {
   const event = moonEvent(moon)
   if (event === null) return moonLitPart(moon, word)

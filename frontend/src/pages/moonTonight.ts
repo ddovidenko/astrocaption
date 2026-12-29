@@ -17,6 +17,9 @@ export const MOON_MAX_SEPARATION = 60
  *  read by day, hours before, when the Moon is a few per cent off what it will be. */
 export interface MoonNight {
   lit: number
+  /** The instant the Moon is described at: the middle of what is left of the night, or now
+   *  where there is none. Its phase in words is read at the same instant as its lit part. */
+  at: Date
   rest: Stretch | null
   underWay: boolean
   up: Stretch[]
@@ -30,9 +33,10 @@ const LEAST_REST_MS = 60_000
 /** Worked out once per site and reading of the clock: `moonUp` samples the whole night. */
 export function moonNight(site: Site, night: Night | null, now: Date): MoonNight {
   const from = night === null ? Number.NaN : Math.max(night.start.getTime(), now.getTime())
-  if (night === null || !(night.end.getTime() - from >= LEAST_REST_MS)) return { lit: moonLit(now), rest: null, underWay: false, up: [] }
+  if (night === null || !(night.end.getTime() - from >= LEAST_REST_MS)) return { lit: moonLit(now), at: now, rest: null, underWay: false, up: [] }
   const rest = { start: new Date(from), end: night.end }
-  return { lit: moonLit(middle(from, night.end.getTime())), rest, underWay: now.getTime() > night.start.getTime(), up: moonUp(site, rest.start, rest.end) }
+  const at = middle(from, night.end.getTime())
+  return { lit: moonLit(at), at, rest, underWay: now.getTime() > night.start.getTime(), up: moonUp(site, rest.start, rest.end) }
 }
 
 const middle = (from: number, to: number) => new Date((from + to) / 2)

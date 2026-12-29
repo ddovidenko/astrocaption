@@ -200,9 +200,9 @@ function phaseAt(from: number, direction: 1 | -1, target: number): Date {
   return new Date(Number.NaN)
 }
 
-/** The new and full Moons before and after `at` (#458), each within a couple of hours of the
- *  true one (the low-precision series is good to a third of a degree, which the Moon covers
- *  in half an hour), and whether the Moon is waxing: east of the Sun by less than half a turn. */
+/** The new and full Moons before and after `at` (#458), each within half an hour of the true
+ *  one (the low-precision series is good to a third of a degree, which the Moon gains on the
+ *  Sun in about that), and whether the Moon is waxing: east of the Sun by less than half a turn. */
 export function moonPhases(at: Date): MoonPhases {
   const ms = at.getTime()
   return {

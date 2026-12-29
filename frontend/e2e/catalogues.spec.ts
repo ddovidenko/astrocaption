@@ -189,7 +189,7 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     // The Moon (#458): said once on the page, and on the card of an entry it is near while
     // it is up in that entry's window. That night it is 78 % lit and up until after dawn;
     // the Beehive is some 25° from it, M 42 some 69°.
-    await expect(page.locator('.moon-line')).toHaveText('Moon 78% lit, waning · up until dawn · new in 11 days · full in 26 days')
+    await expect(page.locator('.moon-line')).toHaveText('Moon 78% lit, waning · up until dawn · new in 11 days · full in 25 days')
     // The drawn Moon before the words; a press on the line adds how long since the last of each.
     await expect(page.locator('.moon-line .moon-glyph-lit')).toHaveCount(1)
     await page.locator('.moon-more').click()

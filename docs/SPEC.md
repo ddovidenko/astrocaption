@@ -743,7 +743,7 @@ photographed and which are still missing.
   Worked out in the browser as the rest is, for the chosen site, from a low-precision Moon
   as that site sees it (within about a third of a degree).
   - *The page's line*, under the `Planning for` line or where it would be: a small drawn
-    Moon, then `Moon 78% lit, waning · sets 1:40 AM · new in 11 days · full in 26 days`.
+    Moon, then `Moon 78% lit, waning · sets 1:40 AM · new in 11 days · full in 25 days`.
     The drawn Moon is the size of the text, lit to tonight's fraction on the side it is
     really lit on (the right while waxing from a northern site, the left from a southern
     one), and is for the eye only. After the percentage, `waxing` or `waning`, or `new` or
@@ -751,14 +751,17 @@ photographed and which are still missing.
     Moon, the nearer first (`today` for under half a day, `in 1 day`). The line is a button:
     pressed, it adds how long since the last of each, the more recent first (`Full 4 days
     ago · New 19 days ago`), and pressed again takes that away; a mouse has the same words
-    on hover. The new and full Moons are found within about two hours.
-    In `Moon 78% lit · sets 1:40 AM`: how much of the disc is lit, as a whole per cent, read in the middle of
+    on hover (not while they are on the page). The phase in words and the days are read at
+    the same instant as the lit part, so a full Moon that falls in the coming night is
+    tonight's. The new and full Moons are found within about half an hour. The drawn Moon
+    stays with the words it belongs to: on a narrow window they wrap beside it.
+    As to the rest: how much of the disc is lit, as a whole per cent, read in the middle of
     what is left of tonight's dark stretch (by day the Moon is a few per cent off what it
     will be), and the first thing the Moon does in what is left: `sets …`, `rises …`, `up
     all night` or `down all night`; once the night is under way those two read `up until
-    dawn` and `down until dawn`, since the Moon may have risen or set already. The
-    percentage alone where the sky does not get dark, or with under a minute of the night
-    left. It is
+    dawn` and `down until dawn`, since the Moon may have risen or set already. Where the
+    sky does not get dark, or with under a minute of the night left, that part is left out
+    and the line is the percentage, the phase and the days. It is
     there on a dark-Moon night too. A time is on the site's clock, with its letters where
     that is not the reader's (`sets 01:40 CAT`).
   - *The mark*: an entry that qualifies tonight wears a pale `Moon 34°` pill after
