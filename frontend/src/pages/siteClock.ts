@@ -82,14 +82,29 @@ function span(minutes: number): string {
   return parts.filter(Boolean).join(' ')
 }
 
+/** "UTC+2", "UTC−9", "UTC+5:45": an offset in minutes, written out. */
+function offsetLabel(minutes: number): string {
+  const size = Math.abs(minutes)
+  const rest = size % 60
+  return `UTC${minutes < 0 ? '−' : '+'}${Math.floor(size / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`
+}
+
+const DAY = 24 * 60 * 60_000
+
 /** The clock for a site with this time zone, as it stands at `at`. Two clocks are the same
- *  when they read the same now, whatever their zones are called: a site an hour's drive away
- *  in another zone of the same offset is on "your" clock, and says nothing. */
+ *  when they read the same, whatever their zones are called: a site an hour's drive away in
+ *  another zone of the same offset is on "your" clock, and says nothing. They must read the
+ *  same a day on as well: the times printed are tonight's, hours from now, and on the night
+ *  one of the two clocks changes and the other does not, an unlabelled time would be an hour
+ *  off the reader's own. The label is never empty: a zone the browser will not name at all
+ *  gets its offset, worked out. */
 export function siteClock(timeZone: string | null, at: Date): SiteClock {
   const zone = usableZone(timeZone)
   if (zone === undefined) return { zone, label: null, note: timeZone ? UNKNOWN_ZONE : null }
-  const ahead = offsetMinutes(zone, at) - offsetMinutes(undefined, at)
-  if (ahead === 0) return { zone, label: null, note: null }
-  const label = zoneShortName(zone, at)
-  return { zone, label, note: `Times are the site's (${label}), ${span(Math.abs(ahead))} ${ahead > 0 ? 'ahead of' : 'behind'} yours.` }
+  const ahead = (when: Date) => offsetMinutes(zone, when) - offsetMinutes(undefined, when)
+  const now = ahead(at)
+  if (now === 0 && ahead(new Date(at.getTime() + DAY)) === 0) return { zone, label: null, note: null }
+  const label = zoneShortName(zone, at) || offsetLabel(offsetMinutes(zone, at))
+  const apart = now === 0 ? '' : `, ${span(Math.abs(now))} ${now > 0 ? 'ahead of' : 'behind'} yours`
+  return { zone, label, note: `Times are the site's (${label})${apart}.` }
 }

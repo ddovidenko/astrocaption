@@ -299,32 +299,41 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               </div>
             )}
           </div>
-          {settings !== null && sites.length > 1 && (
+          {/* The picker, for more than one site; and whose clock the times are on, when it is
+              not simply the reader's, which one site can need said as much as several. */}
+          {settings !== null && (sites.length > 1 || clock.note !== null) && (
             <p className="planning">
-              <label>
-                <span className="planning-label">Planning for</span>{' '}
-                <select value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
-                  {sites.map((site) => (
-                    <option key={site.id} value={site.id}>
-                      {site.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {/* Whose clock the times are on, when it is not the reader's. Said when it
-                  changes, as the grid under it changes with it. */}{' '}
+              {sites.length > 1 && (
+                <label>
+                  <span className="planning-label">Planning for</span>{' '}
+                  <select value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
+                    {sites.map((site) => (
+                      <option key={site.id} value={site.id}>
+                        {site.name}
+                      </option>
+                    ))}
+                  </select>{' '}
+                </label>
+              )}
+              {/* Always in the line, empty or not: a screen reader announces words put into a
+                  region it already knows, not a region that arrives full. */}
               <span className="planning-note" aria-live="polite">
                 {clock.note}
               </span>
             </p>
           )}
-          {owner && config === 'failed' && askedTonight && (
-            // Spoken whole when its button changes, so a retry that fails again is heard as the
-            // line it is, not as the two words of its button. The button
-            // is `aria-disabled`, never `disabled`, while the settings are read: it keeps the
-            // focus it was pressed with (#389).
+          {owner && config === 'failed' && (askedTonight || siteParam !== null) && (
             <p className="meta" aria-live="polite" aria-atomic="true">
-              Tonight is not applied: your settings could not be read.{' '}
+              {/* What the address asks for and cannot have: never dropped in silence. Spoken
+                  whole when its button changes, so a retry that fails again is heard as the
+                  line it is; the button is `aria-disabled`, never `disabled`, while the
+                  settings are read, and keeps the focus it was pressed with (#389). */}
+              {askedTonight && siteParam !== null
+                ? 'Tonight and the site in the address are not applied'
+                : askedTonight
+                  ? 'Tonight is not applied'
+                  : 'The site in the address is not applied'}
+              : your settings could not be read.{' '}
               <button
                 className="secondary"
                 aria-disabled={retrying}

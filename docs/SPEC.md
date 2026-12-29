@@ -704,12 +704,18 @@ photographed and which are still missing.
   in the address as `?site=<id>`, beside `show` and `tonight`, kept across the four tiles, a
   reload and a bookmark, and never saved; the default site is the address without the
   parameter, and an id that names no site reads as the default and is left as it came.
-  Everything the page works out follows the chosen site. With one site there is no list and
-  the page is what it was; a visitor has none of it.
+  Everything the page works out follows the chosen site. With one site there is no list; a
+  visitor has none of it. If the settings cannot be read, the line that says so for
+  `?tonight=1` says it of the site too (`The site in the address is not applied: your
+  settings could not be read.`, or `Tonight and the site in the address are not applied: …`),
+  with the same **Try again**.
 - **Whose clock** (#451): a site's times are read on its own time zone's clock where the
   browser knows the zone, else on the browser's. Two clocks are the same when they read the
-  same at the moment the page last read the time, whatever their zones are called. Where the
-  site's is not the browser's: the line says `Times are the site's (CAT), 8 hours ahead of
+  same at the moment the page last read the time and a day on from it, whatever their zones
+  are called (the times printed are tonight's: on the night one clock changes and the other
+  does not, they are two clocks). Where the
+  site's is not the browser's: a line under the heading, the picker's when there is one and
+  its own for a single site, says `Times are the site's (CAT), 8 hours ahead of
   yours.` (`behind`; `1 hour`; `11 hours 30 minutes`; `15 minutes`); a card's window carries
   the zone's letters, `21:10–02:35 CAT · peak 72°` (its offset, `UTC+2`, where the browser
   has no letters for it in the reader's locale or a few English ones); the altitude chart's
@@ -719,7 +725,9 @@ photographed and which are still missing.
   the year it is for are the site's. Where they are the same clock, every line is exactly
   what it was, with no zone on it. A zone the browser does not know: the browser's clock,
   no letters, and `This browser does not know the site's time zone; times are on your
-  clock.` in the sentence's place.
+  clock.` in the sentence's place, and again in the altitude chart's dialog. A zone the
+  browser knows and will not name gets its offset, worked out (`UTC+5:45`): the letters are
+  never left empty.
 - **Altitude chart** (owner only, with a site saved, #444): beside every card whose entry can
   reach the minimum altitude is a round button over the picture's top right corner, named
   `Altitude chart for M 42`. It is the card's neighbour in its grid cell (`.catalogue-cell`),

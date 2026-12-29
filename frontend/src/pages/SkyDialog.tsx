@@ -139,6 +139,9 @@ export default function SkyDialog({
         ) : (
           <p className="sky-reason">{summary}</p>
         )}
+        {/* Times on the reader's clock for a site that has a zone of its own: said here too,
+            the page's own line being behind the dialog. */}
+        {clock.label === null && clock.note !== null && <p className="sky-clock-note">{clock.note}</p>}
         <p className="sky-best">{monthsLabel(months)}</p>
         <div className="actions">
           <button ref={closeRef} type="button" className="secondary" onClick={onClose}>

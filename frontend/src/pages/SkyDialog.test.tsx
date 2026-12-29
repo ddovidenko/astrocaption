@@ -248,6 +248,18 @@ describe('SkyDialog (#444)', () => {
       expect(hours).toEqual(expected.map((ms) => clockTime(new Date(ms), windhoek)))
     })
 
+    it('says so when the site\'s zone is one this browser does not know, and not otherwise', () => {
+      process.env.TZ = 'America/Chicago'
+      open(orion, at('Mars/Olympus'), BEFORE)
+      expect(document.querySelector('.sky-clock-note')!.textContent).toBe("This browser does not know the site's time zone; times are on your clock.")
+      cleanup()
+      open(orion, at('Africa/Windhoek'), BEFORE)
+      expect(document.querySelector('.sky-clock-note')).toBeNull() // both clocks are on the line itself
+      cleanup()
+      open(orion, at(null), BEFORE)
+      expect(document.querySelector('.sky-clock-note')).toBeNull()
+    })
+
     it.each([
       ['a site with no zone', null],
       ['a site whose zone reads the same as this clock today', 'America/Mexico_City'],

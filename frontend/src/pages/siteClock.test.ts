@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { offsetMinutes, siteClock, usableZone, wallClock } from './siteClock'
 
 const zone = process.env.TZ
@@ -79,5 +79,40 @@ describe('a site clock (#451)', () => {
     process.env.TZ = mine
     const { note, label } = siteClock(theirs, at('2026-12-29T18:00:00Z'))
     expect(note).toBe(`Times are the site's (${label}), ${ends}`)
+  })
+  describe('clocks that read the same now and part within a day', () => {
+    it('are not the same clock: the times that follow are labelled', () => {
+      // Phoenix keeps one offset all year; Los Angeles joins it for the summer and leaves it
+      // at 09:00 UTC on 1 November 2026. The evening before, they read the same.
+      process.env.TZ = 'America/Phoenix'
+      const evening = at('2026-11-01T02:00:00Z')
+      expect(offsetMinutes('America/Los_Angeles', evening)).toBe(offsetMinutes(undefined, evening))
+      expect(siteClock('America/Los_Angeles', evening)).toEqual({ zone: 'America/Los_Angeles', label: 'PDT', note: "Times are the site's (PDT)." })
+      // A week earlier, and a week later when they are an hour apart all night, the usual.
+      expect(siteClock('America/Los_Angeles', at('2026-10-25T02:00:00Z'))).toEqual({ zone: 'America/Los_Angeles', label: null, note: null })
+      expect(siteClock('America/Los_Angeles', at('2026-11-08T02:00:00Z')).note).toBe("Times are the site's (PST), 1 hour behind yours.")
+    })
+
+    it('whichever of the two clocks it is that changes', () => {
+      process.env.TZ = 'America/Los_Angeles'
+      expect(siteClock('America/Phoenix', at('2026-11-01T02:00:00Z'))).toMatchObject({ label: 'MST', note: "Times are the site's (MST)." })
+    })
+  })
+
+  it('never has an empty label: a zone with no letters and no written offset gets a worked-out one', () => {
+    process.env.TZ = 'America/Chicago'
+    const real = Intl.DateTimeFormat
+    // A browser that knows the zone and will not name it in any way (an old Safari).
+    const spy = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (this: unknown, locale?: string | string[], options?: Intl.DateTimeFormatOptions) {
+      if (options?.timeZoneName) throw new RangeError('timeZoneName')
+      return new real(locale, options)
+    } as unknown as typeof Intl.DateTimeFormat)
+    try {
+      expect(siteClock(KATHMANDU, at('2026-12-29T18:00:00Z'))).toMatchObject({ label: 'UTC+5:45', note: "Times are the site's (UTC+5:45), 11 hours 45 minutes ahead of yours." })
+      expect(siteClock('America/Anchorage', at('2026-12-29T18:00:00Z')).label).toBe('UTC−9')
+      expect(siteClock('Africa/Windhoek', at('2026-12-29T18:00:00Z')).label).toBe('UTC+2')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

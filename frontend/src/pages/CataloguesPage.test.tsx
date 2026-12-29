@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type HealthOut } from '../api'
 import CataloguesPage from './CataloguesPage'
 import { SKY_TICK_MS } from './catalogueSky'
-import { andromeda, crab, m14, m2, omegaCen, orion, siteConfig, THREE_SITES, ZURICH } from './catalogueTestData'
+import { andromeda, crab, m14, m2, omegaCen, orion, siteAt, siteConfig, THREE_SITES, ZURICH } from './catalogueTestData'
 import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
@@ -400,6 +400,45 @@ describe('CataloguesPage', () => {
         await open('/catalogues/messier')
         expect(picker()).toBeNull()
         expect(line()).toBeNull()
+      })
+
+      it('one site on a clock that is not the reader\'s still says whose clock, without a picker', async () => {
+        await open('/catalogues/messier', siteConfig(siteAt(-23.24, 16.36, 'Africa/Windhoek')))
+        expect(picker()).toBeNull()
+        expect(line()!.textContent).toBe(AHEAD)
+        expect(windowOf('M 42')).toMatch(/ CAT · peak \d+°$/)
+      })
+
+      it('one site whose zone this browser does not know says that its times are on this clock', async () => {
+        await open('/catalogues/messier', siteConfig(siteAt(-23.24, 16.36, 'Mars/Olympus')))
+        expect(picker()).toBeNull()
+        expect(line()!.textContent).toBe("This browser does not know the site's time zone; times are on your clock.")
+      })
+
+      it('the sentence has a place in the page before it has anything to say, so that it is heard', async () => {
+        await open('/catalogues/messier', three)
+        const note = line()!.querySelector('.planning-note')!
+        expect(note.getAttribute('aria-live')).toBe('polite')
+        expect(note.textContent).toBe('')
+        fireEvent.change(picker()!, { target: { value: 'namibia' } })
+        expect(line()!.querySelector('.planning-note')).toBe(note)
+        expect(note.textContent).toBe(AHEAD)
+      })
+
+      it.each([
+        ['?site=namibia', 'The site in the address is not applied: your settings could not be read.'],
+        ['?site=namibia&tonight=1', 'Tonight and the site in the address are not applied: your settings could not be read.'],
+      ])('with the settings out of reach, %s is said not to be applied, and can be tried again', async (query, words) => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(sky)
+        vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(three)
+        show(`/catalogues/messier${query}`)
+        const said = await screen.findByText(new RegExp(`^${words.replace(/[.]/g, '\\.')}`))
+        expect(picker()).toBeNull()
+        fireEvent.click(said.querySelector('button')!)
+        await waitFor(() => expect(picker()?.value).toBe('namibia'))
+        expect(screen.queryByText(/not applied/)).toBeNull()
       })
 
       it('with several, lists them in their order on a line of its own, the default chosen', async () => {

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import {
   ensureExported,
@@ -312,9 +312,17 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
 })
 
 // #451: several saved sites. The page plans for the one in its address, and reads times on that
-// site's clock, with its zone, when it is not the browser's. Namibia is two hours from UTC and
-// eight from Chicago: it differs from the clock of any machine this suite runs on.
-test('the owner plans for one of several sites, each on its own clock', async ({ page, browser }) => {
+// site's clock, with its zone, when it is not the browser's. The browser's own zone is fixed for
+// this test, eight hours behind Namibia's, so that it is the same wherever the suite runs.
+test.describe('with the browser in Chicago', () => {
+  test.use({ timezoneId: 'America/Chicago' })
+
+  test('the owner plans for one of several sites, each on its own clock', async ({ page, browser }) => {
+    await plansForSeveralSites(page, browser)
+  })
+})
+
+async function plansForSeveralSites(page: Page, browser: Browser): Promise<void> {
   await ensureSetUpAndSignedIn(page)
   await ensureSolvedImage(page, 'Orion')
   const sites = {
@@ -340,7 +348,7 @@ test('the owner plans for one of several sites, each on its own clock', async ({
 
     await picker.selectOption('namibia')
     await expect(page).toHaveURL(/\/catalogues\?site=namibia$/)
-    await expect(page.locator('.planning')).toContainText(/Times are the site's \(.+\), .+ (ahead of|behind) yours\./)
+    await expect(page.locator('.planning')).toContainText("Times are the site's (CAT), 8 hours ahead of yours.")
     await expect(entry(page, 'M 8').locator('.sky-months')).toHaveCount(1)
     // A window's times carry the site's zone: its letters, or its offset where the browser has none.
     const m42 = entry(page, 'M 42')
@@ -355,6 +363,9 @@ test('the owner plans for one of several sites, each on its own clock', async ({
     await page.getByRole('button', { name: 'Altitude chart for M 42' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.locator('.sky-window')).toHaveText(/ at the site · .+ for you · peak \d+°$/)
+    // Two clocks, not one printed twice.
+    const [theirs, mine] = (await dialog.locator('.sky-window').innerText()).split(' · ')
+    expect(theirs!.replace(' at the site', '')).not.toBe(mine!.replace(' for you', ''))
     for (const size of [
       { width: 844, height: 390 },
       { width: 667, height: 375 },
@@ -390,7 +401,7 @@ test('the owner plans for one of several sites, each on its own clock', async ({
   } finally {
     await putBack(page, '/api/config', { observer_sites: [] })
   }
-})
+}
 
 test('the Config page saves the two Catalogues switches', async ({ page }) => {
   await ensureSetUpAndSignedIn(page)
