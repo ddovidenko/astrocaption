@@ -434,7 +434,7 @@ describe('CataloguesPage', () => {
         vi.mocked(api.catalogue).mockResolvedValue(sky)
         vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(three)
         show(`/catalogues/messier${query}`)
-        const said = await screen.findByText(new RegExp(`^${words.replace(/[.]/g, '\\.')}`))
+        const said = await screen.findByText((_text, el) => el?.tagName === 'P' && (el.textContent ?? '').startsWith(words))
         expect(picker()).toBeNull()
         fireEvent.click(said.querySelector('button')!)
         await waitFor(() => expect(picker()?.value).toBe('namibia'))
