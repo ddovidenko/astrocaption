@@ -213,6 +213,11 @@ async def plain_validation_error(_: Request, exc: RequestValidationError) -> JSO
             if is_named_field or follows_a_field:
                 named.append(part)
         label = _safe_label(named)
+        # A site is named by its place in the list as the owner sees it, from 1 (#451).
+        if len(named) >= 2 and named[0] == "observer_sites" and isinstance(named[1], int):
+            label = f"Site {named[1] + 1}"
+            if named[2:]:
+                label += f" {_safe_label(named[2:])}"
         labels.append(label)
         messages.append(f"{label}: {validation_message(error)}")
     extra = len(messages) - MAX_REPORTED_ERRORS

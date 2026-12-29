@@ -972,6 +972,45 @@ class AiUsageOut(BaseModel):
     average_usd: float | None
 
 
+class ObserverSiteModel(BaseModel):
+    """One observing site, as the API takes and returns it (#451). Degrees, north and east
+    positive; strict numbers, never a string or a boolean. No time zone means the clock of
+    whatever device is looking; one that is given is checked for its shape alone
+    (``is_time_zone_shape``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    latitude: Annotated[StrictFloat, Field(ge=-90, le=90, allow_inf_nan=False)]
+    longitude: Annotated[StrictFloat, Field(ge=-180, le=180, allow_inf_nan=False)]
+    time_zone: str | None = None
+
+    @field_validator("id")
+    @classmethod
+    def _an_id(cls, value: str) -> str:
+        if not is_site_id(value):
+            raise PydanticCustomError("not_site_id", "must be 1 to 32 of a-z, 0-9 and -")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def _a_name(cls, value: str) -> str:
+        name = site_name(value)
+        if name is None:
+            raise PydanticCustomError("not_site_name", "must be one line of 1 to 40 characters")
+        return name
+
+    @field_validator("time_zone")
+    @classmethod
+    def _a_zone(cls, value: str | None) -> str | None:
+        if value is not None and not is_time_zone_shape(value):
+            raise PydanticCustomError(
+                "not_time_zone", "must be a time zone name such as Africa/Windhoek"
+            )
+        return value
+
+
 class ConfigOut(BaseModel):
     """Owner-facing settings. The nova key is write-only: only its presence is reported."""
 
@@ -1007,11 +1046,12 @@ class ConfigOut(BaseModel):
     catalogues_show_completion: bool
     #: Visitors see the app's version, in the header and in ``/api/health`` (#384).
     show_version: bool
-    #: The owner's observing site and its rule (#444): degrees, north and east positive, both
-    #: null while no site is set; whole degrees of altitude and whole minutes above it. The
-    #: owner's alone: this response is the only one that carries them.
-    observer_latitude: float | None
-    observer_longitude: float | None
+    #: The owner's observing sites in their order, the id of the default one (null exactly
+    #: when there are none), and the one rule for all of them (#451, #444): whole degrees of
+    #: altitude and whole minutes above it. The owner's alone: this response is the only one
+    #: that carries them.
+    observer_sites: list[ObserverSiteModel]
+    observer_default_site: str | None
     observer_min_altitude: int
     observer_min_minutes: int
     #: The AI overview (#385). The Claude key is write-only, as the nova key is.
@@ -1121,15 +1161,11 @@ class ConfigUpdate(BaseModel):
     catalogues_show_completion: StrictBool | None = None
     #: Whether visitors are told the app's version (#384). Strict, as above.
     show_version: StrictBool | None = None
-    #: The observing site (#444). For the two coordinates an explicit null means something, as
-    #: for the keys: it clears that coordinate, and the route refuses a site left with one.
-    #: Strict: a number, never a string or a boolean.
-    observer_latitude: Annotated[StrictFloat, Field(ge=-90, le=90, allow_inf_nan=False)] | None = (
-        None
-    )
-    observer_longitude: (
-        Annotated[StrictFloat, Field(ge=-180, le=180, allow_inf_nan=False)] | None
-    ) = None
+    #: The observing sites (#451): the whole list, replacing what is stored; an empty one
+    #: removes them all. The default is the id of one of the sites as they stand after the
+    #: save; the route checks that, the count and that ids and names are not repeated.
+    observer_sites: list[ObserverSiteModel] | None = None
+    observer_default_site: str | None = None
     observer_min_altitude: (
         Annotated[StrictInt, Field(ge=MIN_OBSERVER_ALTITUDE, le=MAX_OBSERVER_ALTITUDE)] | None
     ) = None
@@ -1268,6 +1304,9 @@ VALIDATION_MESSAGES: dict[str, str] = {
     "date_from_datetime_inexact": "must be a day as YYYY-MM-DD",
     "blank": "must not be blank",
     "not_one_line": "must be one line of plain text",
+    "not_site_id": "must be 1 to 32 of a-z, 0-9 and -",
+    "not_site_name": "must be one line of 1 to 40 characters",
+    "not_time_zone": "must be a time zone name such as Africa/Windhoek",
     "not_plain_text": (
         "has a character that is not text (a control character, or one that is nobody's); remove it"
     ),
