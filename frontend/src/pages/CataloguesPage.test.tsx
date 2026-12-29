@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type HealthOut } from '../api'
+import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type ConfigOut, type HealthOut } from '../api'
 import CataloguesPage from './CataloguesPage'
 import { SKY_TICK_MS } from './catalogueSky'
 import { andromeda, crab, m14, m2, omegaCen, orion, siteAt, siteConfig, THREE_SITES, ZURICH } from './catalogueTestData'
@@ -452,6 +452,32 @@ describe('CataloguesPage', () => {
         expect(shown()).not.toContain('M 42')
       })
 
+      it('a retry that brings back a site the address asked for hands the focus to the picker (#485)', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(sky)
+        vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(three)
+        show('/catalogues/messier?site=namibia')
+        const again = await screen.findByRole('button', { name: 'Try again' })
+        again.focus()
+        fireEvent.click(again)
+        await waitFor(() => expect(picker()?.value).toBe('namibia'))
+        expect(document.activeElement).toBe(picker())
+      })
+
+      it('with Tonight asked for as well, the focus goes to the Tonight chip (#485)', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(sky)
+        vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(three)
+        show('/catalogues/messier?site=namibia&tonight=1')
+        const again = await screen.findByRole('button', { name: 'Try again' })
+        again.focus()
+        fireEvent.click(again)
+        await waitFor(() => expect(picker()?.value).toBe('namibia'))
+        expect(document.activeElement).toBe(chip())
+      })
+
       it('with several, lists them in their order on a line of its own, the default chosen', async () => {
         await open('/catalogues/messier', three)
         expect([...picker()!.options].map((o) => [o.value, o.textContent])).toEqual([
@@ -623,9 +649,42 @@ describe('CataloguesPage', () => {
       await waitFor(() => expect(shown()).toEqual(['M 42', 'M 31'])) // Tonight applies
       expect(screen.queryByText(/^Tonight is not applied/)).toBeNull()
       expect(chip()!.getAttribute('aria-pressed')).toBe('true')
+      expect(document.activeElement).toBe(chip())
       expect(api.config).toHaveBeenCalledTimes(3)
       expect(api.catalogue).toHaveBeenCalledTimes(1) // the catalogue was fine and is not asked again
       expect(api.catalogues).toHaveBeenCalledTimes(1)
+    })
+
+    it('with no site saved there is no Tonight chip to take the focus: the pressed Show chip does (#485)', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(siteConfig())
+      show('/catalogues/messier?tonight=1')
+      const again = await screen.findByRole('button', { name: 'Try again' })
+      again.focus()
+      fireEvent.click(again)
+      await waitFor(() => expect(screen.queryByText(/not applied/)).toBeNull())
+      expect(chip()).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'All' }))
+    })
+
+    it('does not move focus if the user leaves the retry button while settings load', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      let succeed: (value: ConfigOut) => void = () => {}
+      vi.mocked(api.config)
+        .mockRejectedValueOnce(new ApiError(500, 'no'))
+        .mockReturnValueOnce(new Promise((resolve) => (succeed = resolve)))
+      show('/catalogues/messier?tonight=1')
+      const again = await screen.findByRole('button', { name: 'Try again' })
+      again.focus()
+      fireEvent.click(again)
+      await waitFor(() => expect(api.config).toHaveBeenCalledTimes(2))
+      const all = screen.getByRole('button', { name: 'All' })
+      all.focus()
+      await act(async () => succeed(siteConfig(ZURICH)))
+      expect(chip()!.getAttribute('aria-pressed')).toBe('true')
+      expect(document.activeElement).toBe(all)
     })
 
     it('a re-read that fails after a good one stops applying Tonight, and says so: never both', async () => {

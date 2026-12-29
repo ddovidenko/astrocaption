@@ -697,7 +697,11 @@ photographed and which are still missing.
   was, with no message; except under `?tonight=1`, where a filter the URL asks for is not
   dropped in silence: `Tonight is not applied: your settings could not be read.` with a
   **Try again** that reads the settings alone again (#453); while it does the line stays and
-  the button reads `Trying again…`, `aria-disabled` and still holding the focus. The line belongs to the session
+  the button reads `Trying again…`, `aria-disabled` and still holding the focus. When the read succeeds the line and its button
+  leave the page, and a focus that was on the button is handed on (#485): to the **Tonight**
+  chip where the address asks for Tonight, else to the `Planning for` list, and where the
+  page has neither, to the pressed Show chip; a focus that had moved elsewhere meanwhile is
+  left where it is. The line belongs to the session
   it was read in: signed out and in again on the page, it is not shown for the old failure.
 - **Which site** (owner only, #451): with more than one site saved, a line of its own under
   the heading, `Planning for` and a list of the sites in their saved order. The choice lives
