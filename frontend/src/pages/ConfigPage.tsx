@@ -126,8 +126,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const watermarkSizeId = useId()
   const watermarkOpacityId = useId()
 
-  /** Apply a config from the server, loaded or just saved, to every piece of form state. */
-  const adopt = useCallback((fresh: ConfigOut) => {
+  /** Apply a config from the server, loaded or just saved, to every piece of form state.
+   *  `sent` is the sites as a save sent them: the answer carries the ids they had then, so
+   *  that is what a line is matched to, not what has been typed over them since (a new
+   *  site's id follows its name even while its save runs). */
+  const adopt = useCallback((fresh: ConfigOut, sent?: readonly SiteDraft[]) => {
     setConfig(fresh)
     setSiteTitle(fresh.site_title)
     setSiteDescription(fresh.site_description)
@@ -144,7 +147,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setShowVersion(fresh.show_version)
-    setSites((onPage) => draftsOf(fresh, onPage))
+    setSites((onPage) => draftsOf(fresh, sent ?? onPage))
     setDefaultSite(fresh.observer_default_site ?? '')
     setSiteMinAltitude(String(fresh.observer_min_altitude))
     setSiteMinMinutes(String(fresh.observer_min_minutes))
@@ -312,7 +315,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setError(null)
     setSaved(null)
     try {
-      adopt(await api.updateConfig(buildUpdate(form, config)))
+      adopt(await api.updateConfig(buildUpdate(form, config)), form.sites)
       const health = await refreshHealth() // the header follows site_title, the gallery site_description
       setSaved(health ? 'Saved.' : HEADER_NOT_REFRESHED)
       return true

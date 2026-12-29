@@ -608,6 +608,33 @@ describe('ConfigPage', () => {
         expect(sent()).toEqual([{ site_title: 'New sky' }])
       })
 
+      it('a new site renamed while its first save runs is still the same line, and its held location reaches it', async () => {
+        vi.mocked(api.config).mockResolvedValue(withHome)
+        await mount()
+        press('+ Add a site')
+        fireEvent.change(fields().name, { target: { value: 'Namibia' } })
+        fireEvent.change(fields().latitude, { target: { value: '-23.24' } })
+        fireEvent.change(fields().longitude, { target: { value: '16.36' } })
+        vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition: (ok: Ok) => void (answer = ok) } })
+        press("Use this device's location")
+        let land: (got: ConfigOut) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((resolve) => (land = resolve)))
+        press('Save changes')
+        await screen.findByText('Saving…')
+        const name = fields().name
+        name.focus()
+        fireEvent.change(name, { target: { value: 'Namibia farm' } }) // its id follows, for the moment
+        act(() => answer(zurich))
+        const saved = { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: null }
+        await act(async () => land({ ...withHome, observer_sites: [home, saved] }))
+        // What was saved is what is shown, as anywhere on this page; but the site is still
+        // open, in the same box, and the location that was held for it fills it.
+        await waitFor(() => expect(position()).toEqual(['47.38', '8.54']))
+        expect(fields().name).toBe(name)
+        expect(name.value).toBe('Namibia')
+        expect(lines()).toHaveLength(2)
+      })
+
       it('held through a save that fails, it still fills the site', async () => {
         const { title } = await asked()
         let fail: (err: unknown) => void = () => {}

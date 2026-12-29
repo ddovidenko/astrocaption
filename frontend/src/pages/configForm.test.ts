@@ -223,6 +223,13 @@ describe('config form helpers', () => {
         // the same line, open or not, whatever id the save gave it.
         const onPage = [{ ...draftsOf(set)[1]!, key: 'new:7' }]
         expect(draftsOf(set, onPage).map((site) => site.key)).toEqual(['home', 'new:7'])
+        // No two lines share a key, even when one on the page holds the key that another's
+        // id would give it (a list changed from another tab meanwhile).
+        const odd = [{ ...draftsOf(set)[1]!, key: 'home' }]
+        const keys = draftsOf(set, odd).map((site) => site.key)
+        expect(keys[1]).toBe('home')
+        expect(keys[0]).not.toBe('home')
+        expect(keys[0]).toMatch(/^new:/)
         expect(draftsOf(config)).toEqual([])
         expect(draftsOf({ ...config, observer_sites: [{ ...home, latitude: 0, longitude: 0 }] })[0]).toMatchObject({ latitude: '0', longitude: '0' })
       })
