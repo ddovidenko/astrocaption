@@ -168,10 +168,29 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.25rem; }
 .row2-action { grid-template-columns: 1fr auto; align-items: end; }
 .row2 + .row2, .row2 + .field.below-row { margin-top: 1.1rem; } /* stacked rows in one panel keep .grid3's rhythm */
-/* The Observing site panel (#444): a line of help under the heading, then the coordinates, their
-   two buttons, and the rule a .row2 below them at the panel's usual gap. */
+/* The Observing sites panel (#451): a line of help under the heading; then the sites, one
+   line each (name, the default's mark, where and whose clock, Edit at the right) with the
+   open one's fields under its line; Add a site; and the one rule under a small heading of
+   its own. On a narrow window the line wraps: the place goes under the name, the button
+   stays at the right. */
 .panel-lead { margin: 0 0 1rem; }
-.site-rule { margin-top: 1.1rem; }
+.site-none { margin: 0; }
+.site-list { list-style: none; margin: 0; padding: 0; }
+.site-list > li { border-bottom: 1px solid var(--border); }
+.site-list > li:first-child { border-top: 1px solid var(--border); }
+.site-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; padding: 0.55rem 0; }
+.site-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.site-default { background: var(--accent); color: var(--bg); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.72rem; font-weight: 700; }
+.site-where { flex: 1 1 12rem; min-width: 0; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.site-line button { margin-left: auto; }
+.site-fields { display: grid; gap: 1.1rem; padding: 0.4rem 0 1.1rem; }
+.site-fields .actions { margin-top: 0; }
+.site-fields .site-remove { margin-left: auto; color: var(--danger); border-color: var(--danger); }
+.site-add { margin-top: 0.9rem; }
+.panel h3.site-rule-heading { margin: 1.5rem 0 0.8rem; font-size: 0.95rem; font-weight: 600; color: var(--text); }
+@media (max-width: 640px) {
+  .site-line .site-where { order: 3; flex-basis: 100%; }
+}
 /* The Watermark panel (config page, #303): text and corner side by side, the address button
    under the text, and the server's sample of the mark below. */
 .watermark-text { margin-top: 1.1rem; }
