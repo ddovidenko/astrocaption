@@ -3,8 +3,9 @@ import type { CatalogueEntry } from '../api'
 import { horizontal, nightCurve, precess, tonight, verdictTonight } from '../sky'
 import AltitudeChart from './AltitudeChart'
 import type { SkySettings } from './catalogueSky'
+import { entryMoon, moonNight } from './moonTonight'
 import { siteClock, zoneLabelAt } from './siteClock'
-import { monthsLabel, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
+import { monthsLabel, moonDetailLine, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
 
 /** How often the open dialog reads the clock: the "now" reading is to the minute. */
 export const SKY_DIALOG_TICK_MS = 60_000
@@ -102,6 +103,13 @@ export default function SkyDialog({
     const last = zoneLabelAt(clock, n.end)
     return first === last ? first : `${first}, then ${last}`
   }
+  // The Moon tonight, and how far it is from this object (#458): for every object, also one
+  // the page does not mark, so that the owner can judge. On the dialog's own reading of the
+  // clock, as the window is; a time in it is the site's, with its letters, and is not given
+  // twice.
+  const moon = night === null ? null : moonNight(site, night, now)
+  const apart = moon === null ? null : entryMoon(entry.ra, entry.dec, site, moon, verdict.window, now)
+  const moonSays = moon !== null && apart !== null ? moonDetailLine(moon, apart.separation, clock) : null
   const clockNote =
     clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${lettersOf(night)}).` : null
   // In three pieces: on the smallest phone held sideways the stylesheet leaves the last out,
@@ -136,7 +144,8 @@ export default function SkyDialog({
             now={now}
             zone={clock.zone}
             nowAltitude={where.altitude}
-            label={`Altitude of ${entry.designation} tonight. ${summary}`}
+            // One sentence after another: a reason ends in its own full stop.
+            label={`Altitude of ${entry.designation} tonight. ${summary}${moonSays ? `${summary.endsWith('.') ? '' : '.'} ${moonSays}` : ''}`}
           />
         )}
         <p className="sky-now">{nowLine(where)}</p>
@@ -148,6 +157,7 @@ export default function SkyDialog({
         ) : (
           <p className="sky-reason">{summary}</p>
         )}
+        {moonSays !== null && <p className="sky-moon">{moonSays}</p>}
         {/* Whose clock, where the lines above do not already say: times on the reader's own
             for a site whose zone the browser does not know; and the chart's hours on the
             site's when there is no window to print on both. The page's own line is behind

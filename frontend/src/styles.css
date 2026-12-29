@@ -778,8 +778,10 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .tonight-pill { background: var(--accent); color: var(--bg); }
 .moon-pill { background: #cfd8e6; color: var(--bg); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-/* Tonight's Moon, said once under the heading (#458). */
-.moon-line { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.9rem; }
+/* Tonight's Moon, said once under the heading (#458): where the planning line would be when
+   there is none, and close under it when there is (the page's rows are 1.5rem apart). */
+.moon-line { margin: 0.6rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.planning + .moon-line { margin-top: -1.1rem; }
 .catalogue-entry figcaption .detail:is(.sky-window, .sky-path) { color: var(--accent); }
 .sky-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; margin-top: 0.4rem; }
 /* Tonight's lines follow the strip (#455), a little further from it than lines are from each other. */
@@ -824,6 +826,9 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .altitude-chart .min-line { stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .altitude-chart .min-label { fill: var(--ok); font-weight: 600; }
 .altitude-chart .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+/* The Moon's altitude (#458): fainter than the object's, and dashed, so that the two are told
+   apart without colour. */
+.altitude-chart .moon-curve { fill: none; stroke: #cfd8e6; stroke-width: 1.25; stroke-dasharray: 5 4; stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
 .altitude-chart .now-line { stroke: var(--text); stroke-width: 1; }
 .altitude-chart .now-dot { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
 /* The hours are written twice (#457), spaced for this type and for the larger one below. */
@@ -843,6 +848,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .sky-dialog .altitude-chart { margin-bottom: 0.75rem; }
 .sky-dialog :is(.sky-window, .sky-path) { color: var(--accent); font-variant-numeric: tabular-nums; }
 .sky-dialog :is(.sky-reason, .sky-best, .sky-no-night, .sky-clock-note) { color: var(--muted); }
+.sky-dialog .sky-moon { color: #cfd8e6; font-variant-numeric: tabular-nums; }
 .sky-dialog .sky-now { font-variant-numeric: tabular-nums; }
 .sky-dialog .actions { justify-content: flex-end; margin-top: 1.1rem; }
 @media (max-width: 640px) {
@@ -872,6 +878,9 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
   .altitude-chart text { font-size: 17px; }
+  /* The Moon's line (#458) is one more than the column holds here without the dialog scrolling
+     inside: the curve stays, and the page's own Moon line and the card's pill have said it. */
+  .sky-dialog .sky-moon { display: none; }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 600px) {
   .altitude-chart text { font-size: 18px; }
