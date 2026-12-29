@@ -186,6 +186,13 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     // Still the one link it was.
     await expect(m42).toHaveAttribute('href', /^\/\?entry=messier/)
 
+    // The Moon (#458): said once on the page, and on the card of an entry it is near while
+    // it is up in that entry's window. That evening it is 80 % lit and up until after dawn;
+    // the Beehive is some 25° from it, M 42 some 69°.
+    await expect(page.locator('.moon-line')).toHaveText('Moon 80% lit · up all night')
+    await expect(entry(page, 'M 44').locator('.moon-pill')).toHaveText(/^Moon \d+° away$/)
+    await expect(m42.locator('.moon-pill')).toHaveCount(0)
+
     const m8 = entry(page, 'M 8')
     await expect(m8).not.toHaveClass(/up-tonight/)
     await expect(m8.locator('.sky-never')).toHaveText('Never above 30° from here')
@@ -211,7 +218,10 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     await expect(page).toHaveURL(/\/catalogues$/)
     const dialog = page.getByRole('dialog', { name: 'M 42 · Orion Nebula' })
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('img', { name: /^Altitude of M 42 tonight\. now–.+ · peak 37°$/ })).toBeVisible()
+    await expect(dialog.getByRole('img', { name: /^Altitude of M 42 tonight\. now–.+ · peak 37°\. Moon 80% lit · \d+° away · up all night$/ })).toBeVisible()
+    // The Moon's own curve on the chart, and its numbers for this object under the window.
+    await expect(dialog.locator('.moon-curve')).toHaveCount(1)
+    await expect(dialog.locator('.sky-moon')).toHaveText(/^Moon 80% lit · \d+° away · up all night$/)
     await expect(dialog.locator('.sky-now')).toHaveText(/^Now: alt \d+°, az \d+° \(\w+\)$/)
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
     await page.keyboard.press('Tab')
@@ -301,7 +311,7 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
       await theirs.goto('/catalogues?tonight=1')
       await theirs.waitForLoadState('networkidle')
       await expect(theirs.getByRole('button', { name: 'Tonight' })).toHaveCount(0)
-      await expect(theirs.locator('.sky-months, .sky-never, .tonight-pill, .up-tonight, .catalogue-cell, .sky-chart-button')).toHaveCount(0)
+      await expect(theirs.locator('.sky-months, .sky-never, .tonight-pill, .up-tonight, .catalogue-cell, .sky-chart-button, .moon-line, .moon-pill')).toHaveCount(0)
       expect(asked).toEqual([])
     } finally {
       await visitor.close()

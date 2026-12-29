@@ -128,7 +128,9 @@ each card what `sky.ts` says: `pages/catalogueSky.ts` turns the config into the 
 address picks (`?site=`, #451) and a rule, `pages/siteClock.ts` says whose clock that site's
 times are read on (its own zone's where the browser knows it, with `Intl` alone), and
 `catalogueSky.ts` works a whole catalogue's months out once per catalogue and tonight's windows each time the
-page reads the clock; `pages/skyFormat.ts` holds every sentence the cards and the dialog print,
+page reads the clock; `pages/moonTonight.ts` (#458) turns the Moon's maths into tonight's Moon at
+the site and each entry's distance and mark, worked out with the windows and never applied to
+them; `pages/skyFormat.ts` holds every sentence the cards and the dialog print,
 so the two cannot drift; `pages/CatalogueCard.tsx` draws the pill, the lines and the month
 strip. The altitude chart is `pages/AltitudeChart.tsx`, an SVG drawn by hand from the night's
 samples with no chart library, inside `pages/SkyDialog.tsx`, which keeps its own minute clock
