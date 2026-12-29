@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type CatalogueDetail, type CatalogueSummary, type HealthOut } from '../api'
 import CataloguesPage from './CataloguesPage'
 import { SKY_TICK_MS } from './catalogueSky'
-import { andromeda, crab, m14, m2, omegaCen, orion, siteConfig, ZURICH } from './catalogueTestData'
+import { andromeda, crab, m14, m2, omegaCen, orion, siteConfig, THREE_SITES, ZURICH } from './catalogueTestData'
 import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
@@ -379,6 +379,125 @@ describe('CataloguesPage', () => {
       expect(shown()).toEqual(['M 42', 'M 31', 'M 14', 'C 80'])
       expect(where()).toBe('/catalogues/messier?tonight=1')
       expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell')
+    })
+
+    describe('planning for one of several sites (#451)', () => {
+      const zone = process.env.TZ
+      beforeEach(() => {
+        process.env.TZ = 'America/Chicago' // the reader's clock: Namibia's is 8 hours ahead of it
+      })
+      afterEach(() => {
+        if (zone === undefined) delete process.env.TZ
+        else process.env.TZ = zone
+      })
+      const three = siteConfig(THREE_SITES)
+      const picker = () => screen.queryByLabelText('Planning for') as HTMLSelectElement | null
+      const line = () => document.querySelector('.planning')
+      const AHEAD = "Times are the site's (CAT), 8 hours ahead of yours."
+      const windowOf = (designation: string) => card(designation)?.querySelector('.sky-window')?.textContent ?? null
+
+      it('with one site there is no picker, and the page is what it was', async () => {
+        await open('/catalogues/messier')
+        expect(picker()).toBeNull()
+        expect(line()).toBeNull()
+      })
+
+      it('with several, lists them in their order on a line of its own, the default chosen', async () => {
+        await open('/catalogues/messier', three)
+        expect([...picker()!.options].map((o) => [o.value, o.textContent])).toEqual([
+          ['home', 'Home'],
+          ['namibia', 'Namibia'],
+          ['dark-site', 'Dark site'],
+        ])
+        expect(picker()!.value).toBe('home')
+        expect(line()!.textContent!.startsWith('Planning for')).toBe(true)
+        expect(line()!.textContent).not.toContain('Times are')
+        expect(where()).toBe('/catalogues/messier')
+        // Home has no zone: its times are this device's, bare, and nothing is said of clocks.
+        expect(windowOf('M 42')).toMatch(/^\S.*–\S+( [AP]M)? · peak \d+°$/)
+      })
+
+      it('choosing a site puts it in the address, says whose clock, and plans for that sky', async () => {
+        await open('/catalogues/messier', three)
+        // ω Centauri never gets to 30° from Zurich.
+        expect(card('C 80')!.querySelector('.sky-months')).toBeNull()
+        fireEvent.change(picker()!, { target: { value: 'namibia' } })
+        expect(where()).toBe('/catalogues/messier?site=namibia')
+        expect(picker()!.value).toBe('namibia')
+        expect(line()!.textContent).toContain(AHEAD)
+        // From 23° south it does, and has its months; M 42's window is on Namibia's clock.
+        expect(card('C 80')!.querySelector('.sky-months')).toBeTruthy()
+        expect(windowOf('M 42')).toMatch(/ CAT · peak \d+°$/)
+        // The default again is the address without the parameter.
+        fireEvent.change(picker()!, { target: { value: 'home' } })
+        expect(where()).toBe('/catalogues/messier')
+        expect(line()!.textContent).not.toContain('Times are')
+        expect(windowOf('M 42')).not.toContain('CAT')
+      })
+
+      it('a choice in the address is kept with the other two, and travels with the tiles', async () => {
+        await open('/catalogues/messier?show=missing&site=namibia&tonight=1', three)
+        expect(picker()!.value).toBe('namibia')
+        expect(chip()!.getAttribute('aria-pressed')).toBe('true')
+        expect(shown()).not.toContain('M 42') // photographed: Missing still applies
+        const href = new URL(tile('Caldwell').getAttribute('href')!, 'http://x')
+        expect(href.pathname).toBe('/catalogues/caldwell')
+        expect(Object.fromEntries(href.searchParams)).toEqual({ show: 'missing', site: 'namibia', tonight: '1' })
+        // A chip keeps the site; the site keeps the chips.
+        fireEvent.click(chip()!)
+        expect(where()).toBe('/catalogues/messier?show=missing&site=namibia')
+      })
+
+      it('an id that names no site is the default, and is left in the address as it came', async () => {
+        await open('/catalogues/messier?site=gone', three)
+        expect(picker()!.value).toBe('home')
+        expect(where()).toBe('/catalogues/messier?site=gone')
+        expect(line()!.textContent).not.toContain('Times are')
+      })
+
+      it('a site whose clock reads the same as this one today has no letters and no sentence', async () => {
+        await open('/catalogues/messier?site=dark-site', three)
+        expect(picker()!.value).toBe('dark-site')
+        expect(line()!.textContent).not.toContain('Times are')
+        expect(windowOf('M 42')).toMatch(/^\S.*–\S+( [AP]M)? · peak \d+°$/)
+      })
+
+      it('a site whose zone this browser does not know is read on this clock, and says so', async () => {
+        const odd = siteConfig({ ...THREE_SITES, observer_sites: THREE_SITES.observer_sites.map((site) => (site.id === 'namibia' ? { ...site, time_zone: 'Mars/Olympus' } : site)) })
+        await open('/catalogues/messier?site=namibia', odd)
+        expect(line()!.textContent).toContain("This browser does not know the site's time zone; times are on your clock.")
+        expect(windowOf('M 42')).toMatch(/^\S.*–\S+( [AP]M)? · peak \d+°$/)
+      })
+
+      it('the month and the year are the site\'s: across the date line it is already January', async () => {
+        const auckland = siteConfig({
+          observer_sites: [...THREE_SITES.observer_sites, { id: 'nz', name: 'Auckland', latitude: -36.85, longitude: 174.76, time_zone: 'Pacific/Auckland' }],
+          observer_default_site: 'home',
+        })
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-12-31T23:30:00Z') })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(sky)
+        vi.mocked(api.config).mockResolvedValue(auckland)
+        show('/catalogues/messier?site=nz')
+        await screen.findByRole('heading', { name: /Messier/ })
+        await waitFor(() => expect(card('M 42')!.querySelector('.sky-months')).toBeTruthy())
+        const outlined = (designation: string) => [...card(designation)!.querySelectorAll('.sky-months span')].findIndex((cell) => cell.classList.contains('now'))
+        expect(outlined('M 42')).toBe(0)
+        // Here, in Chicago, it is still December: the default site, on this clock, says so.
+        fireEvent.change(picker()!, { target: { value: 'home' } })
+        expect(outlined('M 42')).toBe(11)
+      })
+
+      it('a visitor has no picker, whatever the address says, and the settings are never read', async () => {
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue({ ...sky, show_missing: true, show_completion: true })
+        vi.mocked(api.config).mockResolvedValue(three)
+        show('/catalogues/messier?site=namibia', health({ authenticated: false }))
+        await screen.findByRole('heading', { name: /Messier/ })
+        expect(picker()).toBeNull()
+        expect(line()).toBeNull()
+        expect(api.config).not.toHaveBeenCalled()
+      })
     })
 
     it('a failed config read leaves the grid as it is, with no error', async () => {

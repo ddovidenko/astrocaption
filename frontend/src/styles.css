@@ -738,6 +738,13 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .section-head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
 .section-head h2 .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .section-head .chips { margin-left: auto; }
+/* Which site the page plans for (#451): a line of its own under the heading, the picker
+   first and, for a site on a clock that is not the reader's, a sentence saying whose times
+   these are. On a narrow window the sentence goes under the picker. */
+.planning { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; margin: 0.6rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.planning label { display: inline-flex; align-items: center; gap: 0.5rem; }
+.planning select { width: auto; max-width: 100%; color: var(--text); }
+.planning-note:empty { display: none; }
 /* The grid: every entry in catalogue order, in the gallery card's box and caption (rules shared above). */
 .catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
 .catalogue-entry { margin: 0; }

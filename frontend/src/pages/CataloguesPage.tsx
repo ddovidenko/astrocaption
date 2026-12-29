@@ -5,6 +5,7 @@ import Chip from '../Chip'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
 import { monthsOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
+import { siteClock, wallClock } from './siteClock'
 import SkyDialog from './SkyDialog'
 import { usePageTitle } from '../usePageTitle'
 
@@ -97,7 +98,10 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
     }
   }, [owner, attempt, configAttempt])
 
-  const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config) : null), [owner, config])
+  // Which of the owner's sites the page plans for (#451): the one the address names, or the
+  // default. A way of looking, not a setting: it is never saved.
+  const siteParam = params.get('site')
+  const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config, siteParam) : null), [owner, config, siteParam])
   // The clock is read only while there is something to work out from it, and only in view.
   // Not here at the start: it was read as the settings were adopted, above.
   useEffect(() => {
@@ -152,7 +156,13 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
 
   const detail = loaded?.key === key ? loaded.detail : null
   const entries = detail?.entries
-  const year = now.getFullYear()
+  // Whose clock the page's times are read on, and what month and year it is there: the
+  // site's, where it has a zone of its own that the browser knows.
+  const timeZone = settings?.timeZone ?? null
+  const clock = useMemo(() => siteClock(timeZone, now), [timeZone, now])
+  const there = useMemo(() => wallClock(clock.zone, now), [clock, now])
+  const year = there.year
+  const thisMonth = there.month
   const months = useMemo(() => (settings && entries ? monthsOf(entries, settings, year) : null), [settings, entries, year])
   const upTonight = useMemo(() => (settings && entries ? tonightOf(entries, settings, now) : null), [settings, entries, now])
   const siteTitle = health.site_title
@@ -213,6 +223,8 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const carried = new URLSearchParams()
   if (show !== 'all') carried.set('show', show)
   if (askedTonight && !noSite) carried.set('tonight', '1')
+  // The site goes with them as it came, on the same terms: it means nothing without sites.
+  if (siteParam !== null && !noSite) carried.set('site', siteParam)
   // Through the string, not `.size`, which older browsers lack.
   const query = carried.toString()
   const search = query ? `?${query}` : ''
@@ -225,6 +237,11 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   }
   const choose = (next: Show) => setParam('show', next === 'all' ? null : next)
   const toggleTonight = () => setParam('tonight', onlyTonight ? null : '1')
+  // The picker is for an owner with more than one site. The default is the address without
+  // the parameter.
+  const sites = owner && config !== null && config !== 'failed' && settings !== null ? config.observer_sites : []
+  const defaultSite = config !== null && config !== 'failed' ? config.observer_default_site : null
+  const planFor = (id: string) => setParam('site', id === defaultSite ? null : id)
   const list = owner ? '/' : '/gallery'
   const shown =
     detail?.entries.filter(
@@ -282,6 +299,25 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               </div>
             )}
           </div>
+          {settings !== null && sites.length > 1 && (
+            <p className="planning">
+              <label>
+                <span className="planning-label">Planning for</span>{' '}
+                <select value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
+                  {sites.map((site) => (
+                    <option key={site.id} value={site.id}>
+                      {site.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {/* Whose clock the times are on, when it is not the reader's. Said when it
+                  changes, as the grid under it changes with it. */}{' '}
+              <span className="planning-note" aria-live="polite">
+                {clock.note}
+              </span>
+            </p>
+          )}
           {owner && config === 'failed' && askedTonight && (
             // Spoken whole when its button changes, so a retry that fails again is heard as the
             // line it is, not as the two words of its button. The button
@@ -316,7 +352,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                     <CatalogueCard
                       entry={entry}
                       to={to}
-                      sky={{ tonight: upTonight.get(entry.designation) ?? null, months: entryMonths, minAltitude: settings.rule.minAltitude, now }}
+                      sky={{ tonight: upTonight.get(entry.designation) ?? null, months: entryMonths, minAltitude: settings.rule.minAltitude, now, thisMonth, clock }}
                     />
                     {entryMonths !== null && (
                       <button
