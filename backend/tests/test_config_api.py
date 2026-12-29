@@ -5,11 +5,12 @@ import io
 import json
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -996,96 +997,243 @@ def test_the_watermark_sample_shows_the_size_and_the_opacity_asked_for(
 
 # The observing site and its rule (#444).
 
-NEEDS_BOTH = "Enter both a latitude and a longitude, or clear both."
+
+def _site(**over: object) -> dict[str, object]:
+    return {
+        "id": "home",
+        "name": "Home",
+        "latitude": 30.27,
+        "longitude": -97.74,
+        "time_zone": None,
+    } | over
 
 
-def test_observer_settings_are_reported_saved_and_cleared(
+NAMIBIA = _site(
+    id="namibia", name="Namibia", latitude=-23.24, longitude=16.36, time_zone="Africa/Windhoek"
+)
+DARK = _site(id="dark-site", name="Dark site", latitude=0.0, longitude=0.0)
+NEEDS_DEFAULT = "Choose a default site from the list."
+
+
+def _put_sites(client: Any, sites: Sequence[object], default: object = ..., **more: object) -> Any:
+    body: dict[str, object] = {"observer_sites": sites} | more
+    if default is not ...:
+        body["observer_default_site"] = default
+    return client.put("/api/config", json=body)
+
+
+def test_observer_sites_are_reported_saved_replaced_and_cleared(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with owner_client(tmp_path, monkeypatch) as client:
         body = client.get("/api/config").json()
-        assert body["observer_latitude"] is None and body["observer_longitude"] is None
+        assert (body["observer_sites"], body["observer_default_site"]) == ([], None)
         assert (body["observer_min_altitude"], body["observer_min_minutes"]) == (30, 30)
-        saved = client.put(
-            "/api/config",
-            json={
-                "observer_latitude": 0,
-                "observer_longitude": -122.33,
-                "observer_min_altitude": 70,
-                "observer_min_minutes": 60,
-            },
+        assert "observer_latitude" not in body and "observer_longitude" not in body
+        saved = _put_sites(
+            client, [_site(name="  Home "), NAMIBIA, DARK], "namibia", observer_min_altitude=70
         )
         assert saved.status_code == 200, saved.text
-        assert saved.json()["observer_latitude"] == 0
-        assert saved.json()["observer_longitude"] == -122.33
-        assert read_config(tmp_path)["observer_latitude"] == 0
-        assert read_config(tmp_path)["observer_longitude"] == -122.33
+        assert saved.json()["observer_sites"] == [_site(), NAMIBIA, DARK]  # in order, trimmed
+        assert saved.json()["observer_default_site"] == "namibia"
+        assert read_config(tmp_path)["observer_sites"] == [_site(), NAMIBIA, DARK]
+        assert read_config(tmp_path)["observer_default_site"] == "namibia"
         assert read_config(tmp_path)["observer_min_altitude"] == 70
-        # The rule alone, with a site set or not.
+        # The list is replaced whole; the default still names one of what is left.
+        fewer = _put_sites(client, [NAMIBIA, _site()])
+        assert fewer.status_code == 200, fewer.text
+        assert [site["id"] for site in fewer.json()["observer_sites"]] == ["namibia", "home"]
+        assert fewer.json()["observer_default_site"] == "namibia"
+        # The default alone, among the stored sites.
+        moved = client.put("/api/config", json={"observer_default_site": "home"})
+        assert moved.status_code == 200, moved.text
+        assert read_config(tmp_path)["observer_default_site"] == "home"
+        # The rule alone, with sites or without.
         assert client.put("/api/config", json={"observer_min_minutes": 45}).status_code == 200
-        cleared = client.put(
-            "/api/config", json={"observer_latitude": None, "observer_longitude": None}
-        )
+        cleared = _put_sites(client, [], None)
         assert cleared.status_code == 200, cleared.text
-        assert cleared.json()["observer_latitude"] is None
-        assert cleared.json()["observer_longitude"] is None
-        assert "observer_latitude" not in read_config(tmp_path)
-        assert "observer_longitude" not in read_config(tmp_path)
+        assert (cleared.json()["observer_sites"], cleared.json()["observer_default_site"]) == (
+            [],
+            None,
+        )
+        assert "observer_sites" not in read_config(tmp_path)
+        assert "observer_default_site" not in read_config(tmp_path)
         assert read_config(tmp_path)["observer_min_minutes"] == 45
         assert client.put("/api/config", json={"observer_min_altitude": 20}).status_code == 200
+
+
+def _as_before_the_list(client: TestClient, tmp_path: Path) -> None:
+    """Put the settings file back to how one from before #451 holds a site, and have the app
+    read it."""
+    path = tmp_path / "data" / "config.json"
+    stored = {k: v for k, v in read_config(tmp_path).items() if not k.startswith("observer_")}
+    path.write_text(json.dumps(stored | {"observer_latitude": 47.1, "observer_longitude": 8.5}))
+    client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+
+
+def test_an_old_site_is_reported_as_home_and_the_first_save_rewrites_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        _as_before_the_list(client, tmp_path)
+        body = client.get("/api/config").json()
+        home = _site(latitude=47.1, longitude=8.5)
+        assert (body["observer_sites"], body["observer_default_site"]) == ([home], "home")
+        # Another setting saved: the old keys stay as they are.
+        assert client.put("/api/config", json={"observer_min_minutes": 45}).status_code == 200
+        assert read_config(tmp_path)["observer_latitude"] == 47.1
+        assert "observer_sites" not in read_config(tmp_path)
+        resp = _put_sites(client, [home, NAMIBIA], "home")
+        assert resp.status_code == 200, resp.text
+        stored = read_config(tmp_path)
+        assert stored["observer_sites"] == [home, NAMIBIA]
+        assert stored["observer_default_site"] == "home"
+        assert "observer_latitude" not in stored and "observer_longitude" not in stored
+        # Removing the one old site is a save of the sites too: the old keys go with it.
+        _as_before_the_list(client, tmp_path)
+        assert _put_sites(client, []).status_code == 200
+        stored = read_config(tmp_path)
+        assert "observer_latitude" not in stored and "observer_sites" not in stored
+        assert client.get("/api/config").json()["observer_sites"] == []
+        # The default alone over an old file: Home is the only site it can name, and the
+        # file is left as it was (nothing about the sites changed).
+        _as_before_the_list(client, tmp_path)
+        assert client.put("/api/config", json={"observer_default_site": "home"}).status_code == 200
+        assert client.get("/api/config").json()["observer_default_site"] == "home"
 
 
 @pytest.mark.parametrize(
     "body",
     [
-        {"observer_latitude": 47.1},
-        {"observer_longitude": 8.5},
-        {"observer_latitude": 47.1, "observer_longitude": None},
+        {"observer_sites": [NAMIBIA]},  # none sent, none stored
+        {"observer_sites": [NAMIBIA], "observer_default_site": None},
+        {"observer_sites": [NAMIBIA], "observer_default_site": "home"},
+        {"observer_default_site": "namibia"},  # alone, naming nothing stored
     ],
 )
-def test_one_coordinate_without_the_other_is_refused(
+def test_the_default_must_name_a_site(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: dict[str, object]
 ) -> None:
     with owner_client(tmp_path, monkeypatch) as client:
         before = read_config(tmp_path)
         resp = client.put("/api/config", json=body)
         assert resp.status_code == 422, resp.text
-        assert resp.json()["detail"] == NEEDS_BOTH
+        assert resp.json() == {"detail": NEEDS_DEFAULT}
         assert read_config(tmp_path) == before
 
 
-def test_clearing_one_coordinate_of_a_saved_site_is_refused(
+def test_a_save_of_the_default_that_changes_nothing_writes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The file that holds the secrets is never rewritten for nothing."""
+    path = tmp_path / "data" / "config.json"
     with owner_client(tmp_path, monkeypatch) as client:
-        site = {"observer_latitude": 47.1, "observer_longitude": 8.5}
-        assert client.put("/api/config", json=site).status_code == 200
-        resp = client.put("/api/config", json={"observer_latitude": None})
+        written = path.stat().st_mtime_ns, path.stat().st_ino
+        assert client.put("/api/config", json={"observer_default_site": None}).status_code == 200
+        assert (path.stat().st_mtime_ns, path.stat().st_ino) == written
+        assert _put_sites(client, [_site(), NAMIBIA], "namibia").status_code == 200
+        written = path.stat().st_mtime_ns, path.stat().st_ino
+        again = client.put("/api/config", json={"observer_default_site": "namibia"})
+        assert again.status_code == 200 and again.json()["observer_default_site"] == "namibia"
+        assert (path.stat().st_mtime_ns, path.stat().st_ino) == written
+
+
+SECRET = _site(id="secret-b", name="Xyzzy Ridge", latitude=47.1234, longitude=8.5678)
+
+
+@pytest.mark.parametrize(
+    ("second", "says"),
+    [
+        (SECRET | {"latitude": 91.2345}, "Site 2 latitude: "),
+        (SECRET | {"longitude": -181.5678}, "Site 2 longitude: "),
+        (SECRET | {"latitude": "47.1234"}, "Site 2 latitude: "),
+        (SECRET | {"longitude": True}, "Site 2 longitude: "),
+        ({k: v for k, v in SECRET.items() if k != "longitude"}, "Site 2 longitude: "),
+        (SECRET | {"latitude": None}, "Site 2 latitude: "),
+        (SECRET | {"name": "   "}, "Site 2 name: "),
+        (SECRET | {"name": "Xyzzy " * 7}, "Site 2 name: "),
+        (SECRET | {"name": "Xyzzy\nRidge"}, "Site 2 name: "),
+        (SECRET | {"id": "Xyzzy Ridge"}, "Site 2 id: "),
+        (SECRET | {"id": "x" * 33}, "Site 2 id: "),
+        (SECRET | {"time_zone": "Xyzzy Ridge"}, "Site 2 time_zone: "),
+        (SECRET | {"time_zone": 7}, "Site 2 time_zone: "),
+        (SECRET | {"elevation": 1234.5678}, "Site 2 elevation: "),
+        (SECRET | {"name": "hOME"}, "Site 2: another site already has this name."),
+        (SECRET | {"id": "home"}, "Site 2: another site already has this id."),
+    ],
+)
+def test_site_values_are_checked_without_echoing_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second: dict[str, object], says: str
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = read_config(tmp_path)
+        resp = _put_sites(client, [_site(), second], "home")
         assert resp.status_code == 422, resp.text
-        assert resp.json()["detail"] == NEEDS_BOTH
-        assert read_config(tmp_path)["observer_latitude"] == 47.1
-        assert read_config(tmp_path)["observer_longitude"] == 8.5
+        assert resp.json()["detail"].startswith(says), resp.text
+        for value in ("Xyzzy", "47.1234", "8.5678", "91.2345", "181.5678", "1234.5678"):
+            assert value not in resp.text, f"echoes {value}"
+        assert "Traceback" not in resp.text
+        assert read_config(tmp_path) == before
 
 
-def test_changing_one_coordinate_of_a_saved_site_is_allowed(
+def test_at_most_twenty_sites(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        many = [_site(id=f"s{n}", name=f"Site {n}") for n in range(21)]
+        resp = _put_sites(client, many, "s0")
+        assert resp.status_code == 422, resp.text
+        assert resp.json() == {"detail": "At most 20 sites can be saved."}
+        assert "observer_sites" not in read_config(tmp_path)
+        assert _put_sites(client, many[:20], "s0").status_code == 200
+
+
+def test_a_zone_the_server_does_not_know_is_accepted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with owner_client(tmp_path, monkeypatch) as client:
-        site = {"observer_latitude": 47.1, "observer_longitude": 8.5}
-        assert client.put("/api/config", json=site).status_code == 200
-        resp = client.put("/api/config", json={"observer_longitude": 9})
+        sites = [_site(time_zone="Asia/Calcutta"), NAMIBIA | {"time_zone": "Etc/GMT+12"}]
+        resp = _put_sites(client, sites, "home")
         assert resp.status_code == 200, resp.text
-        assert read_config(tmp_path)["observer_latitude"] == 47.1
-        assert read_config(tmp_path)["observer_longitude"] == 9
+        stored: Any = read_config(tmp_path)["observer_sites"]
+        assert [site["time_zone"] for site in stored] == ["Asia/Calcutta", "Etc/GMT+12"]
+
+
+def test_the_sites_are_checked_against_the_settings_as_they_stand_under_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#343 for the sites (#451): a default that named a site when this save arrived, and no
+    longer does once the save ahead of it has removed that site, is refused. The stale
+    snapshot stands in for the wait."""
+    from app.api.deps import get_settings
+
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert _put_sites(client, [_site(), NAMIBIA], "namibia").status_code == 200
+        stale = client.app.state.settings_source.current()  # type: ignore[attr-defined]
+        assert _put_sites(client, [_site()], "home").status_code == 200
+        client.app.dependency_overrides[get_settings] = lambda: stale  # type: ignore[attr-defined]
+        try:
+            resp = client.put("/api/config", json={"observer_default_site": "namibia"})
+        finally:
+            client.app.dependency_overrides.pop(get_settings)  # type: ignore[attr-defined]
+        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_DEFAULT}
+        assert read_config(tmp_path)["observer_default_site"] == "home"  # nothing was written
+
+
+def test_the_old_coordinate_fields_are_no_longer_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = read_config(tmp_path)
+        resp = client.put(
+            "/api/config", json={"observer_latitude": 47.1234, "observer_longitude": 8.5678}
+        )
+        assert resp.status_code == 422, resp.text
+        assert "47.1234" not in resp.text
+        assert read_config(tmp_path) == before
 
 
 @pytest.mark.parametrize(
     "body",
     [
-        {"observer_latitude": 90.1, "observer_longitude": 0},
-        {"observer_latitude": 0, "observer_longitude": 180.1},
-        {"observer_latitude": "47", "observer_longitude": 0},
-        {"observer_latitude": True, "observer_longitude": 0},
         {"observer_min_altitude": 90},
         {"observer_min_altitude": -1},
         {"observer_min_altitude": 30.5},
@@ -1095,7 +1243,7 @@ def test_changing_one_coordinate_of_a_saved_site_is_allowed(
         {"observer_min_minutes": None},
     ],
 )
-def test_observer_values_out_of_range_or_of_the_wrong_kind_are_refused(
+def test_rule_values_out_of_range_or_of_the_wrong_kind_are_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: dict[str, object]
 ) -> None:
     with owner_client(tmp_path, monkeypatch) as client:
@@ -1104,45 +1252,6 @@ def test_observer_values_out_of_range_or_of_the_wrong_kind_are_refused(
         assert resp.status_code == 422, resp.text
         assert "Traceback" not in resp.text
         assert read_config(tmp_path) == before
-
-
-def test_a_refused_coordinate_is_not_echoed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    with owner_client(tmp_path, monkeypatch) as client:
-        for body in (
-            {"observer_latitude": 91.2345, "observer_longitude": 8.5678},
-            {"observer_latitude": 47.1234, "observer_longitude": 181.5678},
-            {"observer_latitude": "47.1234N", "observer_longitude": 8.5678},
-            {"observer_latitude": 47.1234},
-        ):
-            resp = client.put("/api/config", json=body)
-            assert resp.status_code == 422, body
-            for value in ("91.2345", "181.5678", "47.1234", "8.5678"):
-                assert value not in resp.text, f"{body} echoes {value}"
-
-
-def test_half_a_site_is_checked_against_the_settings_as_they_stand_under_the_lock(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """#343 for the site (#459): one coordinate is a fair change to a saved site, but a save
-    that waited for the lock behind one that cleared the site would leave half of one. The
-    stale snapshot stands in for the wait."""
-    from app.api.deps import get_settings
-
-    with owner_client(tmp_path, monkeypatch) as client:
-        site = {"observer_latitude": 47.1, "observer_longitude": 8.5}
-        assert client.put("/api/config", json=site).status_code == 200
-        stale = client.app.state.settings_source.current()  # type: ignore[attr-defined]
-        cleared = {"observer_latitude": None, "observer_longitude": None}
-        assert client.put("/api/config", json=cleared).status_code == 200
-        client.app.dependency_overrides[get_settings] = lambda: stale  # type: ignore[attr-defined]
-        try:
-            resp = client.put("/api/config", json={"observer_longitude": 9})
-        finally:
-            client.app.dependency_overrides.pop(get_settings)  # type: ignore[attr-defined]
-        assert resp.status_code == 422 and resp.json() == {"detail": NEEDS_BOTH}
-        assert "observer_longitude" not in read_config(tmp_path)  # nothing was written
 
 
 def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1156,9 +1265,9 @@ def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyP
         encoding="utf-8",
     )
     with owner_client(tmp_path, monkeypatch, ASTROCAPTION_STATIC_DIR=str(static)) as client:
-        site = {"observer_latitude": 47.1234, "observer_longitude": 8.5678}
-        assert client.put("/api/config", json=site).status_code == 200
-        assert client.get("/api/config").json()["observer_latitude"] == 47.1234
+        place = SECRET | {"time_zone": "Africa/Windhoek"}
+        assert _put_sites(client, [place], "secret-b").status_code == 200
+        assert client.get("/api/config").json()["observer_sites"] == [place]
         client.cookies.clear()
         assert client.get("/api/config").status_code == 401
         for path in (
@@ -1175,7 +1284,7 @@ def test_the_site_reaches_no_visitor(tmp_path: Path, monkeypatch: pytest.MonkeyP
             if path in ("/gallery", "/catalogues/messier"):
                 # The page as the server writes it, not an empty shell: this is what is searched.
                 assert 'rel="canonical"' in resp.text and "page-text" in resp.text, path
-            for leak in ("observer_", "47.1234", "8.5678"):
+            for leak in ("observer_", "47.1234", "8.5678", "Xyzzy", "Windhoek", "secret-b"):
                 assert leak not in resp.text, f"{path} carries {leak}"
 
 

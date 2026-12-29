@@ -7,6 +7,7 @@ import io
 import logging
 from datetime import UTC, datetime
 from functools import partial
+from typing import NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from PIL import Image
@@ -25,9 +26,11 @@ from ..config import (
 from ..db import Database
 from ..fonts import list_fonts, resolve_font_file
 from ..models import (
+    MAX_OBSERVER_SITES,
     AiUsageOut,
     ConfigOut,
     ConfigUpdate,
+    ObserverSiteModel,
     StyleConfig,
     StyleDefaults,
     WatermarkSample,
@@ -80,8 +83,17 @@ def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigO
         catalogues_show_missing=settings.catalogues_show_missing,
         show_version=settings.show_version,
         catalogues_show_completion=settings.catalogues_show_completion,
-        observer_latitude=settings.observer_latitude,
-        observer_longitude=settings.observer_longitude,
+        observer_sites=[
+            ObserverSiteModel(
+                id=site.id,
+                name=site.name,
+                latitude=site.latitude,
+                longitude=site.longitude,
+                time_zone=site.time_zone,
+            )
+            for site in settings.observer_sites
+        ],
+        observer_default_site=settings.observer_default_site,
         observer_min_altitude=settings.observer_min_altitude,
         observer_min_minutes=settings.observer_min_minutes,
         nova_api_key_set=settings.nova_api_key_set,
@@ -113,7 +125,15 @@ def _locked_message(locked: list[str], settings: Settings) -> str:
     return f"{named} are set by the environment; unset them to change them here."
 
 
-OBSERVER_NEEDS_BOTH = "Enter both a latitude and a longitude, or clear both."
+OBSERVER_NEEDS_DEFAULT = "Choose a default site from the list."
+OBSERVER_TOO_MANY = f"At most {MAX_OBSERVER_SITES} sites can be saved."
+
+
+def _refuse_site(index: int, why: str) -> NoReturn:
+    """Refuse the save for the site at ``index``, named by its place in the list from 1."""
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Site {index + 1}: {why}")
+
+
 WATERMARK_NEEDS_TEXT = "Enter the watermark text before switching the watermark on."
 # Characters the settings allow and no font has ink for (a joiner, a variation selector), or a
 # font that cannot be read: saved, every picture would be "watermarked" and clean.
@@ -185,16 +205,32 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
         updates["show_version"] = body.show_version
     if body.min_label_radius_percent is not None:
         updates["min_label_radius_percent"] = body.min_label_radius_percent
-    # The observing site (#444): a null clears a coordinate, and the site as it would stand
-    # after this save has both or neither. Asked only of a save that names one, as above.
-    site = ("observer_latitude", "observer_longitude")
-    for name in site:
-        if name in body.model_fields_set:
-            updates[name] = getattr(body, name)
-    if updates.keys() & set(site):
-        after = [updates.get(name, getattr(settings, name)) for name in site]
-        if (after[0] is None) != (after[1] is None):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, OBSERVER_NEEDS_BOTH)
+    # The observing sites (#451): the list replaces what is stored, and the default is one of
+    # the sites as they will stand after this save. Asked only of a save that names either,
+    # as above; a problem is said by the site's place in the list, never by a value.
+    sent = body.observer_sites
+    if sent is not None:
+        if len(sent) > MAX_OBSERVER_SITES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, OBSERVER_TOO_MANY)
+        for index, site in enumerate(sent):
+            earlier = sent[:index]
+            if any(site.id == other.id for other in earlier):
+                _refuse_site(index, "another site already has this id.")
+            if any(site.name.casefold() == other.name.casefold() for other in earlier):
+                _refuse_site(index, "another site already has this name.")
+        updates["observer_sites"] = [site.model_dump() for site in sent] or None
+        # The one site of before the list is in the list now, or was removed with it.
+        updates["observer_latitude"] = None
+        updates["observer_longitude"] = None
+    default_sent = "observer_default_site" in body.model_fields_set
+    if sent is not None or default_sent:
+        ids = [site.id for site in (settings.observer_sites if sent is None else sent)]
+        default = body.observer_default_site if default_sent else settings.observer_default_site
+        if not ids and default_sent and default is not None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, OBSERVER_NEEDS_DEFAULT)
+        if ids and default not in ids:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, OBSERVER_NEEDS_DEFAULT)
+        updates["observer_default_site"] = default if ids else None
     for name in ("observer_min_altitude", "observer_min_minutes"):
         if (value := getattr(body, name)) is not None:
             updates[name] = value
@@ -338,6 +374,11 @@ async def put_config(
         # (one takes the watermark text away, one switches the watermark on), must not
         # together leave a state neither would have been allowed alone (#343).
         updates = _updates_for(body, was)
+        # A save that only names the default that already is one changes nothing (#451): the
+        # file that holds the secrets is not rewritten for it. Decided here, of the settings
+        # as they stand, after the check above has had its say about a default that is gone.
+        if updates == {"observer_default_site": was.observer_default_site}:
+            return config_out(was, worker, db)
         with config_write_guard("Settings", "config.json could not be written"):
             _, fresh = await asyncio.to_thread(
                 write_and_reload,

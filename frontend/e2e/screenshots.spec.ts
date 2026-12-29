@@ -62,7 +62,7 @@ test('capture the README screenshots', async ({ page, browser }) => {
   // say what can be photographed tonight: a made-up site (Zurich's) and the page's clock held
   // at ten on a December evening there, so the picture is the same on every run. The site is
   // taken out again afterwards: the data dir is the suite's.
-  const site = { observer_latitude: 47.37, observer_longitude: 8.54, observer_min_altitude: 30, observer_min_minutes: 30 }
+  const site = { observer_sites: [{ id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null }], observer_default_site: 'home', observer_min_altitude: 30, observer_min_minutes: 30 }
   expect((await page.request.put('/api/config', { data: site })).status()).toBe(200)
   try {
     await page.clock.setFixedTime(new Date('2026-12-27T21:00:00Z'))
@@ -80,7 +80,7 @@ test('capture the README screenshots', async ({ page, browser }) => {
     await page.screenshot({ path: resolve(OUT, 'altitude-chart.png') })
     await page.keyboard.press('Escape')
   } finally {
-    const cleared = await page.request.put('/api/config', { data: { observer_latitude: null, observer_longitude: null } })
+    const cleared = await page.request.put('/api/config', { data: { observer_sites: [] } })
     if (cleared.status() !== 200) console.error(`[restore] clearing the observing site answered ${cleared.status()}`)
   }
 

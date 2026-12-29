@@ -39,8 +39,14 @@ export const andromeda: CatalogueEntry = { ...m2, designation: 'M 31', name: 'An
 export const m14: CatalogueEntry = { ...m2, designation: 'M 14', ra: 264.4, dec: -3.2458 }
 export const omegaCen: CatalogueEntry = { ...m2, designation: 'C 80', name: 'Omega Centauri', ra: 201.6912, dec: -47.4769 }
 
-/** Only what the Catalogues page reads of the owner's config: the observing site and its rule.
+/** One site, the default, at a position: what a `ConfigOut` holds of it. No time zone unless given. */
+export const siteAt = (latitude: number, longitude: number, time_zone: string | null = null) => ({
+  observer_sites: [{ id: 'home', name: 'Home', latitude, longitude, time_zone }],
+  observer_default_site: 'home',
+})
+
+/** Only what the Catalogues page reads of the owner's config: the observing sites and the rule.
  *  No site unless one is given. */
 export const siteConfig = (over: Partial<ConfigOut> = {}) =>
-  ({ observer_latitude: null, observer_longitude: null, observer_min_altitude: 30, observer_min_minutes: 30, ...over }) as ConfigOut
-export const ZURICH = { observer_latitude: 47.37, observer_longitude: 8.54 }
+  ({ observer_sites: [], observer_default_site: null, observer_min_altitude: 30, observer_min_minutes: 30, ...over }) as ConfigOut
+export const ZURICH = siteAt(47.37, 8.54)

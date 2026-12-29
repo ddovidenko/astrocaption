@@ -13,11 +13,13 @@ export interface SkySettings {
 /** How often an open, visible page reads the clock again: cards lose their mark as the night goes on. */
 export const SKY_TICK_MS = 5 * 60_000
 
-/** The owner's site and rule, or null while no site is saved. 0 is a coordinate. */
+/** The owner's default site and the rule, or null while no site is saved. 0 is a coordinate. */
 export function skySettings(config: ConfigOut | null): SkySettings | null {
-  if (config === null || config.observer_latitude === null || config.observer_longitude === null) return null
+  if (config === null || config.observer_sites.length === 0) return null
+  // The default, or the first where it names none (the server never sends that).
+  const chosen = config.observer_sites.find((site) => site.id === config.observer_default_site) ?? config.observer_sites[0]!
   return {
-    site: { latitude: config.observer_latitude, longitude: config.observer_longitude },
+    site: { latitude: chosen.latitude, longitude: chosen.longitude },
     rule: { minAltitude: config.observer_min_altitude, minMinutes: config.observer_min_minutes },
   }
 }

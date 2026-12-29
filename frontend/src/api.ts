@@ -178,6 +178,16 @@ export interface StyleDefaults {
   name_preference: NamePreference
 }
 
+/** A place the owner observes from (#451): degrees, north and east positive. With no time
+ *  zone its times are read on the clock of the device that is looking. */
+export interface ObserverSite {
+  id: string
+  name: string
+  latitude: number
+  longitude: number
+  time_zone: string | null
+}
+
 export interface ConfigOut {
   site_title: string
   site_description: string
@@ -213,8 +223,10 @@ export interface ConfigOut {
   show_version: boolean
   /** The owner's observing site (#444): degrees, north and east positive; both null while no
    *  site is set. And its rule: whole degrees of altitude, whole minutes above it. */
-  observer_latitude: number | null
-  observer_longitude: number | null
+  /** The owner's observing sites in their order and the default one's id, null exactly when
+   *  there are none (#451). */
+  observer_sites: ObserverSite[]
+  observer_default_site: string | null
   observer_min_altitude: number
   observer_min_minutes: number
   /** The AI overview (#385). The Claude key is write-only: only its presence is reported. */
@@ -266,8 +278,9 @@ export interface ConfigUpdate {
   catalogues_show_completion?: boolean
   show_version?: boolean
   /** The observing site (#444); a null clears a coordinate, and the server wants both or neither. */
-  observer_latitude?: number | null
-  observer_longitude?: number | null
+  /** The whole list, replacing what is stored; and the id of one of them (#451). */
+  observer_sites?: ObserverSite[]
+  observer_default_site?: string | null
   observer_min_altitude?: number
   observer_min_minutes?: number
   /** The AI overview (#385); `anthropic_api_key: null` clears the key. */

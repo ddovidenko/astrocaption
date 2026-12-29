@@ -1,4 +1,4 @@
-import type { ConfigOut, ConfigUpdate, StyleOverrides, WatermarkCorner, WatermarkSize } from '../api'
+import type { ConfigOut, ConfigUpdate, ObserverSite, StyleOverrides, WatermarkCorner, WatermarkSize } from '../api'
 import { overridesFromStyleForm, type StyleForm } from '../style/styleForm'
 
 /** True when two override sets carry the same fields and values, whatever their key order.
@@ -8,6 +8,116 @@ export function sameOverrides(a: StyleOverrides, b: StyleOverrides): boolean {
   const ea = set(a)
   const eb = new Map(set(b))
   return ea.length === eb.size && ea.every(([k, v]) => eb.has(k) && eb.get(k) === v)
+}
+
+/** One observing site as the form holds it (#451): what is typed, with '' for a site on
+ *  this device's clock. `key` is the page's own name for the line, never sent and never
+ *  changed: a site not saved yet has an id that follows its name as it is typed, so whatever
+ *  must find the site again later (which one is open, a device location on its way) knows it
+ *  by its key. A site that was saved when the page loaded has its id for a key; one added
+ *  since keeps the key it was added with, saved or not. */
+export interface SiteDraft {
+  key: string
+  id: string
+  name: string
+  latitude: string
+  longitude: string
+  timeZone: string
+}
+
+/** The limits on the list, as the server checks them. */
+export const MAX_SITES = 20
+export const MAX_SITE_NAME = 40
+
+let made = 0
+/** A key for a site added on the page: unlike any id (an id has no colon) and any other key. */
+export function newSiteKey(): string {
+  made += 1
+  return `new:${made}`
+}
+
+/** The saved sites as the form holds them. A site that is on the page already (`onPage`,
+ *  found by its id) keeps the key it has there: after a save or a Discard it is the same
+ *  line, still open if it was. One that is not takes its id for a key, unless a line that is
+ *  kept already has that key (the list was changed from another tab meanwhile): no two lines
+ *  ever share one. */
+export function draftsOf(config: ConfigOut, onPage: readonly SiteDraft[] = []): SiteDraft[] {
+  const kept = new Map<string, string>() // id → the key its line has on the page
+  for (const site of config.observer_sites) {
+    const key = onPage.find((draft) => draft.id === site.id)?.key
+    if (key !== undefined) kept.set(site.id, key)
+  }
+  const held = new Set(kept.values())
+  return config.observer_sites.map((site) => ({
+    key: kept.get(site.id) ?? (held.has(site.id) ? newSiteKey() : site.id),
+    id: site.id,
+    name: site.name,
+    latitude: String(site.latitude),
+    longitude: String(site.longitude),
+    timeZone: site.time_zone ?? '',
+  }))
+}
+
+/** An id for a site added under `name`: its letters and digits, lower case, joined by
+ *  hyphens, at most 32 characters, "site" where the name has none of them, and numbered
+ *  until it is not one of `taken`. What the address bar and the default refer to. */
+export function newSiteId(name: string, taken: readonly string[]): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32)
+      .replace(/-+$/, '') || 'site'
+  if (!taken.includes(base)) return base
+  for (let n = 2; ; n += 1) {
+    const end = `-${n}`
+    const id = base.slice(0, 32 - end.length) + end
+    if (!taken.includes(id)) return id
+  }
+}
+
+/** A typed coordinate as the number it is, or null for text that is not one: blank,
+ *  letters, or too large to be finite. */
+const coordinate = (typed: string) => {
+  const value = typed.trim() === '' ? NaN : Number(typed)
+  return Number.isFinite(value) ? value + 0 : null // + 0: "-0" is 0
+}
+
+/** Whether two lists hold the same sites in the same order: field by field, so neither the
+ *  order the server writes a site's fields in nor a field this page does not know matters. */
+function sameSites(a: readonly ObserverSite[], b: readonly ObserverSite[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((site, i) => {
+      const other = b[i]!
+      return site.id === other.id && site.name === other.name && site.latitude === other.latitude && site.longitude === other.longitude && site.time_zone === other.time_zone
+    })
+  )
+}
+
+/** A site's name as names are told apart: trimmed, and without regard to case as the server
+ *  has it (Python's casefold). Lower case, then upper and lower again, which is where ß and
+ *  ẞ become ss ("Straße", "STRASSE" and "STRAẞE" are one name); but never through a dotless
+ *  ı, which upper case would turn into the I of an i ("Kır" and "Kir" are two). */
+export const foldedName = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .split('ı')
+    .map((part) => part.toUpperCase().toLowerCase())
+    .join('ı')
+
+/** The sites as a save would store them, or null while any coordinate is not a number. */
+function sitesToStore(drafts: SiteDraft[]): ObserverSite[] | null {
+  const sites: ObserverSite[] = []
+  for (const draft of drafts) {
+    const latitude = coordinate(draft.latitude)
+    const longitude = coordinate(draft.longitude)
+    if (latitude === null || longitude === null) return null
+    sites.push({ id: draft.id, name: draft.name.trim(), latitude, longitude, time_zone: draft.timeZone || null })
+  }
+  return sites
 }
 
 /** Everything the config page lets the owner edit, as the form holds it. */
@@ -37,10 +147,11 @@ export interface ConfigForm {
   cataloguesShowCompletion: boolean
   /** Visitors see the app's version (#384); no environment override. */
   showVersion: boolean
-  /** The observing site (#444), as typed. Both coordinates blank means no site; a blank rule
-   *  field means unchanged. No environment override. */
-  siteLatitude: string
-  siteLongitude: string
+  /** The observing sites (#451) as typed, in their order, and the default one's id ('' with
+   *  no sites); then the one rule for all of them (#444), where a blank field means
+   *  unchanged. No environment override. */
+  sites: SiteDraft[]
+  defaultSite: string
   siteMinAltitude: string
   siteMinMinutes: string
   /** The AI overview (#385). Only the key has an environment override. */
@@ -119,20 +230,17 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
     body.catalogues_show_completion = form.cataloguesShowCompletion
   }
   if (form.showVersion !== config.show_version) body.show_version = form.showVersion
-  // A coordinate is a number or, blank, none: 0 is a place. Compared as numbers, so "0.00"
-  // over a saved 0 is no change. The site goes whole when either differs: one coordinate over
-  // a site another tab has changed since would save a place nobody entered. One blank beside
-  // one filled goes as it is, for the server to refuse in its own words (the page's fields
-  // stop it first).
-  const coordinate = (typed: string) => (typed.trim() === '' ? null : Number(typed))
-  const latitude = coordinate(form.siteLatitude)
-  const longitude = coordinate(form.siteLongitude)
-  // Text that is not a number goes nowhere (#459): as JSON it would be a null, which clears.
-  // A number box cannot hold such text; this keeps that from mattering.
-  const sendable = (value: number | null) => value === null || Number.isFinite(value)
-  if (sendable(latitude) && sendable(longitude) && (latitude !== config.observer_latitude || longitude !== config.observer_longitude)) {
-    body.observer_latitude = latitude
-    body.observer_longitude = longitude
+  // The sites go whole, with the default, when anything about them differs (#451): the
+  // server replaces the list, and a default sent alone over a list another tab has changed
+  // since could name a site that is gone. Compared as they would be stored, so "0.00" over a
+  // saved 0, or a space after a name, is no change. While a coordinate is not a number
+  // nothing is sent (#459): a number box cannot hold such text, and the browser's own check
+  // stops a blank one at the field.
+  const sites = sitesToStore(form.sites)
+  const defaultSite = form.sites.length > 0 ? form.defaultSite : null
+  if (sites !== null && (!sameSites(sites, config.observer_sites) || defaultSite !== config.observer_default_site)) {
+    body.observer_sites = sites
+    body.observer_default_site = defaultSite
   }
   const altitude = form.siteMinAltitude.trim()
   if (altitude !== '' && Number(altitude) !== config.observer_min_altitude) body.observer_min_altitude = Number(altitude)
@@ -152,7 +260,7 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
 }
 
 /** The config page's panels, in page order. */
-export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'Observing site', 'AI overview', 'Solver', 'Default labels'] as const
+export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'Observing sites', 'AI overview', 'Solver', 'Default labels'] as const
 export type ConfigPanel = (typeof CONFIG_PANELS)[number]
 
 /** Which panel shows each field of an update. A field added to `ConfigUpdate` fails the type
@@ -172,10 +280,10 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   watermark_opacity: 'Watermark',
   catalogues_show_missing: 'Catalogues',
   catalogues_show_completion: 'Catalogues',
-  observer_latitude: 'Observing site',
-  observer_longitude: 'Observing site',
-  observer_min_altitude: 'Observing site',
-  observer_min_minutes: 'Observing site',
+  observer_sites: 'Observing sites',
+  observer_default_site: 'Observing sites',
+  observer_min_altitude: 'Observing sites',
+  observer_min_minutes: 'Observing sites',
   anthropic_api_key: 'AI overview',
   ai_overview_enabled: 'AI overview',
   ai_overview_model: 'AI overview',
@@ -185,6 +293,18 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   nova_api_key: 'Solver',
   min_label_radius_percent: 'Default labels',
   default_style: 'Default labels',
+}
+
+/** The panels that hold something not saved, in page order: those a save would send
+ *  something of, and Observing sites while a site there cannot be sent yet (a new one with
+ *  no position, a coordinate cleared to be retyped). A saved list never holds such a site,
+ *  so that is always the owner's unsaved work, along with any removal, renaming or change of
+ *  default made beside it; the bar, Discard and the question on leaving must know of it
+ *  (#451). Save is still stopped at the blank field by the browser. */
+export function unsavedPanels(form: ConfigForm, config: ConfigOut): ConfigPanel[] {
+  const touched = new Set<ConfigPanel>(changedPanels(buildUpdate(form, config)))
+  if (sitesToStore(form.sites) === null) touched.add('Observing sites')
+  return CONFIG_PANELS.filter((panel) => touched.has(panel))
 }
 
 /** The panels a pending update touches, in page order, each once. */
