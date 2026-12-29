@@ -398,8 +398,8 @@ describe('CataloguesPage', () => {
         at(NIGHT, withBeehive, siteConfig(ZURICH))
         show('/catalogues/messier')
         await waitFor(() => expect(card('M 44')).toBeTruthy())
-        // From Zurich the Moon, 80 % lit, is up until after dawn.
-        await waitFor(() => expect(moonLineText()).toBe('Moon 80% lit · up all night'))
+        // From Zurich the Moon, 78 % lit over what is left of the night, is up until after dawn.
+        await waitFor(() => expect(moonLineText()).toBe('Moon 78% lit · up until dawn'))
         expect(pillOf('M 44')).toMatch(/^Moon \d+° away$/)
         expect(pillOf('M 42')).toBeNull() // 69° away
         expect(pillOf('M 31')).toBeNull()

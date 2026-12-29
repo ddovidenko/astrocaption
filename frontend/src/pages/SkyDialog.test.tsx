@@ -54,7 +54,7 @@ describe('SkyDialog (#444)', () => {
   it('shows the chart, the now line, the window and path, and the months in words', () => {
     const { dialog } = open()
     const chart = screen.getByRole('img')
-    expect(chart.getAttribute('aria-label')).toMatch(/^Altitude of M 42 tonight\. now–.+ · peak 37°\. Moon 80% lit · \d+° away · up all night$/)
+    expect(chart.getAttribute('aria-label')).toMatch(/^Altitude of M 42 tonight\. now–.+ · peak 37°\. Moon 78% lit · \d+° away · up until dawn$/)
     expect(chart.querySelector('path.curve')).toBeTruthy()
     expect(chart.querySelector('rect.window-band')).toBeTruthy()
     expect(dialog.querySelector('.sky-now')!.textContent).toMatch(/^Now: alt 3[23]°, az 15[01]° \(SSE\)$/)
@@ -201,8 +201,8 @@ describe('SkyDialog (#444)', () => {
 
     it('has a line under the window: how lit, how far from this object, and what it does tonight', () => {
       open(orion, zurich, NINE)
-      // From Zurich that evening: 80 % lit, about 69° from M 42, up until after dawn.
-      expect(moonText()).toMatch(/^Moon 80% lit · (6[7-9]|7[01])° away · up all night$/)
+      // From Zurich that evening: 78 % lit over what is left of the night, about 69° from M 42, up until after dawn.
+      expect(moonText()).toMatch(/^Moon 78% lit · (6[7-9]|7[01])° away · up until dawn$/)
       const moon = moonNight(zurich.site, tonight(zurich.site, NINE), NINE)
       const window = verdictTonight(orion.ra, orion.dec, zurich.site, zurich.rule, tonight(zurich.site, NINE)!, NINE).window
       const apart = entryMoon(orion.ra, orion.dec, zurich.site, moon, window, NINE)!.separation
@@ -219,7 +219,7 @@ describe('SkyDialog (#444)', () => {
     it('an object with no window tonight still has the line', () => {
       open(m14, zurich, NINE)
       expect(document.querySelector('.sky-window')).toBeNull()
-      expect(moonText()).toMatch(/^Moon 80% lit · \d+° away · up all night$/)
+      expect(moonText()).toMatch(/^Moon 78% lit · \d+° away · up until dawn$/)
     })
 
     it('where the sky does not get dark there is no Moon line', () => {

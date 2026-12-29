@@ -743,14 +743,20 @@ photographed and which are still missing.
   Worked out in the browser as the rest is, for the chosen site, from a low-precision Moon
   as that site sees it (within about a third of a degree).
   - *The page's line*, under the `Planning for` line or where it would be: `Moon 78% lit ·
-    sets 1:40 AM`: how much of the disc is lit, as a whole per cent, and the first thing the
-    Moon does in what is left of tonight's dark stretch: `sets …`, `rises …`, `up all
-    night` or `down all night`. The percentage alone where the sky does not get dark. It is
+    sets 1:40 AM`: how much of the disc is lit, as a whole per cent, read in the middle of
+    what is left of tonight's dark stretch (by day the Moon is a few per cent off what it
+    will be), and the first thing the Moon does in what is left: `sets …`, `rises …`, `up
+    all night` or `down all night`; once the night is under way those two read `up until
+    dawn` and `down until dawn`, since the Moon may have risen or set already. The
+    percentage alone where the sky does not get dark, or with under a minute of the night
+    left. It is
     there on a dark-Moon night too. A time is on the site's clock, with its letters where
     that is not the reader's (`sets 01:40 CAT`).
   - *The mark*: an entry that qualifies tonight wears a pale `Moon 34°` pill after
     `Tonight` (under it on a narrow card) when the Moon is **more than 25 % lit**, is **less
-    than 60° from it**, and is **up at some moment of what is left of its window**. The
+    than 60° from it**, and is **up at some moment of what is left of its window**. Both
+    numbers are taken as the page prints them, whole: a Moon the line calls `25% lit` marks
+    nothing, and no pill reads `Moon 60°`. The
     number is the distance in whole degrees, read once: in the middle of the time the Moon
     is up in what is left of the window. Read as text the pills are `Tonight Moon 34° away`.
     The card's own text is unchanged, and no card is taller for it. The two numbers of the
@@ -758,7 +764,7 @@ photographed and which are still missing.
   - *The dialog* (the altitude chart's, below) has the Moon's altitude as a second curve,
     fainter and dashed, where it is above the horizon, and one line for every entry, marked
     or not, under the window or the reason: `Moon 78% lit · 34° away · up until 1:40 AM`
-    (`rises …`, `up all night`, `down all night`). For an entry whose window the Moon is
+    (`rises …`, `up all night`, `down all night`, or `until dawn` as above). For an entry whose window the Moon is
     down for, the distance is read in the middle of what is left of the window; with no
     window, in the middle of what is left of the night. The chart's name for a screen reader
     ends with the same line. The dialog reads its own clock, so its numbers can differ from

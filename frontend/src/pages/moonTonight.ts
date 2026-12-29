@@ -10,22 +10,31 @@ export const MOON_MIN_LIT = 0.25
 /** …and the Moon is nearer to it than this, in degrees. */
 export const MOON_MAX_SEPARATION = 60
 
-/** Tonight's Moon at a site: how much of it is lit at the moment it was worked out, what is
- *  left of the dark stretch (null where the sky does not get dark), and the stretches of
- *  that during which the Moon is up. */
+/** Tonight's Moon at a site: how much of it is lit, what is left of the dark stretch (null
+ *  where the sky does not get dark, or the night is as good as over), whether that night has
+ *  already begun, and the stretches of what is left during which the Moon is up. The lit
+ *  fraction is the night's own, read in the middle of what is left of it: the page is often
+ *  read by day, hours before, when the Moon is a few per cent off what it will be. */
 export interface MoonNight {
   lit: number
   rest: Stretch | null
+  underWay: boolean
   up: Stretch[]
 }
 
+/** A night with less than this left is over, for the Moon: nothing is said about its last
+ *  seconds (the night's end is found to the second, and a span that short has no samples). */
+const LEAST_REST_MS = 60_000
+
 /** Worked out once per site and reading of the clock: `moonUp` samples the whole night. */
 export function moonNight(site: Site, night: Night | null, now: Date): MoonNight {
-  const lit = moonLit(now)
-  if (night === null) return { lit, rest: null, up: [] }
-  const rest = { start: new Date(Math.max(night.start.getTime(), now.getTime())), end: night.end }
-  return { lit, rest, up: moonUp(site, rest.start, rest.end) }
+  const from = night === null ? Number.NaN : Math.max(night.start.getTime(), now.getTime())
+  if (night === null || !(night.end.getTime() - from >= LEAST_REST_MS)) return { lit: moonLit(now), rest: null, underWay: false, up: [] }
+  const rest = { start: new Date(from), end: night.end }
+  return { lit: moonLit(middle(from, night.end.getTime())), rest, underWay: now.getTime() > night.start.getTime(), up: moonUp(site, rest.start, rest.end) }
 }
+
+const middle = (from: number, to: number) => new Date((from + to) / 2)
 
 /** What the Moon does over what is left of the night: it sets, it rises, or it is up or down
  *  throughout. */
@@ -48,10 +57,8 @@ export interface EntryMoon {
   marked: boolean
 }
 
-const middle = (from: number, to: number) => new Date((from + to) / 2)
-
 /** How far the Moon is from a J2000 position tonight, and whether that marks it; null where
- *  there is no dark stretch. The distance is one reading (the Moon moves half a degree an
+ *  there is no dark stretch, or for a position that is not a number. The distance is one reading (the Moon moves half a degree an
  *  hour against the stars), taken:
  *  - with a window, in the middle of the first stretch the Moon is up in what is left of it,
  *    and only then can the target be marked;
@@ -76,5 +83,9 @@ export function entryMoon(ra: number, dec: number, site: Site, moon: MoonNight, 
     }
   }
   const apart = moonSeparation(ra, dec, site, at)
-  return { separation: Math.round(apart), marked: moonIsUp && moon.lit > MOON_MIN_LIT && apart < MOON_MAX_SEPARATION }
+  if (!Number.isFinite(apart)) return null
+  // On the numbers as they are printed, so that the page never shows a mark beside "25% lit"
+  // or a pill that reads "Moon 60°".
+  const separation = Math.round(apart)
+  return { separation, marked: moonIsUp && Math.round(moon.lit * 100) > MOON_MIN_LIT * 100 && separation < MOON_MAX_SEPARATION }
 }

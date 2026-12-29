@@ -78,6 +78,8 @@ export default function AltitudeChart({
   const curve = pathOf((point) => point.altitude)
   // The Moon's (#458), fainter and behind the object's: where it is in the sky while the
   // object is where the other curve says. What it means for the object is the dialog's line.
+  // Drawn above the chart's own horizon, 0°; the line's "up until" allows for air and the
+  // Moon's width (−0.8°), so its time is a few minutes after the curve meets the axis.
   const moonCurve = pathOf((point) => point.moon)
 
   const nowMs = now.getTime()

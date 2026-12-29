@@ -114,13 +114,18 @@ export function timeOn(at: Date, clock: SiteClock): string {
 
 const moonLitPart = (moon: MoonNight) => `Moon ${Math.round(moon.lit * 100)}% lit`
 
+/** The Moon up or down for all that is left of the night: "all night" where that is the whole
+ *  night, "until dawn" once the night is under way, when it may have risen or set already. */
+const throughout = (kind: 'up' | 'down', moon: MoonNight) => `${kind} ${moon.underWay ? 'until dawn' : 'all night'}`
+
 /** The Catalogues page's line about tonight's Moon: "Moon 78% lit · sets 1:40 AM", or
- *  "rises …", "up all night", "down all night": the first thing it does in what is left of
- *  the night. The percentage alone where the sky does not get dark. */
+ *  "rises …", "up all night", "down all night" ("until dawn" once the night has begun): the
+ *  first thing it does in what is left of the night. The percentage alone where the sky does
+ *  not get dark. */
 export function moonLine(moon: MoonNight, clock: SiteClock): string {
   const event = moonEvent(moon)
   if (event === null) return moonLitPart(moon)
-  const does = event.kind === 'up' ? 'up all night' : event.kind === 'down' ? 'down all night' : `${event.kind} ${timeOn(event.at, clock)}`
+  const does = event.kind === 'up' || event.kind === 'down' ? throughout(event.kind, moon) : `${event.kind} ${timeOn(event.at, clock)}`
   return `${moonLitPart(moon)} · ${does}`
 }
 
@@ -131,10 +136,6 @@ export function moonDetailLine(moon: MoonNight, separation: number, clock: SiteC
   const apart = `${moonLitPart(moon)} · ${separation}° away`
   if (event === null) return apart
   const does =
-    event.kind === 'up'
-      ? 'up all night'
-      : event.kind === 'down'
-        ? 'down all night'
-        : `${event.kind === 'sets' ? 'up until' : 'rises'} ${timeOn(event.at, clock)}`
+    event.kind === 'up' || event.kind === 'down' ? throughout(event.kind, moon) : `${event.kind === 'sets' ? 'up until' : 'rises'} ${timeOn(event.at, clock)}`
   return `${apart} · ${does}`
 }

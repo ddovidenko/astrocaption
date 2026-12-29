@@ -103,7 +103,7 @@ describe('moonOf (#458)', () => {
     const up = tonightOf(all, zurich, now)
     expect([...up.keys()]).toEqual(['M 42', 'M 31', 'M 44'])
     const { night, marks } = moonOf(all, zurich, now, up)
-    expect(Math.round(night.lit * 100)).toBe(80)
+    expect(Math.round(night.lit * 100)).toBe(78)
     // M 42 is 69° away and M 31 117°: past the line. The Beehive is inside it.
     expect([...marks.keys()]).toEqual(['M 44'])
     expect(marks.get('M 44')).toBe(entryMoon(beehive.ra, beehive.dec, zurich.site, night, up.get('M 44')!, now)!.separation)

@@ -9,6 +9,8 @@
   --danger: #ff6b6b;
   --ok: #5fd39a;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* The Moon's pill, curve and line (#458): pale, apart from the accent that means Tonight. */
+  --moon: #cfd8e6;
 }
 * { box-sizing: border-box; }
 /* Reserve the vertical scrollbar's width so a list that stops overflowing (an empty search)
@@ -776,7 +778,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .pills { position: absolute; left: 0.4rem; top: 0.4rem; right: 2.6rem; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.25rem; pointer-events: none; }
 .tonight-pill, .moon-pill { border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
 .tonight-pill { background: var(--accent); color: var(--bg); }
-.moon-pill { background: #cfd8e6; color: var(--bg); }
+.moon-pill { background: var(--moon); color: var(--bg); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* Tonight's Moon, said once under the heading (#458): where the planning line would be when
    there is none, and close under it when there is (the page's rows are 1.5rem apart). */
@@ -828,7 +830,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .altitude-chart .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 /* The Moon's altitude (#458): fainter than the object's, and dashed, so that the two are told
    apart without colour. */
-.altitude-chart .moon-curve { fill: none; stroke: #cfd8e6; stroke-width: 1.25; stroke-dasharray: 5 4; stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
+.altitude-chart .moon-curve { fill: none; stroke: var(--moon); stroke-width: 1.25; stroke-dasharray: 5 4; stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
 .altitude-chart .now-line { stroke: var(--text); stroke-width: 1; }
 .altitude-chart .now-dot { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
 /* The hours are written twice (#457), spaced for this type and for the larger one below. */
@@ -848,7 +850,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .sky-dialog .altitude-chart { margin-bottom: 0.75rem; }
 .sky-dialog :is(.sky-window, .sky-path) { color: var(--accent); font-variant-numeric: tabular-nums; }
 .sky-dialog :is(.sky-reason, .sky-best, .sky-no-night, .sky-clock-note) { color: var(--muted); }
-.sky-dialog .sky-moon { color: #cfd8e6; font-variant-numeric: tabular-nums; }
+.sky-dialog .sky-moon { color: var(--moon); font-variant-numeric: tabular-nums; }
 .sky-dialog .sky-now { font-variant-numeric: tabular-nums; }
 .sky-dialog .actions { justify-content: flex-end; margin-top: 1.1rem; }
 @media (max-width: 640px) {

@@ -180,7 +180,7 @@ describe('the Moon\'s lines (#458)', () => {
   const rest = { start: at('2026-12-27T21:00:00Z'), end: at('2026-12-28T05:00:00Z') }
   const mine: SiteClock = { zone: undefined, label: null, note: null }
   const windhoek: SiteClock = { zone: 'Africa/Windhoek', label: 'CAT', note: "Times are the site's (CAT), 8 hours ahead of yours." }
-  const night = (up: { start: Date; end: Date }[], lit = 0.8006): MoonNight => ({ lit, rest, up })
+  const night = (up: { start: Date; end: Date }[], lit = 0.8006, underWay = false): MoonNight => ({ lit, rest, underWay, up })
   const SETS = at('2026-12-28T01:40:00Z')
   const RISES = at('2026-12-27T23:20:00Z')
   const sets = night([{ start: rest.start, end: SETS }])
@@ -205,6 +205,16 @@ describe('the Moon\'s lines (#458)', () => {
     expect(moonDetailLine(night([]), 34, mine)).toBe('Moon 80% lit · 34° away · down all night')
   })
 
+  it('once the night is under way, "all night" would be untrue of it: until dawn', () => {
+    // The Moon rose an hour ago: it was not up all night, and the chart shows that.
+    expect(moonLine(night([rest], 0.8006, true), mine)).toBe('Moon 80% lit · up until dawn')
+    expect(moonLine(night([], 0.8006, true), mine)).toBe('Moon 80% lit · down until dawn')
+    expect(moonDetailLine(night([rest], 0.8006, true), 34, mine)).toBe('Moon 80% lit · 34° away · up until dawn')
+    expect(moonDetailLine(night([], 0.8006, true), 34, mine)).toBe('Moon 80% lit · 34° away · down until dawn')
+    // A rise or a set reads the same before and after dusk.
+    expect(moonLine({ ...sets, underWay: true }, mine)).toBe(moonLine(sets, mine))
+  })
+
   it('on a site\'s clock the time has its letters, in both lines', () => {
     const there = `${clockTime(SETS, { timeZone: 'Africa/Windhoek' })} CAT`
     expect(moonLine(sets, windhoek)).toBe(`Moon 80% lit · sets ${there}`)
@@ -218,7 +228,7 @@ describe('the Moon\'s lines (#458)', () => {
   })
 
   it('with no dark stretch, the lines are what can still be said', () => {
-    const none: MoonNight = { lit: 0.8006, rest: null, up: [] }
+    const none: MoonNight = { lit: 0.8006, rest: null, underWay: false, up: [] }
     expect(moonLine(none, mine)).toBe('Moon 80% lit')
     expect(moonDetailLine(none, 34, mine)).toBe('Moon 80% lit · 34° away')
   })
