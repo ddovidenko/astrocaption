@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SkyWindow } from '../sky'
-import { clockTime, MONTH_LETTERS, monthsLabel, neverLine, nowLine, pathLine, reasonLine, windowLine } from './skyFormat'
+import type { MoonNight } from './moonTonight'
+import type { SiteClock } from './siteClock'
+import { clockTime, MONTH_LETTERS, monthsLabel, moonDetailLine, moonLine, neverLine, nowLine, pathLine, reasonLine, timeOn, windowLine } from './skyFormat'
 
 const w: SkyWindow = { start: new Date('2026-12-27T19:10:00Z'), end: new Date('2026-12-28T03:20:00Z'), peak: 47, path: ['ESE', 'S', 'WSW'] }
 const utc = { locale: 'en-GB', timeZone: 'UTC' }
@@ -170,5 +172,64 @@ describe('clockTime', () => {
     expect(clockTime(new Date('2026-12-27T19:10:00Z'), utc)).toBe('19:10')
     expect(clockTime(new Date('2026-12-27T19:10:00Z'), { locale: 'en-US', timeZone: 'America/Los_Angeles' })).toMatch(/^11:10\s?AM$/)
     expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), utc).startsWith(clockTime(w.start, utc))).toBe(true)
+  })
+})
+
+describe('the Moon\'s lines (#458)', () => {
+  const at = (iso: string) => new Date(iso)
+  const rest = { start: at('2026-12-27T21:00:00Z'), end: at('2026-12-28T05:00:00Z') }
+  const mine: SiteClock = { zone: undefined, label: null, note: null }
+  const windhoek: SiteClock = { zone: 'Africa/Windhoek', label: 'CAT', note: "Times are the site's (CAT), 8 hours ahead of yours." }
+  const night = (up: { start: Date; end: Date }[], lit = 0.8006, underWay = false): MoonNight => ({ lit, rest, underWay, up })
+  const SETS = at('2026-12-28T01:40:00Z')
+  const RISES = at('2026-12-27T23:20:00Z')
+  const sets = night([{ start: rest.start, end: SETS }])
+  const rises = night([{ start: RISES, end: rest.end }])
+
+  it('timeOn is a bare time on the reader\'s clock, and carries the letters on another', () => {
+    expect(timeOn(SETS, mine)).toBe(clockTime(SETS))
+    expect(timeOn(SETS, windhoek)).toBe(`${clockTime(SETS, { timeZone: 'Africa/Windhoek' })} CAT`)
+  })
+
+  it('the page line says how lit the Moon is and the first thing it does tonight', () => {
+    expect(moonLine(sets, mine)).toBe(`Moon 80% lit · sets ${clockTime(SETS)}`)
+    expect(moonLine(rises, mine)).toBe(`Moon 80% lit · rises ${clockTime(RISES)}`)
+    expect(moonLine(night([rest]), mine)).toBe('Moon 80% lit · up all night')
+    expect(moonLine(night([]), mine)).toBe('Moon 80% lit · down all night')
+  })
+
+  it('the dialog line adds the distance, and says a setting Moon is up until then', () => {
+    expect(moonDetailLine(sets, 34, mine)).toBe(`Moon 80% lit · 34° away · up until ${clockTime(SETS)}`)
+    expect(moonDetailLine(rises, 34, mine)).toBe(`Moon 80% lit · 34° away · rises ${clockTime(RISES)}`)
+    expect(moonDetailLine(night([rest]), 112, mine)).toBe('Moon 80% lit · 112° away · up all night')
+    expect(moonDetailLine(night([]), 34, mine)).toBe('Moon 80% lit · 34° away · down all night')
+  })
+
+  it('once the night is under way, "all night" would be untrue of it: until dawn', () => {
+    // The Moon rose an hour ago: it was not up all night, and the chart shows that.
+    expect(moonLine(night([rest], 0.8006, true), mine)).toBe('Moon 80% lit · up until dawn')
+    expect(moonLine(night([], 0.8006, true), mine)).toBe('Moon 80% lit · down until dawn')
+    expect(moonDetailLine(night([rest], 0.8006, true), 34, mine)).toBe('Moon 80% lit · 34° away · up until dawn')
+    expect(moonDetailLine(night([], 0.8006, true), 34, mine)).toBe('Moon 80% lit · 34° away · down until dawn')
+    // A rise or a set reads the same before and after dusk.
+    expect(moonLine({ ...sets, underWay: true }, mine)).toBe(moonLine(sets, mine))
+  })
+
+  it('on a site\'s clock the time has its letters, in both lines', () => {
+    const there = `${clockTime(SETS, { timeZone: 'Africa/Windhoek' })} CAT`
+    expect(moonLine(sets, windhoek)).toBe(`Moon 80% lit · sets ${there}`)
+    expect(moonDetailLine(sets, 34, windhoek)).toBe(`Moon 80% lit · 34° away · up until ${there}`)
+  })
+
+  it('the percentage is a whole number, 0 and 100 included', () => {
+    expect(moonLine(night([], 0.004), mine)).toBe('Moon 0% lit · down all night')
+    expect(moonLine(night([], 0.996), mine)).toBe('Moon 100% lit · down all night')
+    expect(moonLine(night([], 0.255), mine)).toBe('Moon 26% lit · down all night')
+  })
+
+  it('with no dark stretch, the lines are what can still be said', () => {
+    const none: MoonNight = { lit: 0.8006, rest: null, underWay: false, up: [] }
+    expect(moonLine(none, mine)).toBe('Moon 80% lit')
+    expect(moonDetailLine(none, 34, mine)).toBe('Moon 80% lit · 34° away')
   })
 })

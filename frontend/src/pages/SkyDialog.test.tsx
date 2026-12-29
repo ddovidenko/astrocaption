@@ -7,7 +7,8 @@ import { m14, m2, omegaCen, orion, siteAt, siteConfig, ZURICH } from './catalogu
 import { nightCurve, tonight, verdictTonight } from '../sky'
 import { hourLabels, WIDE_LABEL } from './chartHours'
 import SkyDialog, { SKY_DIALOG_TICK_MS } from './SkyDialog'
-import { clockTime } from './skyFormat'
+import { entryMoon, moonEvent, moonNight } from './moonTonight'
+import { clockTime, moonDetailLine } from './skyFormat'
 
 const NINE = new Date('2026-12-27T21:00:00Z')
 const zurich = skySettings(siteConfig(ZURICH))!
@@ -27,6 +28,8 @@ function open(entry: CatalogueEntry = orion, settings: SkySettings = zurich, now
   return { onClose, ...view, dialog: screen.getByRole('dialog') }
 }
 const text = () => screen.getByRole('dialog').textContent ?? ''
+/** The Moon's sentence, which the chart's name ends with (#458). */
+const moonSentence = () => document.querySelector('.sky-moon')!.textContent!
 
 describe('SkyDialog (#444)', () => {
   it('is a modal dialog named by the entry, with the focus on Close', () => {
@@ -51,7 +54,7 @@ describe('SkyDialog (#444)', () => {
   it('shows the chart, the now line, the window and path, and the months in words', () => {
     const { dialog } = open()
     const chart = screen.getByRole('img')
-    expect(chart.getAttribute('aria-label')).toMatch(/^Altitude of M 42 tonight\. now–.+ · peak 37°$/)
+    expect(chart.getAttribute('aria-label')).toMatch(/^Altitude of M 42 tonight\. now–.+ · peak 37°\. Moon 78% lit · \d+° away · up until dawn$/)
     expect(chart.querySelector('path.curve')).toBeTruthy()
     expect(chart.querySelector('rect.window-band')).toBeTruthy()
     expect(dialog.querySelector('.sky-now')!.textContent).toMatch(/^Now: alt 3[23]°, az 15[01]° \(SSE\)$/)
@@ -65,7 +68,7 @@ describe('SkyDialog (#444)', () => {
     const { dialog } = open(m14) // a summer object: it rises towards dawn, never to 30°
     expect(text()).toContain('Does not qualify tonight: it stays below 30°.')
     expect(dialog.querySelector('.sky-window, .sky-path')).toBeNull()
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Altitude of M 14 tonight. Does not qualify tonight: it stays below 30°.')
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe(`Altitude of M 14 tonight. Does not qualify tonight: it stays below 30°. ${moonSentence()}`)
     expect(screen.getByRole('img').querySelector('rect.window-band')).toBeNull()
   })
 
@@ -193,6 +196,61 @@ describe('SkyDialog (#444)', () => {
     unmount()
     expect(cleared).toHaveBeenCalled()
   })
+  describe('the Moon (#458)', () => {
+    const moonText = () => document.querySelector('.sky-moon')?.textContent ?? null
+
+    it('has a line under the window: how lit, how far from this object, and what it does tonight', () => {
+      open(orion, zurich, NINE)
+      // From Zurich that evening: 78 % lit over what is left of the night, about 69° from M 42, up until after dawn.
+      expect(moonText()).toMatch(/^Moon 78% lit · (6[7-9]|7[01])° away · up until dawn$/)
+      const moon = moonNight(zurich.site, tonight(zurich.site, NINE), NINE)
+      const window = verdictTonight(orion.ra, orion.dec, zurich.site, zurich.rule, tonight(zurich.site, NINE)!, NINE).window
+      const apart = entryMoon(orion.ra, orion.dec, zurich.site, moon, window, NINE)!.separation
+      expect(moonText()).toBe(moonDetailLine(moon, apart, { zone: undefined, label: null, note: null }))
+    })
+
+    it('the chart is named with it, after the window, and draws the Moon\'s curve', () => {
+      open(orion, zurich, NINE)
+      const chart = screen.getByRole('img')
+      expect(chart.getAttribute('aria-label')!.endsWith(`. ${moonText()}`)).toBe(true)
+      expect(chart.querySelector('.moon-curve')).toBeTruthy()
+    })
+
+    it('an object with no window tonight still has the line', () => {
+      open(m14, zurich, NINE)
+      expect(document.querySelector('.sky-window')).toBeNull()
+      expect(moonText()).toMatch(/^Moon 78% lit · \d+° away · up until dawn$/)
+    })
+
+    it('where the sky does not get dark there is no Moon line', () => {
+      open(orion, tromso, new Date('2026-06-21T22:30:00Z'))
+      expect(screen.getByText('The sky does not get dark tonight.')).toBeTruthy()
+      expect(moonText()).toBeNull()
+    })
+
+    it('for a site on another clock, its time has the site\'s letters, once', () => {
+      const zone = process.env.TZ
+      process.env.TZ = 'America/Chicago'
+      try {
+        const namibia = skySettings(siteConfig(siteAt(-23.24, 16.36, 'Africa/Windhoek')))!
+        // The first evening on which the Moon rises or sets in what is left of Namibia's night.
+        let when = NINE
+        let kind: string | undefined
+        for (let day = 0; day < 30 && kind !== 'sets' && kind !== 'rises'; day += 1) {
+          when = new Date(NINE.getTime() + day * 86_400_000)
+          kind = moonEvent(moonNight(namibia.site, tonight(namibia.site, when), when))?.kind
+        }
+        expect(['sets', 'rises']).toContain(kind)
+        open(orion, namibia, when)
+        expect(moonText()).toMatch(/^Moon \d+% lit · \d+° away · (up until|rises) [^·]+ CAT$/)
+        expect(moonText()).not.toContain('for you')
+      } finally {
+        if (zone === undefined) delete process.env.TZ
+        else process.env.TZ = zone
+      }
+    })
+  })
+
   describe('for a site on a clock that is not the reader\'s (#451)', () => {
     const zone = process.env.TZ
     afterEach(() => {
@@ -236,7 +294,7 @@ describe('SkyDialog (#444)', () => {
       open(orion, at('Africa/Windhoek'), BEFORE)
       const chart = screen.getByRole('img')
       expect(chart.getAttribute('aria-label')).toBe(
-        `Altitude of M 42 tonight. ${clockTime(w.start, windhoek)}–${clockTime(w.end, windhoek)} CAT · peak ${w.peak}°`,
+        `Altitude of M 42 tonight. ${clockTime(w.start, windhoek)}–${clockTime(w.end, windhoek)} CAT · peak ${w.peak}°. ${moonSentence()}`,
       )
       const hours = [...chart.querySelectorAll('.hours.wide .hour-label')].map((t) => t.textContent!)
       expect(hours.length).toBeGreaterThanOrEqual(4)
@@ -272,7 +330,7 @@ describe('SkyDialog (#444)', () => {
         expect(w.end.getTime()).toBeGreaterThan(Date.parse('2026-11-01T09:00:00Z'))
         open(orion, la, EVENING)
         expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
-          `Altitude of M 42 tonight. ${clockTime(w.start, zoneLA)} PDT–${clockTime(w.end, zoneLA)} PST · peak ${w.peak}°`,
+          `Altitude of M 42 tonight. ${clockTime(w.start, zoneLA)} PDT–${clockTime(w.end, zoneLA)} PST · peak ${w.peak}°. ${moonSentence()}`,
         )
       })
 
@@ -305,7 +363,7 @@ describe('SkyDialog (#444)', () => {
       const w = facts(BEFORE)
       open(orion, at(timeZone), BEFORE)
       expect(document.querySelector('.sky-window')!.textContent).toBe(`${clockTime(w.start)}–${clockTime(w.end)} · peak ${w.peak}°`)
-      expect(screen.getByRole('img').getAttribute('aria-label')).toBe(`Altitude of M 42 tonight. ${clockTime(w.start)}–${clockTime(w.end)} · peak ${w.peak}°`)
+      expect(screen.getByRole('img').getAttribute('aria-label')).toBe(`Altitude of M 42 tonight. ${clockTime(w.start)}–${clockTime(w.end)} · peak ${w.peak}°. ${moonSentence()}`)
     })
   })
 })

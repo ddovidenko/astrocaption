@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ConfigOut } from '../api'
-import { monthsOf, skySettings, tonightOf } from './catalogueSky'
-import { andromeda, m14, omegaCen, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
+import * as skyModule from '../sky'
+import { monthsOf, moonOf, skySettings, tonightOf } from './catalogueSky'
+import { entryMoon } from './moonTonight'
+import { andromeda, beehive, m14, omegaCen, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
+
+vi.mock('../sky', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../sky')>()
+  return { ...real, moonUp: vi.fn(real.moonUp) }
+})
 
 /** A config with Zurich as the site, unless told otherwise. */
 const config = (over: Partial<ConfigOut> = {}) => siteConfig({ ...ZURICH, ...over })
@@ -84,5 +91,36 @@ describe('tonightOf', () => {
   it('is empty where there is no dark stretch', () => {
     const tromso = skySettings(config(siteAt(69.65, 18.96)))!
     expect(tonightOf(entries, tromso, new Date('2026-06-21T22:30:00Z')).size).toBe(0)
+  })
+})
+
+describe('moonOf (#458)', () => {
+  const now = new Date('2026-12-27T21:00:00Z')
+  const zurich = skySettings(siteConfig(ZURICH))!
+  const all = [orion, andromeda, m14, omegaCen, beehive]
+
+  it('marks the entries with a window that the Moon is near, each with its distance in whole degrees', () => {
+    const up = tonightOf(all, zurich, now)
+    expect([...up.keys()]).toEqual(['M 42', 'M 31', 'M 44'])
+    const { night, marks } = moonOf(all, zurich, now, up)
+    expect(Math.round(night.lit * 100)).toBe(78)
+    // M 42 is 69° away and M 31 117°: past the line. The Beehive is inside it.
+    expect([...marks.keys()]).toEqual(['M 44'])
+    expect(marks.get('M 44')).toBe(entryMoon(beehive.ra, beehive.dec, zurich.site, night, up.get('M 44')!, now)!.separation)
+    expect(marks.get('M 44')).toBeLessThan(40)
+  })
+
+  it('works out when the Moon is up once, however many entries there are', () => {
+    vi.mocked(skyModule.moonUp).mockClear()
+    moonOf(all, zurich, now, tonightOf(all, zurich, now))
+    expect(skyModule.moonUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('where the sky does not get dark there is a lit fraction and no mark', () => {
+    const tromso = skySettings(siteConfig(siteAt(69.65, 18.96)))!
+    const midsummer = new Date('2026-06-21T22:30:00Z')
+    const { night, marks } = moonOf(all, tromso, midsummer, tonightOf(all, tromso, midsummer))
+    expect(night.rest).toBeNull()
+    expect(marks.size).toBe(0)
   })
 })

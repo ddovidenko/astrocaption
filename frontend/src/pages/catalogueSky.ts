@@ -1,5 +1,6 @@
 import type { CatalogueEntry, ConfigOut } from '../api'
 import { goodMonths, neverFromHere, nightOfMonth, tonight, windowTonight, type Rule, type Site, type SkyWindow } from '../sky'
+import { entryMoon, moonNight, type MoonNight } from './moonTonight'
 
 /** The Catalogues page's use of the sky module (#444, SPEC § 5.6): the owner's site and rule from
  *  the config, then a whole catalogue's months (once per catalogue and settings) and tonight's
@@ -55,4 +56,25 @@ export function tonightOf(entries: CatalogueEntry[], { site, rule }: SkySettings
     if (found !== null) up.set(e.designation, found)
   }
   return up
+}
+
+/** Tonight's Moon at the site (#458), and the entries it marks: each one of `upTonight` that
+ *  the Moon is near while it is up in the entry's window, with how far away it is in whole
+ *  degrees. When the Moon is up is worked out once, not per entry. Nothing here changes what
+ *  qualifies tonight. */
+export function moonOf(
+  entries: CatalogueEntry[],
+  { site }: SkySettings,
+  now: Date,
+  upTonight: Map<string, SkyWindow>,
+): { night: MoonNight; marks: Map<string, number> } {
+  const night = moonNight(site, tonight(site, now), now)
+  const marks = new Map<string, number>()
+  for (const e of entries) {
+    const window = upTonight.get(e.designation)
+    if (window === undefined) continue
+    const found = entryMoon(e.ra, e.dec, site, night, window, now)
+    if (found?.marked) marks.set(e.designation, found.separation)
+  }
+  return { night, marks }
 }

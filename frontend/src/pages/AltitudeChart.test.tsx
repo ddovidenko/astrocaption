@@ -200,4 +200,39 @@ describe('AltitudeChart (#444)', () => {
       else process.env.TZ = zone
     }
   })
+
+  describe('the Moon\'s curve (#458)', () => {
+    const base = nightCurve(M42.ra, M42.dec, zurich, night)
+    const withMoon = (up: (i: number) => boolean) => base.map((p, i) => ({ ...p, moon: up(i) ? 20 : -20 }))
+    const moonPath = (svg: Element) => svg.querySelector('.moon-curve')?.getAttribute('d') ?? null
+
+    it('is drawn where the Moon is above the horizon, under the object\'s own curve', () => {
+      const svg = show({ points: withMoon((i) => i >= 10 && i < 40) })
+      const d = moonPath(svg)!
+      expect(d.match(/M/g)).toHaveLength(1)
+      expect(d.split('L')).toHaveLength(30)
+      const paths = [...svg.querySelectorAll('path')].map((path) => path.getAttribute('class'))
+      expect(paths.indexOf('moon-curve')).toBeLessThan(paths.indexOf('curve'))
+    })
+
+    it('comes in as many pieces as the Moon is up for', () => {
+      const d = moonPath(show({ points: withMoon((i) => i < 20 || i >= 60) }))!
+      expect(d.match(/M/g)).toHaveLength(2)
+    })
+
+    it('is not drawn at all for a Moon that stays down', () => {
+      expect(moonPath(show({ points: withMoon(() => false) }))).toBeNull()
+    })
+
+    it('leaves the object\'s curve as it was', () => {
+      const plain = show({ points: withMoon(() => false) }).querySelector('.curve')!.getAttribute('d')
+      cleanup()
+      expect(show({ points: withMoon(() => true) }).querySelector('.curve')!.getAttribute('d')).toBe(plain)
+    })
+
+    it('real points: from Zurich on the tests\' evening the Moon rises during the chart and stays up', () => {
+      const d = moonPath(show())!
+      expect(d.match(/M/g)).toHaveLength(1)
+    })
+  })
 })

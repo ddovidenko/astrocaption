@@ -39,7 +39,9 @@ what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/is
 - **Plan.** Tell it where you observe from (one place or several, each on its own clock; the
   Catalogues page switches between them), how high an object must be and for how long, and
   your Catalogues page marks what qualifies tonight, with its window, its highest point and
-  its path across the sky, and shows every entry's good months. A Tonight filter beside
+  its path across the sky, and shows every entry's good months. It tells you what the Moon is
+  doing tonight and flags the targets it is bright and close enough to affect, and leaves
+  the call to you. A Tonight filter beside
   Missing gives the list of what you could photograph now and have not; a button on each card
   opens tonight's altitude chart for it. Worked out in your browser; visitors see none of it,
   and your position goes nowhere.

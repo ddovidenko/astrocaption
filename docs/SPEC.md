@@ -737,6 +737,44 @@ photographed and which are still missing.
   on a phone held sideways, where the column has no room and the page has said it). A zone the
   browser knows and will not name gets its offset, worked out (`UTC+5:45`): the letters are
   never left empty.
+- **The Moon** (owner only, with a site saved, #458): the page says what the Moon is doing
+  tonight and marks the entries it may affect; it decides nothing. What qualifies tonight,
+  the Tonight chip and `?tonight=1` take no account of it, and there is no setting for it.
+  Worked out in the browser as the rest is, for the chosen site, from a low-precision Moon
+  as that site sees it (within about a third of a degree).
+  - *The page's line*, under the `Planning for` line or where it would be: `Moon 78% lit ·
+    sets 1:40 AM`: how much of the disc is lit, as a whole per cent, read in the middle of
+    what is left of tonight's dark stretch (by day the Moon is a few per cent off what it
+    will be), and the first thing the Moon does in what is left: `sets …`, `rises …`, `up
+    all night` or `down all night`; once the night is under way those two read `up until
+    dawn` and `down until dawn`, since the Moon may have risen or set already. The
+    percentage alone where the sky does not get dark, or with under a minute of the night
+    left. It is
+    there on a dark-Moon night too. A time is on the site's clock, with its letters where
+    that is not the reader's (`sets 01:40 CAT`).
+  - *The mark*: an entry that qualifies tonight wears a pale `Moon 34°` pill after
+    `Tonight` (under it on a narrow card) when the Moon is **more than 25 % lit**, is **less
+    than 60° from it**, and is **up at some moment of what is left of its window**. Both
+    numbers are taken as the page prints them, whole: a Moon the line calls `25% lit` marks
+    nothing, and no pill reads `Moon 60°`. The
+    number is the distance in whole degrees, read once: in the middle of the time the Moon
+    is up in what is left of the window. Read as text the pills are `Tonight Moon 34° away`.
+    The card's own text is unchanged, and no card is taller for it. The two numbers of the
+    rule are fixed.
+  - *The dialog* (the altitude chart's, below) has the Moon's altitude as a second curve,
+    fainter and dashed, where it is above the horizon, and one line for every entry, marked
+    or not (none in the night's last minute, when nothing is left to say it of), under the
+    window or the reason: `Moon 78% lit · 34° away · up until 1:40 AM`
+    (`rises …`, `up all night`, `down all night`, or `until dawn` as above). For an entry whose window the Moon is
+    down for, the distance is read in the middle of what is left of the window; with no
+    window, in the middle of what is left of the night. The chart's name for a screen reader
+    ends with the same line. The dialog reads its own clock, so its numbers can differ from
+    the pill's by a degree or a per cent. On a phone held sideways and no wider than 700 px
+    the line is left out, since the column has no room for it; the curve stays.
+  - "Up" for the Moon is its centre above −0.8°, the almanac's allowance for refraction and
+    the Moon's half-width, so a printed rise or set is within a few minutes of a published
+    one at mid-latitudes. Where the Moon skims the horizon (high latitudes) it can be many
+    minutes off, or a short rise missed: it is a hint.
 - **Altitude chart** (owner only, with a site saved, #444): beside every card whose entry can
   reach the minimum altitude is a round button over the picture's top right corner, named
   `Altitude chart for M 42`. It is the card's neighbour in its grid cell (`.catalogue-cell`),
@@ -748,7 +786,8 @@ photographed and which are still missing.
   the designation and common name; a chart drawn by hand as SVG, with no chart library, of
   the whole night from an hour before the dark stretch to an hour after it (whatever is left
   of it): the sky behind shaded day, twilight and night from the Sun's altitude, the entry's
-  altitude from the horizon to the zenith drawn where it is above the horizon, the minimum as
+  altitude from the horizon to the zenith drawn where it is above the horizon, the Moon's
+  behind it as a fainter dashed curve (#458), the minimum as
   a dashed line with its value written on it, the window that qualifies as a band, whole hours
   along the bottom on the site's clock (the browser's where they are the same; every hour that is a multiple of the smallest step
   of 1, 2, 3, 4, 6 or 12 h at which the labels stand clear of each other in the type the

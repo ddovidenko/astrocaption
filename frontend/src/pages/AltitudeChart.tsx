@@ -17,7 +17,8 @@ const fixed = (n: number) => Number(n.toFixed(1))
  *  from the horizon at the bottom to the zenith at the top. Behind the curve the sky is shaded
  *  day, twilight and night from the Sun's altitude at each sample; the owner's minimum is a
  *  dashed line with its value written on it; the window that qualifies is a band; "now" is a
- *  line, with a dot at the object's altitude while it is above the horizon. The whole hours
+ *  line, with a dot at the object's altitude while it is above the horizon; the Moon's
+ *  altitude is a second, fainter curve (#458). The whole hours
  *  along the bottom are written twice, for the chart's own type and for the larger type it is
  *  given where it is drawn small (`hourLabels`, #457); the stylesheet shows one set. It is
  *  one image to a screen reader, named by `label`, which says in words what the picture
@@ -59,18 +60,27 @@ export default function AltitudeChart({
     if (open?.kind !== kind) bands.push({ kind, from: at, to: at })
   }
 
-  // The curve where the object is above the horizon, in as many pieces as that takes.
-  const pieces: string[] = []
-  let piece: string[] = []
-  for (const point of points) {
-    if (point.altitude >= 0) piece.push(`${x(point.at.getTime())} ${y(point.altitude)}`)
-    else if (piece.length > 0) {
-      pieces.push(piece.join(' L'))
-      piece = []
+  // A curve where its altitude is above the horizon, in as many pieces as that takes.
+  const pathOf = (altitudeOf: (point: CurvePoint) => number) => {
+    const pieces: string[] = []
+    let piece: string[] = []
+    for (const point of points) {
+      const altitude = altitudeOf(point)
+      if (altitude >= 0) piece.push(`${x(point.at.getTime())} ${y(altitude)}`)
+      else if (piece.length > 0) {
+        pieces.push(piece.join(' L'))
+        piece = []
+      }
     }
+    if (piece.length > 0) pieces.push(piece.join(' L'))
+    return pieces.filter((p) => p.includes('L')).map((p) => `M${p}`).join(' ')
   }
-  if (piece.length > 0) pieces.push(piece.join(' L'))
-  const curve = pieces.filter((p) => p.includes('L')).map((p) => `M${p}`).join(' ')
+  const curve = pathOf((point) => point.altitude)
+  // The Moon's (#458), fainter and behind the object's: where it is in the sky while the
+  // object is where the other curve says. What it means for the object is the dialog's line.
+  // Drawn above the chart's own horizon, 0°; the line's "up until" allows for air and the
+  // Moon's width (−0.8°), so its time is a few minutes after the curve meets the axis.
+  const moonCurve = pathOf((point) => point.moon)
 
   const nowMs = now.getTime()
   const nowOnChart = nowMs >= first && nowMs <= last
@@ -108,6 +118,7 @@ export default function AltitudeChart({
         <text className="min-label" x={RIGHT - 4} y={Math.max(y(minAltitude) - 4, TOP + 10)} textAnchor="end">
           {minAltitude}°
         </text>
+        {moonCurve && <path className="moon-curve" d={moonCurve} />}
         {curve && <path className="curve" d={curve} />}
         {nowOnChart && <line className="now-line" x1={x(nowMs)} x2={x(nowMs)} y1={TOP} y2={BOTTOM} />}
         {nowOnChart && nowAltitude >= 0 && <circle className="now-dot" cx={x(nowMs)} cy={y(nowAltitude)} r={4} />}
