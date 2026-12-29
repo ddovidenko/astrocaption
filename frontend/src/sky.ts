@@ -4,7 +4,12 @@
  *  The model is the real sky without air, kept simple: catalogue positions (J2000) are precessed
  *  to the date, and that is all. No refraction, nutation or aberration. It is pinned against
  *  astropy's full chain in `tests/fixtures/sky/vectors.json` (`make sky-vectors`): altitude
- *  within half a degree, a crossing time within three minutes. Angles are degrees throughout. */
+ *  within half a degree, a crossing time within three minutes. Angles are degrees throughout.
+ *
+ *  The Moon (#458) is here as well, from the Astronomical Almanac's low-precision series and
+ *  moved to where the site sees it: its position within half a degree of astropy's, its lit
+ *  fraction within 0.02, a rise or set within five minutes at mid-latitudes. Its horizon is the
+ *  one place air is allowed for (`MOON_HORIZON`). */
 
 /** An observing site; north and east are positive. */
 export interface Site {
