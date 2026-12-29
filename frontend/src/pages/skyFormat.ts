@@ -27,10 +27,25 @@ export function clockTime(at: Date, clock: Clock = {}): string {
   return format.format(at)
 }
 
-/** "19:10–03:20 · peak 47°". A window already under way at `now` starts "now". */
-export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}): string {
+/** "19:10–03:20": the window's times alone. A window already under way at `now` starts "now". */
+export function windowTimes(w: SkyWindow, now: Date, clock: Clock = {}): string {
   const from = w.start.getTime() <= now.getTime() ? 'now' : clockTime(w.start, clock)
-  return `${from}–${clockTime(w.end, clock)} · peak ${w.peak}°`
+  return `${from}–${clockTime(w.end, clock)}`
+}
+
+/** What comes after a time on a clock that is not the reader's: the same letters for every
+ *  time, or what they are at a given one (they change with the clock, some nights). */
+export type ZoneLabel = string | null | ((at: Date) => string | null)
+
+/** "19:10–03:20 · peak 47°"; with the letters of a clock that is not the reader's (#451),
+ *  "21:10–02:35 CAT · peak 72°": once, after the end, or after each time on the night the
+ *  clock changes between them, "9:00 PM PDT–3:00 AM PST · peak 72°". */
+export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}, zoneLabel?: ZoneLabel): string {
+  const at = (when: Date) => (typeof zoneLabel === 'function' ? zoneLabel(when) : (zoneLabel ?? null))
+  const [first, last] = [at(w.start), at(w.end)]
+  const underWay = w.start.getTime() <= now.getTime()
+  const from = underWay ? 'now' : `${clockTime(w.start, clock)}${first && first !== last ? ` ${first}` : ''}`
+  return `${from}–${clockTime(w.end, clock)}${last ? ` ${last}` : ''} · peak ${w.peak}°`
 }
 
 /** "ESE → S → WSW": where the object is at the window's start, its peak and its end. */

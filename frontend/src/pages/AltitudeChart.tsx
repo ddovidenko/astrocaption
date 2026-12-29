@@ -1,5 +1,6 @@
 import type { CurvePoint, SkyWindow } from '../sky'
 import { hourLabels, NARROW_LABEL, PICTURE, WIDE_LABEL } from './chartHours'
+import type { ClockZone } from './siteClock'
 import { clockTime } from './skyFormat'
 
 const { width: WIDTH, height: HEIGHT, left: LEFT, right: RIGHT, top: TOP, bottom: BOTTOM } = PICTURE
@@ -28,6 +29,7 @@ export default function AltitudeChart({
   now,
   nowAltitude,
   label,
+  zone,
 }: {
   /** From `nightCurve`. */
   points: CurvePoint[]
@@ -38,6 +40,8 @@ export default function AltitudeChart({
    *  not between two samples, so the two never disagree about the horizon (#457). */
   nowAltitude: number
   label: string
+  /** Whose clock the hours along the bottom are (#451): the site's, or the device's for none. */
+  zone?: ClockZone
 }) {
   if (points.length < 2) return null
   const first = points[0]!.at.getTime()
@@ -90,11 +94,11 @@ export default function AltitudeChart({
         <line className="horizon" x1={LEFT} x2={RIGHT} y1={BOTTOM} y2={BOTTOM} />
         {(['wide', 'narrow'] as const).map((size) => (
           <g key={size} className={`hours ${size}`}>
-            {hourLabels(first, last, size === 'wide' ? WIDE_LABEL : NARROW_LABEL).map((ms) => (
+            {hourLabels(first, last, size === 'wide' ? WIDE_LABEL : NARROW_LABEL, zone).map((ms) => (
               <g key={ms}>
                 <line className="hour-tick" x1={x(ms)} x2={x(ms)} y1={BOTTOM} y2={BOTTOM + 4} />
                 <text className="hour-label" x={x(ms)} y={BOTTOM + 18} textAnchor="middle">
-                  {clockTime(new Date(ms))}
+                  {clockTime(new Date(ms), { timeZone: zone })}
                 </text>
               </g>
             ))}

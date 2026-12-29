@@ -738,6 +738,12 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .section-head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
 .section-head h2 .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .section-head .chips { margin-left: auto; }
+/* Which site the page plans for (#451): a line of its own under the heading, the picker
+   first and, for a site on a clock that is not the reader's, a sentence saying whose times
+   these are. On a narrow window the sentence goes under the picker. */
+.planning { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; margin: 0.6rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.planning label { display: inline-flex; align-items: center; gap: 0.5rem; }
+.planning select { width: auto; max-width: 100%; color: var(--text); }
 /* The grid: every entry in catalogue order, in the gallery card's box and caption (rules shared above). */
 .catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
 .catalogue-entry { margin: 0; }
@@ -827,7 +833,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .sky-dialog p { margin: 0.35rem 0 0; }
 .sky-dialog .altitude-chart { margin-bottom: 0.75rem; }
 .sky-dialog :is(.sky-window, .sky-path) { color: var(--accent); font-variant-numeric: tabular-nums; }
-.sky-dialog :is(.sky-reason, .sky-best, .sky-no-night) { color: var(--muted); }
+.sky-dialog :is(.sky-reason, .sky-best, .sky-no-night, .sky-clock-note) { color: var(--muted); }
 .sky-dialog .sky-now { font-variant-numeric: tabular-nums; }
 .sky-dialog .actions { justify-content: flex-end; margin-top: 1.1rem; }
 @media (max-width: 640px) {
@@ -845,6 +851,8 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .sky-dialog .sky-now { margin-top: 0; }
   .sky-dialog .actions { grid-column: 2; display: grid; justify-content: stretch; margin-top: 0.75rem; }
   .sky-dialog .actions button { min-height: 44px; }
+  /* No room in the narrow column for the line about whose clock (#451): the page says it. */
+  .sky-dialog .sky-clock-note { display: none; }
 }
 /* On the narrower of those windows the chart is drawn well under its own size: its words are
    set larger and its hours are the set spaced for them, as on a phone held upright. */
@@ -858,6 +866,9 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 600px) {
   .altitude-chart text { font-size: 18px; }
+  /* The window on two clocks (#451) is a line longer than on one: here it goes without its
+     peak, which the chart shows, and the dialog still fits. */
+  .sky-dialog .sky-window .sky-peak { display: none; }
 }
 @media (max-width: 640px) {
   .catalogues { grid-template-columns: 1fr 1fr; }

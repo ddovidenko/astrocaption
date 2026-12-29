@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { CatalogueEntry } from '../api'
 import type { SkyWindow } from '../sky'
 import { detailLines } from './catalogueFormat'
+import { zoneLabelAt, type SiteClock } from './siteClock'
 import { MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine } from './skyFormat'
 
 /** What the sky says about one entry from the owner's observing site (#444). */
@@ -15,6 +16,11 @@ export interface EntrySky {
   minAltitude: number
   /** The instant all of this was worked out for. */
   now: Date
+  /** The month it is at the site, from 0, which the strip outlines; and whose clock the
+   *  window's times are read on (#451). Left out, both are the device's own, as they always
+   *  were: the page passes them for a site on a clock that is not the reader's. */
+  thisMonth?: number
+  clock?: SiteClock
 }
 
 /** The good months as a strip of twelve, January first: lit ones filled and bold, this month
@@ -76,12 +82,12 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
               <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
             </>
           ) : (
-            <MonthStrip months={sky.months} thisMonth={sky.now.getMonth()} />
+            <MonthStrip months={sky.months} thisMonth={sky.thisMonth ?? sky.now.getMonth()} />
           )}
           {tonight && (
             <>
               {' '}
-              <span className="detail sky-window">{windowLine(tonight, sky.now)}</span>{' '}
+              <span className="detail sky-window">{windowLine(tonight, sky.now, { timeZone: sky.clock?.zone }, (at) => (sky.clock ? zoneLabelAt(sky.clock, at) : null))}</span>{' '}
               <span className="detail sky-path">{pathLine(tonight)}</span>
             </>
           )}

@@ -3,14 +3,17 @@ import type { CatalogueEntry } from '../api'
 import { horizontal, nightCurve, precess, tonight, verdictTonight } from '../sky'
 import AltitudeChart from './AltitudeChart'
 import type { SkySettings } from './catalogueSky'
-import { monthsLabel, nowLine, pathLine, reasonLine, windowLine } from './skyFormat'
+import { siteClock, zoneLabelAt } from './siteClock'
+import { monthsLabel, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
 
 /** How often the open dialog reads the clock: the "now" reading is to the minute. */
 export const SKY_DIALOG_TICK_MS = 60_000
 
 /** One catalogue object's night from the owner's site (#444, SPEC § 5.6): its altitude curve,
  *  where it is at this minute, the window in which it qualifies or the reason it does not, and
- *  its good months in words. Everything shown is worked out from one reading of the clock,
+ *  its good months in words. For a site on a clock that is not the reader's (#451) the chart's
+ *  hours are the site's and the window is given on both clocks. Everything shown is worked out
+ *  from one reading of the clock,
  *  taken on opening, each minute while the tab is in view, and on coming back to it; after dawn
  *  the night drawn is the next one.
  *
@@ -85,7 +88,31 @@ export default function SkyDialog({
   const ofDate = precess(entry.ra, entry.dec, now)
   const where = horizontal(ofDate.ra, ofDate.dec, site, now)
   const points = night ? nightCurve(entry.ra, entry.dec, site, night) : []
-  const summary = verdict.window ? windowLine(verdict.window, now) : reasonLine(verdict.reason, rule)
+  // Whose clock (#451): the site's, where it is not the reader's. Worked out here, from the
+  // dialog's own reading of the time, so it follows a daylight-saving change while it is open.
+  const clock = siteClock(settings.timeZone, now)
+  const there = { timeZone: clock.zone }
+  // The chart's name and the one-clock line: the site's times, with its letters when they are
+  // not the reader's. Under the chart, a site on another clock gets both, the site's first.
+  const summary = verdict.window ? windowLine(verdict.window, now, there, (at) => zoneLabelAt(clock, at)) : reasonLine(verdict.reason, rule)
+  // With no window there is no time to hang the letters on, so a note names them: both sets,
+  // on the night the site's clock changes under the chart.
+  const lettersOf = (n: { start: Date; end: Date }) => {
+    const first = zoneLabelAt(clock, n.start)
+    const last = zoneLabelAt(clock, n.end)
+    return first === last ? first : `${first}, then ${last}`
+  }
+  const clockNote =
+    clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${lettersOf(night)}).` : null
+  // In three pieces: on the smallest phone held sideways the stylesheet leaves the last out,
+  // so that the dialog still fits without scrolling inside (the peak is on the chart).
+  const bothClocks =
+    verdict.window && clock.label !== null ? (
+      <>
+        <span>{windowTimes(verdict.window, now, there)} at the site</span> · <span>{windowTimes(verdict.window, now)} for you</span>
+        <span className="sky-peak"> · peak {verdict.window.peak}°</span>
+      </>
+    ) : null
 
   return (
     <div
@@ -107,6 +134,7 @@ export default function SkyDialog({
             minAltitude={rule.minAltitude}
             window={verdict.window}
             now={now}
+            zone={clock.zone}
             nowAltitude={where.altitude}
             label={`Altitude of ${entry.designation} tonight. ${summary}`}
           />
@@ -114,12 +142,17 @@ export default function SkyDialog({
         <p className="sky-now">{nowLine(where)}</p>
         {verdict.window ? (
           <>
-            <p className="sky-window">{summary}</p>
+            <p className="sky-window">{bothClocks ?? summary}</p>
             <p className="sky-path">{pathLine(verdict.window)}</p>
           </>
         ) : (
           <p className="sky-reason">{summary}</p>
         )}
+        {/* Whose clock, where the lines above do not already say: times on the reader's own
+            for a site whose zone the browser does not know; and the chart's hours on the
+            site's when there is no window to print on both. The page's own line is behind
+            the dialog. Left out on a phone held sideways, where there is no room for it. */}
+        {clockNote !== null && <p className="sky-clock-note">{clockNote}</p>}
         <p className="sky-best">{monthsLabel(months)}</p>
         <div className="actions">
           <button ref={closeRef} type="button" className="secondary" onClick={onClose}>

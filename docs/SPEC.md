@@ -691,14 +691,48 @@ photographed and which are still missing.
   `No month is good enough from here`. An entry whose highest possible altitude, 90° −
   |latitude − Dec|, is below the minimum has one line in its place, `Never above 30° from
   here`. The strip never wraps, also on a phone's two columns.
-  The page reads the clock as the settings arrive, every five minutes while it is in view and
-  on coming back to it, so cards lose the mark as the night goes on and gain the next night's
+  The page reads the clock as the settings arrive, every five minutes while it is in view,
+  on coming back to it and as a site is chosen (which does not start the five minutes again), so cards lose the mark as the night goes on and gain the next night's
   after dawn. With no site saved, or when the settings cannot be read, the page is the one it
   was, with no message; except under `?tonight=1`, where a filter the URL asks for is not
   dropped in silence: `Tonight is not applied: your settings could not be read.` with a
   **Try again** that reads the settings alone again (#453); while it does the line stays and
   the button reads `Trying again…`, `aria-disabled` and still holding the focus. The line belongs to the session
   it was read in: signed out and in again on the page, it is not shown for the old failure.
+- **Which site** (owner only, #451): with more than one site saved, a line of its own under
+  the heading, `Planning for` and a list of the sites in their saved order. The choice lives
+  in the address as `?site=<id>`, beside `show` and `tonight`, kept across the four tiles, a
+  reload and a bookmark, and never saved; the default site is the address without the
+  parameter, and an id that names no site reads as the default and is left as it came.
+  Everything the page works out follows the chosen site. With one site there is no list; a
+  visitor has none of it. If the settings cannot be read, the line that says so for
+  `?tonight=1` says it of the site too (`The site in the address is not applied: your
+  settings could not be read.`, or `Tonight and the site in the address are not applied: …`),
+  with the same **Try again**.
+- **Whose clock** (#451): a site's times are read on its own time zone's clock where the
+  browser knows the zone, else on the browser's. Two clocks are the same when they read the
+  same at the moment the page last read the time and at every hour of the day after it,
+  whatever their zones are called (the times printed are tonight's: on the night one clock changes and the other
+  does not, they are two clocks). Where the
+  site's is not the browser's: a line under the heading, the picker's when there is one and
+  its own for a single site, says `Times are the site's (CAT), 8 hours ahead of
+  yours.` (`behind`; `1 hour`; `11 hours 30 minutes`; `15 minutes`); a card's window carries
+  the zone's letters as they are at the time printed, `21:10–02:35 CAT · peak 72°` (after
+  each time on the night the clock changes between them, `9:00 PM PDT–3:00 AM PST · …`, and
+  the line then ends `The gap between the two clocks changes within a day.`; the clocks are compared
+  at every hour of the day ahead) (its offset, `UTC+2`, where the browser
+  has no letters for it in the reader's locale or a few English ones); the altitude chart's
+  hours are the site's, and the dialog gives the window on both, the site's first:
+  `21:10–02:35 at the site · 1:10 PM–6:35 PM for you · peak 72°` (on the smallest phone held
+  sideways, without the peak, so the dialog still fits). The month the strip outlines and
+  the year it is for are the site's. Where they are the same clock, every line is exactly
+  what it was, with no zone on it. A zone the browser does not know: the browser's clock,
+  no letters, and `This browser does not know the site's time zone; times are on your
+  clock.` in the sentence's place, and again in the altitude chart's dialog; with no window
+  to give on both clocks the dialog says `The chart's hours are the site's (CAT).` (`(PDT, then PST)` on the night its clock changes; neither
+  on a phone held sideways, where the column has no room and the page has said it). A zone the
+  browser knows and will not name gets its offset, worked out (`UTC+5:45`): the letters are
+  never left empty.
 - **Altitude chart** (owner only, with a site saved, #444): beside every card whose entry can
   reach the minimum altitude is a round button over the picture's top right corner, named
   `Altitude chart for M 42`. It is the card's neighbour in its grid cell (`.catalogue-cell`),
@@ -712,7 +746,7 @@ photographed and which are still missing.
   of it): the sky behind shaded day, twilight and night from the Sun's altitude, the entry's
   altitude from the horizon to the zenith drawn where it is above the horizon, the minimum as
   a dashed line with its value written on it, the window that qualifies as a band, whole hours
-  along the bottom on the browser's clock (every hour that is a multiple of the smallest step
+  along the bottom on the site's clock (the browser's where they are the same; every hour that is a multiple of the smallest step
   of 1, 2, 3, 4, 6 or 12 h at which the labels stand clear of each other in the type the
   window gives the chart, less any whose label would run off the picture or over the one
   before it, an hour the clock has twice written once; #457), and a line
@@ -731,7 +765,7 @@ photographed and which are still missing.
   wherever it does not fit. It stays open if the Tonight filter drops its entry from
   the grid. It is closed, not hidden, whenever it cannot be shown (another catalogue is chosen,
   a load fails, the settings are lost): it never opens again by itself. The chart's hours are
-  whole hours of the browser's clock, also where that clock is 30 or 45 minutes off UTC.
+  whole hours of the site's clock, also where that clock is 30 or 45 minutes off UTC.
 - **Tonight chip** (owner only, with a site saved): a fourth chip after Missing. It is a
   switch of its own, kept in the URL as `tonight=1`: it narrows whichever of All /
   Photographed / Missing is chosen to the entries that qualify, so Missing with Tonight is
