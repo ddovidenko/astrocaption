@@ -1040,6 +1040,7 @@ def test_a_bad_site_entry_is_dropped_and_the_rest_kept(
         s = load_settings(env_for(tmp_path))
     assert [site.id for site in s.observer_sites] == ["a", "c"]
     assert s.observer_default_site == "c"
+    assert s.observer_sites_unread == 1
     assert "observer_sites[1]" in caplog.text
     for value in ("SECRET", "47.1", "30.27", "First", "Third"):
         assert value not in caplog.text
@@ -1053,6 +1054,7 @@ def test_a_time_zone_that_is_not_one_is_read_as_none_and_the_site_kept(
     with caplog.at_level(logging.WARNING):
         s = load_settings(env_for(tmp_path))
     assert s.observer_sites == (ObserverSite("home", "Home", 30.27, -97.74, None),)
+    assert s.observer_sites_unread == 0  # the site is there: nothing of it is lost by a save
     assert "observer_sites[0]" in caplog.text and "time_zone" in caplog.text
 
 
@@ -1072,7 +1074,41 @@ def test_more_than_twenty_sites_keeps_the_first_twenty(
     with caplog.at_level(logging.WARNING):
         s = load_settings(env_for(tmp_path))
     assert [site.id for site in s.observer_sites] == [f"s{n}" for n in range(20)]
+    assert s.observer_sites_unread == 3
     assert "observer_sites" in caplog.text
+
+
+def test_the_unread_count_is_every_site_a_save_would_remove(tmp_path: Path) -> None:
+    """#488: entries dropped before the cap, a repeated id, and every entry past the cap,
+    readable or not."""
+    good = [_site(id=f"s{n}", name=f"Site {n}") for n in range(22)]
+    _write_sites(tmp_path, [good[0], "not a site", good[0], *good[1:21], 7, good[21]])
+    s = load_settings(env_for(tmp_path))
+    assert len(s.observer_sites) == 20
+    assert s.observer_sites_unread == 5  # two bad ones, then s20, the 7 and s21 past the cap
+    _write_sites(tmp_path, [_site()])
+    assert load_settings(env_for(tmp_path)).observer_sites_unread == 0
+    (tmp_path / "config.json").write_text("{}")
+    assert load_settings(env_for(tmp_path)).observer_sites_unread == 0
+
+
+@pytest.mark.parametrize(
+    ("sites", "unread"),
+    [([], 1), ([{"id": "home", "name": "Home", "latitude": 1, "longitude": 2}], 1), ("oops", 2)],
+)
+def test_old_coordinates_beside_a_list_are_counted_since_a_save_removes_them(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, sites: object, unread: int
+) -> None:
+    """#488: the list is what is read, so the old pair is never a site here, readable or
+    not; a save of the sites clears both keys."""
+    (tmp_path / "config.json").write_text(
+        json.dumps({"observer_sites": sites, "observer_latitude": 47.1, "observer_longitude": 8.5})
+    )
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert s.observer_sites_unread == unread
+    assert all(site.latitude != 47.1 for site in s.observer_sites)
+    assert "observer_latitude" in caplog.text and "47.1" not in caplog.text
 
 
 @pytest.mark.parametrize("default", ["nope", 7, None])
@@ -1081,6 +1117,7 @@ def test_a_default_that_names_no_site_falls_to_the_first(tmp_path: Path, default
         tmp_path, [_site(id="a", name="A"), _site(id="b", name="B")], observer_default_site=default
     )
     assert load_settings(env_for(tmp_path)).observer_default_site == "a"
+    assert load_settings(env_for(tmp_path)).observer_sites_unread == 0  # no site is lost
     _write_sites(tmp_path, [], observer_default_site="a")
     assert load_settings(env_for(tmp_path)).observer_default_site is None
 
@@ -1092,6 +1129,7 @@ def test_a_list_that_is_not_a_list_is_no_sites(
     with caplog.at_level(logging.WARNING):
         s = load_settings(env_for(tmp_path))
     assert s.observer_sites == () and "observer_sites" in caplog.text
+    assert s.observer_sites_unread == 1
     assert "SECRET" not in caplog.text
 
 
@@ -1114,6 +1152,7 @@ def test_half_an_old_site_is_no_site(
     with caplog.at_level(logging.WARNING):
         s = load_settings(env_for(tmp_path))
     assert (s.observer_sites, s.observer_default_site) == ((), None)
+    assert s.observer_sites_unread == 1
     assert "observer_l" in caplog.text
     assert "SECRET" not in caplog.text
     assert "47.1" not in caplog.text

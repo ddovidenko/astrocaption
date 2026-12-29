@@ -67,6 +67,7 @@ const config: ConfigOut = {
   catalogues_show_completion: true,
   observer_sites: [],
   observer_default_site: null,
+  observer_sites_unread: 0,
   observer_min_altitude: 30,
   observer_min_minutes: 30,
   show_version: true,
@@ -439,6 +440,29 @@ describe('ConfigPage', () => {
       expect(screen.getByText('No site yet.')).toBeTruthy()
       expect([rule().altitude.value, rule().minutes.value]).toEqual(['30', '30'])
       expect(bar()).toBeNull()
+    })
+
+    it('warns of sites config.json holds unread until a save of the sites has removed them (#488)', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...withHome, observer_sites_unread: 2 })
+      await mount()
+      const note = () => document.querySelector('.site-unread')
+      expect(note()!.textContent).toContain('2 sites in config.json were not read and are not shown.')
+      expect(bar()).toBeNull() // a warning, not an unsaved change
+      edit('Home')
+      fireEvent.change(fields().name, { target: { value: 'Austin' } })
+      expect(note()).not.toBeNull()
+      const austin = { ...home, name: 'Austin' }
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...withHome, observer_sites: [austin], observer_sites_unread: 0 })
+      press('Save changes')
+      await screen.findByText('Saved.')
+      // The save says which count it was shown, for the server to hold it to.
+      expect(sent()).toEqual([{ observer_sites: [austin], observer_default_site: 'home', observer_sites_unread: 2 }])
+      expect(note()).toBeNull()
+      // And a count that arrives with a save's answer is shown as one read on opening is.
+      fireEvent.change(fields().name, { target: { value: 'Home' } })
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...withHome, observer_sites_unread: 1 })
+      press('Save changes')
+      await waitFor(() => expect(note()!.textContent).toContain('1 site in config.json was not read'))
     })
 
     it('shows the saved sites with the default marked, 0 included, and the saved rule', async () => {

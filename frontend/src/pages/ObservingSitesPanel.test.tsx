@@ -31,7 +31,7 @@ function stubGeolocation(answer: (ok: Ok, fail: Fail) => void) {
 }
 
 /** The panel in a form, with the list kept as the page keeps it: what it sends comes back. */
-function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', busy = false, savedIds: string[] = sites.map((site) => site.id)) {
+function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', busy = false, savedIds: string[] = sites.map((site) => site.id), unread = 0) {
   const onSites = vi.fn()
   const onRule = vi.fn()
   const onLate = vi.fn()
@@ -48,6 +48,7 @@ function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', bus
           sites={state.sites}
           defaultSite={state.defaultSite}
           savedIds={savedIds}
+          unread={unread}
           rule={{ minAltitude: '30', minMinutes: '30' }}
           onSites={(next, nextDefault) => {
             onSites(next, nextDefault)
@@ -92,6 +93,24 @@ describe('ObservingSitesPanel (#451)', () => {
     expect(
       screen.getByText('Where you observe from. The Catalogues page uses the site you pick there to show what can be photographed. Visitors never see any of it.'),
     ).toBeTruthy()
+  })
+
+  it('says nothing of unread sites when the file held none', () => {
+    mount()
+    expect(document.querySelector('.site-unread')).toBeNull()
+  })
+
+  it('says how many sites of config.json were not read, and that a save removes them (#488)', () => {
+    mount(three, 'home', false, undefined, 1)
+    expect(document.querySelector('.site-unread')!.textContent).toBe(
+      '1 site in config.json was not read and is not shown. Saving a change to the sites will remove it from the file. The server log says why.',
+    )
+    cleanup()
+    mount([], '', false, undefined, 3)
+    expect(document.querySelector('.site-unread')!.textContent).toBe(
+      '3 sites in config.json were not read and are not shown. Saving a change to the sites will remove them from the file. The server log says why.',
+    )
+    expect(screen.getByText('No site yet.')).toBeTruthy()
   })
 
   it('lists each site on a line: name, the default marked, coordinates to two decimals, its clock', () => {

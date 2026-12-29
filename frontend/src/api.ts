@@ -227,6 +227,9 @@ export interface ConfigOut {
    *  there are none (#451). */
   observer_sites: ObserverSite[]
   observer_default_site: string | null
+  /** How many sites in config.json the server could not read (#488): they are not in the
+   *  list, and a save of the sites removes them from the file. */
+  observer_sites_unread: number
   observer_min_altitude: number
   observer_min_minutes: number
   /** The AI overview (#385). The Claude key is write-only: only its presence is reported. */
@@ -281,6 +284,8 @@ export interface ConfigUpdate {
   /** The whole list, replacing what is stored; and the id of one of them (#451). */
   observer_sites?: ObserverSite[]
   observer_default_site?: string | null
+  /** With `observer_sites`: the count of unread sites the page had shown (#488). */
+  observer_sites_unread?: number
   observer_min_altitude?: number
   observer_min_minutes?: number
   /** The AI overview (#385); `anthropic_api_key: null` clears the key. */

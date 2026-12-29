@@ -241,6 +241,9 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   if (sites !== null && (!sameSites(sites, config.observer_sites) || defaultSite !== config.observer_default_site)) {
     body.observer_sites = sites
     body.observer_default_site = defaultSite
+    // The unread sites this save removes from the file, as the panel's notice counted them
+    // (#488): the server refuses the save if the file has come to hold another number since.
+    if (config.observer_sites_unread > 0) body.observer_sites_unread = config.observer_sites_unread
   }
   const altitude = form.siteMinAltitude.trim()
   if (altitude !== '' && Number(altitude) !== config.observer_min_altitude) body.observer_min_altitude = Number(altitude)
@@ -282,6 +285,7 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   catalogues_show_completion: 'Catalogues',
   observer_sites: 'Observing sites',
   observer_default_site: 'Observing sites',
+  observer_sites_unread: 'Observing sites',
   observer_min_altitude: 'Observing sites',
   observer_min_minutes: 'Observing sites',
   anthropic_api_key: 'AI overview',

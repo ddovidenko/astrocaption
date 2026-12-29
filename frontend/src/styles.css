@@ -177,6 +177,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
    stays at the right. */
 .panel-lead { margin: 0 0 1rem; }
 .site-none { margin: 0; }
+.site-unread { margin: 0 0 1rem; }
 .site-list { list-style: none; margin: 0; padding: 0; }
 .site-list > li { border-bottom: 1px solid var(--border); }
 .site-list > li:first-child { border-top: 1px solid var(--border); }

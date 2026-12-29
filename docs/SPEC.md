@@ -1212,7 +1212,13 @@ name `Home`, no time zone, the default; it is rewritten as a list by the first s
 sites, never on start-up. In a hand-edited file an entry that is not a site is dropped and
 the rest kept, a zone that is not the shape of one is read as none, sites past the twentieth
 are dropped, and a default that names none falls to the first; each with a warning that
-names the entry by its position and never a value. A rule value that is not a whole number
+names the entry by its position and never a value. Every site so left unread is counted
+(#488): each entry dropped, each one past the twentieth, one for an `observer_sites` that is
+not a list (however much it holds), one for an old pair of coordinates that is not a
+position, and one for old coordinates beside an `observer_sites` key, which are never read
+there. The count is what the next save of the sites would remove from the file, since that
+save replaces the list and clears the old pair; a zone read as none and a default that named
+no site lose no site and are not counted. A rule value that is not a whole number
 in range is ignored with a warning, never clamped. All of it is the owner's
 alone: `GET /api/config` returns them and no other response, page or log line carries the
 position. The owner's Catalogues page reads them (§ 5.6).
@@ -1415,14 +1421,14 @@ Owner (cookie session):
   locked_by, public_gallery_enabled, public_plain_zoom, watermark_enabled, watermark_text, watermark_corner,
   watermark_font, watermark_size, watermark_opacity,
   catalogues_show_missing, catalogues_show_completion, show_version,
-  observer_sites, observer_default_site, observer_min_altitude, observer_min_minutes,
+  observer_sites, observer_default_site, observer_sites_unread, observer_min_altitude, observer_min_minutes,
   anthropic_api_key_set, ai_overview_enabled, ai_overview_model, ai_overview_web_search,
   ai_overview_signed_in_only, ai_overview_monthly_budget_usd, ai_prices_as_of,
   ai_usage {month_spend_usd, overviews_this_month, average_usd},
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
   (env-only knobs). The two `catalogues_` fields, `show_version`, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
-  before switching the watermark on.`). `observer_sites` is the whole list (#451): on `PUT` it replaces what is
+  before switching the watermark on.`). `observer_sites_unread` in the answer is how many sites the file holds that were not read (#488), a count and never a value, 0 again after a save of the sites. A `PUT` of `observer_sites` sends back the count its page had shown (left out, 0), and is refused while that is not the count that now stands (409 `config.json holds sites that were not read, and saving the sites would remove them from the file. Reload this page to see how many, then save again.`), so a page opened before the file was edited by hand removes nothing its owner was not told of; it is not stored, and a save of anything else does not need it. `observer_sites` is the whole list (#451): on `PUT` it replaces what is
   stored, an empty one removes every site and the default with them, and any save of it
   removes the two coordinate keys of before the list. The sites as they will stand after the
   save must have a default among them (422 `Choose a default site from the list.`), sent with
@@ -1459,7 +1465,10 @@ Owner (cookie session):
   down the first and then the second, each panel whole and the password's button under its
   panel (#397). The unsaved-changes bar stays pinned to the foot, in the middle of the page.
   The **Observing sites** panel (#451) comes after Catalogues: a line saying what it is for
-  and that visitors never see it, then the sites, one line each: the name, `Default` on one,
+  and that visitors never see it, then, only when a hand-edited `config.json` holds sites the
+  server did not read, a notice with their number (#488: `2 sites in config.json were not
+  read and are not shown. Saving a change to the sites will remove them from the file. The
+  server log says why.`), which stays until such a save or a corrected file, then the sites, one line each: the name, `Default` on one,
   the coordinates to two decimals and the zone (or `this device's clock`), and **Edit**, which
   opens that site's fields under its line. One site is open at a time; **Done**, on its line
   and again under its fields, shuts it (saving is the page's Save changes, as for every

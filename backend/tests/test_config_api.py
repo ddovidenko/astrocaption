@@ -19,6 +19,7 @@ from PIL import Image
 from app import __version__
 from app.ai.budget import record
 from app.ai.prices import TABLE, Usage
+from app.api.config import OBSERVER_UNREAD_CHANGED
 from app.api.errors import CONFIG_SAVED_BUT_UNREADABLE, config_write_error, write_failure_message
 from app.config import CONFIG_NOT_JSON, CONFIG_UNREADABLE, ConfigError
 from app.spa import BODY_MARKER, HEAD_MARKER, TITLE_PLACEHOLDER
@@ -1069,6 +1070,66 @@ def _as_before_the_list(client: TestClient, tmp_path: Path) -> None:
     stored = {k: v for k, v in read_config(tmp_path).items() if not k.startswith("observer_")}
     path.write_text(json.dumps(stored | {"observer_latitude": 47.1, "observer_longitude": 8.5}))
     client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+
+
+def test_sites_the_file_holds_unread_are_counted_until_a_save_of_the_sites(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#488: a hand-edited entry the server cannot read is counted, never shown; the count
+    stays through a save of anything else and goes with the save that replaces the list."""
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert client.get("/api/config").json()["observer_sites_unread"] == 0
+        path = tmp_path / "data" / "config.json"
+        bad = _site(id="alps", name="SECRET", latitude="47.1")
+        path.write_text(json.dumps(read_config(tmp_path) | {"observer_sites": [_site(), bad]}))
+        client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        got = client.get("/api/config")
+        assert got.json()["observer_sites"] == [_site()]
+        assert got.json()["observer_sites_unread"] == 1
+        assert "SECRET" not in got.text and "47.1" not in got.text
+        other = client.put("/api/config", json={"observer_min_minutes": 45})
+        assert other.json()["observer_sites_unread"] == 1
+        assert read_config(tmp_path)["observer_sites"] == [_site(), bad]  # still in the file
+        # A save of the sites from a page that never showed the count, or showed another,
+        # is refused in plain words and the file left alone.
+        for seen in ({}, {"observer_sites_unread": 0}, {"observer_sites_unread": 2}):
+            refused = _put_sites(client, [_site(), NAMIBIA], "home", **seen)
+            assert refused.status_code == 409, refused.text
+            assert refused.json()["detail"] == OBSERVER_UNREAD_CHANGED
+        assert read_config(tmp_path)["observer_sites"] == [_site(), bad]
+        # The default alone removes nothing, so it is not asked for the count.
+        assert client.put("/api/config", json={"observer_default_site": "home"}).status_code == 200
+        saved = _put_sites(client, [_site(), NAMIBIA], "home", observer_sites_unread=1)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["observer_sites_unread"] == 0
+        assert read_config(tmp_path)["observer_sites"] == [_site(), NAMIBIA]
+        # A count sent when the file holds nothing unread is a page behind the file too.
+        assert _put_sites(client, [_site()], "home", observer_sites_unread=1).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        {"observer_sites": {"id": "home"}},  # not a list
+        {"observer_latitude": 47.1},  # half an old site
+        {"observer_sites": [], "observer_latitude": 47.1, "observer_longitude": 8.5},
+    ],
+)
+def test_the_unread_count_clears_with_a_save_whatever_was_unread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, written: dict[str, object]
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        path = tmp_path / "data" / "config.json"
+        path.write_text(json.dumps(read_config(tmp_path) | written))
+        client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        body = client.get("/api/config").json()
+        assert (body["observer_sites"], body["observer_sites_unread"]) == ([], 1)
+        saved = _put_sites(client, [_site()], "home", observer_sites_unread=1)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["observer_sites_unread"] == 0
+        stored = read_config(tmp_path)
+        assert stored["observer_sites"] == [_site()]
+        assert "observer_latitude" not in stored and "observer_longitude" not in stored
 
 
 def test_an_old_site_is_reported_as_home_and_the_first_save_rewrites_it(

@@ -94,6 +94,7 @@ def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigO
             for site in settings.observer_sites
         ],
         observer_default_site=settings.observer_default_site,
+        observer_sites_unread=settings.observer_sites_unread,
         observer_min_altitude=settings.observer_min_altitude,
         observer_min_minutes=settings.observer_min_minutes,
         nova_api_key_set=settings.nova_api_key_set,
@@ -127,6 +128,10 @@ def _locked_message(locked: list[str], settings: Settings) -> str:
 
 OBSERVER_NEEDS_DEFAULT = "Choose a default site from the list."
 OBSERVER_TOO_MANY = f"At most {MAX_OBSERVER_SITES} sites can be saved."
+OBSERVER_UNREAD_CHANGED = (
+    "config.json holds sites that were not read, and saving the sites would remove them from "
+    "the file. Reload this page to see how many, then save again."
+)
 
 
 def _refuse_site(index: int, why: str) -> NoReturn:
@@ -210,6 +215,11 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     # as above; a problem is said by the site's place in the list, never by a value.
     sent = body.observer_sites
     if sent is not None:
+        # Sites the file holds unread go with this save (#488). It is taken only from a page
+        # that had shown their number as it now stands: one opened before the file was
+        # edited by hand, or a client that never looked, is told to look first.
+        if settings.observer_sites_unread != (body.observer_sites_unread or 0):
+            raise HTTPException(status.HTTP_409_CONFLICT, OBSERVER_UNREAD_CHANGED)
         if len(sent) > MAX_OBSERVER_SITES:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, OBSERVER_TOO_MANY)
         for index, site in enumerate(sent):
