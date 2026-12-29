@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { api, CATALOGUE_KEYS, pageError, type CatalogueDetail, type CatalogueKey, type CatalogueSummary, type ConfigOut, type HealthOut } from '../api'
 import Chip from '../Chip'
@@ -58,6 +58,9 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   // away, the button would take the keyboard's focus with it, and a read that never answers
   // would leave nothing on the page to say that Tonight is not applied.
   const [retrying, setRetrying] = useState(false)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const tonightChip = useRef<HTMLButtonElement>(null)
+  const restoreRetryFocus = useRef(false)
   // What was read, or could not be, belongs to the session it was read in (#453): signed out
   // and in again on this page, the last session's failure is not said of this one's read.
   const [session, setSession] = useState(owner)
@@ -78,6 +81,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
       .config()
       .then((fresh) => {
         if (cancelled) return
+        restoreRetryFocus.current = retryButton.current !== null && document.activeElement === retryButton.current
         setRetrying(false)
         setConfig(fresh)
         // With the settings, in one step (#453): they may arrive long after the page was
@@ -97,6 +101,13 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
       cancelled = true
     }
   }, [owner, attempt, configAttempt])
+
+  // Only hand focus over if removing the retry button left the page body focused.
+  useLayoutEffect(() => {
+    if (!restoreRetryFocus.current) return
+    restoreRetryFocus.current = false
+    if (document.activeElement === document.body) tonightChip.current?.focus()
+  }, [config])
 
   // Which of the owner's sites the page plans for (#451): the one the address names, or the
   // default. A way of looking, not a setting: it is never saved.
@@ -299,7 +310,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                   </Chip>
                 ))}
                 {upTonight !== null && (
-                  <Chip pressed={onlyTonight} onClick={toggleTonight}>
+                  <Chip ref={tonightChip} pressed={onlyTonight} onClick={toggleTonight}>
                     Tonight
                   </Chip>
                 )}
@@ -342,6 +353,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                   : 'The site in the address is not applied'}
               : your settings could not be read.{' '}
               <button
+                ref={retryButton}
                 className="secondary"
                 aria-disabled={retrying}
                 onClick={() => {
