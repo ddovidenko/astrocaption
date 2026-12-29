@@ -27,6 +27,9 @@ describe('positions against astropy (tests/fixtures/sky/vectors.json)', () => {
     expect(vectors.source).toMatch(/^astropy /)
     expect(vectors.positions).toHaveLength(120)
     expect(vectors.sun).toHaveLength(20)
+    expect(vectors.moon).toHaveLength(60)
+    expect(vectors.moon_crossings).toHaveLength(16)
+    expect(vectors.moon.every((v) => v.lit >= 0 && v.lit <= 1 && v.separations.length === 3)).toBe(true)
   })
 
   it.each(vectors.positions)('$name from $site_name at $at', (v) => {
