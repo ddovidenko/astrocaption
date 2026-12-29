@@ -1375,17 +1375,20 @@ Owner (cookie session):
   Latitude and Longitude in decimal degrees, and Time zone, a list of the browser's own zones
   each with its letters and offset today (`Africa/Windhoek (CAT, UTC+2)`; the letters are
   looked for in the reader's locale and then in a few English ones, since a browser gives
-  them only where they are in everyday use), led by `This device's clock`; a stored zone the
+  them only where they are in everyday use), led by `This device's clock` and with `UTC` among them; a stored zone the
   browser does not list is still shown and kept. **Make default** moves the mark, and is not
   offered on the default. **Remove site** takes the site off the list with no question:
   nothing is saved yet, and Discard brings it back; removing the default makes the first
   site left the default. **+ Add a site** appends one named `New site`, open, with its name
-  selected; its id is made then, from that name, and is kept when it is renamed; the first
+  selected; until it is first saved its id follows its name as that is typed (`namibia` for
+  Namibia), and from then on it is kept whatever the site is renamed to; no site is given the
+  id of a saved one. The first
   site is the default; at 20 the button does nothing and says `At most 20 sites.` With no
   site the list's place says `No site yet.` A site with something wrong (a blank name, one
   another site has: `Another site has this name.`, half a position, a number out of range)
   cannot be closed, nor another opened or added over it: its fields are then on the page,
-  where the browser stops the save at the one that is wrong. Under the list, **What counts,
+  where the browser stops the save at the one that is wrong. Such a site is unsaved work
+  like any other: the bar names the panel, Discard puts it back, and leaving asks. Under the list, **What counts,
   at every site**: Minimum altitude and Minimum time above it.
   **Use this device's location** fills the open site's coordinates from the
   browser, rounded to two decimals (about a kilometre), as an unsaved change; it says

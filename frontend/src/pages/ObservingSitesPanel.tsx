@@ -52,6 +52,7 @@ function shown(typed: string): string {
 export default function ObservingSitesPanel({
   sites,
   defaultSite,
+  savedIds,
   rule,
   onSites,
   onRule,
@@ -61,6 +62,11 @@ export default function ObservingSitesPanel({
 }: {
   sites: SiteDraft[]
   defaultSite: string
+  /** The ids of the sites as they are saved. A site with one of them keeps it for good: it is
+   *  what a bookmark of the Catalogues page names. A site not saved yet takes its id from its
+   *  name as that is typed, so it is saved as "namibia", not as the "new-site" it was added
+   *  as; and no site is given the id of a saved one, even one removed and not yet saved so. */
+  savedIds: readonly string[]
   rule: { minAltitude: string; minMinutes: string }
   /** An edit of the owner's: the whole list as it now is, and the default's id ('' with none). */
   onSites: (sites: SiteDraft[], defaultSite: string) => void
@@ -83,6 +89,14 @@ export default function ObservingSitesPanel({
   /** The request whose answer still counts. One that was given up on, or that the panel has
    *  outlived, answers late into nothing. */
   const current = useRef(0)
+  /** What a site that was renamed before it was saved is called now, by what it was called
+   *  when something was asked of it: an answer on its way finds it under its new id. */
+  const renamed = useRef(new Map<string, string>())
+  const nowCalled = (id: string) => {
+    let at = id
+    while (renamed.current.has(at)) at = renamed.current.get(at)!
+    return at
+  }
   const fields = useRef<HTMLDivElement>(null)
   const nameBox = useRef<HTMLInputElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -120,7 +134,8 @@ export default function ObservingSitesPanel({
     if (busy || held === null) return
     // After the save's own answer has been put on the page, not in the same breath.
     const timer = window.setTimeout(() => {
-      if (latest.current.sites.some((site) => site.id === held.of)) onLate(held.of, held.latitude, held.longitude)
+      const of = nowCalled(held.of)
+      if (latest.current.sites.some((site) => site.id === of)) onLate(of, held.latitude, held.longitude)
       setHeld(null)
       setLocating(null)
     }, 0)
@@ -165,9 +180,24 @@ export default function ObservingSitesPanel({
 
   const change = (id: string, over: Partial<SiteDraft>) => {
     if (('latitude' in over || 'longitude' in over) && message?.of === id) setMessage(null) // done by hand (#459)
+    // A site not saved yet is known by its name: its id follows what is typed.
+    let to = id
+    if (over.name !== undefined && !savedIds.includes(id)) {
+      const others = sites.filter((site) => site.id !== id).map((site) => site.id)
+      to = newSiteId(over.name, [...others, ...savedIds])
+    }
+    if (to !== id) {
+      renamed.current.delete(to) // it may have been called this before: no going round
+      renamed.current.set(id, to)
+      const moved = <T extends { of: string }>(was: T | null) => (was?.of === id ? { ...was, of: to } : was)
+      setOpenId((was) => (was === id ? to : was))
+      setLocating((was) => (was === id ? to : was))
+      setMessage(moved)
+      setHeld(moved)
+    }
     onSites(
-      sites.map((site) => (site.id === id ? { ...site, ...over } : site)),
-      defaultSite,
+      sites.map((site) => (site.id === id ? { ...site, ...over, id: to } : site)),
+      defaultSite === id ? to : defaultSite,
     )
   }
 
@@ -179,7 +209,7 @@ export default function ObservingSitesPanel({
   const add = () => {
     if (busy || sites.length >= MAX_SITES) return
     if (open !== null && !settled()) return
-    const id = newSiteId('New site', sites.map((site) => site.id))
+    const id = newSiteId('New site', [...sites.map((site) => site.id), ...savedIds])
     onSites([...sites, { id, name: 'New site', latitude: '', longitude: '', timeZone: '' }], sites.length === 0 ? id : defaultSite)
     setOpenId(id)
     after.current = 'select-name'
@@ -234,9 +264,10 @@ export default function ObservingSitesPanel({
           setHeld({ of: id, ...found }) // a save is running: after it (#446)
           return
         }
-        if (!now.sites.some((site) => site.id === id)) return // removed since
+        const of = nowCalled(id)
+        if (!now.sites.some((site) => site.id === of)) return // removed since
         onSites(
-          now.sites.map((site) => (site.id === id ? { ...site, ...found } : site)),
+          now.sites.map((site) => (site.id === of ? { ...site, ...found } : site)),
           now.defaultSite,
         )
       },
@@ -258,10 +289,12 @@ export default function ObservingSitesPanel({
         <p className="field-note site-none">No site yet.</p>
       ) : (
         <ul className="site-list">
-          {sites.map((site) => {
+          {sites.map((site, index) => {
             const isOpen = open?.id === site.id
             return (
-              <li key={site.id}>
+              // By its place, not its id: a new site's id changes as its name is typed, and
+              // the box being typed in must stay the same box.
+              <li key={index}>
                 <div className="site-line">
                   <span className="site-name">{site.name}</span>{' '}
                   {site.id === defaultSite && (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigOut } from '../api'
 import { normalizeHex, type StyleForm } from '../style/styleForm'
-import { buildUpdate, changedPanels, draftsOf, newSiteId, sameOverrides, type SiteDraft } from './configForm'
+import { buildUpdate, changedPanels, draftsOf, newSiteId, sameOverrides, unsavedPanels, type SiteDraft } from './configForm'
 
 const empty: StyleForm = {
   font_file: '',
@@ -257,6 +257,25 @@ describe('config form helpers', () => {
           expect(buildUpdate({ ...typed, sites: typed.sites.map((s, i) => (i === 1 ? { ...s, latitude: bad } : s)) }, set)).toEqual({})
           expect(buildUpdate({ ...typed, sites: typed.sites.map((s, i) => (i === 0 ? { ...s, longitude: bad } : s)) }, set)).toEqual({})
         }
+      })
+
+      it('counts sites that cannot be sent yet as unsaved, with whatever else is pending in the panel', () => {
+        // Nothing typed: nothing unsaved.
+        expect(unsavedPanels(typed, set)).toEqual([])
+        expect(unsavedPanels({ ...typed, siteTitle: 'New sky' }, set)).toEqual(['Site'])
+        // A new site with no position yet: Save would send nothing for the sites, and the
+        // browser stops it at the blank field; but the owner has unsaved work in the panel.
+        const added = [...typed.sites, { id: 'new-site', name: 'Namibia 2', latitude: '', longitude: '', timeZone: '' }]
+        expect(buildUpdate({ ...typed, sites: added }, set)).toEqual({})
+        expect(unsavedPanels({ ...typed, sites: added }, set)).toEqual(['Observing sites'])
+        // A removal, then a new site: the removal is not forgotten.
+        expect(unsavedPanels({ ...typed, sites: [typed.sites[0]!, added[2]!] }, set)).toEqual(['Observing sites'])
+        // A saved site's latitude cleared to be retyped.
+        const cleared = typed.sites.map((s, i) => (i === 0 ? { ...s, latitude: '' } : s))
+        expect(unsavedPanels({ ...typed, sites: cleared }, set)).toEqual(['Observing sites'])
+        expect(unsavedPanels({ ...typed, sites: cleared, siteTitle: 'New sky' }, set)).toEqual(['Site', 'Observing sites'])
+        // A new first site on a fresh install.
+        expect(unsavedPanels({ ...form, sites: [added[2]!], defaultSite: 'new-site' }, config)).toEqual(['Observing sites'])
       })
 
       it('reads a blank rule field as unchanged', () => {

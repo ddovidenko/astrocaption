@@ -20,7 +20,7 @@ import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import AiOverviewPanel from './AiOverviewPanel'
 import ObservingSitesPanel, { type SitesPanelHandle } from './ObservingSitesPanel'
-import { buildUpdate, changedPanels, descriptionLength, draftsOf, MAX_SITE_DESCRIPTION, type ConfigForm, type SiteDraft } from './configForm'
+import { buildUpdate, descriptionLength, draftsOf, MAX_SITE_DESCRIPTION, unsavedPanels, type ConfigForm, type SiteDraft } from './configForm'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
 import { NOVA_COPIES_NOTE } from './novaNote'
@@ -206,7 +206,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   }
   // Unsaved means "Save would send something" (#348): the same list Save builds its request
   // from, so the bar can never claim a change that Save would not make, nor miss one it would.
-  const panels = config ? changedPanels(buildUpdate(form, config)) : []
+  const panels = config ? unsavedPanels(form, config) : []
   const dirty = panels.length > 0
 
   // "Saved." is a passing notice: it leaves, and the bar with it, on its own. Not the word
@@ -645,6 +645,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         ref={sitePanel}
         sites={sites}
         defaultSite={defaultSite}
+        savedIds={config.observer_sites.map((site) => site.id)}
         rule={{ minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
         onSites={(next, nextDefault) =>
           edit((to: { sites: SiteDraft[]; defaultSite: string }) => {

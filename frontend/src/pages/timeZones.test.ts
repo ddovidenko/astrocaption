@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { deviceTimeZone, timeZoneOptions } from './timeZones'
+import { deviceTimeZone, isOffsetName, timeZoneOptions } from './timeZones'
 
 const zone = process.env.TZ
 afterEach(() => {
@@ -27,6 +27,36 @@ describe('time zones for a site (#451)', () => {
     expect(new Set(options.map((o) => o.value)).size).toBe(options.length)
   })
 
+  it('offers UTC, which a browser may leave out of its list, and once only', () => {
+    const real = Intl.supportedValuesOf('timeZone')
+    vi.spyOn(Intl, 'supportedValuesOf').mockReturnValue(real.filter((zone) => zone !== 'UTC'))
+    const without = timeZoneOptions(new Date('2026-12-30T12:00:00Z')) // another day: a list of its own
+    expect(without.filter((o) => o.value === 'UTC')).toEqual([{ value: 'UTC', label: 'UTC (UTC+0)' }])
+    vi.mocked(Intl.supportedValuesOf).mockReturnValue([...real.filter((zone) => zone !== 'UTC'), 'UTC'])
+    const withIt = timeZoneOptions(new Date('2026-12-31T12:00:00Z'))
+    expect(withIt.filter((o) => o.value === 'UTC')).toHaveLength(1)
+  })
+
+  it('names the zones once a day, not every time the list is asked for', () => {
+    const made = vi.spyOn(Intl, 'DateTimeFormat')
+    timeZoneOptions(new Date('2027-01-02T08:00:00Z'))
+    const first = made.mock.calls.length
+    expect(first).toBeGreaterThan(300)
+    const again = timeZoneOptions(new Date('2027-01-02T20:00:00Z'), 'Mars/Olympus')
+    expect(made.mock.calls.length - first).toBeLessThan(5) // the device's own zone is asked for, no more
+    expect(again[0]!.value).toBe('Mars/Olympus') // the stored one is still put first, each time
+    timeZoneOptions(new Date('2027-01-03T08:00:00Z'))
+    expect(made.mock.calls.length).toBeGreaterThan(first)
+  })
+
+  it('takes letters for a name and an offset for an offset', () => {
+    // Its own list has no zone that would show it, so the rule is asked directly.
+    expect(isOffsetName('GMT+2')).toBe(true)
+    expect(isOffsetName('UTC−6')).toBe(true)
+    expect(isOffsetName('GMT-5:30')).toBe(true)
+    for (const name of ['GMT', 'UTC', 'CAT', 'GMTx', 'UTC2', 'CEST']) expect(isOffsetName(name), name).toBe(false)
+  })
+
   it('keeps a stored zone the browser does not list, first, under its bare name', () => {
     const options = timeZoneOptions(NOW, 'Mars/Olympus')
     expect(options[0]).toEqual({ value: 'Mars/Olympus', label: 'Mars/Olympus' })
@@ -37,12 +67,12 @@ describe('time zones for a site (#451)', () => {
     expect(known[0]!.value).not.toBe('Africa/Windhoek')
   })
 
-  it("falls back to the device's zone and the stored one where the browser cannot list any", () => {
+  it("falls back to the device's zone, UTC and the stored one where the browser cannot list any", () => {
     process.env.TZ = 'Europe/Zurich'
     vi.spyOn(Intl, 'supportedValuesOf').mockImplementation(() => {
       throw new RangeError('not supported')
     })
-    expect(timeZoneOptions(NOW, 'Africa/Windhoek').map((o) => o.value)).toEqual(['Africa/Windhoek', 'Europe/Zurich'])
-    expect(timeZoneOptions(NOW).map((o) => o.value)).toEqual(['Europe/Zurich'])
+    expect(timeZoneOptions(NOW, 'Africa/Windhoek').map((o) => o.value)).toEqual(['Africa/Windhoek', 'Europe/Zurich', 'UTC'])
+    expect(timeZoneOptions(NOW).map((o) => o.value)).toEqual(['Europe/Zurich', 'UTC'])
   })
 })

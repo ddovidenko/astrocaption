@@ -31,7 +31,7 @@ function stubGeolocation(answer: (ok: Ok, fail: Fail) => void) {
 }
 
 /** The panel in a form, with the list kept as the page keeps it: what it sends comes back. */
-function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', busy = false) {
+function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', busy = false, savedIds: string[] = sites.map((site) => site.id)) {
   const onSites = vi.fn()
   const onRule = vi.fn()
   const onLate = vi.fn()
@@ -47,6 +47,7 @@ function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', bus
           ref={handle}
           sites={state.sites}
           defaultSite={state.defaultSite}
+          savedIds={savedIds}
           rule={{ minAltitude: '30', minMinutes: '30' }}
           onSites={(next, nextDefault) => {
             onSites(next, nextDefault)
@@ -193,14 +194,43 @@ describe('ObservingSitesPanel (#451)', () => {
       expect(lines()[0]).toContain('New site Default')
     })
 
-    it('two sites added under the same name get ids of their own', () => {
+    it('a site not saved yet takes its id from its name as it is typed, and stays open with the focus', () => {
       const { now } = mount([home])
       fireEvent.click(button('+ Add a site'))
-      fireEvent.change(field(/^Latitude/), { target: { value: '1' } })
-      fireEvent.change(field(/^Longitude/), { target: { value: '2' } })
-      fireEvent.change(field(/^Name/), { target: { value: 'Ridge' } })
+      const name = field(/^Name/)
+      fireEvent.change(name, { target: { value: 'Namibia' } })
+      expect(now.sites[1]).toMatchObject({ id: 'namibia', name: 'Namibia' })
+      expect(field(/^Name/)).toBe(name) // the same box, not a new one in its place
+      expect(document.activeElement).toBe(name)
+      fireEvent.change(name, { target: { value: 'Namibia (Gamsberg)' } })
+      expect(now.sites[1]!.id).toBe('namibia-gamsberg')
+      // A name that gives the id of another site is numbered, never shared.
+      fireEvent.change(name, { target: { value: 'Home!' } })
+      expect(now.sites.map((site) => site.id)).toEqual(['home', 'home-2'])
+    })
+
+    it('the default and a location on its way follow a new site through its renaming', () => {
+      let answer: Ok = () => {}
+      stubGeolocation((ok) => void (answer = ok))
+      const { now } = mount([])
       fireEvent.click(button('+ Add a site'))
-      expect(now.sites.map((s) => s.id)).toEqual(['home', 'new-site', 'new-site-2'])
+      fireEvent.click(locate())
+      fireEvent.change(field(/^Name/), { target: { value: 'Ridge' } })
+      expect([now.sites[0]!.id, now.defaultSite]).toEqual(['ridge', 'ridge'])
+      expect(locate().textContent).toBe('Locating…')
+      act(() => answer(zurich))
+      expect(now.sites[0]).toEqual({ id: 'ridge', name: 'Ridge', latitude: '47.38', longitude: '8.54', timeZone: '' })
+    })
+
+    it('a saved site keeps its id whatever it is renamed to, and its id is never given to another', () => {
+      const { now } = mount([home, { ...namibia, id: 'new-site' }])
+      edit('Namibia')
+      fireEvent.change(field(/^Name/), { target: { value: 'Gamsberg' } })
+      expect(now.sites[1]!.id).toBe('new-site')
+      // Removed, but saved until the page's Save: a site added now is not handed its id.
+      fireEvent.click(within(open()!).getByRole('button', { name: 'Remove site' }))
+      fireEvent.click(button('+ Add a site'))
+      expect(now.sites.map((site) => site.id)).toEqual(['home', 'new-site-2'])
     })
 
     it('at twenty sites there is no adding another, and it says why', () => {

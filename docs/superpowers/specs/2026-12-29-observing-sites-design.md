@@ -67,7 +67,7 @@ time zone, to read times on that place's clock.
 
 | Field | Meaning | Rule |
 |---|---|---|
-| `id` | what the address bar and the default refer to | made by the browser when the site is added; 1–32 of `a-z 0-9 -`; unique in the list; never changes when the site is renamed |
+| `id` | what the address bar and the default refer to | made by the browser from the site's name, following it until the site is first saved (after the review of PR 1: an id fixed at the Add click was always `new-site`); 1–32 of `a-z 0-9 -`; unique in the list; never changes once saved |
 | `name` | what the owner calls it | one line of plain text (the watermark's rule), 1–40 characters after trimming; unique in the list, compared without case |
 | `latitude` | degrees, north positive | −90…90 |
 | `longitude` | degrees, east positive | −180…180 |
@@ -184,8 +184,11 @@ Planning for [Namibia ▾]  Times are the site's (CAT), 8 hours ahead of yours.
 - **Tonight, this month, this year** are the site's: the dark stretch is already worked out
   from the site's position; the month strip's outlined month and the year the strip is for
   are read on the site's clock, not the browser's.
-- The zone's short name is the browser's own (`Intl`, `timeZoneName: 'short'`); where it
-  gives only an offset ("GMT+2"), that is what is shown.
+- The zone's short name is the browser's own (`Intl`, `timeZoneName: 'short'`), asked in the
+  reader's locale and then in a few English ones (`zoneShortName` in `timeZones.ts`, PR 1: a
+  US-English browser gives "GMT+2" for Namibia and a South African one "CAT"); where none
+  gives letters, the offset is shown as "UTC+2". PR 2 uses the same function, so the Config
+  list and the Catalogues page agree.
 - A zone the browser cannot use: the page falls back to the browser's clock for that site
   and says so in the sentence's place ("This browser does not know the site's time zone;
   times are on your clock.").

@@ -248,6 +248,18 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   default_style: 'Default labels',
 }
 
+/** The panels that hold something not saved, in page order: those a save would send
+ *  something of, and Observing sites while a site there cannot be sent yet (a new one with
+ *  no position, a coordinate cleared to be retyped). A saved list never holds such a site,
+ *  so that is always the owner's unsaved work, along with any removal, renaming or change of
+ *  default made beside it; the bar, Discard and the question on leaving must know of it
+ *  (#451). Save is still stopped at the blank field by the browser. */
+export function unsavedPanels(form: ConfigForm, config: ConfigOut): ConfigPanel[] {
+  const touched = new Set<ConfigPanel>(changedPanels(buildUpdate(form, config)))
+  if (sitesToStore(form.sites) === null) touched.add('Observing sites')
+  return CONFIG_PANELS.filter((panel) => touched.has(panel))
+}
+
 /** The panels a pending update touches, in page order, each once. */
 export function changedPanels(update: ConfigUpdate): ConfigPanel[] {
   const touched = new Set((Object.keys(update) as (keyof ConfigUpdate)[]).map((field) => FIELD_PANEL[field]))

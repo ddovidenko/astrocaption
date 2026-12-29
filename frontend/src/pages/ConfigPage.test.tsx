@@ -457,14 +457,16 @@ describe('ConfigPage', () => {
       vi.mocked(api.config).mockResolvedValue(withHome)
       await mount()
       press('+ Add a site')
-      expect(bar()).toBeNull() // nothing to save yet: it has no position, and the browser would stop it
+      // Not sendable yet (it has no position), but it is the owner's unsaved work: the bar
+      // says so, and with it come Discard and the question on leaving.
+      expect(bar()!.textContent).toBe('Unsaved changes: Observing sites')
       fireEvent.change(fields().name, { target: { value: 'Gamsberg' } })
       fireEvent.change(fields().latitude, { target: { value: '-23.34' } })
       fireEvent.change(fields().longitude, { target: { value: '16.23' } })
       fireEvent.change(fields().zone, { target: { value: 'Africa/Windhoek' } })
       expect(bar()!.textContent).toBe('Unsaved changes: Observing sites')
-      // The id is the one the site was added under, whatever it was renamed to.
-      const gamsberg = { id: 'new-site', name: 'Gamsberg', latitude: -23.34, longitude: 16.23, time_zone: 'Africa/Windhoek' }
+      // Not saved before, so its id is made from the name it has when it is.
+      const gamsberg = { id: 'gamsberg', name: 'Gamsberg', latitude: -23.34, longitude: 16.23, time_zone: 'Africa/Windhoek' }
       vi.mocked(api.updateConfig).mockResolvedValue({ ...withHome, observer_sites: [home, gamsberg] })
       press('Save changes')
       await screen.findByText('Saved.')
@@ -522,12 +524,34 @@ describe('ConfigPage', () => {
       expect(bar()).toBeNull()
     })
 
+    it('a removal is still unsaved, and still asked about on leaving, after a site is added over it', async () => {
+      vi.mocked(api.config).mockResolvedValue(withSites)
+      const { router } = await mount()
+      edit('Equator')
+      press('Remove site')
+      press('+ Add a site')
+      expect(bar()!.textContent).toBe('Unsaved changes: Observing sites')
+      await act(async () => void router.navigate('/elsewhere'))
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      expect(router.state.location.pathname).toBe('/config')
+    })
+
+    it('a saved coordinate cleared by mistake can be discarded', async () => {
+      vi.mocked(api.config).mockResolvedValue(withHome)
+      await mount()
+      edit('Home')
+      fireEvent.change(fields().latitude, { target: { value: '' } })
+      expect(bar()!.textContent).toBe('Unsaved changes: Observing sites')
+      press('Discard')
+      expect(fields().latitude.value).toBe('30.27')
+      expect(bar()).toBeNull()
+    })
+
     it('does not save a site with half a position: it stays open and the browser stops at the field', async () => {
       vi.mocked(api.config).mockResolvedValue(withHome)
-      const { title } = await mount()
+      await mount()
       edit('Home')
       fireEvent.change(fields().longitude, { target: { value: '' } })
-      fireEvent.change(title, { target: { value: 'New sky' } })
       press('Save changes')
       expect(api.updateConfig).not.toHaveBeenCalled()
       expect(fields().longitude.validity.valueMissing).toBe(true)
