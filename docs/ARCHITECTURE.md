@@ -121,8 +121,10 @@ repo's own code, and regenerating it is a deliberate act.
 For the owner with an observing site saved it reads the `observer_` settings (the sites, the
 default one and the rule, #451) from
 `GET /api/config` (the only response that carries them; a visitor's page never asks) and hands
-each card what `sky.ts` says: `pages/catalogueSky.ts` turns the config into a site and a rule,
-works a whole catalogue's months out once per catalogue and tonight's windows each time the
+each card what `sky.ts` says: `pages/catalogueSky.ts` turns the config into the site the
+address picks (`?site=`, #451) and a rule, `pages/siteClock.ts` says whose clock that site's
+times are read on (its own zone's where the browser knows it, with `Intl` alone), and
+`catalogueSky.ts` works a whole catalogue's months out once per catalogue and tonight's windows each time the
 page reads the clock; `pages/skyFormat.ts` holds every sentence the cards and the dialog print,
 so the two cannot drift; `pages/CatalogueCard.tsx` draws the pill, the lines and the month
 strip. The altitude chart is `pages/AltitudeChart.tsx`, an SVG drawn by hand from the night's

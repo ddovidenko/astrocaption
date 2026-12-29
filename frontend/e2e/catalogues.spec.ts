@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import {
   ensureExported,
@@ -310,6 +310,102 @@ test('with a site saved, cards say what qualifies tonight, and the Tonight chip 
     await putBack(page, '/api/config', { observer_sites: [] })
   }
 })
+
+// #451: several saved sites. The page plans for the one in its address, and reads times on that
+// site's clock, with its zone, when it is not the browser's. The browser's own zone is fixed for
+// this test, eight hours behind Namibia's, so that it is the same wherever the suite runs.
+test.describe('with the browser in Chicago', () => {
+  test.use({ timezoneId: 'America/Chicago' })
+
+  test('the owner plans for one of several sites, each on its own clock', async ({ page, browser }) => {
+    await plansForSeveralSites(page, browser)
+  })
+})
+
+async function plansForSeveralSites(page: Page, browser: Browser): Promise<void> {
+  await ensureSetUpAndSignedIn(page)
+  await ensureSolvedImage(page, 'Orion')
+  const sites = {
+    observer_sites: [
+      { id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null },
+      { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek' },
+    ],
+    observer_default_site: 'home',
+    observer_min_altitude: 30,
+    observer_min_minutes: 30,
+  }
+  expect((await page.request.put('/api/config', { data: sites })).status()).toBe(200)
+  try {
+    await page.clock.setFixedTime(new Date('2026-12-27T21:00:00Z'))
+    await page.goto('/catalogues')
+    await expect(page.locator('.catalogue-entry')).toHaveCount(110)
+    const picker = page.getByLabel('Planning for')
+    await expect(picker).toHaveValue('home')
+    await expect(picker.locator('option')).toHaveText(['Home', 'Namibia'])
+    await expect(page.locator('.planning')).not.toContainText('Times are')
+    // The sentence's place is in the page, empty, before it has anything to say: a screen
+    // reader announces words put into a region it knows, and never one that was not drawn.
+    await expect(page.locator('.planning-note')).toHaveText('')
+    expect(await page.locator('.planning-note').evaluate((el) => getComputedStyle(el).display)).not.toBe('none')
+    // M 8 never gets to 30° from Zurich; from 23° south it has its months.
+    await expect(entry(page, 'M 8').locator('.sky-never')).toHaveCount(1)
+
+    await picker.selectOption('namibia')
+    await expect(page).toHaveURL(/\/catalogues\?site=namibia$/)
+    await expect(page.locator('.planning')).toContainText("Times are the site's (CAT), 8 hours ahead of yours.")
+    await expect(entry(page, 'M 8').locator('.sky-months')).toHaveCount(1)
+    // A window's times carry the site's zone: its letters, or its offset where the browser has none.
+    const m42 = entry(page, 'M 42')
+    await expect(m42.locator('.sky-window')).toHaveText(/–\S+( [AP]M)? (CAT|UTC\+2) · peak \d+°$/)
+    // The choice travels with the tiles, and with the chips.
+    await expect(page.getByRole('navigation', { name: 'Catalogues' }).getByRole('link', { name: /Caldwell/ })).toHaveAttribute('href', /site=namibia/)
+    await page.getByRole('button', { name: 'Tonight' }).click()
+    await expect(page).toHaveURL(/\?site=namibia&tonight=1$/)
+    await page.getByRole('button', { name: 'Tonight' }).click()
+
+    // The chart's dialog gives both clocks, and still fits a phone on its side.
+    await page.getByRole('button', { name: 'Altitude chart for M 42' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.locator('.sky-window')).toHaveText(/ at the site · .+ for you · peak \d+°$/)
+    // Two clocks, not one printed twice.
+    const [theirs, mine] = (await dialog.locator('.sky-window').innerText()).split(' · ')
+    expect(theirs!.replace(' at the site', '')).not.toBe(mine!.replace(' for you', ''))
+    for (const size of [
+      { width: 844, height: 390 },
+      { width: 667, height: 375 },
+      { width: 568, height: 320 },
+    ]) {
+      await page.setViewportSize(size)
+      const at = `${size.width} × ${size.height}`
+      await expect(dialog.getByRole('button', { name: 'Close' }), at).toBeInViewport({ ratio: 1 })
+      expect(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight), `no inner scroll at ${at}`).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1280, height: 720 })
+
+    // The default again is the address without the parameter.
+    await picker.selectOption('home')
+    await expect(page).toHaveURL(/\/catalogues$/)
+
+    // A visitor has no picker, whatever the address says.
+    const visitor = await browser.newContext()
+    try {
+      const theirs = await visitor.newPage()
+      const asked: string[] = []
+      theirs.on('request', (r) => void (r.url().includes('/api/config') && asked.push(r.url())))
+      await theirs.goto('/catalogues?site=namibia')
+      await theirs.waitForLoadState('networkidle')
+      await expect(theirs.getByRole('navigation', { name: 'Catalogues' })).toBeVisible()
+      expect(asked).toEqual([])
+      await expect(theirs.locator('.planning')).toHaveCount(0)
+      await expect(theirs.getByLabel('Planning for')).toHaveCount(0)
+    } finally {
+      await visitor.close()
+    }
+  } finally {
+    await putBack(page, '/api/config', { observer_sites: [] })
+  }
+}
 
 test('the Config page saves the two Catalogues switches', async ({ page }) => {
   await ensureSetUpAndSignedIn(page)

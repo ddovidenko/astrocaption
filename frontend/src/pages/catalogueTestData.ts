@@ -50,3 +50,14 @@ export const siteAt = (latitude: number, longitude: number, time_zone: string | 
 export const siteConfig = (over: Partial<ConfigOut> = {}) =>
   ({ observer_sites: [], observer_default_site: null, observer_min_altitude: 30, observer_min_minutes: 30, ...over }) as ConfigOut
 export const ZURICH = siteAt(47.37, 8.54)
+
+/** Three sites (#451): Home at Zurich's position on this device's clock, the default; Namibia
+ *  on its own clock; and one whose zone a browser does not know. */
+export const THREE_SITES = {
+  observer_sites: [
+    { id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null },
+    { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek' },
+    { id: 'dark-site', name: 'Dark site', latitude: 30.6, longitude: -104.02, time_zone: 'America/Mexico_City' },
+  ],
+  observer_default_site: 'home',
+}

@@ -18,6 +18,8 @@ describe('skySettings', () => {
     expect(skySettings(siteConfig({ ...siteAt(0, 0), observer_min_altitude: 20, observer_min_minutes: 45 }))).toEqual({
       site: { latitude: 0, longitude: 0 },
       rule: { minAltitude: 20, minMinutes: 45 },
+      siteId: 'home',
+      timeZone: null,
     })
   })
 
@@ -28,6 +30,12 @@ describe('skySettings', () => {
       { id: 'dark-site', name: 'Dark site', latitude: 30.6, longitude: -104.02, time_zone: null },
     ]
     expect(skySettings(siteConfig({ observer_sites: sites, observer_default_site: 'namibia' }))!.site).toEqual({ latitude: -23.24, longitude: 16.36 })
+    // The site asked for by its id, with its zone; one that is not there is the default.
+    const config = siteConfig({ observer_sites: sites, observer_default_site: 'home' })
+    expect(skySettings(config, 'namibia')).toMatchObject({ site: { latitude: -23.24, longitude: 16.36 }, siteId: 'namibia', timeZone: 'Africa/Windhoek' })
+    expect(skySettings(config, 'gone')).toMatchObject({ siteId: 'home', timeZone: null })
+    expect(skySettings(config, null)).toMatchObject({ siteId: 'home' })
+    expect(skySettings(config)).toMatchObject({ siteId: 'home' })
     // A default that names nothing (the server never sends one) is the first site, not none.
     expect(skySettings(siteConfig({ observer_sites: sites, observer_default_site: 'gone' }))!.site).toEqual({ latitude: 30.27, longitude: -97.74 })
   })

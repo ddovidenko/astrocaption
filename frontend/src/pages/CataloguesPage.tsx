@@ -5,6 +5,7 @@ import Chip from '../Chip'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
 import { monthsOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
+import { siteClock, wallClock } from './siteClock'
 import SkyDialog from './SkyDialog'
 import { usePageTitle } from '../usePageTitle'
 
@@ -97,11 +98,17 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
     }
   }, [owner, attempt, configAttempt])
 
-  const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config) : null), [owner, config])
+  // Which of the owner's sites the page plans for (#451): the one the address names, or the
+  // default. A way of looking, not a setting: it is never saved.
+  const siteParam = params.get('site') || null // an empty one asks for nothing
+  const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config, siteParam) : null), [owner, config, siteParam])
   // The clock is read only while there is something to work out from it, and only in view.
   // Not here at the start: it was read as the settings were adopted, above.
+  // It runs for as long as there are settings, whichever site they are for: a tick that
+  // started again with each change of site would never come round for a reader who switches.
+  const ticking = settings !== null
   useEffect(() => {
-    if (settings === null) return
+    if (!ticking) return
     const read = () => {
       if (document.visibilityState === 'visible') setNow(new Date())
     }
@@ -111,7 +118,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
       window.clearInterval(tick)
       document.removeEventListener('visibilitychange', read)
     }
-  }, [settings])
+  }, [ticking])
 
   useEffect(() => {
     if (!enabled) return
@@ -152,7 +159,13 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
 
   const detail = loaded?.key === key ? loaded.detail : null
   const entries = detail?.entries
-  const year = now.getFullYear()
+  // Whose clock the page's times are read on, and what month and year it is there: the
+  // site's, where it has a zone of its own that the browser knows.
+  const timeZone = settings?.timeZone ?? null
+  const clock = useMemo(() => siteClock(timeZone, now), [timeZone, now])
+  const there = useMemo(() => wallClock(clock.zone, now), [clock, now])
+  const year = there.year
+  const thisMonth = there.month
   const months = useMemo(() => (settings && entries ? monthsOf(entries, settings, year) : null), [settings, entries, year])
   const upTonight = useMemo(() => (settings && entries ? tonightOf(entries, settings, now) : null), [settings, entries, now])
   const siteTitle = health.site_title
@@ -213,6 +226,8 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const carried = new URLSearchParams()
   if (show !== 'all') carried.set('show', show)
   if (askedTonight && !noSite) carried.set('tonight', '1')
+  // The site goes with them as it came, on the same terms: it means nothing without sites.
+  if (siteParam !== null && !noSite) carried.set('site', siteParam)
   // Through the string, not `.size`, which older browsers lack.
   const query = carried.toString()
   const search = query ? `?${query}` : ''
@@ -225,6 +240,15 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   }
   const choose = (next: Show) => setParam('show', next === 'all' ? null : next)
   const toggleTonight = () => setParam('tonight', onlyTonight ? null : '1')
+  // The picker is for an owner with more than one site. The default is the address without
+  // the parameter.
+  const sites = owner && config !== null && config !== 'failed' && settings !== null ? config.observer_sites : []
+  const defaultSite = config !== null && config !== 'failed' ? config.observer_default_site : null
+  // Choosing a site is asking about its night now, so the clock is read with the choice.
+  const planFor = (id: string) => {
+    setNow(new Date())
+    setParam('site', id === defaultSite ? null : id)
+  }
   const list = owner ? '/' : '/gallery'
   const shown =
     detail?.entries.filter(
@@ -282,13 +306,41 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               </div>
             )}
           </div>
-          {owner && config === 'failed' && askedTonight && (
-            // Spoken whole when its button changes, so a retry that fails again is heard as the
-            // line it is, not as the two words of its button. The button
-            // is `aria-disabled`, never `disabled`, while the settings are read: it keeps the
-            // focus it was pressed with (#389).
+          {/* The picker, for more than one site; and whose clock the times are on, when it is
+              not simply the reader's, which one site can need said as much as several. */}
+          {settings !== null && (sites.length > 1 || clock.note !== null) && (
+            <p className="planning">
+              {sites.length > 1 && (
+                <label>
+                  <span className="planning-label">Planning for</span>{' '}
+                  <select value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
+                    {sites.map((site) => (
+                      <option key={site.id} value={site.id}>
+                        {site.name}
+                      </option>
+                    ))}
+                  </select>{' '}
+                </label>
+              )}
+              {/* Always in the line, empty or not: a screen reader announces words put into a
+                  region it already knows, not a region that arrives full. */}
+              <span className="planning-note" aria-live="polite">
+                {clock.note}
+              </span>
+            </p>
+          )}
+          {owner && config === 'failed' && (askedTonight || siteParam !== null) && (
             <p className="meta" aria-live="polite" aria-atomic="true">
-              Tonight is not applied: your settings could not be read.{' '}
+              {/* What the address asks for and cannot have: never dropped in silence. Spoken
+                  whole when its button changes, so a retry that fails again is heard as the
+                  line it is; the button is `aria-disabled`, never `disabled`, while the
+                  settings are read, and keeps the focus it was pressed with (#389). */}
+              {askedTonight && siteParam !== null
+                ? 'Tonight and the site in the address are not applied'
+                : askedTonight
+                  ? 'Tonight is not applied'
+                  : 'The site in the address is not applied'}
+              : your settings could not be read.{' '}
               <button
                 className="secondary"
                 aria-disabled={retrying}
@@ -316,7 +368,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                     <CatalogueCard
                       entry={entry}
                       to={to}
-                      sky={{ tonight: upTonight.get(entry.designation) ?? null, months: entryMonths, minAltitude: settings.rule.minAltitude, now }}
+                      sky={{ tonight: upTonight.get(entry.designation) ?? null, months: entryMonths, minAltitude: settings.rule.minAltitude, now, thisMonth, clock }}
                     />
                     {entryMonths !== null && (
                       <button

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { hourLabels, NARROW_LABEL, PICTURE, WIDE_LABEL } from './chartHours'
+import { usableZone, wallClock } from './siteClock'
 
 const zone = process.env.TZ
 afterEach(() => {
@@ -145,5 +146,32 @@ describe('hourLabels (#457)', () => {
     expect(clock(labels).every((label) => label.endsWith(':00'))).toBe(true)
     expect(labels.filter((ms) => ms < change).length).toBeGreaterThanOrEqual(3)
     expect(labels.filter((ms) => ms >= change).length).toBeGreaterThanOrEqual(2)
+  })
+  describe('on a site clock that is not the reader\'s (#451)', () => {
+    it('finds the whole hours of that clock, not of this one', () => {
+      process.env.TZ = 'America/Chicago'
+      const kathmandu = usableZone('Asia/Kathmandu') ?? 'Asia/Katmandu'
+      const [first, last] = [at('2026-12-27T12:00:00Z'), at('2026-12-28T02:00:00Z')]
+      const labels = hourLabels(first, last, WIDE_LABEL, kathmandu)
+      expect(labels.length).toBeGreaterThanOrEqual(6)
+      expect(labels.every((ms) => wallClock(kathmandu, new Date(ms)).minute === 0)).toBe(true)
+      // Nepal is 5:45 from UTC: none of them is a whole hour in Chicago.
+      expect(labels.every((ms) => new Date(ms).getMinutes() !== 0)).toBe(true)
+      // And they are the step's multiples on that clock.
+      expect(labels.every((ms) => wallClock(kathmandu, new Date(ms)).hour % 2 === 0)).toBe(true)
+    })
+
+    it('writes an hour that clock repeats once, whatever this one does that night', () => {
+      process.env.TZ = 'America/Chicago'
+      const [first, last] = [at('2026-10-24T20:00:00Z'), at('2026-10-25T05:30:00Z')]
+      const hours = hourLabels(first, last, WIDE_LABEL, 'Europe/Zurich').map((ms) => wallClock('Europe/Zurich', new Date(ms)).hour)
+      expect(hours).toEqual([22, 0, 2, 4, 6])
+    })
+
+    it('with no zone is what it was', () => {
+      process.env.TZ = 'Europe/Zurich'
+      const [first, last] = [at('2026-12-27T15:40:00Z'), at('2026-12-28T07:40:00Z')]
+      expect(hourLabels(first, last, WIDE_LABEL, undefined)).toEqual(hourLabels(first, last, WIDE_LABEL))
+    })
   })
 })
