@@ -130,6 +130,42 @@ describe('SkyDialog (#444)', () => {
     expect(document.activeElement).toBe(close)
   })
 
+  it('Tab brings Close into view where the dialog scrolls inside; opening does not (#457)', () => {
+    // jsdom has no scrollIntoView; a window too short for the dialog is where it matters.
+    const into = vi.fn()
+    const had = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+    Element.prototype.scrollIntoView = into
+    try {
+      open()
+      expect(into).not.toHaveBeenCalled() // opened at its top, the heading and chart in sight
+      fireEvent.keyDown(document, { key: 'Tab' })
+      expect(into).toHaveBeenCalledTimes(1)
+      expect(into.mock.instances[0]).toBe(screen.getByRole('button', { name: 'Close' }))
+      expect(into).toHaveBeenCalledWith({ block: 'nearest' })
+    } finally {
+      if (had) Object.defineProperty(Element.prototype, 'scrollIntoView', had)
+      else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
+  it('the dot and the now line agree about the horizon (#457)', () => {
+    // M 42 rises over Zurich during the hour the chart has before dark. Minute by minute across
+    // that hour, the line says which side of the horizon it is on, and the chart has a dot
+    // exactly when it is up: placed between two samples, the dot came a little early or late.
+    const seen = new Set<boolean>()
+    for (let minute = 0; minute < 60; minute += 1) {
+      const at = new Date(Date.parse('2026-12-27T16:30:00Z') + minute * 60_000)
+      const { container, unmount } = open(orion, zurich, at)
+      const up = !container.querySelector('.sky-now')!.textContent!.includes('below the horizon')
+      if (container.querySelector('.now-line')) {
+        expect(container.querySelector('circle.now-dot') !== null, at.toISOString()).toBe(up)
+        seen.add(up)
+      }
+      unmount()
+    }
+    expect([...seen].sort()).toEqual([false, true]) // the hour did hold the rising
+  })
+
   it('gives the focus back to what had it', () => {
     const opener = document.body.appendChild(document.createElement('button'))
     opener.focus()

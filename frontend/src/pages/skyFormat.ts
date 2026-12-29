@@ -66,8 +66,10 @@ export function monthsLabel(lit: boolean[]): string {
 }
 
 /** Where the object is at this minute: "Now: alt 38°, az 131° (SE)". Anything under the
- *  horizon, however little, is below it. */
+ *  horizon, however little, is below it. A position that is not a pair of numbers (none can
+ *  be worked out from the app today) is said to be unknown, never printed (#457). */
 export function nowLine(where: Horizontal): string {
+  if (!Number.isFinite(where.altitude) || !Number.isFinite(where.azimuth)) return 'Now: position not known'
   if (where.altitude < 0) return 'Now: below the horizon'
   const azimuth = Math.round(where.azimuth) % 360
   return `Now: alt ${Math.round(where.altitude)}°, az ${azimuth}° (${compass16(where.azimuth)})`
@@ -79,7 +81,8 @@ export function reasonLine(reason: NoWindowReason, rule: Rule): string {
     'no-darkness': 'the sky does not get dark',
     'too-low': `it stays below ${rule.minAltitude}°`,
     'too-short': `above ${rule.minAltitude}° for less than ${rule.minMinutes} min`,
-    ending: `less than ${rule.minMinutes} min above ${rule.minAltitude}° is left`,
+    // Not "is left", which reads as "still up": it may be below now, with a short spell to come.
+    ending: `the rest of the night has less than ${rule.minMinutes} min above ${rule.minAltitude}°`,
     over: `its time above ${rule.minAltitude}° has passed`,
   }
   return `Does not qualify tonight: ${why[reason]}.`

@@ -705,18 +705,21 @@ photographed and which are still missing.
   never inside the card's link: pressing it navigates nowhere, and the card does what it did.
   An entry that says "Never above 30° from here" has none, and without a site the grid's
   children are the cards themselves. The button opens a dialog in the page over a dimmed
-  window, as the leave question is (§ 8): Close has the focus on opening, Tab stays on it,
+  window, as the leave question is (§ 8): Close has the focus on opening, Tab stays on it (and brings it into view where the dialog scrolls inside),
   Escape and a press outside close it, and the focus goes back to the button. The dialog holds
   the designation and common name; a chart drawn by hand as SVG, with no chart library, of
   the whole night from an hour before the dark stretch to an hour after it (whatever is left
   of it): the sky behind shaded day, twilight and night from the Sun's altitude, the entry's
   altitude from the horizon to the zenith drawn where it is above the horizon, the minimum as
   a dashed line with its value written on it, the window that qualifies as a band, whole hours
-  along the bottom on the browser's clock, and a line at now with a dot on the curve while the
-  entry is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
+  along the bottom on the browser's clock (every hour that is a multiple of the smallest step
+  of 1, 2, 3, 4, 6 or 12 h at which the labels stand clear of each other in the type the
+  window gives the chart, less any whose label would run off the picture or over the one
+  before it, an hour the clock has twice written once; #457), and a line
+  at now with a dot at the entry's altitude, the one the line below prints, while it is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
   window and path lines, or why there is none: `Does not qualify tonight: it stays below
-  30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… less than
-  30 min above 30° is left.` (the whole night would have done; in what is left it is up there
+  30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… the rest
+  of the night has less than 30 min above 30°.` (the whole night would have done; in what is left it is up there
   now or again later, but no longer for long enough), `… its time above 30° has passed.` (it
   will not be up there again tonight), `… the sky does not get dark.`; then the good months in the strip's words. With no dark stretch the
   chart's place says `The sky does not get dark tonight.` The chart is one image to a screen

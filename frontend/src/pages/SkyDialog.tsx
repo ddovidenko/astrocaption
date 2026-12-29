@@ -17,6 +17,8 @@ export const SKY_DIALOG_TICK_MS = 60_000
  *  A dialog in the page over a dimmed window, as the leave question is: Close has the focus
  *  on opening, Tab stays on it, Escape and a press outside close, and on closing the focus goes
  *  back to what had it (the card's chart button), if that is still there. */
+// The chart's place says the sky does not get dark only when there is no night; a night whose
+// curve cannot be drawn (none is, today) leaves the place empty and says nothing untrue (#457).
 export default function SkyDialog({
   entry,
   settings,
@@ -66,8 +68,11 @@ export default function SkyDialog({
       if (e.key === 'Escape') close.current()
       else if (e.key === 'Tab') {
         // One thing to focus: Tab stays on it, and brings the focus back in from anywhere else.
+        // And into view (#457): in a window so short that the dialog scrolls inside, Close
+        // can be below the fold, and the key that reaches for it should show it.
         e.preventDefault()
         closeRef.current?.focus({ preventScroll: true })
+        closeRef.current?.scrollIntoView?.({ block: 'nearest' })
       }
     }
     document.addEventListener('keydown', onKey)
@@ -94,16 +99,17 @@ export default function SkyDialog({
           {entry.designation}
           {entry.name && ` · ${entry.name}`}
         </h2>
-        {points.length > 0 ? (
+        {night === null ? (
+          <p className="sky-no-night">The sky does not get dark tonight.</p>
+        ) : (
           <AltitudeChart
             points={points}
             minAltitude={rule.minAltitude}
             window={verdict.window}
             now={now}
+            nowAltitude={where.altitude}
             label={`Altitude of ${entry.designation} tonight. ${summary}`}
           />
-        ) : (
-          <p className="sky-no-night">The sky does not get dark tonight.</p>
         )}
         <p className="sky-now">{nowLine(where)}</p>
         {verdict.window ? (
