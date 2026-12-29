@@ -96,6 +96,8 @@ describe('entryMoon', () => {
       if (moonSeparation(moon.ra, moon.dec - offset, zurich, when) < degrees) low = offset
       else high = offset
     }
+    // Forgotten again: the only reading a test then sees is the one `entryMoon` makes.
+    vi.mocked(skyModule.moonSeparation).mockClear()
     return { ra: moon.ra, dec: moon.dec - (low + high) / 2 }
   }
   /** The instant the distance was last read at. */
@@ -167,6 +169,10 @@ describe('entryMoon', () => {
     const twice: MoonNight = { ...real, up: [stretch('2026-12-27T21:00:00Z', '2026-12-27T21:30:00Z'), stretch('2026-12-28T01:00:00Z', '2026-12-28T01:40:00Z')] }
     expect(entryMoon(target.ra, target.dec, zurich, twice, window, EVENING)!.marked).toBe(true)
     expect(readAt()).toEqual(at('2026-12-28T01:20:00Z'))
+    // And of two that both do, the earlier.
+    const both: MoonNight = { ...real, up: [stretch('2026-12-27T22:00:00Z', '2026-12-27T22:40:00Z'), stretch('2026-12-28T01:00:00Z', '2026-12-28T01:40:00Z')] }
+    entryMoon(target.ra, target.dec, zurich, both, window, EVENING)
+    expect(readAt()).toEqual(at('2026-12-27T22:20:00Z'))
   })
 
   it('a target with no window tonight has a distance, from the middle of what is left of the night, and no mark', () => {

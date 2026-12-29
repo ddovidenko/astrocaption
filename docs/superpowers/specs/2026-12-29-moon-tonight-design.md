@@ -120,6 +120,10 @@ there is none:
   - down and rises before the end: `rises 11:20 PM`
   - up throughout: `up all night`
   - down throughout: `down all night`
+  - (as built, after review: once the night is under way these two read `up until dawn` and
+    `down until dawn`, since the Moon may have risen or set earlier in it; the percentage is
+    read in the middle of what is left of the night, and the mark is decided on the whole
+    numbers as printed)
   - more than one event in the stretch (rare): the first one.
 - Times are on the site's clock, with its zone letters where that is not the reader's
   (`sets 01:40 CAT`): one time with its letters, from `clockTime` and `zoneLabelAt` (a small

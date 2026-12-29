@@ -763,7 +763,8 @@ photographed and which are still missing.
     rule are fixed.
   - *The dialog* (the altitude chart's, below) has the Moon's altitude as a second curve,
     fainter and dashed, where it is above the horizon, and one line for every entry, marked
-    or not, under the window or the reason: `Moon 78% lit · 34° away · up until 1:40 AM`
+    or not (none in the night's last minute, when nothing is left to say it of), under the
+    window or the reason: `Moon 78% lit · 34° away · up until 1:40 AM`
     (`rises …`, `up all night`, `down all night`, or `until dawn` as above). For an entry whose window the Moon is
     down for, the distance is read in the middle of what is left of the window; with no
     window, in the middle of what is left of the night. The chart's name for a screen reader

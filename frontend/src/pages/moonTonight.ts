@@ -23,7 +23,8 @@ export interface MoonNight {
 }
 
 /** A night with less than this left is over, for the Moon: nothing is said about its last
- *  seconds (the night's end is found to the second, and a span that short has no samples). */
+ *  seconds. The night's end is found to the second, so a reading in its last second can find
+ *  none of it left at all, and a Moon that is up would be called down. */
 const LEAST_REST_MS = 60_000
 
 /** Worked out once per site and reading of the clock: `moonUp` samples the whole night. */
@@ -58,8 +59,8 @@ export interface EntryMoon {
 }
 
 /** How far the Moon is from a J2000 position tonight, and whether that marks it; null where
- *  there is no dark stretch, or for a position that is not a number. The distance is one reading (the Moon moves half a degree an
- *  hour against the stars), taken:
+ *  there is no dark stretch, or for a position that is not a number. The distance is one
+ *  reading (the Moon moves half a degree an hour against the stars), taken:
  *  - with a window, in the middle of the first stretch the Moon is up in what is left of it,
  *    and only then can the target be marked;
  *  - with a window the Moon is down for, in the middle of what is left of the window;
