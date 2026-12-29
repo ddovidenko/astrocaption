@@ -104,8 +104,11 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config, siteParam) : null), [owner, config, siteParam])
   // The clock is read only while there is something to work out from it, and only in view.
   // Not here at the start: it was read as the settings were adopted, above.
+  // It runs for as long as there are settings, whichever site they are for: a tick that
+  // started again with each change of site would never come round for a reader who switches.
+  const ticking = settings !== null
   useEffect(() => {
-    if (settings === null) return
+    if (!ticking) return
     const read = () => {
       if (document.visibilityState === 'visible') setNow(new Date())
     }
@@ -115,7 +118,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
       window.clearInterval(tick)
       document.removeEventListener('visibilitychange', read)
     }
-  }, [settings])
+  }, [ticking])
 
   useEffect(() => {
     if (!enabled) return
@@ -241,7 +244,11 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   // the parameter.
   const sites = owner && config !== null && config !== 'failed' && settings !== null ? config.observer_sites : []
   const defaultSite = config !== null && config !== 'failed' ? config.observer_default_site : null
-  const planFor = (id: string) => setParam('site', id === defaultSite ? null : id)
+  // Choosing a site is asking about its night now, so the clock is read with the choice.
+  const planFor = (id: string) => {
+    setNow(new Date())
+    setParam('site', id === defaultSite ? null : id)
+  }
   const list = owner ? '/' : '/gallery'
   const shown =
     detail?.entries.filter(

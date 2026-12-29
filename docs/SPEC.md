@@ -691,8 +691,8 @@ photographed and which are still missing.
   `No month is good enough from here`. An entry whose highest possible altitude, 90° −
   |latitude − Dec|, is below the minimum has one line in its place, `Never above 30° from
   here`. The strip never wraps, also on a phone's two columns.
-  The page reads the clock as the settings arrive, every five minutes while it is in view and
-  on coming back to it, so cards lose the mark as the night goes on and gain the next night's
+  The page reads the clock as the settings arrive, every five minutes while it is in view,
+  on coming back to it and as a site is chosen (which does not start the five minutes again), so cards lose the mark as the night goes on and gain the next night's
   after dawn. With no site saved, or when the settings cannot be read, the page is the one it
   was, with no message; except under `?tonight=1`, where a filter the URL asks for is not
   dropped in silence: `Tonight is not applied: your settings could not be read.` with a

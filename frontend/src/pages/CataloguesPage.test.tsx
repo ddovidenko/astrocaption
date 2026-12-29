@@ -441,6 +441,17 @@ describe('CataloguesPage', () => {
         expect(screen.queryByText(/not applied/)).toBeNull()
       })
 
+      it('choosing a site reads the clock: the night worked out for it is not hours old (#451)', async () => {
+        await open('/catalogues/messier?tonight=1&site=namibia', three)
+        await waitFor(() => expect(picker()?.value).toBe('namibia'))
+        // Four hours pass with no tick (a tab that was in the background): at home M 42 has set
+        // past the rule by now, and the page must not answer from the hour it was opened at.
+        vi.setSystemTime(new Date(NIGHT.getTime() + 4 * 60 * 60_000))
+        fireEvent.change(picker()!, { target: { value: 'home' } })
+        await waitFor(() => expect(picker()?.value).toBe('home'))
+        expect(shown()).not.toContain('M 42')
+      })
+
       it('with several, lists them in their order on a line of its own, the default chosen', async () => {
         await open('/catalogues/messier', three)
         expect([...picker()!.options].map((o) => [o.value, o.textContent])).toEqual([
