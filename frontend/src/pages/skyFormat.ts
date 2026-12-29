@@ -27,10 +27,16 @@ export function clockTime(at: Date, clock: Clock = {}): string {
   return format.format(at)
 }
 
-/** "19:10–03:20 · peak 47°". A window already under way at `now` starts "now". */
-export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}): string {
+/** "19:10–03:20": the window's times alone. A window already under way at `now` starts "now". */
+export function windowTimes(w: SkyWindow, now: Date, clock: Clock = {}): string {
   const from = w.start.getTime() <= now.getTime() ? 'now' : clockTime(w.start, clock)
-  return `${from}–${clockTime(w.end, clock)} · peak ${w.peak}°`
+  return `${from}–${clockTime(w.end, clock)}`
+}
+
+/** "19:10–03:20 · peak 47°"; with the letters of a clock that is not the reader's (#451),
+ *  "21:10–02:35 CAT · peak 72°". */
+export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}, zoneLabel?: string | null): string {
+  return `${windowTimes(w, now, clock)}${zoneLabel ? ` ${zoneLabel}` : ''} · peak ${w.peak}°`
 }
 
 /** "ESE → S → WSW": where the object is at the window's start, its peak and its end. */

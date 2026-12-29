@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { longestWindow, nightCurve, tonight, type Night, type SkyWindow } from '../sky'
 import AltitudeChart from './AltitudeChart'
 import { hourLabels, NARROW_LABEL, WIDE_LABEL } from './chartHours'
+import { clockTime } from './skyFormat'
 
 afterEach(cleanup)
 
@@ -181,5 +182,22 @@ describe('AltitudeChart (#444)', () => {
         else process.env.TZ = zone
       }
     })
+  })
+  it('writes the hours of the site clock when it is given one (#451)', () => {
+    const zone = process.env.TZ
+    process.env.TZ = 'America/Chicago'
+    try {
+      const svg = show({ zone: 'Africa/Windhoek' })
+      const points = nightCurve(M42.ra, M42.dec, zurich, night)
+      const expected = hourLabels(points[0]!.at.getTime(), points.at(-1)!.at.getTime(), WIDE_LABEL, 'Africa/Windhoek')
+      const labels = [...svg.querySelectorAll('.hours.wide .hour-label')].map((t) => t.textContent)
+      expect(labels).toEqual(expected.map((ms) => clockTime(new Date(ms), { timeZone: 'Africa/Windhoek' })))
+      expect(labels.length).toBeGreaterThanOrEqual(4)
+      // Not this device's: the same instants read two hours earlier... eight, in Chicago.
+      expect(labels).not.toEqual(expected.map((ms) => clockTime(new Date(ms))))
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
   })
 })

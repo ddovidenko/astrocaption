@@ -8,19 +8,29 @@ import { goodMonths, neverFromHere, nightOfMonth, tonight, windowTonight, type R
 export interface SkySettings {
   site: Site
   rule: Rule
+  /** Which of the owner's sites this is (#451), and its time zone as saved: null for a site
+   *  on the clock of whatever device is looking. Whether the browser can use the zone, and
+   *  whether it differs from the device's, is `siteClock`'s to say, at an instant. */
+  siteId: string
+  timeZone: string | null
 }
 
 /** How often an open, visible page reads the clock again: cards lose their mark as the night goes on. */
 export const SKY_TICK_MS = 5 * 60_000
 
-/** The owner's default site and the rule, or null while no site is saved. 0 is a coordinate. */
-export function skySettings(config: ConfigOut | null): SkySettings | null {
+/** The site the owner is planning for and the rule, or null while no site is saved: the one
+ *  with `siteId` (the Catalogues address's `?site=`), or the default where that names none.
+ *  0 is a coordinate. */
+export function skySettings(config: ConfigOut | null, siteId?: string | null): SkySettings | null {
   if (config === null || config.observer_sites.length === 0) return null
+  const sites = config.observer_sites
   // The default, or the first where it names none (the server never sends that).
-  const chosen = config.observer_sites.find((site) => site.id === config.observer_default_site) ?? config.observer_sites[0]!
+  const chosen = sites.find((site) => site.id === siteId) ?? sites.find((site) => site.id === config.observer_default_site) ?? sites[0]!
   return {
     site: { latitude: chosen.latitude, longitude: chosen.longitude },
     rule: { minAltitude: config.observer_min_altitude, minMinutes: config.observer_min_minutes },
+    siteId: chosen.id,
+    timeZone: chosen.time_zone,
   }
 }
 

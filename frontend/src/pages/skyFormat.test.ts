@@ -101,6 +101,21 @@ describe('monthsLabel', () => {
   })
 })
 
+describe('windowLine on a clock that is not the reader\'s (#451)', () => {
+  const w = { start: new Date('2026-12-27T19:10:00Z'), end: new Date('2026-12-28T00:35:00Z'), peak: 72, peakAt: new Date('2026-12-27T22:00:00Z'), path: ['ENE', 'N', 'WNW'] }
+  const windhoek = { locale: 'en-GB', timeZone: 'Africa/Windhoek' }
+
+  it('writes the zone after the times', () => {
+    expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), windhoek, 'CAT')).toBe('21:10–02:35 CAT · peak 72°')
+    expect(windowLine(w, new Date('2026-12-27T20:00:00Z'), windhoek, 'CAT')).toBe('now–02:35 CAT · peak 72°')
+  })
+
+  it('writes none when there is none to write', () => {
+    expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), windhoek, null)).toBe('21:10–02:35 · peak 72°')
+    expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), windhoek)).toBe('21:10–02:35 · peak 72°')
+  })
+})
+
 describe('nowLine', () => {
   it('prints the altitude, the azimuth and its compass point, in whole degrees', () => {
     expect(nowLine({ altitude: 38.4, azimuth: 131.2 })).toBe('Now: alt 38°, az 131° (SE)')

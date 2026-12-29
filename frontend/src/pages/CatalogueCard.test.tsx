@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CatalogueEntry } from '../api'
 import CatalogueCard, { type EntrySky } from './CatalogueCard'
+import { clockTime } from './skyFormat'
 import { crab, m2 } from './catalogueTestData'
 
 afterEach(cleanup)
@@ -167,6 +168,31 @@ describe('CatalogueCard', () => {
     it('a window under way reads from now', () => {
       const { container } = show(crab, { ...up, now: new Date('2026-12-27T22:00:00Z') })
       expect(container.querySelector('.sky-window')?.textContent).toMatch(/^now–\S.* · peak 47°$/)
+    })
+  })
+  describe('on a site clock that is not the reader\'s (#451)', () => {
+    const windhoek = { zone: 'Africa/Windhoek', label: 'CAT', note: "Times are the site's (CAT), 8 hours ahead of yours." }
+
+    it('writes the window on that clock, with its letters', () => {
+      const { container } = show(m2, { ...up, clock: windhoek })
+      const line = container.querySelector('.sky-window')!.textContent!
+      const { start, end } = up.tonight!
+      expect(line).toBe(`${clockTime(start, { timeZone: 'Africa/Windhoek' })}–${clockTime(end, { timeZone: 'Africa/Windhoek' })} CAT · peak 47°`)
+    })
+
+    it('outlines the month it is at the site, not here', () => {
+      const cells = (thisMonth?: number) => [...show(m2, { ...up, thisMonth }).container.querySelectorAll('.sky-months span')].map((cell) => cell.classList.contains('now'))
+      expect(cells(0).indexOf(true)).toBe(0)
+      cleanup()
+      expect(cells(6).indexOf(true)).toBe(6)
+      cleanup()
+      expect(cells().indexOf(true)).toBe(up.now.getMonth()) // not told: this device's month, as before
+    })
+
+    it('with a clock that is the reader\'s, is the card it was', () => {
+      const plain = show(m2, up).container.innerHTML
+      cleanup()
+      expect(show(m2, { ...up, clock: { zone: undefined, label: null, note: null } }).container.innerHTML).toBe(plain)
     })
   })
 })
