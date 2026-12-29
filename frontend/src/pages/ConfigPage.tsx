@@ -144,7 +144,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setCataloguesShowMissing(fresh.catalogues_show_missing)
     setCataloguesShowCompletion(fresh.catalogues_show_completion)
     setShowVersion(fresh.show_version)
-    setSites(draftsOf(fresh))
+    setSites((onPage) => draftsOf(fresh, onPage))
     setDefaultSite(fresh.observer_default_site ?? '')
     setSiteMinAltitude(String(fresh.observer_min_altitude))
     setSiteMinMinutes(String(fresh.observer_min_minutes))
@@ -205,7 +205,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     aiBudget,
   }
   // Unsaved means "Save would send something" (#348): the same list Save builds its request
-  // from, so the bar can never claim a change that Save would not make, nor miss one it would.
+  // from, so the bar never misses a change Save would make. One thing more counts (#451): a
+  // site that cannot be sent yet, which Save is stopped for at its blank field.
   const panels = config ? unsavedPanels(form, config) : []
   const dirty = panels.length > 0
 
@@ -658,7 +659,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         // Why the save failed stays in the bar (#446), and so does the word that it landed
         // without the rest of the site being refreshed (#475); a plain "Saved." gives way to
         // the unsaved change, as the bar has room for one or the other.
-        onLate={(siteId, latitude, longitude) => setSites((now) => now.map((site) => (site.id === siteId ? { ...site, latitude, longitude } : site)))}
+        onLate={(siteKey, latitude, longitude) => setSites((now) => now.map((site) => (site.key === siteKey ? { ...site, latitude, longitude } : site)))}
         busy={busy}
       />
 

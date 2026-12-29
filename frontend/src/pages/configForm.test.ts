@@ -214,10 +214,15 @@ describe('config form helpers', () => {
       const typed = { ...form, sites: draftsOf(set), defaultSite: 'home' }
 
       it('holds a saved site as it is typed: numbers as text, no zone as blank', () => {
+        // A saved site's key, which the page knows it by and never sends, is its id.
         expect(draftsOf(set)).toEqual([
-          { id: 'home', name: 'Home', latitude: '47.37', longitude: '8.54', timeZone: '' },
-          { id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek' },
+          { key: 'home', id: 'home', name: 'Home', latitude: '47.37', longitude: '8.54', timeZone: '' },
+          { key: 'namibia', id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek' },
         ])
+        // Put back after a save or a Discard, a site keeps the key it had on the page: it is
+        // the same line, open or not, whatever id the save gave it.
+        const onPage = [{ ...draftsOf(set)[1]!, key: 'new:7' }]
+        expect(draftsOf(set, onPage).map((site) => site.key)).toEqual(['home', 'new:7'])
         expect(draftsOf(config)).toEqual([])
         expect(draftsOf({ ...config, observer_sites: [{ ...home, latitude: 0, longitude: 0 }] })[0]).toMatchObject({ latitude: '0', longitude: '0' })
       })
@@ -227,7 +232,7 @@ describe('config form helpers', () => {
         const spaced = typed.sites.map((s) => ({ ...s, name: `  ${s.name} `, latitude: ` ${s.latitude}0 ` }))
         expect(buildUpdate({ ...typed, sites: spaced }, set)).toEqual({})
         const at0 = { ...config, observer_sites: [{ ...home, latitude: 0, longitude: 0 }], observer_default_site: 'home' }
-        expect(buildUpdate({ ...form, sites: [{ id: 'home', name: 'Home', latitude: '0.00', longitude: '-0', timeZone: '' }], defaultSite: 'home' }, at0)).toEqual({})
+        expect(buildUpdate({ ...form, sites: [{ key: 'home', id: 'home', name: 'Home', latitude: '0.00', longitude: '-0', timeZone: '' }], defaultSite: 'home' }, at0)).toEqual({})
       })
 
       it('sends the whole list and the default when anything about them changes', () => {
@@ -242,7 +247,7 @@ describe('config form helpers', () => {
         // One removed.
         expect(buildUpdate({ ...typed, sites: [typed.sites[1]!], defaultSite: 'namibia' }, set)).toEqual(both([namibia], 'namibia'))
         // A first site.
-        expect(buildUpdate({ ...form, sites: [{ id: 'home', name: 'Home', latitude: '0', longitude: '0', timeZone: '' }], defaultSite: 'home' }, config)).toEqual(
+        expect(buildUpdate({ ...form, sites: [{ key: 'home', id: 'home', name: 'Home', latitude: '0', longitude: '0', timeZone: '' }], defaultSite: 'home' }, config)).toEqual(
           both([{ ...home, latitude: 0, longitude: 0 }], 'home'),
         )
       })
@@ -265,7 +270,7 @@ describe('config form helpers', () => {
         expect(unsavedPanels({ ...typed, siteTitle: 'New sky' }, set)).toEqual(['Site'])
         // A new site with no position yet: Save would send nothing for the sites, and the
         // browser stops it at the blank field; but the owner has unsaved work in the panel.
-        const added = [...typed.sites, { id: 'new-site', name: 'Namibia 2', latitude: '', longitude: '', timeZone: '' }]
+        const added = [...typed.sites, { key: 'new:1', id: 'new-site', name: 'Namibia 2', latitude: '', longitude: '', timeZone: '' }]
         expect(buildUpdate({ ...typed, sites: added }, set)).toEqual({})
         expect(unsavedPanels({ ...typed, sites: added }, set)).toEqual(['Observing sites'])
         // A removal, then a new site: the removal is not forgotten.

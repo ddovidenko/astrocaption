@@ -11,8 +11,12 @@ export function sameOverrides(a: StyleOverrides, b: StyleOverrides): boolean {
 }
 
 /** One observing site as the form holds it (#451): what is typed, with '' for a site on
- *  this device's clock. The id is made when the site is added and never changes. */
+ *  this device's clock. `key` is the page's own name for the line, never sent and never
+ *  changed: a site not saved yet has an id that follows its name as it is typed, so whatever
+ *  must find the site again later (which one is open, a device location on its way) knows it
+ *  by its key. A saved site's key is its id. */
 export interface SiteDraft {
+  key: string
   id: string
   name: string
   latitude: string
@@ -24,15 +28,25 @@ export interface SiteDraft {
 export const MAX_SITES = 20
 export const MAX_SITE_NAME = 40
 
-/** The saved sites as the form holds them. */
-export function draftsOf(config: ConfigOut): SiteDraft[] {
+/** The saved sites as the form holds them. A site that is on the page already (`onPage`,
+ *  found by its id) keeps the key it has there: after a save or a Discard it is the same
+ *  line, still open if it was. */
+export function draftsOf(config: ConfigOut, onPage: readonly SiteDraft[] = []): SiteDraft[] {
   return config.observer_sites.map((site) => ({
+    key: onPage.find((draft) => draft.id === site.id)?.key ?? site.id,
     id: site.id,
     name: site.name,
     latitude: String(site.latitude),
     longitude: String(site.longitude),
     timeZone: site.time_zone ?? '',
   }))
+}
+
+let made = 0
+/** A key for a site added on the page: unlike any id (an id has no colon) and any other key. */
+export function newSiteKey(): string {
+  made += 1
+  return `new:${made}`
 }
 
 /** An id for a site added under `name`: its letters and digits, lower case, joined by

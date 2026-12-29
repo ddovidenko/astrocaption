@@ -72,7 +72,9 @@ describe('time zones for a site (#451)', () => {
     vi.spyOn(Intl, 'supportedValuesOf').mockImplementation(() => {
       throw new RangeError('not supported')
     })
-    expect(timeZoneOptions(NOW, 'Africa/Windhoek').map((o) => o.value)).toEqual(['Africa/Windhoek', 'Europe/Zurich', 'UTC'])
-    expect(timeZoneOptions(NOW).map((o) => o.value)).toEqual(['Europe/Zurich', 'UTC'])
+    // A day of its own: the list is named once a day, and another test's must not be this one's.
+    const day = new Date('2027-02-01T12:00:00Z')
+    expect(timeZoneOptions(day, 'Africa/Windhoek').map((o) => o.value)).toEqual(['Africa/Windhoek', 'Europe/Zurich', 'UTC'])
+    expect(timeZoneOptions(day).map((o) => o.value)).toEqual(['Europe/Zurich', 'UTC'])
   })
 })

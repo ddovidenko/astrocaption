@@ -1382,7 +1382,9 @@ Owner (cookie session):
   site left the default. **+ Add a site** appends one named `New site`, open, with its name
   selected; until it is first saved its id follows its name as that is typed (`namibia` for
   Namibia), and from then on it is kept whatever the site is renamed to; no site is given the
-  id of a saved one. The first
+  id of a saved one. (The page itself knows each line by a key of its own, never sent, so
+  the open site, the default's mark and a device location on its way all stay with a site
+  while its id changes.) The first
   site is the default; at 20 the button does nothing and says `At most 20 sites.` With no
   site the list's place says `No site yet.` A site with something wrong (a blank name, one
   another site has: `Another site has this name.`, half a position, a number out of range)

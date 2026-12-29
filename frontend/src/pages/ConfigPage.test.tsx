@@ -698,6 +698,25 @@ describe('ConfigPage', () => {
         expect(fields().latitude).toBe(latitude) // the same field, not a new one in its place
       })
 
+      it('Discard hands the focus back to the edited field when a site above it was removed too', async () => {
+        vi.mocked(api.config).mockResolvedValue(withSites)
+        await mount()
+        edit('Home')
+        press('Remove site')
+        edit('Equator')
+        const { name } = fields()
+        name.focus()
+        fireEvent.change(name, { target: { value: 'Quito' } })
+        const discard = screen.getByRole('button', { name: 'Discard' })
+        discard.focus()
+        fireEvent.click(discard)
+        // Home is back above it, and Equator is the same line it was: still open, the same box.
+        await waitFor(() => expect(document.activeElement).toBe(fields().name))
+        expect(fields().name).toBe(name)
+        expect(name.value).toBe('Equator')
+        expect(lines()).toHaveLength(3)
+      })
+
       it('after Discard it is abandoned: the page stays as it was put back', async () => {
         const { title } = await asked()
         fireEvent.change(title, { target: { value: 'New sky' } })

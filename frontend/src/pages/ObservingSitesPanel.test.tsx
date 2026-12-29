@@ -15,9 +15,9 @@ vi.mock('./timeZones', () => ({
   ],
 }))
 
-const home: SiteDraft = { id: 'home', name: 'Home', latitude: '30.27', longitude: '-97.74', timeZone: '' }
-const dark: SiteDraft = { id: 'dark-site', name: 'Dark site', latitude: '30.6', longitude: '-104.02', timeZone: 'America/Chicago' }
-const namibia: SiteDraft = { id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek' }
+const home: SiteDraft = { key: 'home', id: 'home', name: 'Home', latitude: '30.27', longitude: '-97.74', timeZone: '' }
+const dark: SiteDraft = { key: 'dark-site', id: 'dark-site', name: 'Dark site', latitude: '30.6', longitude: '-104.02', timeZone: 'America/Chicago' }
+const namibia: SiteDraft = { key: 'namibia', id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek' }
 const three = [home, dark, namibia]
 
 type Ok = (position: { coords: { latitude: number; longitude: number } }) => void
@@ -179,7 +179,8 @@ describe('ObservingSitesPanel (#451)', () => {
     it('Add a site appends one, open, with its name selected to be typed over', () => {
       const { now } = mount([home])
       fireEvent.click(button('+ Add a site'))
-      expect(now.sites).toEqual([home, { id: 'new-site', name: 'New site', latitude: '', longitude: '', timeZone: '' }])
+      expect(now.sites).toMatchObject([home, { id: 'new-site', name: 'New site', latitude: '', longitude: '', timeZone: '' }])
+      expect(now.sites[1]!.key).not.toBe('new-site') // its own, never an id
       expect(now.defaultSite).toBe('home')
       const name = field(/^Name/)
       expect(name.value).toBe('New site')
@@ -219,11 +220,90 @@ describe('ObservingSitesPanel (#451)', () => {
       expect([now.sites[0]!.id, now.defaultSite]).toEqual(['ridge', 'ridge'])
       expect(locate().textContent).toBe('Locating…')
       act(() => answer(zurich))
-      expect(now.sites[0]).toEqual({ id: 'ridge', name: 'Ridge', latitude: '47.38', longitude: '8.54', timeZone: '' })
+      expect(now.sites[0]).toMatchObject({ id: 'ridge', name: 'Ridge', latitude: '47.38', longitude: '8.54', timeZone: '' })
+    })
+
+    // The second review's cases: a site's id changes while it is new, so nothing that is on its
+    // way to a site may find it by its id.
+    it('a location asked for a second new site goes to that site, not to the one added before it', () => {
+      stubGeolocation((ok) => ok(zurich))
+      const { now } = mount([home])
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.change(field(/^Name/), { target: { value: 'Namibia' } })
+      fireEvent.change(field(/^Latitude/), { target: { value: '-23.24' } })
+      fireEvent.change(field(/^Longitude/), { target: { value: '16.36' } })
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.click(locate())
+      expect(now.sites.map((site) => [site.id, site.latitude, site.longitude])).toEqual([
+        ['home', '30.27', '-97.74'],
+        ['namibia', '-23.24', '16.36'],
+        ['new-site', '47.38', '8.54'],
+      ])
+    })
+
+    it('a location on its way to a new site still reaches it after another site is added and named', () => {
+      let answer: Ok = () => {}
+      stubGeolocation((ok) => void (answer = ok))
+      const { now } = mount([home])
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.click(locate())
+      fireEvent.change(field(/^Name/), { target: { value: 'Namibia' } })
+      fireEvent.change(field(/^Latitude/), { target: { value: '1' } })
+      fireEvent.change(field(/^Longitude/), { target: { value: '2' } })
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.change(field(/^Name/), { target: { value: 'Ridge' } })
+      act(() => answer(zurich))
+      expect(now.sites.map((site) => [site.id, site.latitude, site.longitude])).toEqual([
+        ['home', '30.27', '-97.74'],
+        ['namibia', '47.38', '8.54'],
+        ['ridge', '', ''],
+      ])
+    })
+
+    it('a site added after one was added, named and removed is located as itself', () => {
+      stubGeolocation((ok) => ok(zurich))
+      const { now } = mount([home])
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.change(field(/^Name/), { target: { value: 'A' } })
+      fireEvent.click(within(open()!).getByRole('button', { name: 'Remove site' }))
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.click(locate())
+      expect(now.sites[1]).toMatchObject({ id: 'new-site', latitude: '47.38', longitude: '8.54' })
+    })
+
+    it.each([
+      ['refused', 1, 'Location access was refused. Enter the coordinates by hand.'],
+      ['failed', 3, 'Could not get a location. Enter the coordinates by hand.'],
+    ])('a new site renamed while its location was asked for is still told it was %s', (_what, code, words) => {
+      let refuse: Fail = () => {}
+      stubGeolocation((_ok, fail) => void (refuse = fail))
+      mount([home])
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.click(locate())
+      fireEvent.change(field(/^Name/), { target: { value: 'Ridge' } })
+      act(() => refuse({ code }))
+      expect(message()).toBe(words)
+      expect(locate().textContent).toBe("Use this device's location")
+    })
+
+    it('a location held through a save reaches a new site renamed meanwhile, under its key', async () => {
+      let answer: Ok = () => {}
+      stubGeolocation((ok) => void (answer = ok))
+      const { now, onLate, setBusy } = mount([home])
+      fireEvent.click(button('+ Add a site'))
+      fireEvent.click(locate())
+      setBusy(true)
+      act(() => answer(zurich))
+      setBusy(false)
+      fireEvent.change(field(/^Name/), { target: { value: 'Ridge' } })
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      })
+      expect(onLate).toHaveBeenCalledExactlyOnceWith(now.sites[1]!.key, '47.38', '8.54')
     })
 
     it('a saved site keeps its id whatever it is renamed to, and its id is never given to another', () => {
-      const { now } = mount([home, { ...namibia, id: 'new-site' }])
+      const { now } = mount([home, { ...namibia, key: 'new-site', id: 'new-site' }])
       edit('Namibia')
       fireEvent.change(field(/^Name/), { target: { value: 'Gamsberg' } })
       expect(now.sites[1]!.id).toBe('new-site')
@@ -234,7 +314,7 @@ describe('ObservingSitesPanel (#451)', () => {
     })
 
     it('at twenty sites there is no adding another, and it says why', () => {
-      const twenty = Array.from({ length: 20 }, (_, n) => ({ ...home, id: `s${n}`, name: `Site ${n}` }))
+      const twenty = Array.from({ length: 20 }, (_, n) => ({ ...home, key: `s${n}`, id: `s${n}`, name: `Site ${n}` }))
       const { onSites } = mount(twenty)
       const add = button('+ Add a site')
       expect([add.disabled, add.getAttribute('aria-disabled')]).toEqual([false, 'true'])
@@ -460,7 +540,7 @@ describe('ObservingSitesPanel (#451)', () => {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
-      expect(onLate).toHaveBeenCalledExactlyOnceWith('dark-site', '47.38', '8.54')
+      expect(onLate).toHaveBeenCalledExactlyOnceWith('dark-site', '47.38', '8.54') // by the site's key
       expect(onSites).not.toHaveBeenCalled() // not an edit of that moment
       expect(locate().textContent).toBe("Use this device's location")
     })
