@@ -3,12 +3,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogueEntry } from '../api'
 import { skySettings, type SkySettings } from './catalogueSky'
-import { m14, m2, orion, siteConfig, ZURICH } from './catalogueTestData'
+import { m14, m2, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
 import SkyDialog, { SKY_DIALOG_TICK_MS } from './SkyDialog'
 
 const NINE = new Date('2026-12-27T21:00:00Z')
 const zurich = skySettings(siteConfig(ZURICH))!
-const tromso = skySettings(siteConfig({ observer_latitude: 69.65, observer_longitude: 18.96 }))!
+const tromso = skySettings(siteConfig(siteAt(69.65, 18.96)))!
 const winter = Array.from({ length: 12 }, (_, m) => [10, 11, 0, 1].includes(m))
 
 afterEach(() => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigOut } from '../api'
 import { monthsOf, skySettings, tonightOf } from './catalogueSky'
-import { andromeda, m14, omegaCen, orion, siteConfig, ZURICH } from './catalogueTestData'
+import { andromeda, m14, omegaCen, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
 
 /** A config with Zurich as the site, unless told otherwise. */
 const config = (over: Partial<ConfigOut> = {}) => siteConfig({ ...ZURICH, ...over })
@@ -9,18 +9,27 @@ const zurich = skySettings(config())!
 const entries = [orion, andromeda, m14, omegaCen]
 
 describe('skySettings', () => {
-  it('is null until both coordinates are saved', () => {
+  it('is null while no site is saved', () => {
     expect(skySettings(null)).toBeNull()
-    expect(skySettings(config({ observer_latitude: null, observer_longitude: null }))).toBeNull()
-    expect(skySettings(config({ observer_longitude: null }))).toBeNull()
-    expect(skySettings(config({ observer_latitude: null }))).toBeNull()
+    expect(skySettings(siteConfig())).toBeNull()
   })
 
-  it('reads the site and the rule, and 0 is a coordinate', () => {
-    expect(skySettings(config({ observer_latitude: 0, observer_longitude: 0, observer_min_altitude: 20, observer_min_minutes: 45 }))).toEqual({
+  it('reads the default site and the rule, and 0 is a coordinate', () => {
+    expect(skySettings(siteConfig({ ...siteAt(0, 0), observer_min_altitude: 20, observer_min_minutes: 45 }))).toEqual({
       site: { latitude: 0, longitude: 0 },
       rule: { minAltitude: 20, minMinutes: 45 },
     })
+  })
+
+  it('reads the default among several, wherever it is in the list (#451)', () => {
+    const sites = [
+      { id: 'home', name: 'Home', latitude: 30.27, longitude: -97.74, time_zone: null },
+      { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek' },
+      { id: 'dark-site', name: 'Dark site', latitude: 30.6, longitude: -104.02, time_zone: null },
+    ]
+    expect(skySettings(siteConfig({ observer_sites: sites, observer_default_site: 'namibia' }))!.site).toEqual({ latitude: -23.24, longitude: 16.36 })
+    // A default that names nothing (the server never sends one) is the first site, not none.
+    expect(skySettings(siteConfig({ observer_sites: sites, observer_default_site: 'gone' }))!.site).toEqual({ latitude: 30.27, longitude: -97.74 })
   })
 })
 
@@ -65,7 +74,7 @@ describe('tonightOf', () => {
   })
 
   it('is empty where there is no dark stretch', () => {
-    const tromso = skySettings(config({ observer_latitude: 69.65, observer_longitude: 18.96 }))!
+    const tromso = skySettings(config(siteAt(69.65, 18.96)))!
     expect(tonightOf(entries, tromso, new Date('2026-06-21T22:30:00Z')).size).toBe(0)
   })
 })

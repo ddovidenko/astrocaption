@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigOut } from '../api'
 import { normalizeHex, type StyleForm } from '../style/styleForm'
-import { buildUpdate, changedPanels, sameOverrides } from './configForm'
+import { buildUpdate, changedPanels, draftsOf, newSiteId, sameOverrides, type SiteDraft } from './configForm'
 
 const empty: StyleForm = {
   font_file: '',
@@ -74,8 +74,8 @@ describe('config form helpers', () => {
       catalogues_show_missing: false,
       catalogues_show_completion: true,
       show_version: true,
-      observer_latitude: null,
-      observer_longitude: null,
+      observer_sites: [],
+      observer_default_site: null,
       observer_min_altitude: 30,
       observer_min_minutes: 30,
       anthropic_api_key_set: false,
@@ -119,8 +119,8 @@ describe('config form helpers', () => {
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
-      siteLatitude: '',
-      siteLongitude: '',
+      sites: [],
+      defaultSite: '',
       siteMinAltitude: '30',
       siteMinMinutes: '30',
       ...aiForm,
@@ -136,14 +136,6 @@ describe('config form helpers', () => {
     })
 
     // #448: stored as one line, so white space the server would fold is not a change.
-    it('never sends a coordinate that is not a number, which would read as a cleared one (#459)', () => {
-      for (const typed of ['abc', '1e999', '-']) {
-        expect(buildUpdate({ ...form, siteLatitude: typed, siteLongitude: '8.5' }, config)).toEqual({})
-        expect(buildUpdate({ ...form, siteLatitude: '47.1', siteLongitude: typed }, config)).toEqual({})
-      }
-      expect(buildUpdate({ ...form, siteLatitude: '47.1', siteLongitude: '8.5' }, config)).toEqual({ observer_latitude: 47.1, observer_longitude: 8.5 })
-    })
-
     it('sends the site description as one line, only when that line differs', () => {
       expect(buildUpdate({ ...form, siteDescription: ' Deep sky\n from  Texas ' }, config)).toEqual({ site_description: 'Deep sky from Texas' })
       const saved = { ...config, site_description: 'Deep sky from Texas' }
@@ -215,46 +207,56 @@ describe('config form helpers', () => {
       expect(changed).toEqual({ default_style: { font_file: 'Roboto-Bold.ttf', text_color: '#ff8800' } })
     })
 
-    describe('the observing site (#444)', () => {
-      const set = { ...config, observer_latitude: 47.37, observer_longitude: 8.54 }
-      const typed = { ...form, siteLatitude: '47.37', siteLongitude: '8.54' }
+    describe('the observing sites (#451)', () => {
+      const home = { id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null }
+      const namibia = { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek' }
+      const set = { ...config, observer_sites: [home, namibia], observer_default_site: 'home' }
+      const typed = { ...form, sites: draftsOf(set), defaultSite: 'home' }
 
-      it('sends a new site as two numbers', () => {
-        expect(buildUpdate({ ...form, siteLatitude: ' 47.37 ', siteLongitude: '8.54' }, config)).toEqual({
-          observer_latitude: 47.37,
-          observer_longitude: 8.54,
-        })
+      it('holds a saved site as it is typed: numbers as text, no zone as blank', () => {
+        expect(draftsOf(set)).toEqual([
+          { id: 'home', name: 'Home', latitude: '47.37', longitude: '8.54', timeZone: '' },
+          { id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek' },
+        ])
+        expect(draftsOf(config)).toEqual([])
+        expect(draftsOf({ ...config, observer_sites: [{ ...home, latitude: 0, longitude: 0 }] })[0]).toMatchObject({ latitude: '0', longitude: '0' })
       })
 
-      it('treats 0 as a coordinate', () => {
-        expect(buildUpdate({ ...form, siteLatitude: '0', siteLongitude: '0' }, config)).toEqual({
-          observer_latitude: 0,
-          observer_longitude: 0,
-        })
-        const at0 = { ...config, observer_latitude: 0, observer_longitude: 0 }
-        expect(buildUpdate({ ...form, siteLatitude: '0', siteLongitude: '0' }, at0)).toEqual({})
-        expect(buildUpdate({ ...form, siteLatitude: '0.00', siteLongitude: '-0' }, at0)).toEqual({})
-      })
-
-      it('sends nothing for a saved site left as it is', () => {
+      it('sends nothing for sites that are as they were saved, however they are typed', () => {
         expect(buildUpdate(typed, set)).toEqual({})
+        const spaced = typed.sites.map((s) => ({ ...s, name: `  ${s.name} `, latitude: ` ${s.latitude}0 ` }))
+        expect(buildUpdate({ ...typed, sites: spaced }, set)).toEqual({})
+        const at0 = { ...config, observer_sites: [{ ...home, latitude: 0, longitude: 0 }], observer_default_site: 'home' }
+        expect(buildUpdate({ ...form, sites: [{ id: 'home', name: 'Home', latitude: '0.00', longitude: '-0', timeZone: '' }], defaultSite: 'home' }, at0)).toEqual({})
       })
 
-      it('sends the site whole when either coordinate changed, so a save never mixes two places', () => {
-        expect(buildUpdate({ ...typed, siteLongitude: '9' }, set)).toEqual({ observer_latitude: 47.37, observer_longitude: 9 })
-        expect(buildUpdate({ ...typed, siteLatitude: '-1' }, set)).toEqual({ observer_latitude: -1, observer_longitude: 8.54 })
+      it('sends the whole list and the default when anything about them changes', () => {
+        const both = (sites: unknown[], observer_default_site: string | null) => ({ observer_sites: sites, observer_default_site })
+        const edit = (index: number, over: Partial<SiteDraft>) => typed.sites.map((s, i) => (i === index ? { ...s, ...over } : s))
+        expect(buildUpdate({ ...typed, sites: edit(1, { name: ' Gamsberg ' }) }, set)).toEqual(both([home, { ...namibia, name: 'Gamsberg' }], 'home'))
+        expect(buildUpdate({ ...typed, sites: edit(0, { longitude: '9' }) }, set)).toEqual(both([{ ...home, longitude: 9 }, namibia], 'home'))
+        expect(buildUpdate({ ...typed, sites: edit(0, { timeZone: 'Europe/Zurich' }) }, set)).toEqual(both([{ ...home, time_zone: 'Europe/Zurich' }, namibia], 'home'))
+        expect(buildUpdate({ ...typed, sites: edit(1, { timeZone: '' }) }, set)).toEqual(both([home, { ...namibia, time_zone: null }], 'home'))
+        // The default alone is a change, and goes with the list.
+        expect(buildUpdate({ ...typed, defaultSite: 'namibia' }, set)).toEqual(both([home, namibia], 'namibia'))
+        // One removed.
+        expect(buildUpdate({ ...typed, sites: [typed.sites[1]!], defaultSite: 'namibia' }, set)).toEqual(both([namibia], 'namibia'))
+        // A first site.
+        expect(buildUpdate({ ...form, sites: [{ id: 'home', name: 'Home', latitude: '0', longitude: '0', timeZone: '' }], defaultSite: 'home' }, config)).toEqual(
+          both([{ ...home, latitude: 0, longitude: 0 }], 'home'),
+        )
       })
 
-      it('clears a saved site when both fields are blank, and says nothing when none is saved', () => {
-        expect(buildUpdate({ ...form, siteLatitude: '', siteLongitude: ' ' }, set)).toEqual({
-          observer_latitude: null,
-          observer_longitude: null,
-        })
-        expect(buildUpdate({ ...form, siteLatitude: '', siteLongitude: '' }, config)).toEqual({})
+      it('sends an empty list and no default when the last site is removed', () => {
+        expect(buildUpdate({ ...typed, sites: [], defaultSite: '' }, set)).toEqual({ observer_sites: [], observer_default_site: null })
+        expect(buildUpdate({ ...form, sites: [], defaultSite: '' }, config)).toEqual({})
       })
 
-      it('sends one blank coordinate as null, for the server to refuse', () => {
-        expect(buildUpdate({ ...typed, siteLatitude: '' }, set)).toEqual({ observer_latitude: null, observer_longitude: 8.54 })
+      it('never sends a coordinate that is not a number (#459)', () => {
+        for (const bad of ['abc', '1e999', '-', '']) {
+          expect(buildUpdate({ ...typed, sites: typed.sites.map((s, i) => (i === 1 ? { ...s, latitude: bad } : s)) }, set)).toEqual({})
+          expect(buildUpdate({ ...typed, sites: typed.sites.map((s, i) => (i === 0 ? { ...s, longitude: bad } : s)) }, set)).toEqual({})
+        }
       })
 
       it('reads a blank rule field as unchanged', () => {
@@ -266,13 +268,29 @@ describe('config form helpers', () => {
         expect(buildUpdate({ ...form, siteMinAltitude: '0' }, config)).toEqual({ observer_min_altitude: 0 })
       })
 
-      it('names the Observing site panel, after Catalogues', () => {
-        expect(changedPanels({ observer_latitude: 1, catalogues_show_missing: true, ai_overview_enabled: true })).toEqual([
+      it('names the Observing sites panel, after Catalogues', () => {
+        expect(changedPanels({ observer_sites: [], catalogues_show_missing: true, ai_overview_enabled: true })).toEqual([
           'Catalogues',
-          'Observing site',
+          'Observing sites',
           'AI overview',
         ])
-        expect(changedPanels({ observer_min_minutes: 60 })).toEqual(['Observing site'])
+        expect(changedPanels({ observer_default_site: 'home' })).toEqual(['Observing sites'])
+        expect(changedPanels({ observer_min_minutes: 60 })).toEqual(['Observing sites'])
+      })
+
+      it('makes an id from the name a site is added under, never one that is taken', () => {
+        expect(newSiteId('Dark site', [])).toBe('dark-site')
+        expect(newSiteId('  Namibia (Gamsberg)!  ', [])).toBe('namibia-gamsberg')
+        expect(newSiteId('Namibia', ['namibia'])).toBe('namibia-2')
+        expect(newSiteId('Namibia', ['namibia', 'namibia-2'])).toBe('namibia-3')
+        expect(newSiteId('日本', [])).toBe('site')
+        expect(newSiteId('', ['site'])).toBe('site-2')
+        const long = newSiteId('x'.repeat(60), [])
+        expect(long).toBe('x'.repeat(32))
+        const next = newSiteId('x'.repeat(60), [long])
+        expect(next).toHaveLength(32)
+        expect(next).not.toBe(long)
+        expect(next).toMatch(/^[a-z0-9-]{1,32}$/)
       })
     })
   })
@@ -297,8 +315,8 @@ describe('config form helpers', () => {
       catalogues_show_missing: false,
       catalogues_show_completion: true,
       show_version: true,
-      observer_latitude: null,
-      observer_longitude: null,
+      observer_sites: [],
+      observer_default_site: null,
       observer_min_altitude: 30,
       observer_min_minutes: 30,
       anthropic_api_key_set: false,
@@ -342,8 +360,8 @@ describe('config form helpers', () => {
       cataloguesShowMissing: false,
       cataloguesShowCompletion: true,
       showVersion: true,
-      siteLatitude: '',
-      siteLongitude: '',
+      sites: [],
+      defaultSite: '',
       siteMinAltitude: '30',
       siteMinMinutes: '30',
       ...aiForm,
