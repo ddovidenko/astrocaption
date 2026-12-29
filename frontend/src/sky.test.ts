@@ -5,6 +5,10 @@ import {
   goodMonths,
   horizontal,
   longestWindow,
+  moonHorizontal,
+  moonLit,
+  moonSeparation,
+  separation,
   neverFromHere,
   nightCurve,
   nightOfMonth,
@@ -45,6 +49,44 @@ describe('positions against astropy (tests/fixtures/sky/vectors.json)', () => {
 
   it.each(vectors.sun)('the Sun from $site_name at $at', (v) => {
     expect(Math.abs(sunAltitude(v.site, new Date(v.at)) - v.altitude)).toBeLessThan(0.5)
+  })
+})
+
+describe('the Moon against astropy (#458)', () => {
+  it.each(vectors.moon)('from $site_name at $at', (v) => {
+    const at = new Date(v.at)
+    const got = moonHorizontal(v.site, at)
+    expect(Math.abs(got.altitude - v.altitude)).toBeLessThan(0.5)
+    // On the sky, as for the stars: the Moon passes near the zenith from Quito and Sydney.
+    expect(Math.abs(angle(got.azimuth - v.azimuth)) * Math.cos(rad(v.altitude))).toBeLessThan(0.5)
+    expect(Math.abs(moonLit(at) - v.lit)).toBeLessThan(0.02)
+    for (const s of v.separations) expect(Math.abs(moonSeparation(s.ra, s.dec, v.site, at) - s.separation)).toBeLessThan(0.5)
+  })
+
+  it('the fixture covers a lunation, new to full', () => {
+    const lit = vectors.moon.map((v) => v.lit)
+    expect(Math.min(...lit)).toBeLessThan(0.05)
+    expect(Math.max(...lit)).toBeGreaterThan(0.95)
+  })
+
+  it('an instant that is not a number gives no number', () => {
+    expect(moonLit(new Date(NaN))).toBeNaN()
+    expect(moonHorizontal({ latitude: 47.37, longitude: 8.54 }, new Date(NaN)).altitude).toBeNaN()
+  })
+})
+
+describe('separation', () => {
+  it('is 0 from itself and 180 from the opposite point, with no rounding trouble at either', () => {
+    const p = { ra: 83.8187, dec: -5.3897 }
+    expect(separation(p, p)).toBe(0)
+    expect(separation(p, { ra: p.ra + 180, dec: -p.dec })).toBeCloseTo(180, 9)
+  })
+
+  it('is the angle on the sky, whichever way round', () => {
+    expect(separation({ ra: 0, dec: 0 }, { ra: 90, dec: 0 })).toBeCloseTo(90, 9)
+    expect(separation({ ra: 90, dec: 0 }, { ra: 0, dec: 0 })).toBeCloseTo(90, 9)
+    expect(separation({ ra: 10, dec: 89 }, { ra: 190, dec: 89 })).toBeCloseTo(2, 9) // across the pole
+    expect(separation({ ra: 359.5, dec: 0 }, { ra: 0.5, dec: 0 })).toBeCloseTo(1, 9) // across 0h
   })
 })
 

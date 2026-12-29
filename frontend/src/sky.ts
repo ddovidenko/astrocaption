@@ -62,12 +62,107 @@ export function horizontal(ra: number, dec: number, site: Site, at: Date): Horiz
  *  a degree for decades either side of 2000, which is far inside what dusk needs. */
 export function sunAltitude(site: Site, at: Date): number {
   const d = daysSinceJ2000(at.getTime())
-  const meanAnomaly = 357.528 + 0.9856003 * d
-  const longitude = 280.46 + 0.9856474 * d + 1.915 * sin(meanAnomaly) + 0.02 * sin(2 * meanAnomaly)
-  const obliquity = 23.439 - 0.0000004 * d
+  const longitude = sunLongitude(d)
+  const obliquity = obliquityAt(d)
   const ra = atan2(cos(obliquity) * sin(longitude), cos(longitude))
   const dec = asin(sin(obliquity) * sin(longitude))
   return horizontal(ra, dec, site, at).altitude
+}
+
+/** The Sun's ecliptic longitude, `d` days from J2000 (the same Almanac series). */
+function sunLongitude(d: number): number {
+  const meanAnomaly = 357.528 + 0.9856003 * d
+  return 280.46 + 0.9856474 * d + 1.915 * sin(meanAnomaly) + 0.02 * sin(2 * meanAnomaly)
+}
+
+/** The tilt of the Earth's axis to the ecliptic, `d` days from J2000. */
+const obliquityAt = (d: number) => 23.439 - 0.0000004 * d
+
+/** A position of the date on the sky: right ascension and declination. */
+export interface Equatorial {
+  ra: number
+  dec: number
+}
+
+/** The Moon's horizon (#458): its centre this far below the mathematical one, the almanac's
+ *  allowance for refraction and the Moon's half-width. The one place this module allows for
+ *  air: the Moon's rise and set are printed, and are read against published ones. */
+export const MOON_HORIZON = -0.8
+
+/** The Moon from the Earth's centre: ecliptic longitude and latitude, and its horizontal
+ *  parallax (the angle the Earth's radius fills, seen from it). The Astronomical Almanac's
+ *  low-precision series: about 0.3° in longitude and 0.2° in latitude, pinned against astropy
+ *  in `tests/fixtures/sky/vectors.json` to half a degree on the sky. */
+function moonEcliptic(d: number): { longitude: number; latitude: number; parallax: number } {
+  const t = d / 36525
+  const longitude =
+    218.32 +
+    481267.881 * t +
+    6.29 * sin(135.0 + 477198.87 * t) -
+    1.27 * sin(259.3 - 413335.36 * t) +
+    0.66 * sin(235.7 + 890534.22 * t) +
+    0.21 * sin(269.9 + 954397.74 * t) -
+    0.19 * sin(357.5 + 35999.05 * t) -
+    0.11 * sin(186.5 + 966404.03 * t)
+  const latitude =
+    5.13 * sin(93.3 + 483202.02 * t) + 0.28 * sin(228.2 + 960400.89 * t) - 0.28 * sin(318.3 + 6003.15 * t) - 0.17 * sin(217.6 - 407332.21 * t)
+  const parallax =
+    0.9508 +
+    0.0518 * cos(135.0 + 477198.87 * t) +
+    0.0095 * cos(259.3 - 413335.36 * t) +
+    0.0078 * cos(235.7 + 890534.22 * t) +
+    0.0028 * cos(269.9 + 954397.74 * t)
+  return { longitude, latitude, parallax }
+}
+
+/** Where the Moon is on the sky from `site` at `at`, of the date: not from the Earth's centre
+ *  but from the site on its surface (a round Earth, sea level), which moves the Moon by up to
+ *  a degree. */
+export function moonPosition(site: Site, at: Date): Equatorial {
+  const ms = at.getTime()
+  const d = daysSinceJ2000(ms)
+  const { longitude, latitude, parallax } = moonEcliptic(d)
+  const obliquity = obliquityAt(d)
+  // The Moon from the centre, in Earth radii, on the equator's axes.
+  const far = 1 / sin(parallax)
+  const x = far * cos(latitude) * cos(longitude)
+  const y = far * (cos(obliquity) * cos(latitude) * sin(longitude) - sin(obliquity) * sin(latitude))
+  const z = far * (sin(obliquity) * cos(latitude) * sin(longitude) + cos(obliquity) * sin(latitude))
+  // Less where the site is: one radius out, towards its zenith.
+  const overhead = siderealTime(ms) + site.longitude
+  const dx = x - cos(site.latitude) * cos(overhead)
+  const dy = y - cos(site.latitude) * sin(overhead)
+  const dz = z - sin(site.latitude)
+  return { ra: turn(atan2(dy, dx)), dec: atan2(dz, Math.hypot(dx, dy)) }
+}
+
+/** Where the Moon is in the site's sky. */
+export function moonHorizontal(site: Site, at: Date): Horizontal {
+  const moon = moonPosition(site, at)
+  return horizontal(moon.ra, moon.dec, site, at)
+}
+
+/** How much of the Moon's disc is lit, 0 (new) to 1 (full): from its angle to the Sun, seen
+ *  from the Earth's centre. The Sun is taken as infinitely far, which is within a quarter of a
+ *  per cent. */
+export function moonLit(at: Date): number {
+  const d = daysSinceJ2000(at.getTime())
+  const moon = moonEcliptic(d)
+  return (1 - cos(moon.latitude) * cos(moon.longitude - sunLongitude(d))) / 2
+}
+
+/** The angle between two positions on the sky, 0…180. By the cross and dot products of their
+ *  directions: steady at 0 and at 180, where an arc cosine is not. */
+export function separation(a: Equatorial, b: Equatorial): number {
+  const [ax, ay, az] = [cos(a.dec) * cos(a.ra), cos(a.dec) * sin(a.ra), sin(a.dec)]
+  const [bx, by, bz] = [cos(b.dec) * cos(b.ra), cos(b.dec) * sin(b.ra), sin(b.dec)]
+  const cross = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx)
+  return atan2(cross, ax * bx + ay * by + az * bz)
+}
+
+/** How far the Moon is from a J2000 position, as seen from `site` at `at`. */
+export function moonSeparation(ra: number, dec: number, site: Site, at: Date): number {
+  return separation(precess(ra, dec, at), moonPosition(site, at))
 }
 
 /** The owner's rule: how high, in degrees, and for how many minutes. */
