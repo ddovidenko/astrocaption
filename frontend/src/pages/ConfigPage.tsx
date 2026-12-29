@@ -209,9 +209,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const panels = config ? changedPanels(buildUpdate(form, config)) : []
   const dirty = panels.length > 0
 
-  // "Saved." is a passing notice: it leaves, and the bar with it, on its own.
+  // "Saved." is a passing notice: it leaves, and the bar with it, on its own. Not the word
+  // that the rest of the site was not refreshed (#475): it asks for a reload, so it stays
+  // until it is dismissed or the owner's next edit makes it stale.
   useEffect(() => {
-    if (saved === null) return
+    if (saved === null || saved === HEADER_NOT_REFRESHED) return
     const timer = window.setTimeout(() => setSaved(null), SAVED_NOTICE_MS)
     return () => window.clearTimeout(timer)
   }, [saved])
@@ -254,11 +256,18 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   useEffect(() => {
     if (dirty || !focusInBar.current) return
     const at = document.activeElement
-    if (at && at !== document.body) return // still on a button that stayed, or already elsewhere
+    if (at && at !== document.body) {
+      // Still on a button that stayed, or already elsewhere. Elsewhere, the owner has taken
+      // the focus themselves (a link in the site header, which no handler of the form sees):
+      // it is not fetched back the next time this runs, for a notice coming or going (#475).
+      if (!at.closest('.unsaved-bar')) focusInBar.current = false
+      return
+    }
     focusInBar.current = false
     const back = [lastEdited.current, cameFrom.current].find((el) => el?.isConnected)
     back?.focus()
-  }, [dirty, error])
+    // `saved` too: Dismiss also leaves with the one saved notice that stays (#475).
+  }, [dirty, error, saved])
 
   // Remove key leaves once the key is gone, and the focus would fall to the page body with it.
   // It goes to the Key field, or stays on the button when the removal was refused (the button
@@ -760,8 +769,15 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
             </button>
           </>
         )}
-        {!dirty && !busy && error !== null && (
-          <button type="button" className="secondary" onClick={() => setError(null)}>
+        {!dirty && !busy && (error !== null || saved === HEADER_NOT_REFRESHED) && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setError(null)
+              setSaved(null)
+            }}
+          >
             Dismiss
           </button>
         )}

@@ -1367,7 +1367,9 @@ Owner (cookie session):
   or not, as an unsaved change (put in under the save, it was wiped by what the save brought
   back, with nothing said). That fill is not an edit of the moment: the reason a failed save
   gave stays in the bar, and so does `Saved, but the rest of the site could not be
-  refreshed; …`, ahead of `Unsaved changes: Observing site` (#475). A location held through
+  refreshed; …`, ahead of `Unsaved changes: Observing site` (#475). That notice asks for a
+  reload, so unlike a plain saved notice it does not leave after three seconds: it stays
+  until **Dismiss** is pressed or the owner's next edit makes it stale. A location held through
   **Save and leave** is not waited for: the page is left as soon as the save lands, and the
   location, never on the page, is not saved. **Discard** abandons a request still on its way, and the page
   stays as it was put back, the focus handed back to the field it came from as anywhere else. **Clear** empties both coordinates; saved, that is no site.

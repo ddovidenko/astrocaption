@@ -506,7 +506,7 @@ describe('ConfigPage', () => {
         expect(screen.getByText('The settings could not be saved.')).toBeTruthy()
       })
 
-      it('held through a save whose refresh failed, it does not take that notice away (#475)', async () => {
+      it('held through a save whose refresh failed, it does not take that notice away (#475)', { timeout: 10_000 }, async () => {
         const { title, refreshHealth } = await mount()
         refreshHealth.mockResolvedValue(null)
         ask()
@@ -518,9 +518,11 @@ describe('ConfigPage', () => {
         act(() => answer(zurich))
         await act(async () => land({ ...config, site_title: 'New sky' }))
         await waitFor(() => expect(fields().latitude.value).toBe('47.38'))
-        expect(screen.getByRole('status').textContent).toBe(
-          'Saved, but the rest of the site could not be refreshed; reload to see the new title or description. Unsaved changes: Observing site',
-        )
+        const both = 'Saved, but the rest of the site could not be refreshed; reload to see the new title or description. Unsaved changes: Observing site'
+        expect(screen.getByRole('status').textContent).toBe(both)
+        // And not for three seconds only, as "Saved." is.
+        await new Promise((resolve) => setTimeout(resolve, 3200))
+        expect(screen.getByRole('status').textContent).toBe(both)
         // The owner's own next edit makes it stale, as it does "Saved.".
         fireEvent.change(title, { target: { value: 'Newer sky' } })
         expect(screen.getByRole('status').textContent).toBe('Unsaved changes: Site, Observing site')
@@ -852,6 +854,57 @@ describe('ConfigPage', () => {
       expect(bar()).not.toBeNull()
       await act(() => vi.advanceTimersByTimeAsync(200))
       expect(bar()).toBeNull()
+    })
+
+    it('"Saved, but the rest of the site could not be refreshed" does not leave by itself: it is dismissed (#475)', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { title, refreshHealth } = await mount()
+      refreshHealth.mockResolvedValue(null)
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, site_title: 'New sky' })
+      fireEvent.change(title, { target: { value: 'New sky' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      const notice = /^Saved, but the rest of the site could not be refreshed/
+      await screen.findByText(notice)
+      // It asks for something to be done (a reload), so three seconds is not long enough to read it in.
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      expect(screen.getByText(notice)).toBeTruthy()
+      // Reached by the keyboard: when the button leaves with its message, the focus goes back
+      // to the field that was edited, as it does for a refused save's Dismiss (#351).
+      const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+      dismiss.focus()
+      fireEvent.click(dismiss)
+      expect(screen.queryByText(notice)).toBeNull()
+      expect(document.querySelector('.unsaved-bar')!.classList.contains('shown')).toBe(false)
+      await waitFor(() => expect(document.activeElement).toBe(title))
+    })
+
+    it('the focus is not fetched back later, once the owner has taken it out of the form (#475)', async () => {
+      // Save pressed with the keyboard; while it runs the focus goes to a link in the site
+      // header, which is outside the form. That it was once in the bar is then no reason to
+      // move it when "Saved." comes or goes.
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const header = document.body.appendChild(document.createElement('button'))
+      try {
+        const { title } = await mount()
+        let land: (got: ConfigOut) => void = () => {}
+        vi.mocked(api.updateConfig).mockReturnValue(new Promise((resolve) => (land = resolve)))
+        fireEvent.change(title, { target: { value: 'New sky' } })
+        const save = screen.getByRole('button', { name: 'Save changes' })
+        save.focus()
+        fireEvent.click(save)
+        await screen.findByText('Saving…')
+        header.focus()
+        await act(async () => land({ ...config, site_title: 'New sky' }))
+        await screen.findByText('Saved.')
+        expect(document.activeElement).toBe(header)
+        header.blur() // a click on the empty page
+        expect(document.activeElement).toBe(document.body)
+        await act(() => vi.advanceTimersByTimeAsync(3200)) // "Saved." leaves
+        expect(screen.queryByText('Saved.')).toBeNull()
+        expect(document.activeElement).toBe(document.body)
+      } finally {
+        header.remove()
+      }
     })
 
     it('a refused save keeps the bar, its buttons and the reason; the next edit clears the reason', async () => {
