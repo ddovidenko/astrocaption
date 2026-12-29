@@ -94,8 +94,11 @@ export default function ObservingSitesPanel({
   const fields = useRef<HTMLDivElement>(null)
   const nameBox = useRef<HTMLInputElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
-  /** What to do once the next draw is on the page: the focus follows a site added or removed. */
-  const after = useRef<'select-name' | 'focus-add' | null>(null)
+  /** Each site's Edit / Done button on its line, by the site's key. */
+  const lineButtons = useRef(new Map<string, HTMLButtonElement>())
+  /** What to do once the next draw is on the page: the focus follows a site added, removed,
+   *  or closed by the Done under its fields (which leaves the page with them). */
+  const after = useRef<'select-name' | 'focus-add' | { line: string } | null>(null)
   // The latest list and save state, for an answer that arrives long after it was asked for.
   const latest = useRef({ sites, defaultSite, busy })
   useEffect(() => {
@@ -120,6 +123,8 @@ export default function ObservingSitesPanel({
       nameBox.current?.select()
     } else if (after.current === 'focus-add') {
       addButton.current?.focus()
+    } else if (after.current !== null) {
+      lineButtons.current.get(after.current.line)?.focus()
     }
     after.current = null
   })
@@ -188,9 +193,14 @@ export default function ObservingSitesPanel({
     )
   }
 
-  const toggle = (key: string) => {
+  /** Open the site, or shut it if it is the open one (`fromFoot`: by the Done under its
+   *  fields). What the last asking said of a site was read while it was open: it goes when
+   *  the site is left, and is not said again under the list. */
+  const toggle = (key: string, fromFoot = false) => {
     if (open !== null && !settled()) return
+    if (open !== null && message?.of === open.key) setMessage(null)
     setOpenKey(open?.key === key ? null : key)
+    if (fromFoot) after.current = { line: key }
   }
 
   const add = () => {
@@ -301,6 +311,10 @@ export default function ObservingSitesPanel({
                     className="secondary"
                     aria-expanded={isOpen}
                     aria-label={`${isOpen ? 'Done editing' : 'Edit'} ${site.name}`}
+                    ref={(el) => {
+                      if (el) lineButtons.current.set(site.key, el)
+                      else lineButtons.current.delete(site.key)
+                    }}
                     onClick={() => toggle(site.key)}
                   >
                     {isOpen ? 'Done' : 'Edit'}
@@ -355,7 +369,7 @@ export default function ObservingSitesPanel({
                     <div className="actions">
                       {/* Where the typing ends, the way on: the same as Done on the line above.
                           It shuts the site; saving is the page's Save changes, as for every panel. */}
-                      <button type="button" className="secondary" onClick={() => toggle(site.key)}>
+                      <button type="button" className="secondary" onClick={() => toggle(site.key, true)}>
                         Done
                       </button>
                       <button type="button" className="secondary" aria-disabled={busy || locating !== null} onClick={() => locate(site.key)}>

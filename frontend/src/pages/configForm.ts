@@ -97,9 +97,16 @@ function sameSites(a: readonly ObserverSite[], b: readonly ObserverSite[]): bool
 }
 
 /** A site's name as names are told apart: trimmed, and without regard to case as the server
- *  has it (Python's casefold: "Straße" and "STRASSE" are one name). Upper case first, which
- *  is where ß becomes SS. */
-export const foldedName = (name: string) => name.trim().toUpperCase().toLowerCase()
+ *  has it (Python's casefold). Lower case, then upper and lower again, which is where ß and
+ *  ẞ become ss ("Straße", "STRASSE" and "STRAẞE" are one name); but never through a dotless
+ *  ı, which upper case would turn into the I of an i ("Kır" and "Kir" are two). */
+export const foldedName = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .split('ı')
+    .map((part) => part.toUpperCase().toLowerCase())
+    .join('ı')
 
 /** The sites as a save would store them, or null while any coordinate is not a number. */
 function sitesToStore(drafts: SiteDraft[]): ObserverSite[] | null {

@@ -136,13 +136,20 @@ describe('ObservingSitesPanel (#451)', () => {
     const foot = within(open()!).getByRole('button', { name: 'Done' })
     // First of the site's buttons: it is the usual next step.
     expect(open()!.querySelector('.actions button')).toBe(foot)
+    foot.focus()
     fireEvent.click(foot)
     expect(open()).toBeNull()
-    // And it is refused, as the one on the line is, while a field is wrong.
+    // It left with the fields: the focus goes to the line's own button, not to the page.
+    expect(document.activeElement).toBe(button('Edit Namibia'))
+    // And it is refused, as the one on the line is, while a field is wrong: the focus then
+    // stays where the browser points.
     edit('Namibia')
     fireEvent.change(field(/^Longitude/), { target: { value: '' } })
-    fireEvent.click(within(open()!).getByRole('button', { name: 'Done' }))
+    const again = within(open()!).getByRole('button', { name: 'Done' })
+    again.focus()
+    fireEvent.click(again)
     expect(open()).not.toBeNull()
+    expect(document.activeElement).not.toBe(button('Done editing Namibia'))
   })
 
   it('opening another site closes the first: one is open at a time', () => {
@@ -422,7 +429,20 @@ describe('ObservingSitesPanel (#451)', () => {
     it('tells names apart as the server does: ß is ss, whatever the case', () => {
       mount([home, { ...dark, name: 'Straße' }, namibia])
       edit('Namibia')
-      fireEvent.change(field(/^Name/), { target: { value: 'STRASSE' } })
+      for (const same of ['STRASSE', 'strasse', 'STRAẞE']) {
+        fireEvent.change(field(/^Name/), { target: { value: same } })
+        expect(field(/^Name/).validationMessage, same).toBe('Another site has this name.')
+      }
+    })
+
+    it('and keeps apart the names the server keeps apart: a dotless ı is not an i', () => {
+      mount([home, { ...dark, name: 'Kır' }, namibia])
+      edit('Namibia')
+      fireEvent.change(field(/^Name/), { target: { value: 'Kir' } })
+      expect(field(/^Name/).validationMessage).toBe('')
+      fireEvent.change(field(/^Name/), { target: { value: 'KIR' } }) // I folds to i, not to ı
+      expect(field(/^Name/).validationMessage).toBe('')
+      fireEvent.change(field(/^Name/), { target: { value: 'kır' } })
       expect(field(/^Name/).validationMessage).toBe('Another site has this name.')
     })
 
@@ -547,9 +567,25 @@ describe('ObservingSitesPanel (#451)', () => {
       expect(line.getAttribute('aria-live')).toBe('polite')
       expect(line.textContent).toBe('Dark site: Location access was refused. Enter the coordinates by hand.')
       // Opened again, it is that site's own line, and no longer said twice.
+      if (then) fireEvent.click(button(`Done editing ${then}`))
       edit('Dark site')
       expect(message()).toBe('Location access was refused. Enter the coordinates by hand.')
       expect(document.querySelector('.site-elsewhere')!.textContent).toBe('')
+    })
+
+    it('what was said of a site while it was open is not said again under the list once it is closed', () => {
+      stubGeolocation((_ok, fail) => fail({ code: 1 }))
+      mount()
+      edit('Dark site')
+      fireEvent.click(locate())
+      expect(message()).toBe('Location access was refused. Enter the coordinates by hand.')
+      fireEvent.click(button('Done editing Dark site'))
+      expect(document.querySelector('.site-elsewhere')!.textContent).toBe('')
+      // Nor carried to another site's opening, nor kept for this one's next.
+      edit('Home')
+      expect(document.querySelector('.site-elsewhere')!.textContent).toBe('')
+      edit('Dark site')
+      expect(message()).toBe('')
     })
 
     it('an answer for a site that was closed meanwhile still fills that site', () => {
