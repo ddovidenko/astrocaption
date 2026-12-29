@@ -8,6 +8,8 @@ import {
   moonHorizontal,
   moonLit,
   moonSeparation,
+  moonUp,
+  MOON_HORIZON,
   separation,
   neverFromHere,
   nightCurve,
@@ -72,6 +74,74 @@ describe('the Moon against astropy (#458)', () => {
   it('an instant that is not a number gives no number', () => {
     expect(moonLit(new Date(NaN))).toBeNaN()
     expect(moonHorizontal({ latitude: 47.37, longitude: 8.54 }, new Date(NaN)).altitude).toBeNaN()
+  })
+})
+
+describe('when the Moon is up (#458)', () => {
+  const FIVE_MINUTES = 5 * 60_000
+
+  it.each(vectors.moon_crossings)('from $site_name over the day from $from', (v) => {
+    const got = moonUp(v.site, new Date(v.from), new Date(v.to))
+    expect(got).toHaveLength(v.up.length)
+    got.forEach((stretch, i) => {
+      expect(Math.abs(stretch.start.getTime() - Date.parse(v.up[i]!.start))).toBeLessThan(FIVE_MINUTES)
+      expect(Math.abs(stretch.end.getTime() - Date.parse(v.up[i]!.end))).toBeLessThan(FIVE_MINUTES)
+    })
+  })
+
+  it('the fixture has days that begin with the Moon up and days that begin with it down', () => {
+    const begins = vectors.moon_crossings.map((v) => v.up[0]?.start === v.from)
+    expect(begins).toContain(true)
+    expect(begins).toContain(false)
+  })
+
+  it('a span that is empty, backwards or not a number has no stretch, at once', () => {
+    const zurich = { latitude: 47.37, longitude: 8.54 }
+    const at = new Date('2026-12-27T21:00:00Z')
+    expect(moonUp(zurich, at, at)).toEqual([])
+    expect(moonUp(zurich, at, new Date(at.getTime() - 3_600_000))).toEqual([])
+    expect(moonUp(zurich, new Date(NaN), at)).toEqual([])
+    expect(moonUp(zurich, at, new Date(NaN))).toEqual([])
+  })
+
+  it('up for the whole span is the span itself, and down for the whole span is nothing', () => {
+    const hour = 3_600_000
+    const length = (s: { start: string; end: string }) => Date.parse(s.end) - Date.parse(s.start)
+    // From the fixture: the middle of a long stretch the Moon is up.
+    const upDay = vectors.moon_crossings.find((v) => v.up.some((s) => length(s) > 4 * hour))!
+    const long = upDay.up.find((s) => length(s) > 4 * hour)!
+    const inUp = { from: new Date(Date.parse(long.start) + hour), to: new Date(Date.parse(long.end) - hour) }
+    expect(moonUp(upDay.site, inUp.from, inUp.to)).toEqual([{ start: inUp.from, end: inUp.to }])
+    // And the middle of a long gap between two.
+    const downDay = vectors.moon_crossings.find((v) => v.up.length === 2 && Date.parse(v.up[1]!.start) - Date.parse(v.up[0]!.end) > 4 * hour)!
+    const inDown = { from: new Date(Date.parse(downDay.up[0]!.end) + hour), to: new Date(Date.parse(downDay.up[1]!.start) - hour) }
+    expect(moonUp(downDay.site, inDown.from, inDown.to)).toEqual([])
+  })
+
+  it.each(['2026-12-27T21:00:00Z', '2026-06-21T22:30:00Z', '2027-03-15T03:00:00Z', '2026-09-22T12:00:00Z'])(
+    'where the Moon skims the horizon (Tromsø, %s) the stretches are in the span, in order and apart',
+    (iso) => {
+      const from = new Date(iso)
+      const to = new Date(from.getTime() + 24 * 3_600_000)
+      const got = moonUp({ latitude: 69.65, longitude: 18.96 }, from, to)
+      let before = from.getTime()
+      for (const stretch of got) {
+        expect(stretch.start.getTime()).toBeGreaterThanOrEqual(before)
+        expect(stretch.end.getTime()).toBeGreaterThan(stretch.start.getTime())
+        before = stretch.end.getTime()
+      }
+      expect(before).toBeLessThanOrEqual(to.getTime())
+    },
+  )
+
+  it('each stretch is where the Moon is at or above its horizon, and its edges are on it', () => {
+    const zurich = { latitude: 47.37, longitude: 8.54 }
+    const from = new Date('2026-12-27T21:00:00Z')
+    const to = new Date('2026-12-28T21:00:00Z')
+    const [stretch] = moonUp(zurich, from, to)
+    expect(stretch!.start).toEqual(from) // up as the span begins
+    expect(Math.abs(moonHorizontal(zurich, stretch!.end).altitude - MOON_HORIZON)).toBeLessThan(0.01)
+    expect(moonHorizontal(zurich, new Date(stretch!.end.getTime() + 60_000)).altitude).toBeLessThan(MOON_HORIZON)
   })
 })
 
@@ -429,6 +499,14 @@ describe('nightCurve', () => {
     expect(inside.every((p) => p.sun < -18)).toBe(true)
     expect(curve[0]!.sun).toBeGreaterThan(-18)
     expect(curve.at(-1)!.sun).toBeGreaterThan(-18)
+  })
+
+  it('carries the Moon\'s altitude at every sample (#458)', () => {
+    expect(curve.length).toBeGreaterThan(10)
+    for (const point of curve) {
+      expect(Number.isFinite(point.moon)).toBe(true)
+      expect(point.moon).toBe(moonHorizontal(zurich, point.at).altitude)
+    }
   })
 
   it('goes below the horizon without complaint', () => {

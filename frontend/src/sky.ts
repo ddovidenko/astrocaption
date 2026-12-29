@@ -345,11 +345,45 @@ export function verdictTonight(ra: number, dec: number, site: Site, rule: Rule, 
   return { window: null, reason: left !== null ? 'ending' : 'over' }
 }
 
-/** One sample of a night's chart: the object's altitude and the Sun's, at an instant. */
+/** A stretch of time. */
+export interface Stretch {
+  start: Date
+  end: Date
+}
+
+/** Every stretch of [from, to] during which the Moon is at or above its horizon
+ *  (`MOON_HORIZON`) from `site`, in order, each edge to the second; one cut by the span starts
+ *  or ends at the span's own edge. None for a span that is empty, backwards or not a number.
+ *  Where the Moon skims the horizon (high latitudes) a rise or a set can be many minutes from
+ *  a published one, or a short stretch missed: the position is good to a third of a degree. */
+export function moonUp(site: Site, from: Date, to: Date): Stretch[] {
+  const first = from.getTime()
+  const last = to.getTime()
+  if (!(last > first)) return []
+  const up = (ms: number) => moonHorizontal(site, new Date(ms)).altitude >= MOON_HORIZON
+  const stretches: Stretch[] = []
+  let start: number | null = null
+  let before = first
+  for (let at = first; ; at = Math.min(at + STEP, last)) {
+    if (up(at)) {
+      if (start === null) start = at === first ? first : edge(at, before, up)
+    } else if (start !== null) {
+      stretches.push({ start: new Date(start), end: new Date(edge(before, at, up)) })
+      start = null
+    }
+    before = at
+    if (at === last) break
+  }
+  if (start !== null) stretches.push({ start: new Date(start), end: new Date(last) })
+  return stretches
+}
+
+/** One sample of a night's chart: the object's altitude, the Sun's and the Moon's, at an instant. */
 export interface CurvePoint {
   at: Date
   altitude: number
   sun: number
+  moon: number
 }
 
 /** How far before and after the dark stretch its chart runs, and how finely it is sampled. */
@@ -357,7 +391,7 @@ export const CURVE_MARGIN_MS = 60 * MINUTE
 export const CURVE_STEP_MS = 5 * MINUTE
 
 /** A J2000 position's altitude across a whole night, from an hour before the dark stretch to an
- *  hour after it, with the Sun's beside it for the chart's shading. The last sample is exactly
+ *  hour after it, with the Sun's beside it for the chart's shading and the Moon's for its curve. The last sample is exactly
  *  the end. Empty for a night that is backwards or not a number. */
 export function nightCurve(ra: number, dec: number, site: Site, night: Night): CurvePoint[] {
   const first = night.start.getTime() - CURVE_MARGIN_MS
@@ -367,7 +401,7 @@ export function nightCurve(ra: number, dec: number, site: Site, night: Night): C
   const points: CurvePoint[] = []
   for (let ms = first; ; ms = Math.min(ms + CURVE_STEP_MS, last)) {
     const at = new Date(ms)
-    points.push({ at, altitude: horizontal(now.ra, now.dec, site, at).altitude, sun: sunAltitude(site, at) })
+    points.push({ at, altitude: horizontal(now.ra, now.dec, site, at).altitude, sun: sunAltitude(site, at), moon: moonHorizontal(site, at).altitude })
     if (ms === last) break
   }
   return points
