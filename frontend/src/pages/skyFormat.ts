@@ -1,4 +1,4 @@
-import { compass16, type Horizontal, type NoWindowReason, type Rule, type SkyWindow } from '../sky'
+import { compass16, type Horizontal, type MoonPhases, type NoWindowReason, type Rule, type SkyWindow } from '../sky'
 import { moonEvent, type MoonNight } from './moonTonight'
 import { zoneLabelAt, type SiteClock } from './siteClock'
 
@@ -112,7 +112,7 @@ export function timeOn(at: Date, clock: SiteClock): string {
   return `${clockTime(at, { timeZone: clock.zone })}${letters ? ` ${letters}` : ''}`
 }
 
-const moonLitPart = (moon: MoonNight) => `Moon ${Math.round(moon.lit * 100)}% lit`
+const moonLitPart = (moon: MoonNight, word?: string) => `Moon ${Math.round(moon.lit * 100)}% lit${word ? `, ${word}` : ''}`
 
 /** The Moon up or down for all that is left of the night: "all night" where that is the whole
  *  night, "until dawn" once the night is under way, when it may have risen or set already. */
@@ -122,11 +122,57 @@ const throughout = (kind: 'up' | 'down', moon: MoonNight) => `${kind} ${moon.und
  *  "rises …", "up all night", "down all night" ("until dawn" once the night has begun): the
  *  first thing it does in what is left of the night. The percentage alone where the sky does
  *  not get dark. */
-export function moonLine(moon: MoonNight, clock: SiteClock): string {
+export function moonLine(moon: MoonNight, clock: SiteClock, word?: string): string {
   const event = moonEvent(moon)
-  if (event === null) return moonLitPart(moon)
+  if (event === null) return moonLitPart(moon, word)
   const does = event.kind === 'up' || event.kind === 'down' ? throughout(event.kind, moon) : `${event.kind} ${timeOn(event.at, clock)}`
-  return `${moonLitPart(moon)} · ${does}`
+  return `${moonLitPart(moon, word)} · ${does}`
+}
+
+const DAY_MS = 86_400_000
+
+/** "waxing" or "waning"; within half a day of a new or a full Moon, that instead: "100% lit,
+ *  waning" an hour after full would be true and read as a mistake. */
+export function moonPhaseWord(phases: MoonPhases, now: Date): string {
+  const near = (when: Date) => Math.abs(when.getTime() - now.getTime()) < DAY_MS / 2
+  if (near(phases.lastFull) || near(phases.nextFull)) return 'full'
+  if (near(phases.lastNew) || near(phases.nextNew)) return 'new'
+  return phases.waxing ? 'waxing' : 'waning'
+}
+
+/** Whole days between two instants, to the nearest: under half a day is none. */
+const wholeDays = (from: Date, to: Date) => Math.round(Math.abs(to.getTime() - from.getTime()) / DAY_MS)
+const dayCount = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`
+
+/** "new in 11 days · full in 26 days": the next of each, the nearer first; "today" for one
+ *  less than half a day off. Empty where the dates are not numbers. */
+export function moonAhead(phases: MoonPhases, now: Date): string {
+  const coming = [
+    { name: 'new', at: phases.nextNew },
+    { name: 'full', at: phases.nextFull },
+  ].filter((p) => Number.isFinite(p.at.getTime()))
+  return coming
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .map((p) => {
+      const days = wholeDays(now, p.at)
+      return days === 0 ? `${p.name} today` : `${p.name} in ${dayCount(days)}`
+    })
+    .join(' · ')
+}
+
+/** "Full 4 days ago · New 19 days ago": the last of each, the more recent first. */
+export function moonSince(phases: MoonPhases, now: Date): string {
+  const gone = [
+    { name: 'New', at: phases.lastNew },
+    { name: 'Full', at: phases.lastFull },
+  ].filter((p) => Number.isFinite(p.at.getTime()))
+  return gone
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .map((p) => {
+      const days = wholeDays(p.at, now)
+      return days === 0 ? `${p.name} today` : `${p.name} ${dayCount(days)} ago`
+    })
+    .join(' · ')
 }
 
 /** The altitude chart dialog's line: "Moon 78% lit · 34° away · up until 1:40 AM". A Moon

@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { api, CATALOGUE_KEYS, pageError, type CatalogueDetail, type CatalogueKey, type CatalogueSummary, type ConfigOut, type HealthOut } from '../api'
 import Chip from '../Chip'
+import { moonPhases } from '../sky'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
 import { monthsOf, moonOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
 import { siteClock, wallClock } from './siteClock'
-import { moonLine } from './skyFormat'
+import MoonGlyph from './MoonGlyph'
+import { moonAhead, moonLine, moonPhaseWord, moonSince } from './skyFormat'
 import SkyDialog from './SkyDialog'
 import { usePageTitle } from '../usePageTitle'
 
@@ -193,6 +195,9 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   // Tonight's Moon at the site, and the entries it may affect (#458). Said, never applied:
   // what qualifies tonight is `upTonight`, which knows nothing of it.
   const moon = useMemo(() => (settings && entries && upTonight ? moonOf(entries, settings, now, upTonight) : null), [settings, entries, now, upTonight])
+  // Where the Moon is in its month: the same from any site, so worked out from the clock alone.
+  const phases = useMemo(() => (moon !== null ? moonPhases(now) : null), [moon, now])
+  const [sinceShown, setSinceShown] = useState(false)
   const siteTitle = health.site_title
   usePageTitle(detail ? `${detail.title} catalogue` : null, siteTitle)
 
@@ -354,7 +359,27 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               </span>
             </p>
           )}
-          {moon !== null && <p className="moon-line">{moonLine(moon.night, clock)}</p>}
+          {moon !== null && settings !== null && phases !== null && (
+            <p className="moon-line">
+              {/* The line is a button: pressed, it adds how long since the last new and full
+                  Moons (a mouse also has them on hover). The drawn Moon is for the eye; the
+                  words say the same. */}
+              <button type="button" className="moon-more" aria-expanded={sinceShown} title={moonSince(phases, now)} onClick={() => setSinceShown((shown) => !shown)}>
+                <MoonGlyph lit={moon.night.lit} waxing={phases.waxing} south={settings.site.latitude < 0} />
+                {/* The dot ends the first part, so that a part that wraps onto the next line
+                    does not begin with one. */}
+                <span>{moonLine(moon.night, clock, moonPhaseWord(phases, now))} · </span>
+                <span className="moon-ahead">{moonAhead(phases, now)}</span>
+              </button>
+              {/* A space the eye never sees (#448): read as text, the two do not run together. */}
+              {sinceShown && (
+                <>
+                  {' '}
+                  <span className="moon-since">{moonSince(phases, now)}</span>
+                </>
+              )}
+            </p>
+          )}
           {owner && config === 'failed' && (askedTonight || siteParam !== null) && (
             <p className="meta" aria-live="polite" aria-atomic="true">
               {/* What the address asks for and cannot have: never dropped in silence. Spoken

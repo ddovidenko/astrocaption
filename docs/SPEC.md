@@ -742,8 +742,17 @@ photographed and which are still missing.
   the Tonight chip and `?tonight=1` take no account of it, and there is no setting for it.
   Worked out in the browser as the rest is, for the chosen site, from a low-precision Moon
   as that site sees it (within about a third of a degree).
-  - *The page's line*, under the `Planning for` line or where it would be: `Moon 78% lit ·
-    sets 1:40 AM`: how much of the disc is lit, as a whole per cent, read in the middle of
+  - *The page's line*, under the `Planning for` line or where it would be: a small drawn
+    Moon, then `Moon 78% lit, waning · sets 1:40 AM · new in 11 days · full in 26 days`.
+    The drawn Moon is the size of the text, lit to tonight's fraction on the side it is
+    really lit on (the right while waxing from a northern site, the left from a southern
+    one), and is for the eye only. After the percentage, `waxing` or `waning`, or `new` or
+    `full` within half a day of one. Last, the whole days to the next new and the next full
+    Moon, the nearer first (`today` for under half a day, `in 1 day`). The line is a button:
+    pressed, it adds how long since the last of each, the more recent first (`Full 4 days
+    ago · New 19 days ago`), and pressed again takes that away; a mouse has the same words
+    on hover. The new and full Moons are found within about two hours.
+    In `Moon 78% lit · sets 1:40 AM`: how much of the disc is lit, as a whole per cent, read in the middle of
     what is left of tonight's dark stretch (by day the Moon is a few per cent off what it
     will be), and the first thing the Moon does in what is left: `sets …`, `rises …`, `up
     all night` or `down all night`; once the night is under way those two read `up until

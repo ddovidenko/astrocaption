@@ -109,7 +109,7 @@ works out, in the browser, where the catalogues' objects are in the owner's sky 
 precessed from J2000, a low-precision Sun, the dark stretch, the longest window above a minimum
 altitude, the good months, a night's curve and the verdict with its reason; and, for #458, a
 low-precision Moon as seen from the site: where it is, how much of it is lit, how far it is
-from an object and when it is up). There is no server
+from an object, when it is up, and the new and full Moons either side of an instant). There is no server
 part. `backend/scripts/make_sky_vectors.py` (`make sky-vectors`) writes
 `tests/fixtures/sky/vectors.json` with astropy, installed hash-checked from the tool's own
 pins (`backend/tools/sky-vectors.txt`, #452) into a venv of its own and
