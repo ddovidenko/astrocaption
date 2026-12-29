@@ -89,22 +89,35 @@ function offsetLabel(minutes: number): string {
   return `UTC${minutes < 0 ? '−' : '+'}${Math.floor(size / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`
 }
 
-const DAY = 24 * 60 * 60_000
+const HOUR = 60 * 60_000
+
+/** The zone's letters at `at`, or its offset worked out where the browser will not name it:
+ *  never empty. */
+const lettersAt = (zone: string, at: Date) => zoneShortName(zone, at) || offsetLabel(offsetMinutes(zone, at))
 
 /** The clock for a site with this time zone, as it stands at `at`. Two clocks are the same
  *  when they read the same, whatever their zones are called: a site an hour's drive away in
  *  another zone of the same offset is on "your" clock, and says nothing. They must read the
- *  same a day on as well: the times printed are tonight's, hours from now, and on the night
- *  one of the two clocks changes and the other does not, an unlabelled time would be an hour
- *  off the reader's own. The label is never empty: a zone the browser will not name at all
- *  gets its offset, worked out. */
+ *  same at every hour of the day ahead as well: the times printed are tonight's, hours from
+ *  now, and on the night one of the two clocks changes and the other does not, an unlabelled
+ *  time would be an hour off the reader's own. On such a night the sentence says that a
+ *  clock changes; each time printed takes its own letters (`zoneLabelAt`). */
 export function siteClock(timeZone: string | null, at: Date): SiteClock {
   const zone = usableZone(timeZone)
   if (zone === undefined) return { zone, label: null, note: timeZone ? UNKNOWN_ZONE : null }
   const ahead = (when: Date) => offsetMinutes(zone, when) - offsetMinutes(undefined, when)
   const now = ahead(at)
-  if (now === 0 && ahead(new Date(at.getTime() + DAY)) === 0) return { zone, label: null, note: null }
-  const label = zoneShortName(zone, at) || offsetLabel(offsetMinutes(zone, at))
+  let changes = false
+  for (let hour = 1; hour <= 24 && !changes; hour += 1) changes = ahead(new Date(at.getTime() + hour * HOUR)) !== now
+  if (now === 0 && !changes) return { zone, label: null, note: null }
+  const label = lettersAt(zone, at)
   const apart = now === 0 ? '' : `, ${span(Math.abs(now))} ${now > 0 ? 'ahead of' : 'behind'} yours`
-  return { zone, label, note: `Times are the site's (${label})${apart}.` }
+  return { zone, label, note: `Times are the site's (${label})${apart}.${changes ? ' One of the two clocks changes within a day.' : ''}` }
+}
+
+/** What to write after a time printed on this clock: the zone's letters as they are at that
+ *  time ("PDT" before the clocks go back, "PST" after), or null for a clock that is simply
+ *  the reader's. */
+export function zoneLabelAt(clock: SiteClock, at: Date): string | null {
+  return clock.label === null || clock.zone === undefined ? null : lettersAt(clock.zone, at)
 }

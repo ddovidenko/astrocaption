@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { offsetMinutes, siteClock, usableZone, wallClock } from './siteClock'
+import { offsetMinutes, siteClock, usableZone, wallClock, zoneLabelAt } from './siteClock'
 
 const zone = process.env.TZ
 afterEach(() => {
@@ -87,7 +87,15 @@ describe('a site clock (#451)', () => {
       process.env.TZ = 'America/Phoenix'
       const evening = at('2026-11-01T02:00:00Z')
       expect(offsetMinutes('America/Los_Angeles', evening)).toBe(offsetMinutes(undefined, evening))
-      expect(siteClock('America/Los_Angeles', evening)).toEqual({ zone: 'America/Los_Angeles', label: 'PDT', note: "Times are the site's (PDT)." })
+      expect(siteClock('America/Los_Angeles', evening)).toEqual({
+        zone: 'America/Los_Angeles',
+        label: 'PDT',
+        note: "Times are the site's (PDT). One of the two clocks changes within a day.",
+      })
+      // Each time is labelled with the letters in force at that time, not at this one.
+      const clock = siteClock('America/Los_Angeles', evening)
+      expect(zoneLabelAt(clock, at('2026-11-01T04:00:00Z'))).toBe('PDT')
+      expect(zoneLabelAt(clock, at('2026-11-01T11:00:00Z'))).toBe('PST')
       // A week earlier, and a week later when they are an hour apart all night, the usual.
       expect(siteClock('America/Los_Angeles', at('2026-10-25T02:00:00Z'))).toEqual({ zone: 'America/Los_Angeles', label: null, note: null })
       expect(siteClock('America/Los_Angeles', at('2026-11-08T02:00:00Z')).note).toBe("Times are the site's (PST), 1 hour behind yours.")
@@ -95,7 +103,36 @@ describe('a site clock (#451)', () => {
 
     it('whichever of the two clocks it is that changes', () => {
       process.env.TZ = 'America/Los_Angeles'
-      expect(siteClock('America/Phoenix', at('2026-11-01T02:00:00Z'))).toMatchObject({ label: 'MST', note: "Times are the site's (MST)." })
+      expect(siteClock('America/Phoenix', at('2026-11-01T02:00:00Z'))).toMatchObject({
+        label: 'MST',
+        note: "Times are the site's (MST). One of the two clocks changes within a day.",
+      })
+    })
+
+    it('and when they are apart already and will be apart by another amount', () => {
+      // Chicago and Namibia: 7 hours until Chicago's clocks go back, 8 after.
+      process.env.TZ = 'America/Chicago'
+      expect(siteClock('Africa/Windhoek', at('2026-11-01T02:00:00Z')).note).toBe(
+        "Times are the site's (CAT), 7 hours ahead of yours. One of the two clocks changes within a day.",
+      )
+    })
+
+    it('a clock that leaves and comes back within the day is seen too', () => {
+      // Havana goes forward at 05:00 UTC on 14 March 2027, New York two hours later: apart for
+      // those two hours only, the same at either end of the day.
+      process.env.TZ = 'America/New_York'
+      const before = at('2027-03-14T01:00:00Z')
+      expect(offsetMinutes('America/Havana', before)).toBe(offsetMinutes(undefined, before))
+      expect(offsetMinutes('America/Havana', at('2027-03-15T01:00:00Z'))).toBe(offsetMinutes(undefined, at('2027-03-15T01:00:00Z')))
+      if (offsetMinutes('America/Havana', at('2027-03-14T06:00:00Z')) !== offsetMinutes(undefined, at('2027-03-14T06:00:00Z'))) {
+        expect(siteClock('America/Havana', before).label).not.toBeNull()
+      }
+    })
+
+    it('zoneLabelAt has nothing to add to a clock that is the reader\'s', () => {
+      process.env.TZ = 'America/Chicago'
+      expect(zoneLabelAt(siteClock(null, at('2026-12-29T18:00:00Z')), at('2026-12-29T22:00:00Z'))).toBeNull()
+      expect(zoneLabelAt(siteClock('Africa/Windhoek', at('2026-12-29T18:00:00Z')), at('2026-12-29T22:00:00Z'))).toBe('CAT')
     })
   })
 

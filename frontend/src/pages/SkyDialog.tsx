@@ -3,7 +3,7 @@ import type { CatalogueEntry } from '../api'
 import { horizontal, nightCurve, precess, tonight, verdictTonight } from '../sky'
 import AltitudeChart from './AltitudeChart'
 import type { SkySettings } from './catalogueSky'
-import { siteClock } from './siteClock'
+import { siteClock, zoneLabelAt } from './siteClock'
 import { monthsLabel, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
 
 /** How often the open dialog reads the clock: the "now" reading is to the minute. */
@@ -94,7 +94,9 @@ export default function SkyDialog({
   const there = { timeZone: clock.zone }
   // The chart's name and the one-clock line: the site's times, with its letters when they are
   // not the reader's. Under the chart, a site on another clock gets both, the site's first.
-  const summary = verdict.window ? windowLine(verdict.window, now, there, clock.label) : reasonLine(verdict.reason, rule)
+  const summary = verdict.window ? windowLine(verdict.window, now, there, (at) => zoneLabelAt(clock, at)) : reasonLine(verdict.reason, rule)
+  const clockNote =
+    clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${clock.label}).` : null
   // In three pieces: on the smallest phone held sideways the stylesheet leaves the last out,
   // so that the dialog still fits without scrolling inside (the peak is on the chart).
   const bothClocks =
@@ -139,9 +141,11 @@ export default function SkyDialog({
         ) : (
           <p className="sky-reason">{summary}</p>
         )}
-        {/* Times on the reader's clock for a site that has a zone of its own: said here too,
-            the page's own line being behind the dialog. */}
-        {clock.label === null && clock.note !== null && <p className="sky-clock-note">{clock.note}</p>}
+        {/* Whose clock, where the lines above do not already say: times on the reader's own
+            for a site whose zone the browser does not know; and the chart's hours on the
+            site's when there is no window to print on both. The page's own line is behind
+            the dialog. Left out on a phone held sideways, where there is no room for it. */}
+        {clockNote !== null && <p className="sky-clock-note">{clockNote}</p>}
         <p className="sky-best">{monthsLabel(months)}</p>
         <div className="actions">
           <button ref={closeRef} type="button" className="secondary" onClick={onClose}>

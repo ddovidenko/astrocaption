@@ -248,6 +248,16 @@ describe('SkyDialog (#444)', () => {
       expect(hours).toEqual(expected.map((ms) => clockTime(new Date(ms), windhoek)))
     })
 
+    it('with no window tonight, still says whose clock the chart\'s hours are', () => {
+      process.env.TZ = 'America/Chicago'
+      // ω Centauri's neighbour in the test data that never gets high enough from here: M 14 in
+      // December, a summer object, has no window from Namibia either.
+      open(m14, at('Africa/Windhoek'), BEFORE)
+      expect(document.querySelector('.sky-window')).toBeNull()
+      expect(document.querySelector('.sky-reason')).toBeTruthy()
+      expect(document.querySelector('.sky-clock-note')!.textContent).toBe("The chart's hours are the site's (CAT).")
+    })
+
     it('says so when the site\'s zone is one this browser does not know, and not otherwise', () => {
       process.env.TZ = 'America/Chicago'
       open(orion, at('Mars/Olympus'), BEFORE)

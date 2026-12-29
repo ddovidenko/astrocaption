@@ -100,7 +100,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
 
   // Which of the owner's sites the page plans for (#451): the one the address names, or the
   // default. A way of looking, not a setting: it is never saved.
-  const siteParam = params.get('site')
+  const siteParam = params.get('site') || null // an empty one asks for nothing
   const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config, siteParam) : null), [owner, config, siteParam])
   // The clock is read only while there is something to work out from it, and only in view.
   // Not here at the start: it was read as the settings were adopted, above.

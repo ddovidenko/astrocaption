@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import type { CatalogueEntry } from '../api'
 import type { SkyWindow } from '../sky'
 import { detailLines } from './catalogueFormat'
-import type { SiteClock } from './siteClock'
+import { zoneLabelAt, type SiteClock } from './siteClock'
 import { MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine } from './skyFormat'
 
 /** What the sky says about one entry from the owner's observing site (#444). */
@@ -87,7 +87,7 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
           {tonight && (
             <>
               {' '}
-              <span className="detail sky-window">{windowLine(tonight, sky.now, { timeZone: sky.clock?.zone }, sky.clock?.label)}</span>{' '}
+              <span className="detail sky-window">{windowLine(tonight, sky.now, { timeZone: sky.clock?.zone }, (at) => (sky.clock ? zoneLabelAt(sky.clock, at) : null))}</span>{' '}
               <span className="detail sky-path">{pathLine(tonight)}</span>
             </>
           )}

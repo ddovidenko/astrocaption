@@ -343,6 +343,10 @@ async function plansForSeveralSites(page: Page, browser: Browser): Promise<void>
     await expect(picker).toHaveValue('home')
     await expect(picker.locator('option')).toHaveText(['Home', 'Namibia'])
     await expect(page.locator('.planning')).not.toContainText('Times are')
+    // The sentence's place is in the page, empty, before it has anything to say: a screen
+    // reader announces words put into a region it knows, and never one that was not drawn.
+    await expect(page.locator('.planning-note')).toHaveText('')
+    expect(await page.locator('.planning-note').evaluate((el) => getComputedStyle(el).display)).not.toBe('none')
     // M 8 never gets to 30° from Zurich; from 23° south it has its months.
     await expect(entry(page, 'M 8').locator('.sky-never')).toHaveCount(1)
 

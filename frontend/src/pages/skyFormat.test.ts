@@ -110,6 +110,18 @@ describe('windowLine on a clock that is not the reader\'s (#451)', () => {
     expect(windowLine(w, new Date('2026-12-27T20:00:00Z'), windhoek, 'CAT')).toBe('now–02:35 CAT · peak 72°')
   })
 
+  it('takes the letters in force at each time, and writes both when they differ', () => {
+    const la = { locale: 'en-US', timeZone: 'America/Los_Angeles' }
+    // The night Los Angeles goes back to standard time: 9 PM PDT to 3 AM PST.
+    const night = { ...w, start: new Date('2026-11-01T04:00:00Z'), end: new Date('2026-11-01T11:00:00Z') }
+    const letters = (at: Date) => (at.getTime() < Date.parse('2026-11-01T09:00:00Z') ? 'PDT' : 'PST')
+    expect(windowLine(night, new Date('2026-11-01T02:00:00Z'), la, letters)).toBe('9:00 PM PDT–3:00 AM PST · peak 72°')
+    expect(windowLine(night, new Date('2026-11-01T05:00:00Z'), la, letters)).toBe('now–3:00 AM PST · peak 72°')
+    // An ordinary night: once, after the end.
+    expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), windhoek, () => 'CAT')).toBe('21:10–02:35 CAT · peak 72°')
+    expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), windhoek, () => null)).toBe('21:10–02:35 · peak 72°')
+  })
+
   it('writes none when there is none to write', () => {
     expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), windhoek, null)).toBe('21:10–02:35 · peak 72°')
     expect(windowLine(w, new Date('2026-12-27T15:00:00Z'), windhoek)).toBe('21:10–02:35 · peak 72°')

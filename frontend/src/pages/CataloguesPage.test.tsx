@@ -487,6 +487,18 @@ describe('CataloguesPage', () => {
         expect(where()).toBe('/catalogues/messier?show=missing&site=namibia')
       })
 
+      it('an empty site in the address is no site asked for', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(sky)
+        vi.mocked(api.config).mockRejectedValue(new ApiError(500, 'no'))
+        show('/catalogues/messier?site=')
+        await screen.findByRole('heading', { name: /Messier/ })
+        await waitFor(() => expect(api.config).toHaveBeenCalled())
+        expect(screen.queryByText(/not applied/)).toBeNull()
+        expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell')
+      })
+
       it('an id that names no site is the default, and is left in the address as it came', async () => {
         await open('/catalogues/messier?site=gone', three)
         expect(picker()!.value).toBe('home')
