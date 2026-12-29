@@ -84,6 +84,23 @@ const coordinate = (typed: string) => {
   return Number.isFinite(value) ? value + 0 : null // + 0: "-0" is 0
 }
 
+/** Whether two lists hold the same sites in the same order: field by field, so neither the
+ *  order the server writes a site's fields in nor a field this page does not know matters. */
+function sameSites(a: readonly ObserverSite[], b: readonly ObserverSite[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((site, i) => {
+      const other = b[i]!
+      return site.id === other.id && site.name === other.name && site.latitude === other.latitude && site.longitude === other.longitude && site.time_zone === other.time_zone
+    })
+  )
+}
+
+/** A site's name as names are told apart: trimmed, and without regard to case as the server
+ *  has it (Python's casefold: "Straße" and "STRASSE" are one name). Upper case first, which
+ *  is where ß becomes SS. */
+export const foldedName = (name: string) => name.trim().toUpperCase().toLowerCase()
+
 /** The sites as a save would store them, or null while any coordinate is not a number. */
 function sitesToStore(drafts: SiteDraft[]): ObserverSite[] | null {
   const sites: ObserverSite[] = []
@@ -214,7 +231,7 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   // stops a blank one at the field.
   const sites = sitesToStore(form.sites)
   const defaultSite = form.sites.length > 0 ? form.defaultSite : null
-  if (sites !== null && (JSON.stringify(sites) !== JSON.stringify(config.observer_sites) || defaultSite !== config.observer_default_site)) {
+  if (sites !== null && (!sameSites(sites, config.observer_sites) || defaultSite !== config.observer_default_site)) {
     body.observer_sites = sites
     body.observer_default_site = defaultSite
   }

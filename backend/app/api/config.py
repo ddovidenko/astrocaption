@@ -374,6 +374,11 @@ async def put_config(
         # (one takes the watermark text away, one switches the watermark on), must not
         # together leave a state neither would have been allowed alone (#343).
         updates = _updates_for(body, was)
+        # A save that only names the default that already is one changes nothing (#451): the
+        # file that holds the secrets is not rewritten for it. Decided here, of the settings
+        # as they stand, after the check above has had its say about a default that is gone.
+        if updates == {"observer_default_site": was.observer_default_site}:
+            return config_out(was, worker, db)
         with config_write_guard("Settings", "config.json could not be written"):
             _, fresh = await asyncio.to_thread(
                 write_and_reload,

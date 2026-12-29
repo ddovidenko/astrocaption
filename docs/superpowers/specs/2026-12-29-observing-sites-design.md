@@ -136,7 +136,8 @@ Minimum altitude [30]   Minimum time above it [30]
 
 - One line per site: name, a Default mark on one, coordinates to two decimals, the zone (or
   "this device's clock"). **Edit** opens that site's fields under its line; one site is open
-  at a time; **Close** shuts it. Closing keeps what was typed: nothing is saved or lost
+  at a time; **Done** shuts it (the owner's smoke test: "Close" did not read as the way on
+  after typing a site, so it is "Done", on the line and again under the fields). Closing keeps what was typed: nothing is saved or lost
   until the page's Save or Discard.
 - **Add a site** appends one, open, named "New site", blank coordinates, no time zone; its
   id is made then. The first site added to an empty list is the default.

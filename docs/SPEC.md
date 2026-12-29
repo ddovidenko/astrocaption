@@ -1371,7 +1371,9 @@ Owner (cookie session):
   The **Observing sites** panel (#451) comes after Catalogues: a line saying what it is for
   and that visitors never see it, then the sites, one line each: the name, `Default` on one,
   the coordinates to two decimals and the zone (or `this device's clock`), and **Edit**, which
-  opens that site's fields under its line. One site is open at a time. Its fields are Name,
+  opens that site's fields under its line. One site is open at a time; **Done**, on its line
+  and again under its fields, shuts it (saving is the page's Save changes, as for every
+  panel). Its fields are Name,
   Latitude and Longitude in decimal degrees, and Time zone, a list of the browser's own zones
   each with its letters and offset today (`Africa/Windhoek (CAT, UTC+2)`; the letters are
   looked for in the reader's locale and then in a few English ones, since a browser gives
@@ -1387,7 +1389,7 @@ Owner (cookie session):
   the default is an id, and is rewritten with it.) The first
   site is the default; at 20 the button does nothing and says `At most 20 sites.` With no
   site the list's place says `No site yet.` A site with something wrong (a blank name, one
-  another site has: `Another site has this name.`, half a position, a number out of range)
+  another site has, told apart as the server tells them (without regard to case, ß as ss): `Another site has this name.`, half a position, a number out of range)
   cannot be closed, nor another opened or added over it: its fields are then on the page,
   where the browser stops the save at the one that is wrong. Such a site is unsaved work
   like any other: the bar names the panel, Discard puts it back, and leaving asks. Under the list, **What counts,
@@ -1400,7 +1402,10 @@ Owner (cookie session):
   site is typed by hand (#459). The first is also what a page not served
   over HTTPS says (a browser refuses there without asking), and the last what a device that
   has not answered in 20 s gets. The answer fills the site it was asked for even if that
-  site has been closed since; a site removed meanwhile takes the request with it. The
+  site has been closed since; a site removed meanwhile takes the request with it. One
+  location is asked for at a time: meanwhile another site's button reads `Locating Dark
+  site…` and does nothing, and what the asking says of a site that is no longer open is said
+  under the list by its name (`Dark site: Location access was refused. …`). The
   browser's permission question can stay open across
   another action (#446): a location that arrives while a save runs is held, the button still
   reading `Locating…`, and fills the site once the save has finished, whether it succeeded

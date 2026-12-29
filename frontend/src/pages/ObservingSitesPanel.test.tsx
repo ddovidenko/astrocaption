@@ -113,10 +113,10 @@ describe('ObservingSitesPanel (#451)', () => {
     expect((screen.getByLabelText(/^Minimum time above it/) as HTMLInputElement).value).toBe('30')
   })
 
-  it('Edit opens one site under its line, with the limits the server checks; Close shuts it', () => {
+  it('Edit opens one site under its line, with the limits the server checks; Done shuts it', () => {
     mount()
     edit('Namibia')
-    const toggle = button('Close Namibia')
+    const toggle = button('Done editing Namibia')
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(button('Edit Home').getAttribute('aria-expanded')).toBe('false')
     expect([field(/^Name/).value, field(/^Latitude/).value, field(/^Longitude/).value, zone().value]).toEqual(['Namibia', '-23.24', '16.36', 'Africa/Windhoek'])
@@ -127,6 +127,22 @@ describe('ObservingSitesPanel (#451)', () => {
     expect(open()!.previousElementSibling!.textContent).toContain('Namibia')
     fireEvent.click(toggle)
     expect(open()).toBeNull()
+  })
+
+  it('an open site says Done twice: on its line, and under its fields where the typing ends', () => {
+    mount()
+    edit('Namibia')
+    expect(button('Done editing Namibia').textContent).toBe('Done')
+    const foot = within(open()!).getByRole('button', { name: 'Done' })
+    // First of the site's buttons: it is the usual next step.
+    expect(open()!.querySelector('.actions button')).toBe(foot)
+    fireEvent.click(foot)
+    expect(open()).toBeNull()
+    // And it is refused, as the one on the line is, while a field is wrong.
+    edit('Namibia')
+    fireEvent.change(field(/^Longitude/), { target: { value: '' } })
+    fireEvent.click(within(open()!).getByRole('button', { name: 'Done' }))
+    expect(open()).not.toBeNull()
   })
 
   it('opening another site closes the first: one is open at a time', () => {
@@ -366,7 +382,7 @@ describe('ObservingSitesPanel (#451)', () => {
       const { now } = mount()
       edit('Namibia')
       fireEvent.change(field(/^Longitude/), { target: { value: '' } })
-      fireEvent.click(button('Close Namibia'))
+      fireEvent.click(button('Done editing Namibia'))
       expect(field(/^Name/).value).toBe('Namibia')
       expect(report).toHaveBeenCalledTimes(1)
       edit('Home')
@@ -388,7 +404,7 @@ describe('ObservingSitesPanel (#451)', () => {
       edit('Namibia')
       fireEvent.change(field(label), { target: { value } })
       expect(field(label).validity.valid).toBe(false)
-      fireEvent.click(screen.getByRole('button', { name: /^Close/ }))
+      fireEvent.click(screen.getByRole('button', { name: /^Done editing/ }))
       expect(open()).not.toBeNull()
     })
 
@@ -397,10 +413,17 @@ describe('ObservingSitesPanel (#451)', () => {
       edit('Namibia')
       fireEvent.change(field(/^Name/), { target: { value: ' dark SITE ' } })
       expect(field(/^Name/).validationMessage).toBe('Another site has this name.')
-      fireEvent.click(screen.getByRole('button', { name: /^Close/ }))
+      fireEvent.click(screen.getByRole('button', { name: /^Done editing/ }))
       expect(open()).not.toBeNull()
       fireEvent.change(field(/^Name/), { target: { value: 'Gamsberg' } })
       expect(field(/^Name/).validationMessage).toBe('')
+    })
+
+    it('tells names apart as the server does: ß is ss, whatever the case', () => {
+      mount([home, { ...dark, name: 'Straße' }, namibia])
+      edit('Namibia')
+      fireEvent.change(field(/^Name/), { target: { value: 'STRASSE' } })
+      expect(field(/^Name/).validationMessage).toBe('Another site has this name.')
     })
 
     it('a new site, with no position yet, can be removed', () => {
@@ -494,6 +517,39 @@ describe('ObservingSitesPanel (#451)', () => {
       expect(onSites).not.toHaveBeenCalled()
       fireEvent.click(locate())
       expect(asked).toHaveBeenCalledTimes(2)
+    })
+
+    it("says whose location is being waited for on another site's button, which then does nothing", () => {
+      const asked = stubGeolocation(() => {})
+      mount()
+      edit('Dark site')
+      fireEvent.click(locate())
+      edit('Home')
+      const other = within(open()!).getByRole('button', { name: 'Locating Dark site…' })
+      expect(other.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(other)
+      expect(asked).toHaveBeenCalledOnce()
+    })
+
+    it.each([
+      ['with another site open', 'Home'],
+      ['with no site open', null],
+    ])('a failure for a site that was closed meanwhile is still said, by name, %s', (_what, then) => {
+      let refuse: Fail = () => {}
+      stubGeolocation((_ok, fail) => void (refuse = fail))
+      mount()
+      edit('Dark site')
+      fireEvent.click(locate())
+      if (then) edit(then)
+      else fireEvent.click(button('Done editing Dark site'))
+      act(() => refuse({ code: 1 }))
+      const line = document.querySelector('.site-elsewhere')!
+      expect(line.getAttribute('aria-live')).toBe('polite')
+      expect(line.textContent).toBe('Dark site: Location access was refused. Enter the coordinates by hand.')
+      // Opened again, it is that site's own line, and no longer said twice.
+      edit('Dark site')
+      expect(message()).toBe('Location access was refused. Enter the coordinates by hand.')
+      expect(document.querySelector('.site-elsewhere')!.textContent).toBe('')
     })
 
     it('an answer for a site that was closed meanwhile still fills that site', () => {

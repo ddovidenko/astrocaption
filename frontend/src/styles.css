@@ -186,6 +186,8 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .site-fields { display: grid; gap: 1.1rem; padding: 0.4rem 0 1.1rem; }
 .site-fields .actions { margin-top: 0; }
 .site-fields .site-remove { margin-left: auto; color: var(--danger); border-color: var(--danger); }
+.site-elsewhere { margin: 0.6rem 0 0; }
+.site-elsewhere:empty { margin: 0; }
 .site-add { margin-top: 0.9rem; }
 .panel h3.site-rule-heading { margin: 1.5rem 0 0.8rem; font-size: 0.95rem; font-weight: 600; color: var(--text); }
 @media (max-width: 640px) {

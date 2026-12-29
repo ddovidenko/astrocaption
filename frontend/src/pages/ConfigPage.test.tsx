@@ -555,7 +555,7 @@ describe('ConfigPage', () => {
       press('Save changes')
       expect(api.updateConfig).not.toHaveBeenCalled()
       expect(fields().longitude.validity.valueMissing).toBe(true)
-      press('Close Home')
+      press('Done editing Home')
       expect(opened()).not.toBeNull()
     })
 

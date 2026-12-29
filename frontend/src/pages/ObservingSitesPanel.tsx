@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
-import { MAX_SITE_NAME, MAX_SITES, newSiteId, newSiteKey, OBSERVER_LIMITS, type SiteDraft } from './configForm'
+import { foldedName, MAX_SITE_NAME, MAX_SITES, newSiteId, newSiteKey, OBSERVER_LIMITS, type SiteDraft } from './configForm'
 import { deviceTimeZone, timeZoneOptions } from './timeZones'
 
 /** What the page can ask of the panel. */
@@ -32,7 +32,7 @@ function shown(typed: string): string {
 /** The config page's Observing sites panel (#451, SPEC § 8). The sites, the default and the
  *  rule are the page's: they are saved by its one Save. Each site is a line (name, the default
  *  marked, coordinates, its clock); Edit opens that site's fields under its line, one site at
- *  a time. Which is open is the panel's own business, not the form's.
+ *  a time, and Done (on the line, and again under the fields) shuts them. Which is open is the panel's own business, not the form's.
  *
  *  A site with something wrong (a blank or repeated name, half a position, a number out of
  *  range) cannot be closed: its fields are then on the page, where the browser's own check
@@ -108,7 +108,7 @@ export default function ObservingSitesPanel({
   const zoneOptions = open && open.timeZone && !zones.some((zone) => zone.value === open.timeZone) ? [{ value: open.timeZone, label: open.timeZone }, ...zones] : zones
 
   // A name another site has is the open site's to change. Said at its field, by the browser.
-  const sameName = open !== null && sites.some((site) => site.key !== open.key && site.name.trim().toLowerCase() === open.name.trim().toLowerCase())
+  const sameName = open !== null && sites.some((site) => site.key !== open.key && foldedName(site.name) === foldedName(open.name))
   const blankName = open !== null && open.name.trim() === ''
   useEffect(() => {
     nameBox.current?.setCustomValidity(sameName ? SAME_NAME : blankName ? 'Give the site a name.' : '')
@@ -268,6 +268,11 @@ export default function ObservingSitesPanel({
   }
 
   const full = sites.length >= MAX_SITES
+  // One location is asked for at a time. Another site's button says whose it is waiting for;
+  // and what the asking said of a site that is not open (it was closed meanwhile) is said
+  // under the list, by that site's name, not kept for whenever it is next opened.
+  const waitingFor = locating === null ? null : (sites.find((site) => site.key === locating) ?? null)
+  const elsewhere = message !== null && message.of !== open?.key ? sites.find((site) => site.key === message.of) : undefined
 
   return (
     <section className="panel">
@@ -291,8 +296,14 @@ export default function ObservingSitesPanel({
                   <span className="site-where">
                     {shown(site.latitude)}, {shown(site.longitude)} · {site.timeZone || "this device's clock"}
                   </span>{' '}
-                  <button type="button" className="secondary" aria-expanded={isOpen} aria-label={`${isOpen ? 'Close' : 'Edit'} ${site.name}`} onClick={() => toggle(site.key)}>
-                    {isOpen ? 'Close' : 'Edit'}
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-expanded={isOpen}
+                    aria-label={`${isOpen ? 'Done editing' : 'Edit'} ${site.name}`}
+                    onClick={() => toggle(site.key)}
+                  >
+                    {isOpen ? 'Done' : 'Edit'}
                   </button>
                 </div>
                 {isOpen && (
@@ -342,8 +353,13 @@ export default function ObservingSitesPanel({
                       <span className="field-note">Whose clock this site's times are read on.</span>
                     </label>
                     <div className="actions">
+                      {/* Where the typing ends, the way on: the same as Done on the line above.
+                          It shuts the site; saving is the page's Save changes, as for every panel. */}
+                      <button type="button" className="secondary" onClick={() => toggle(site.key)}>
+                        Done
+                      </button>
                       <button type="button" className="secondary" aria-disabled={busy || locating !== null} onClick={() => locate(site.key)}>
-                        {locating === site.key ? 'Locating…' : "Use this device's location"}
+                        {locating === site.key ? 'Locating…' : waitingFor ? `Locating ${waitingFor.name}…` : "Use this device's location"}
                       </button>
                       {site.id !== defaultSite && (
                         <button type="button" className="secondary" aria-disabled={busy} onClick={() => makeDefault(site.id)}>
@@ -365,6 +381,9 @@ export default function ObservingSitesPanel({
           })}
         </ul>
       )}
+      <p className="field-note site-elsewhere" aria-live="polite">
+        {elsewhere ? `${elsewhere.name}: ${message!.text}` : ''}
+      </p>
       <div className="actions site-add">
         <button ref={addButton} type="button" className="secondary" aria-disabled={busy || full} onClick={add}>
           + Add a site

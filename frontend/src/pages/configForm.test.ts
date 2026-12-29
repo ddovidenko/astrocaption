@@ -242,6 +242,13 @@ describe('config form helpers', () => {
         expect(buildUpdate({ ...form, sites: [{ key: 'home', id: 'home', name: 'Home', latitude: '0.00', longitude: '-0', timeZone: '' }], defaultSite: 'home' }, at0)).toEqual({})
       })
 
+      it('compares the sites field by field, not by how the server happens to write them', () => {
+        // The same sites with their fields in another order, and one the form does not know.
+        const shuffled = set.observer_sites.map((site) => ({ time_zone: site.time_zone, longitude: site.longitude, name: site.name, extra: 1, latitude: site.latitude, id: site.id }))
+        expect(buildUpdate(typed, { ...set, observer_sites: shuffled })).toEqual({})
+        expect(buildUpdate({ ...typed, sites: [...typed.sites].reverse() }, set)).toMatchObject({ observer_default_site: 'home' }) // order is a difference
+      })
+
       it('sends the whole list and the default when anything about them changes', () => {
         const both = (sites: unknown[], observer_default_site: string | null) => ({ observer_sites: sites, observer_default_site })
         const edit = (index: number, over: Partial<SiteDraft>) => typed.sites.map((s, i) => (i === index ? { ...s, ...over } : s))

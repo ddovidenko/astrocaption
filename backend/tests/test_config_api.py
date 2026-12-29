@@ -1122,6 +1122,22 @@ def test_the_default_must_name_a_site(
         assert read_config(tmp_path) == before
 
 
+def test_a_save_of_the_default_that_changes_nothing_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file that holds the secrets is never rewritten for nothing."""
+    path = tmp_path / "data" / "config.json"
+    with owner_client(tmp_path, monkeypatch) as client:
+        written = path.stat().st_mtime_ns, path.stat().st_ino
+        assert client.put("/api/config", json={"observer_default_site": None}).status_code == 200
+        assert (path.stat().st_mtime_ns, path.stat().st_ino) == written
+        assert _put_sites(client, [_site(), NAMIBIA], "namibia").status_code == 200
+        written = path.stat().st_mtime_ns, path.stat().st_ino
+        again = client.put("/api/config", json={"observer_default_site": "namibia"})
+        assert again.status_code == 200 and again.json()["observer_default_site"] == "namibia"
+        assert (path.stat().st_mtime_ns, path.stat().st_ino) == written
+
+
 SECRET = _site(id="secret-b", name="Xyzzy Ridge", latitude=47.1234, longitude=8.5678)
 
 
