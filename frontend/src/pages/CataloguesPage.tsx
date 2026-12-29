@@ -60,6 +60,8 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const [retrying, setRetrying] = useState(false)
   const retryButton = useRef<HTMLButtonElement>(null)
   const tonightChip = useRef<HTMLButtonElement>(null)
+  const shownChip = useRef<HTMLButtonElement>(null)
+  const sitePicker = useRef<HTMLSelectElement>(null)
   const restoreRetryFocus = useRef(false)
   // What was read, or could not be, belongs to the session it was read in (#453): signed out
   // and in again on this page, the last session's failure is not said of this one's read.
@@ -102,11 +104,19 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
     }
   }, [owner, attempt, configAttempt])
 
-  // Only hand focus over if removing the retry button left the page body focused.
+  // Only hand focus over if removing the retry button left the page body focused. It goes to
+  // what the line was about: the Tonight chip for a Tonight the address asked for, else the
+  // site picker; and where neither is on the page (no site saved, one site), to the next
+  // control there is, so that the keyboard is never left at the top of the page.
+  const wantsTonight = params.get('tonight') === '1'
   useLayoutEffect(() => {
     if (!restoreRetryFocus.current) return
     restoreRetryFocus.current = false
-    if (document.activeElement === document.body) tonightChip.current?.focus()
+    if (document.activeElement !== document.body) return
+    const first = wantsTonight ? tonightChip.current : sitePicker.current
+    ;(first ?? tonightChip.current ?? sitePicker.current ?? shownChip.current)?.focus()
+    // Read at the moment the settings arrive, not followed: the address changing is no retry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config])
 
   // Which of the owner's sites the page plans for (#451): the one the address names, or the
@@ -305,7 +315,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
             {chips && (
               <div className="chips" role="group" aria-label="Show">
                 {(Object.entries(SHOW_LABELS) as [Show, string][]).map(([value, text]) => (
-                  <Chip key={value} pressed={show === value} onClick={() => choose(value)}>
+                  <Chip key={value} ref={show === value ? shownChip : undefined} pressed={show === value} onClick={() => choose(value)}>
                     {text}
                   </Chip>
                 ))}
@@ -324,7 +334,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
               {sites.length > 1 && (
                 <label>
                   <span className="planning-label">Planning for</span>{' '}
-                  <select value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
+                  <select ref={sitePicker} value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
                     {sites.map((site) => (
                       <option key={site.id} value={site.id}>
                         {site.name}

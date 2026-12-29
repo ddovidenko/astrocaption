@@ -452,6 +452,32 @@ describe('CataloguesPage', () => {
         expect(shown()).not.toContain('M 42')
       })
 
+      it('a retry that brings back a site the address asked for hands the focus to the picker (#485)', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(sky)
+        vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(three)
+        show('/catalogues/messier?site=namibia')
+        const again = await screen.findByRole('button', { name: 'Try again' })
+        again.focus()
+        fireEvent.click(again)
+        await waitFor(() => expect(picker()?.value).toBe('namibia'))
+        expect(document.activeElement).toBe(picker())
+      })
+
+      it('with Tonight asked for as well, the focus goes to the Tonight chip (#485)', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NIGHT })
+        vi.mocked(api.catalogues).mockResolvedValue(tiles)
+        vi.mocked(api.catalogue).mockResolvedValue(sky)
+        vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(three)
+        show('/catalogues/messier?site=namibia&tonight=1')
+        const again = await screen.findByRole('button', { name: 'Try again' })
+        again.focus()
+        fireEvent.click(again)
+        await waitFor(() => expect(picker()?.value).toBe('namibia'))
+        expect(document.activeElement).toBe(chip())
+      })
+
       it('with several, lists them in their order on a line of its own, the default chosen', async () => {
         await open('/catalogues/messier', three)
         expect([...picker()!.options].map((o) => [o.value, o.textContent])).toEqual([
@@ -627,6 +653,19 @@ describe('CataloguesPage', () => {
       expect(api.config).toHaveBeenCalledTimes(3)
       expect(api.catalogue).toHaveBeenCalledTimes(1) // the catalogue was fine and is not asked again
       expect(api.catalogues).toHaveBeenCalledTimes(1)
+    })
+
+    it('with no site saved there is no Tonight chip to take the focus: the pressed Show chip does (#485)', async () => {
+      vi.mocked(api.catalogues).mockResolvedValue(tiles)
+      vi.mocked(api.catalogue).mockResolvedValue(sky)
+      vi.mocked(api.config).mockRejectedValueOnce(new ApiError(500, 'no')).mockResolvedValue(siteConfig())
+      show('/catalogues/messier?tonight=1')
+      const again = await screen.findByRole('button', { name: 'Try again' })
+      again.focus()
+      fireEvent.click(again)
+      await waitFor(() => expect(screen.queryByText(/not applied/)).toBeNull())
+      expect(chip()).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'All' }))
     })
 
     it('does not move focus if the user leaves the retry button while settings load', async () => {
