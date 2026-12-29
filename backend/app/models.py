@@ -531,6 +531,35 @@ def is_one_line(text: str) -> bool:
     return all(unicodedata.category(ch) not in _NOT_IN_ONE_LINE for ch in text)
 
 
+# An observing site (#451). The owner's alone: none of it reaches a visitor.
+MAX_OBSERVER_SITES = 20
+MAX_SITE_NAME = 40
+_SITE_ID = re.compile(r"[a-z0-9-]{1,32}")
+_TIME_ZONE_SHAPE = re.compile(r"[A-Za-z0-9_+\-/]{1,64}")
+
+
+def is_site_id(value: object) -> bool:
+    """What the address bar and the default refer to a site by: 1 to 32 of ``a-z 0-9 -``."""
+    return isinstance(value, str) and _SITE_ID.fullmatch(value) is not None
+
+
+def site_name(value: object) -> str | None:
+    """``value`` as a site's name, trimmed: one line of plain text of 1 to 40 characters.
+    None when it is not one."""
+    if not isinstance(value, str):
+        return None
+    name = value.strip()
+    return name if 1 <= len(name) <= MAX_SITE_NAME and is_one_line(name) else None
+
+
+def is_time_zone_shape(value: object) -> bool:
+    """Whether ``value`` has the shape of an IANA zone name ("Africa/Windhoek", "Etc/GMT+12").
+    The shape and nothing more: the browser is the only thing that uses the zone, browsers
+    still offer spellings this machine's zone data may lack, and a check against it would
+    refuse a zone the owner was offered (#451)."""
+    return isinstance(value, str) and _TIME_ZONE_SHAPE.fullmatch(value) is not None
+
+
 #: The site's own words about itself (#448): the gallery's description for search results and
 #: link previews, and a paragraph above the gallery.
 MAX_SITE_DESCRIPTION = 300

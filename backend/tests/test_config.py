@@ -22,6 +22,7 @@ from app.config import (
     CONFIG_FIX_HINT,
     DEFAULT_POLL_SECONDS,
     DEFAULT_SOLVE_TIMEOUT_SECONDS,
+    ObserverSite,
     ConfigError,
     Settings,
     SettingsSource,
@@ -939,34 +940,159 @@ def test_the_watermark_size_and_opacity_keep_every_marks_digest_until_they_are_c
 # The observing site and its rule (#444): config.json only, no environment override.
 
 
-def test_observer_settings_default_and_read_from_config(tmp_path: Path) -> None:
+def test_the_rule_defaults_and_is_read_from_config(tmp_path: Path) -> None:
     s = load_settings(env_for(tmp_path))
-    assert (s.observer_latitude, s.observer_longitude) == (None, None)
+    assert (s.observer_sites, s.observer_default_site) == ((), None)
     assert (s.observer_min_altitude, s.observer_min_minutes) == (30, 30)
     (tmp_path / "config.json").write_text(
-        json.dumps(
-            {
-                "observer_latitude": -33.87,
-                "observer_longitude": 151,
-                "observer_min_altitude": 70,
-                "observer_min_minutes": 60,
-            }
-        )
+        json.dumps({"observer_min_altitude": 70, "observer_min_minutes": 60})
     )
     s = load_settings(env_for(tmp_path))
-    assert (s.observer_latitude, s.observer_longitude) == (-33.87, 151.0)
-    assert isinstance(s.observer_longitude, float)
     assert (s.observer_min_altitude, s.observer_min_minutes) == (70, 60)
     assert s.locked_by == {}
 
 
-def test_a_site_on_the_equator_at_greenwich_is_set(tmp_path: Path) -> None:
-    (tmp_path / "config.json").write_text(
-        json.dumps({"observer_latitude": 0, "observer_longitude": 0})
+def _site(**over: object) -> dict[str, object]:
+    return {"id": "home", "name": "Home", "latitude": 30.27, "longitude": -97.74} | over
+
+
+def _write_sites(tmp_path: Path, sites: list[object], **more: object) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"observer_sites": sites} | more))
+
+
+def test_observer_sites_are_read_in_order_with_their_default(tmp_path: Path) -> None:
+    _write_sites(
+        tmp_path,
+        [
+            _site(),
+            _site(
+                id="namibia",
+                name="Namibia",
+                latitude=-23,
+                longitude=16.36,
+                time_zone="Africa/Windhoek",
+            ),
+            _site(id="dark-site", name="Dark site", latitude=0, longitude=0, time_zone=None),
+        ],
+        observer_default_site="namibia",
     )
     s = load_settings(env_for(tmp_path))
-    assert (s.observer_latitude, s.observer_longitude) == (0.0, 0.0)
-    assert s.observer_latitude is not None and s.observer_longitude is not None
+    assert s.observer_sites == (
+        ObserverSite("home", "Home", 30.27, -97.74, None),
+        ObserverSite("namibia", "Namibia", -23.0, 16.36, "Africa/Windhoek"),
+        ObserverSite("dark-site", "Dark site", 0.0, 0.0, None),
+    )
+    assert isinstance(s.observer_sites[1].latitude, float)
+    assert s.observer_default_site == "namibia"
+
+
+def test_the_old_single_site_is_read_as_home(tmp_path: Path) -> None:
+    text = json.dumps({"observer_latitude": 0, "observer_longitude": -122.33})
+    (tmp_path / "config.json").write_text(text)
+    s = load_settings(env_for(tmp_path))
+    assert s.observer_sites == (ObserverSite("home", "Home", 0.0, -122.33, None),)
+    assert s.observer_default_site == "home"
+    assert (tmp_path / "config.json").read_text() == text  # read, never rewritten on the way
+
+
+def test_the_list_wins_over_the_old_keys(tmp_path: Path) -> None:
+    _write_sites(
+        tmp_path,
+        [_site(id="namibia", name="Namibia")],
+        observer_latitude=47.1,
+        observer_longitude=8.5,
+    )
+    s = load_settings(env_for(tmp_path))
+    assert [site.id for site in s.observer_sites] == ["namibia"]
+    # An empty list is a list too: the owner removed every site.
+    _write_sites(tmp_path, [], observer_latitude=47.1, observer_longitude=8.5)
+    assert load_settings(env_for(tmp_path)).observer_sites == ()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "SECRET",  # not an object
+        _site(id="b", name="SECRET", latitude=91),
+        _site(id="b", name="SECRET", longitude="8.5"),
+        _site(id="b", name="SECRET", latitude=True),
+        _site(id="b", name="SECRET", longitude=10**400),
+        _site(id="b", name="  "),
+        _site(id="b", name="S" * 41),
+        _site(id="b", name="SECRET\nplace"),
+        _site(id="b", name=7),
+        _site(id="SECRET!", name="Other"),
+        _site(id="b" * 33, name="Other"),
+        _site(id="a", name="SECRET"),  # the id of the entry before it
+        _site(id="b", name="first"),  # the name of the entry before it, but for case
+        {"id": "b", "name": "SECRET", "latitude": 47.1},  # half a position
+    ],
+)
+def test_a_bad_site_entry_is_dropped_and_the_rest_kept(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, bad: object
+) -> None:
+    _write_sites(
+        tmp_path,
+        [_site(id="a", name="First"), bad, _site(id="c", name="Third", latitude=47.1234)],
+        observer_default_site="c",
+    )
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert [site.id for site in s.observer_sites] == ["a", "c"]
+    assert s.observer_default_site == "c"
+    assert "observer_sites[1]" in caplog.text
+    for value in ("SECRET", "47.1", "30.27", "First", "Third"):
+        assert value not in caplog.text
+
+
+@pytest.mark.parametrize("zone", ["a b", 7, "Z" * 65, ""])
+def test_a_time_zone_that_is_not_one_is_read_as_none_and_the_site_kept(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, zone: object
+) -> None:
+    _write_sites(tmp_path, [_site(time_zone=zone)])
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert s.observer_sites == (ObserverSite("home", "Home", 30.27, -97.74, None),)
+    assert "observer_sites[0]" in caplog.text and "time_zone" in caplog.text
+
+
+def test_a_zone_this_machine_may_not_know_is_kept_as_written(tmp_path: Path) -> None:
+    _write_sites(
+        tmp_path,
+        [_site(time_zone="Asia/Calcutta"), _site(id="b", name="B", time_zone="Etc/GMT+12")],
+    )
+    s = load_settings(env_for(tmp_path))
+    assert [site.time_zone for site in s.observer_sites] == ["Asia/Calcutta", "Etc/GMT+12"]
+
+
+def test_more_than_twenty_sites_keeps_the_first_twenty(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _write_sites(tmp_path, [_site(id=f"s{n}", name=f"Site {n}") for n in range(23)])
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert [site.id for site in s.observer_sites] == [f"s{n}" for n in range(20)]
+    assert "observer_sites" in caplog.text
+
+
+@pytest.mark.parametrize("default", ["nope", 7, None])
+def test_a_default_that_names_no_site_falls_to_the_first(tmp_path: Path, default: object) -> None:
+    _write_sites(
+        tmp_path, [_site(id="a", name="A"), _site(id="b", name="B")], observer_default_site=default
+    )
+    assert load_settings(env_for(tmp_path)).observer_default_site == "a"
+    _write_sites(tmp_path, [], observer_default_site="a")
+    assert load_settings(env_for(tmp_path)).observer_default_site is None
+
+
+def test_a_list_that_is_not_a_list_is_no_sites(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"observer_sites": {"id": "SECRET"}}))
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert s.observer_sites == () and "observer_sites" in caplog.text
+    assert "SECRET" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -981,13 +1107,13 @@ def test_a_site_on_the_equator_at_greenwich_is_set(tmp_path: Path) -> None:
         {"observer_latitude": 10**400, "observer_longitude": 8.5},  # too big to be a float
     ],
 )
-def test_a_site_that_is_not_two_good_numbers_is_unset(
+def test_half_an_old_site_is_no_site(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, site: dict[str, object]
 ) -> None:
     (tmp_path / "config.json").write_text(json.dumps(site))
     with caplog.at_level(logging.WARNING):
         s = load_settings(env_for(tmp_path))
-    assert (s.observer_latitude, s.observer_longitude) == (None, None)
+    assert (s.observer_sites, s.observer_default_site) == ((), None)
     assert "observer_l" in caplog.text
     assert "SECRET" not in caplog.text
     assert "47.1" not in caplog.text
