@@ -16,7 +16,7 @@ geocentric Sun and Moon: astropy has no function for it), how far it is from a f
 seen from the site, and the stretches of a day it is up at the mid-latitude sites. "Up" is the
 Moon's centre at or above -0.8 degrees, the almanac's allowance for refraction and the Moon's
 half-width: its rise and set are printed on the page. sky.ts uses the Astronomical Almanac's
-low-precision series and must agree within half a degree, 0.02 of the lit fraction and five
+low-precision series and must agree within 0.4 degrees, 0.005 of the lit fraction and three
 minutes of a rise or set. No high-latitude site has rise and set rows: the Moon's path there
 is too shallow for a time tolerance to mean anything.
 """

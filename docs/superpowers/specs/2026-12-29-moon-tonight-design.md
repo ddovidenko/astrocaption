@@ -211,6 +211,10 @@ new package for it):
 - separation: within 0.5°;
 - rise and set: within 5 minutes.
 
+As built (PR 1, after its review): the tests hold the maths tighter than this, at 0.4°, 0.005
+and three minutes, since at the looser numbers a dropped term of the series still passed. The
+measured worst cases are about 0.3°, 0.0025 and 100 seconds.
+
 ### What changes in the code, in outline
 
 - `sky.ts`: the functions above; `nightCurve` fills `moon`.

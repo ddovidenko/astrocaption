@@ -114,7 +114,7 @@ part. `backend/scripts/make_sky_vectors.py` (`make sky-vectors`) writes
 `tests/fixtures/sky/vectors.json` with astropy, installed hash-checked from the tool's own
 pins (`backend/tools/sky-vectors.txt`, #452) into a venv of its own and
 never a project dependency; `frontend/src/sky.test.ts` replays it within half a degree and three
-minutes (the Moon: half a degree, 0.02 of the lit fraction, five minutes of a rise or set at
+minutes (the Moon: 0.4°, 0.005 of the lit fraction, three minutes of a rise or set at
 the mid-latitude sites). Unlike the two above, no test fails when this file is stale: it is not rebuilt from the
 repo's own code, and regenerating it is a deliberate act.
 

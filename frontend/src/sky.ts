@@ -7,8 +7,8 @@
  *  within half a degree, a crossing time within three minutes. Angles are degrees throughout.
  *
  *  The Moon (#458) is here as well, from the Astronomical Almanac's low-precision series and
- *  moved to where the site sees it: its position within half a degree of astropy's, its lit
- *  fraction within 0.02, a rise or set within five minutes at mid-latitudes. Its horizon is the
+ *  moved to where the site sees it: its position within 0.4° of astropy's, its lit
+ *  fraction within 0.005, a rise or set within three minutes at mid-latitudes. Its horizon is the
  *  one place air is allowed for (`MOON_HORIZON`). */
 
 /** An observing site; north and east are positive. */

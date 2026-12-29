@@ -58,11 +58,13 @@ describe('the Moon against astropy (#458)', () => {
   it.each(vectors.moon)('from $site_name at $at', (v) => {
     const at = new Date(v.at)
     const got = moonHorizontal(v.site, at)
-    expect(Math.abs(got.altitude - v.altitude)).toBeLessThan(0.5)
+    // Tighter than the half degree the page needs: the series is good to 0.3°, and at 0.5° a
+    // dropped term of it would still pass.
+    expect(Math.abs(got.altitude - v.altitude)).toBeLessThan(0.4)
     // On the sky, as for the stars: the Moon passes near the zenith from Quito and Sydney.
-    expect(Math.abs(angle(got.azimuth - v.azimuth)) * Math.cos(rad(v.altitude))).toBeLessThan(0.5)
-    expect(Math.abs(moonLit(at) - v.lit)).toBeLessThan(0.02)
-    for (const s of v.separations) expect(Math.abs(moonSeparation(s.ra, s.dec, v.site, at) - s.separation)).toBeLessThan(0.5)
+    expect(Math.abs(angle(got.azimuth - v.azimuth)) * Math.cos(rad(v.altitude))).toBeLessThan(0.4)
+    expect(Math.abs(moonLit(at) - v.lit)).toBeLessThan(0.005)
+    for (const s of v.separations) expect(Math.abs(moonSeparation(s.ra, s.dec, v.site, at) - s.separation)).toBeLessThan(0.4)
   })
 
   it('the fixture covers a lunation, new to full', () => {
@@ -78,14 +80,20 @@ describe('the Moon against astropy (#458)', () => {
 })
 
 describe('when the Moon is up (#458)', () => {
-  const FIVE_MINUTES = 5 * 60_000
+  // Three minutes, as for the stars' crossings; and the horizon itself is pinned, since a
+  // rise or set moves only a minute or two for a few tenths of a degree of it.
+  const CLOSE = 3 * 60_000
+
+  it('the Moon\'s horizon is the almanac\'s', () => {
+    expect(MOON_HORIZON).toBe(-0.8)
+  })
 
   it.each(vectors.moon_crossings)('from $site_name over the day from $from', (v) => {
     const got = moonUp(v.site, new Date(v.from), new Date(v.to))
     expect(got).toHaveLength(v.up.length)
     got.forEach((stretch, i) => {
-      expect(Math.abs(stretch.start.getTime() - Date.parse(v.up[i]!.start))).toBeLessThan(FIVE_MINUTES)
-      expect(Math.abs(stretch.end.getTime() - Date.parse(v.up[i]!.end))).toBeLessThan(FIVE_MINUTES)
+      expect(Math.abs(stretch.start.getTime() - Date.parse(v.up[i]!.start))).toBeLessThan(CLOSE)
+      expect(Math.abs(stretch.end.getTime() - Date.parse(v.up[i]!.end))).toBeLessThan(CLOSE)
     })
   })
 
@@ -118,21 +126,35 @@ describe('when the Moon is up (#458)', () => {
     expect(moonUp(downDay.site, inDown.from, inDown.to)).toEqual([])
   })
 
-  it.each(['2026-12-27T21:00:00Z', '2026-06-21T22:30:00Z', '2027-03-15T03:00:00Z', '2026-09-22T12:00:00Z'])(
-    'where the Moon skims the horizon (Tromsø, %s) the stretches are in the span, in order and apart',
-    (iso) => {
-      const from = new Date(iso)
-      const to = new Date(from.getTime() + 24 * 3_600_000)
-      const got = moonUp({ latitude: 69.65, longitude: 18.96 }, from, to)
-      let before = from.getTime()
-      for (const stretch of got) {
-        expect(stretch.start.getTime()).toBeGreaterThanOrEqual(before)
-        expect(stretch.end.getTime()).toBeGreaterThan(stretch.start.getTime())
-        before = stretch.end.getTime()
-      }
-      expect(before).toBeLessThanOrEqual(to.getTime())
-    },
-  )
+  // No times from astropy here: where the Moon skims the horizon a third of a degree is many
+  // minutes. What is asserted is that the stretches are the Moon's own: up in the middle of
+  // each, down in the middle of each gap, and every edge inside the span on the horizon.
+  it.each([
+    ['2026-12-27T21:00:00Z', 2],
+    ['2026-06-21T22:30:00Z', 1],
+    ['2027-03-15T03:00:00Z', 1], // up all day
+    ['2026-09-22T12:00:00Z', 1], // a graze: under four hours, never much above a degree
+  ])('where the Moon skims the horizon (Tromsø, %s) the stretches are the Moon\'s own', (iso, count) => {
+    const tromso = { latitude: 69.65, longitude: 18.96 }
+    const from = new Date(iso)
+    const to = new Date(from.getTime() + 24 * 3_600_000)
+    const got = moonUp(tromso, from, to)
+    expect(got).toHaveLength(count)
+    const altitudeAt = (ms: number) => moonHorizontal(tromso, new Date(ms)).altitude
+    let before = from.getTime()
+    for (const stretch of got) {
+      const [start, end] = [stretch.start.getTime(), stretch.end.getTime()]
+      expect(start).toBeGreaterThanOrEqual(before)
+      expect(end).toBeGreaterThan(start)
+      expect(altitudeAt((start + end) / 2)).toBeGreaterThanOrEqual(MOON_HORIZON)
+      if (start > before) expect(altitudeAt((before + start) / 2)).toBeLessThan(MOON_HORIZON)
+      if (start > from.getTime()) expect(Math.abs(altitudeAt(start) - MOON_HORIZON)).toBeLessThan(0.01)
+      if (end < to.getTime()) expect(Math.abs(altitudeAt(end) - MOON_HORIZON)).toBeLessThan(0.01)
+      before = end
+    }
+    expect(before).toBeLessThanOrEqual(to.getTime())
+    if (before < to.getTime()) expect(altitudeAt((before + to.getTime()) / 2)).toBeLessThan(MOON_HORIZON)
+  })
 
   it('each stretch is where the Moon is at or above its horizon, and its edges are on it', () => {
     const zurich = { latitude: 47.37, longitude: 8.54 }
