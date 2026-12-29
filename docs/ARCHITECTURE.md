@@ -107,12 +107,15 @@ writes `tests/fixtures/names/vectors.json` from `models.py`, replayed by
 A third contract has an outside reference rather than a port (#444): `frontend/src/sky.ts`
 works out, in the browser, where the catalogues' objects are in the owner's sky (positions
 precessed from J2000, a low-precision Sun, the dark stretch, the longest window above a minimum
-altitude, the good months, a night's curve and the verdict with its reason). There is no server
+altitude, the good months, a night's curve and the verdict with its reason; and, for #458, a
+low-precision Moon as seen from the site: where it is, how much of it is lit, how far it is
+from an object and when it is up). There is no server
 part. `backend/scripts/make_sky_vectors.py` (`make sky-vectors`) writes
 `tests/fixtures/sky/vectors.json` with astropy, installed hash-checked from the tool's own
 pins (`backend/tools/sky-vectors.txt`, #452) into a venv of its own and
 never a project dependency; `frontend/src/sky.test.ts` replays it within half a degree and three
-minutes. Unlike the two above, no test fails when this file is stale: it is not rebuilt from the
+minutes (the Moon: 0.4°, 0.005 of the lit fraction, three minutes of a rise or set at
+the mid-latitude sites). Unlike the two above, no test fails when this file is stale: it is not rebuilt from the
 repo's own code, and regenerating it is a deliberate act.
 
 ## Catalogues and the sky

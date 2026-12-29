@@ -9,12 +9,22 @@ the pinned ``astropy-iers-data``, so the same pins give the same file; a re-pin
 The model is the real sky without air: ICRS positions through astropy's full chain (precession,
 nutation, aberration) to AltAz at pressure 0. sky.ts is simpler (precession only) and must
 agree within half a degree and three minutes; tests in frontend/src/sky.test.ts replay this file.
+
+The Moon (#458) is here too: where it is from each site across a lunation (topocentric, from
+astropy's built-in ephemeris), how much of it is lit (worked out here from astropy's
+geocentric Sun and Moon: astropy has no function for it), how far it is from a few objects as
+seen from the site, and the stretches of a day it is up at the mid-latitude sites. "Up" is the
+Moon's centre at or above -0.8 degrees, the almanac's allowance for refraction and the Moon's
+half-width: its rise and set are printed on the page. sky.ts uses the Astronomical Almanac's
+low-precision series and must agree within 0.4 degrees, 0.005 of the lit fraction and three
+minutes of a rise or set. No high-latitude site has rise and set rows: the Moon's path there
+is too shallow for a time tolerance to mean anything.
 """
 
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 # Not installed in the project's venv (mypy runs there): `make sky-vectors` has a venv of its own.
@@ -25,6 +35,7 @@ from astropy.coordinates import (  # type: ignore[import-not-found]
     AltAz,
     EarthLocation,
     SkyCoord,
+    get_body,
     get_sun,
 )
 from astropy.time import Time, TimeDelta  # type: ignore[import-not-found]
@@ -56,6 +67,17 @@ INSTANTS = [
     "2027-03-15T03:00:00Z",
     "2026-09-22T12:00:00Z",
 ]
+# The four above and eight more, 3 days 17 hours apart: a whole lunation, at varied hours.
+MOON_INSTANTS = INSTANTS + [
+    (datetime(2026, 12, 20, 2, tzinfo=UTC) + i * timedelta(days=3, hours=17)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    for i in range(8)
+]
+MOON_OBJECTS = ("M 42", "M 31", "C 80")
+MOON_HORIZON = -0.8
+# Where the Moon's rise and set are pinned: not Tromso, where it skims the horizon.
+MOON_CROSSING_SITES = ("Zurich", "Seattle", "Sydney", "Quito")
 DARK = -18.0
 MIN_ALTITUDE = 30.0
 STEP_S = 10
@@ -150,6 +172,73 @@ def crossing(site: str, name: str, start: Time, end: Time) -> dict[str, object]:
     return row
 
 
+def moon_lit(now: Time) -> float:
+    """The lit fraction of the Moon's disc, geocentric: from the Sun-Moon elongation and the
+    two distances (Meeus, ch. 48)."""
+    sun = get_sun(now)
+    moon = get_body("moon", now)
+    psi = sun.separation(moon).rad
+    r_sun = sun.distance.to_value(u.km)
+    r_moon = moon.distance.to_value(u.km)
+    phase = np.arctan2(r_sun * np.sin(psi), r_moon - r_sun * np.cos(psi))
+    return float((1 + np.cos(phase)) / 2)
+
+
+def moon_row(site: str, at: str) -> dict[str, object]:
+    now = Time(at)
+    here = frame(site, now)
+    moon = get_body("moon", now, location(site)).transform_to(here)
+    separations = []
+    for name in MOON_OBJECTS:
+        ra, dec = OBJECTS[name]
+        where = SkyCoord(ra * u.deg, dec * u.deg, frame="icrs").transform_to(here)
+        # Both as directions from the site: the angle an observer there would measure.
+        apart = SkyCoord(alt=where.alt, az=where.az, frame=here).separation(
+            SkyCoord(alt=moon.alt, az=moon.az, frame=here)
+        )
+        separations.append(
+            {"name": name, "ra": ra, "dec": dec, "separation": round(float(apart.deg), 4)}
+        )
+    return {
+        "site": site_json(site),
+        "site_name": site,
+        "at": at,
+        "altitude": round(float(moon.alt.deg), 4),
+        "azimuth": round(float(moon.az.deg), 4),
+        "lit": round(moon_lit(now), 4),
+        "separations": separations,
+    }
+
+
+def moon_crossing(site: str, at: str) -> dict[str, object]:
+    """Every stretch of the 24 hours from ``at`` with the Moon at or above its horizon; a
+    stretch cut by the span starts or ends at the span's edge."""
+    start = Time(at)
+    times = grid(start, DAY_S)
+    up = (
+        get_body("moon", times, location(site)).transform_to(frame(site, times)).alt.deg
+        >= MOON_HORIZON
+    )
+    stretches = []
+    i = 0
+    while i < len(up):
+        if up[i]:
+            j = i
+            while j + 1 < len(up) and up[j + 1]:
+                j += 1
+            stretches.append({"start": iso(times[i]), "end": iso(times[j])})
+            i = j + 1
+        else:
+            i += 1
+    return {
+        "site": site_json(site),
+        "site_name": site,
+        "from": at,
+        "to": iso(times[-1]),
+        "up": stretches,
+    }
+
+
 def main() -> None:
     positions = []
     sun = []
@@ -193,6 +282,8 @@ def main() -> None:
             )
             if found is not None and at in INSTANTS[:2]:
                 crossings.extend(crossing(site, name, *found) for name in OBJECTS)
+    moon = [moon_row(site, at) for site in SITES for at in MOON_INSTANTS]
+    moon_crossings = [moon_crossing(site, at) for site in MOON_CROSSING_SITES for at in INSTANTS]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(
         json.dumps(
@@ -203,6 +294,8 @@ def main() -> None:
                 "sun": sun,
                 "nights": nights,
                 "crossings": crossings,
+                "moon": moon,
+                "moon_crossings": moon_crossings,
             },
             indent=1,
         )
@@ -210,7 +303,7 @@ def main() -> None:
     )
     print(
         f"wrote {OUT}: {len(positions)} positions, {len(sun)} sun, {len(nights)} nights, "
-        f"{len(crossings)} crossings"
+        f"{len(crossings)} crossings, {len(moon)} moon, {len(moon_crossings)} moon crossings"
     )
 
 
