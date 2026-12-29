@@ -156,6 +156,64 @@ export function moonLit(at: Date): number {
   return (1 - cos(moon.latitude) * cos(moon.longitude - sunLongitude(d))) / 2
 }
 
+/** The new and full Moons either side of an instant, and whether the Moon is waxing at it. */
+export interface MoonPhases {
+  waxing: boolean
+  lastNew: Date
+  nextNew: Date
+  lastFull: Date
+  nextFull: Date
+}
+
+/** How far east of the Sun the Moon is along the ecliptic, 0…360: 0 at new, 180 at full. */
+function elongation(ms: number): number {
+  const d = daysSinceJ2000(ms)
+  return turn(moonEcliptic(d).longitude - sunLongitude(d))
+}
+
+/** The instant nearest `from`, going `direction`, at which the Moon's elongation passes
+ *  `target` (0 for new, 180 for full), to the minute; not a number where `from` is not. The
+ *  elongation grows by about 12° a day, so six-hour steps cannot step over a passing. */
+function phaseAt(from: number, direction: 1 | -1, target: number): Date {
+  if (!Number.isFinite(from)) return new Date(Number.NaN)
+  // Past the target by this much, folded to −180…180: it goes from negative to positive as
+  // the Moon passes it.
+  const past = (ms: number) => ((((elongation(ms) - target + 180) % 360) + 360) % 360) - 180
+  const step = 6 * 60 * MINUTE
+  let at = from
+  // A lunation and a little: there is always one passing in it.
+  for (let i = 0; i < 124; i += 1) {
+    const next = at + direction * step
+    const [early, late] = direction === 1 ? [at, next] : [next, at]
+    const [before, after] = [past(early), past(late)]
+    if (before < 0 && after >= 0 && after - before < 90) {
+      let [low, high] = [early, late]
+      while (high - low > MINUTE) {
+        const middle = (low + high) / 2
+        if (past(middle) < 0) low = middle
+        else high = middle
+      }
+      return new Date(high)
+    }
+    at = next
+  }
+  return new Date(Number.NaN)
+}
+
+/** The new and full Moons before and after `at` (#458), each within a couple of hours of the
+ *  true one (the low-precision series is good to a third of a degree, which the Moon covers
+ *  in half an hour), and whether the Moon is waxing: east of the Sun by less than half a turn. */
+export function moonPhases(at: Date): MoonPhases {
+  const ms = at.getTime()
+  return {
+    waxing: elongation(ms) < 180,
+    lastNew: phaseAt(ms, -1, 0),
+    nextNew: phaseAt(ms, 1, 0),
+    lastFull: phaseAt(ms, -1, 180),
+    nextFull: phaseAt(ms, 1, 180),
+  }
+}
+
 /** The angle between two positions on the sky, 0…180. By the cross and dot products of their
  *  directions: steady at 0 and at 180, where an arc cosine is not. */
 export function separation(a: Equatorial, b: Equatorial): number {
