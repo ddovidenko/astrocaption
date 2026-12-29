@@ -851,6 +851,8 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .sky-dialog .sky-now { margin-top: 0; }
   .sky-dialog .actions { grid-column: 2; display: grid; justify-content: stretch; margin-top: 0.75rem; }
   .sky-dialog .actions button { min-height: 44px; }
+  /* No room in the narrow column for the line about whose clock (#451): the page says it. */
+  .sky-dialog .sky-clock-note { display: none; }
 }
 /* On the narrower of those windows the chart is drawn well under its own size: its words are
    set larger and its hours are the set spaced for them, as on a phone held upright. */
