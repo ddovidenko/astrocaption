@@ -51,6 +51,20 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   // The owner's settings: not read yet, read, or the last read failed. One value, so that a
   // failed re-read cannot leave an old site applied beside the line that says it is not.
   const [config, setConfig] = useState<ConfigOut | 'failed' | null>(null)
+  // The settings alone can be asked for again (#453): the catalogue itself was read.
+  const [configAttempt, setConfigAttempt] = useState(0)
+  // While that asking is under way. The line that offers it stays, with its button: taken
+  // away, the button would take the keyboard's focus with it, and a read that never answers
+  // would leave nothing on the page to say that Tonight is not applied.
+  const [retrying, setRetrying] = useState(false)
+  // What was read, or could not be, belongs to the session it was read in (#453): signed out
+  // and in again on this page, the last session's failure is not said of this one's read.
+  const [session, setSession] = useState(owner)
+  if (session !== owner) {
+    setSession(owner)
+    setConfig(null)
+    setRetrying(false)
+  }
   const [now, setNow] = useState(() => new Date())
   // The entry whose altitude chart is open, with the catalogue it was opened in: another
   // catalogue's page has no such dialog.
@@ -62,29 +76,35 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
     api
       .config()
       .then((fresh) => {
-        if (!cancelled) setConfig(fresh)
+        if (cancelled) return
+        setRetrying(false)
+        setConfig(fresh)
+        // With the settings, in one step (#453): they may arrive long after the page was
+        // opened (a load that failed, and Try again hours later), and the first frame drawn
+        // from them must not be of the hour it was opened at.
+        setNow(new Date())
       })
       // Without the site the page is the one it always was, and says nothing: the sky is an
       // extra. The one thing it must not do in silence is ignore a Tonight filter the URL asks
       // for; that case has a line of its own below. A lost session is the shell's to handle.
       .catch((err: unknown) => {
-        if (!cancelled && pageError(err) !== null) setConfig('failed')
+        if (cancelled) return
+        setRetrying(false)
+        if (pageError(err) !== null) setConfig('failed')
       })
     return () => {
       cancelled = true
     }
-  }, [owner, attempt])
+  }, [owner, attempt, configAttempt])
 
   const settings = useMemo(() => (owner && config !== 'failed' ? skySettings(config) : null), [owner, config])
   // The clock is read only while there is something to work out from it, and only in view.
-  // At once, too: the settings may arrive long after the page was opened (a load that failed,
-  // and Try again hours later), and the reading taken then is not the time any more.
+  // Not here at the start: it was read as the settings were adopted, above.
   useEffect(() => {
     if (settings === null) return
     const read = () => {
       if (document.visibilityState === 'visible') setNow(new Date())
     }
-    read()
     const tick = window.setInterval(read, SKY_TICK_MS)
     document.addEventListener('visibilitychange', read)
     return () => {
@@ -263,7 +283,24 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
             )}
           </div>
           {owner && config === 'failed' && askedTonight && (
-            <p className="meta">Tonight is not applied: your settings could not be read. Reload the page to try again.</p>
+            // Spoken whole when its button changes, so a retry that fails again is heard as the
+            // line it is, not as the two words of its button. The button
+            // is `aria-disabled`, never `disabled`, while the settings are read: it keeps the
+            // focus it was pressed with (#389).
+            <p className="meta" aria-live="polite" aria-atomic="true">
+              Tonight is not applied: your settings could not be read.{' '}
+              <button
+                className="secondary"
+                aria-disabled={retrying}
+                onClick={() => {
+                  if (retrying) return
+                  setRetrying(true)
+                  setConfigAttempt((n) => n + 1)
+                }}
+              >
+                {retrying ? 'Trying again…' : 'Try again'}
+              </button>
+            </p>
           )}
           {shown.length === 0 ? (
             <p className="gallery-empty">{nothing}</p>
