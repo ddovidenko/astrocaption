@@ -120,6 +120,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const watermarkCornerId = useId()
   const watermarkFontId = useId()
   const siteDescriptionId = useId()
+  const titleTagsNoteId = useId()
   const siteDescriptionBox = useRef<HTMLTextAreaElement>(null)
   // Counted as the server counts (#475), so the box has no `maxLength`: that counts an emoji
   // twice and cuts a pasted paragraph before its line breaks are folded away. One too long
@@ -732,13 +733,14 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
               type="checkbox"
               checked={publicTitleTags}
               aria-disabled={!(publicShowEquipment || publicShowSites || publicTitleTags)}
+              aria-describedby={titleTagsNoteId}
               onChange={(e) => {
                 if (!e.target.checked || publicShowEquipment || publicShowSites) edit(setPublicTitleTags, e.target.checked)
               }}
             />{' '}
             Add them to titles and addresses
           </span>
-          <span className="field-note">
+          <span className="field-note" id={titleTagsNoteId}>
             {publicShowEquipment || publicShowSites
               ? 'For example: Gamma Cygni Nebula (Seestar S30 @ Clifton Park, NY).'
               : 'Switch on the telescope or the site name first.'}

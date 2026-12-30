@@ -196,6 +196,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .equipment-head { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; min-width: 0; }
 .equipment-about { grid-column: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .equipment-line button { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; }
+.equipment-line:not(:has(.equipment-about)) button { grid-row: 1; } /* no description: one row, as a site's line */
 .site-fields .site-remove { margin-left: auto; color: var(--danger); border-color: var(--danger); }
 .site-elsewhere { margin: 0.6rem 0 0; }
 .site-elsewhere:empty { margin: 0; }

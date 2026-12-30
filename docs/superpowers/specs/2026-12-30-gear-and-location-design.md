@@ -121,12 +121,13 @@ for all sites, so a dark-sky park can be exact while home stays a name.
   to keep, not two).
 - Config page: an **Equipment** panel modelled on `ObservingSitesPanel` (add, rename, edit
   description, reorder if sites can, remove, mark default); a "Visitors may see the
-  coordinates" tick on each site row; and a **What visitors see** group with the three
+  coordinates" tick on each site row; and a **Photo details** panel with the three
   switches, worded:
   - Show the telescope on published photos
   - Show the observing site's name on published photos
   - Add them to titles and addresses
-  The third is disabled, with a line saying why, while both of the first two are off, and
+  The third cannot be switched on (`aria-disabled`, with a line saying why) while both of
+  the first two are off; it can always be switched off, and
   switching off the last of the two switches it off with them (the owner, at the PR 1 smoke
   test). Under
   the site switch, one sentence: names only; coordinates are shown only for the sites ticked
@@ -204,8 +205,10 @@ public. For a photo and the settings it answers:
   is in Config; else nothing.
 - `site`: `{name, latitude, longitude}` when `public_show_sites` is on and the id is in
   Config; latitude and longitude present only when that site is ticked.
-- `suffix`: with `public_title_tags` on, `Telescope @ Site`, or the one of them there is;
-  empty when there is neither.
+- `suffix`: with `public_title_tags` on, built from `equipment` and `site` as answered
+  above, so only from a part whose own show switch is on: `Telescope @ Site`, or the one of
+  them there is; empty when there is neither. `public_title_tags` on with both show switches
+  off (the server stores that state) adds nothing. PR 3 pins this with a test.
 - `public_title`: the owner's title, then ` (suffix)` when there is one.
 
 Where each goes:

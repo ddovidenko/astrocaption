@@ -873,6 +873,8 @@ describe('ConfigPage', () => {
       expect(inTitles().getAttribute('aria-disabled')).toBe('true')
       expect(inTitles().disabled).toBe(false)
       expect(screen.getByText('Switch on the telescope or the site name first.')).toBeTruthy()
+      // Why it cannot be turned is the tick's own description, for a screen reader.
+      expect(document.getElementById(inTitles().getAttribute('aria-describedby')!)!.textContent).toBe('Switch on the telescope or the site name first.')
       fireEvent.click(inTitles())
       expect(inTitles().checked).toBe(false)
       expect(bar()).toBeNull()

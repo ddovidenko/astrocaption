@@ -1229,8 +1229,6 @@ no site lose no site and are not counted. A rule value that is not a whole numbe
 in range is ignored with a warning, never clamped. All of it is the owner's
 alone: `GET /api/config` returns them and no other response, page or log line carries the
 position. The owner's Catalogues page reads them (§ 5.6).
-Unlike the sites, telescopes a hand-edited file holds unread are not counted: the next save
-of the telescopes replaces the list and removes them from the file without a notice.
 A site also carries `public_coordinates` (true or false, default false; #510): whether a
 visitor may be shown its coordinates on photos taken there. A value that is not a JSON
 boolean is read as false with a warning, and the site kept.
@@ -1243,10 +1241,14 @@ and the owner's words about it (accessories, camera, settings) stored as one lin
 telescope. In a hand-edited file an entry that is not a telescope is dropped and the rest
 kept, telescopes past the twentieth are dropped, and a default that names none falls to the
 first; each with a warning that names the entry by its position and never a value.
+Unlike the sites, telescopes a hand-edited file holds unread are not counted: the next save
+of the telescopes replaces the list and removes them from the file without a notice.
 `public_show_equipment`, `public_show_sites` and `public_title_tags` (each default false, a
 JSON boolean or ignored with a warning; no environment override) are what visitors are shown
 of a photo's telescope and site: the telescope, the site's name, and both added to titles
-and addresses. In this version they are stored and returned and nothing reads them: photos
+and addresses. Only a part whose own switch is on is ever added to a title or an address:
+`public_title_tags` with both of the others off adds nothing, and the server stores that
+state as it is given. In this version they are stored and returned and nothing reads them: photos
 get a telescope and a site, and visitors see them, in the parts of #510 that follow. Until
 then no response, page or log line but `GET /api/config` carries any of it.
 `show_version` (default true; the same rules as the last two) decides whether visitors are told
@@ -1589,7 +1591,8 @@ Owner (cookie session):
   to titles and addresses**. The third cannot be switched on while both of the others are
   off (it is `aria-disabled`, dimmed, and says `Switch on the telescope or the site name
   first.`), and switching off the last of the two switches it off with them; it does not come
-  back by itself when one is switched on again. A last line
+  back by itself when one is switched on again. One saved on with both of the others off (a
+  hand-edited file) shows ticked and can be switched off. A last line
   says that these change nothing until photos have a telescope and a site.
   The **AI overview** panel (#385), between Photo details and Solver, holds the six settings of § 7:
   the on/off switch (with what is sent to Anthropic, and "It stays off until a key is saved."
