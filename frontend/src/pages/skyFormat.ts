@@ -115,8 +115,15 @@ export function timeOn(at: Date, clock: SiteClock): string {
 const moonLitPart = (moon: MoonNight, word?: string) => `Moon ${Math.round(moon.lit * 100)}% lit${word ? `, ${word}` : ''}`
 
 /** The Moon up or down for all that is left of the night: "all night" where that is the whole
- *  night, "until dawn" once the night is under way, when it may have risen or set already. */
-const throughout = (kind: 'up' | 'down', moon: MoonNight) => `${kind} ${moon.underWay ? 'until dawn' : 'all night'}`
+ *  night, "until dawn" once the night is under way, when it may have risen or set already.
+ *  Where it is dark for days no dawn is coming (#501): "for the next 24 hours", the stretch
+ *  the page looked at. */
+function throughout(kind: 'up' | 'down', moon: MoonNight): string {
+  if (!moon.underWay) return `${kind} all night`
+  if (moon.dawns || moon.rest === null) return `${kind} until dawn`
+  const hours = Math.round((moon.rest.end.getTime() - moon.rest.start.getTime()) / 3_600_000)
+  return `${kind} for the next ${hours === 1 ? 'hour' : `${hours} hours`}`
+}
 
 /** The Catalogues page's line about tonight's Moon: "Moon 78% lit · sets 1:40 AM", or
  *  "rises …", "up all night", "down all night" ("until dawn" once the night has begun): the

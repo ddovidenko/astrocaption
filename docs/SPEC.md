@@ -720,7 +720,9 @@ photographed and which are still missing.
   does not, they are two clocks). Where the
   site's is not the browser's: a line under the heading, the picker's when there is one and
   its own for a single site, says `Times are the site's (CAT), 8 hours ahead of
-  yours.` (`behind`; `1 hour`; `11 hours 30 minutes`; `15 minutes`); a card's window carries
+  yours.` (`behind`; `1 hour`; `11 hours 30 minutes`; `15 minutes`; and with both sets of
+  letters, `(PDT, then PST)`, when the site's change within the day ahead, whether or not the
+  gap to the reader's clock changes with them, #501); a card's window carries
   the zone's letters as they are at the time printed, `21:10–02:35 CAT · peak 72°` (after
   each time on the night the clock changes between them, `9:00 PM PDT–3:00 AM PST · …`, and
   the line then ends `The gap between the two clocks changes within a day.`; the clocks are compared
@@ -759,7 +761,9 @@ photographed and which are still missing.
     what is left of tonight's dark stretch (by day the Moon is a few per cent off what it
     will be), and the first thing the Moon does in what is left: `sets …`, `rises …`, `up
     all night` or `down all night`; once the night is under way those two read `up until
-    dawn` and `down until dawn`, since the Moon may have risen or set already. Where the
+    dawn` and `down until dawn`, since the Moon may have risen or set already (`up for the
+    next 24 hours` where it is dark for days and no dawn is coming, #501). The line is
+    announced to a screen reader when it changes, as on a change of site. Where the
     sky does not get dark, or with under a minute of the night left, that part is left out
     and the line is the percentage, the phase and the days. It is
     there on a dark-Moon night too. A time is on the site's clock, with its letters where
@@ -1431,7 +1435,7 @@ Owner (cookie session):
   solve_timeout_seconds, upload_chunk_mb}; the last two are read-only
   (env-only knobs). The two `catalogues_` fields, `show_version`, `public_plain_zoom` and `watermark_enabled` take a JSON true or false only.
   A save that would leave the watermark on with no text is refused (422 `Enter the watermark text
-  before switching the watermark on.`). `observer_sites_unread` in the answer is how many sites the file holds that were not read (#488), a count and never a value, 0 again after a save of the sites. A `PUT` of `observer_sites` sends back the count its page had shown (left out, 0), and is refused while that is not the count that now stands (409 `config.json holds sites that were not read, and saving the sites would remove them from the file. Reload this page to see how many, then save again.`), so a page opened before the file was edited by hand removes nothing its owner was not told of; it is not stored, and a save of anything else does not need it. `observer_sites` is the whole list (#451): on `PUT` it replaces what is
+  before switching the watermark on.`). `observer_sites_unread` in the answer is how many sites the file holds that were not read (#488), a count and never a value, 0 again after a save of the sites. A `PUT` of `observer_sites` sends back the count its page had shown (left out, 0), and is refused while that is not the count that now stands (409 `The sites in config.json have changed since this page was opened. Reload this page before saving the sites.`), so a page opened before the file was edited by hand removes nothing its owner was not told of; it is not stored, and a save of anything else does not need it. `observer_sites` is the whole list (#451): on `PUT` it replaces what is
   stored, an empty one removes every site and the default with them, and any save of it
   removes the two coordinate keys of before the list. The sites as they will stand after the
   save must have a default among them (422 `Choose a default site from the list.`), sent with

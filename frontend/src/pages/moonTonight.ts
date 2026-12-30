@@ -1,4 +1,4 @@
-import { moonLit, moonSeparation, moonUp, type Night, type Site, type SkyWindow, type Stretch } from '../sky'
+import { DARK_SUN_ALTITUDE, moonLit, moonSeparation, moonUp, sunAltitude, type Night, type Site, type SkyWindow, type Stretch } from '../sky'
 
 /** The Moon on the Catalogues page (#458, SPEC § 5.6): what it does tonight at the owner's
  *  site, and what that means for one target. The page says so and decides nothing: Tonight's
@@ -22,6 +22,9 @@ export interface MoonNight {
   at: Date
   rest: Stretch | null
   underWay: boolean
+  /** The dark stretch ends in a dawn. Not so where it is dark for days (#501): its end is
+   *  then only where the search for one stopped, a day on, and nothing is "until dawn". */
+  dawns: boolean
   up: Stretch[]
 }
 
@@ -29,14 +32,19 @@ export interface MoonNight {
  *  seconds. The night's end is found to the second, so a reading in its last second can find
  *  none of it left at all, and a Moon that is up would be called down. */
 const LEAST_REST_MS = 60_000
+/** How long after a night's end the Sun is looked at, to tell a dawn from a search that stopped. */
+const AFTER_DAWN_MS = 5 * 60_000
 
 /** Worked out once per site and reading of the clock: `moonUp` samples the whole night. */
 export function moonNight(site: Site, night: Night | null, now: Date): MoonNight {
   const from = night === null ? Number.NaN : Math.max(night.start.getTime(), now.getTime())
-  if (night === null || !(night.end.getTime() - from >= LEAST_REST_MS)) return { lit: moonLit(now), at: now, rest: null, underWay: false, up: [] }
+  if (night === null || !(night.end.getTime() - from >= LEAST_REST_MS)) return { lit: moonLit(now), at: now, rest: null, underWay: false, dawns: false, up: [] }
   const rest = { start: new Date(from), end: night.end }
   const at = middle(from, night.end.getTime())
-  return { lit: moonLit(at), at, rest, underWay: now.getTime() > night.start.getTime(), up: moonUp(site, rest.start, rest.end) }
+  // The night's end is found to the second: a little after it the Sun is past the line, or
+  // the end was no dawn.
+  const dawns = sunAltitude(site, new Date(night.end.getTime() + AFTER_DAWN_MS)) >= DARK_SUN_ALTITUDE
+  return { lit: moonLit(at), at, rest, underWay: now.getTime() > night.start.getTime(), dawns, up: moonUp(site, rest.start, rest.end) }
 }
 
 const middle = (from: number, to: number) => new Date((from + to) / 2)

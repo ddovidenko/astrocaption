@@ -111,8 +111,16 @@ export function siteClock(timeZone: string | null, at: Date): SiteClock {
   for (let hour = 1; hour <= 24 && !changes; hour += 1) changes = ahead(new Date(at.getTime() + hour * HOUR)) !== now
   if (now === 0 && !changes) return { zone, label: null, note: null }
   const label = lettersAt(zone, at)
+  // The site's own letters change within the day ahead (#501): the sentence names both, as
+  // each printed time takes its own. `label` stays the letters of this moment.
+  let later: string | null = null
+  for (let hour = 1; hour <= 24 && later === null; hour += 1) {
+    const then = lettersAt(zone, new Date(at.getTime() + hour * HOUR))
+    if (then !== label) later = then
+  }
+  const letters = later === null ? label : `${label}, then ${later}`
   const apart = now === 0 ? '' : `, ${span(Math.abs(now))} ${now > 0 ? 'ahead of' : 'behind'} yours`
-  return { zone, label, note: `Times are the site's (${label})${apart}.${changes ? ' The gap between the two clocks changes within a day.' : ''}` }
+  return { zone, label, note: `Times are the site's (${letters})${apart}.${changes ? ' The gap between the two clocks changes within a day.' : ''}` }
 }
 
 /** What to write after a time printed on this clock: the zone's letters as they are at that

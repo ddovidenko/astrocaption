@@ -195,7 +195,7 @@ describe('the Moon\'s lines (#458)', () => {
   const rest = { start: at('2026-12-27T21:00:00Z'), end: at('2026-12-28T05:00:00Z') }
   const mine: SiteClock = { zone: undefined, label: null, note: null }
   const windhoek: SiteClock = { zone: 'Africa/Windhoek', label: 'CAT', note: "Times are the site's (CAT), 8 hours ahead of yours." }
-  const night = (up: { start: Date; end: Date }[], lit = 0.8006, underWay = false): MoonNight => ({ lit, at: rest.start, rest, underWay, up })
+  const night = (up: { start: Date; end: Date }[], lit = 0.8006, underWay = false): MoonNight => ({ lit, at: rest.start, rest, underWay, dawns: true, up })
   const SETS = at('2026-12-28T01:40:00Z')
   const RISES = at('2026-12-27T23:20:00Z')
   const sets = night([{ start: rest.start, end: SETS }])
@@ -230,6 +230,16 @@ describe('the Moon\'s lines (#458)', () => {
     expect(moonLine({ ...sets, underWay: true }, mine)).toBe(moonLine(sets, mine))
   })
 
+  it('where it is dark for days no dawn is coming: the stretch looked at, in hours (#501)', () => {
+    const day = { start: rest.start, end: new Date(rest.start.getTime() + 24 * 3_600_000) }
+    const polar: MoonNight = { lit: 0.8006, at: day.start, rest: day, underWay: true, dawns: false, up: [day] }
+    expect(moonLine(polar, mine)).toBe('Moon 80% lit · up for the next 24 hours')
+    expect(moonLine({ ...polar, up: [] }, mine)).toBe('Moon 80% lit · down for the next 24 hours')
+    expect(moonDetailLine(polar, 34, mine)).toBe('Moon 80% lit · 34° away · up for the next 24 hours')
+    // Before such a stretch begins it is still "all night".
+    expect(moonLine({ ...polar, underWay: false }, mine)).toBe('Moon 80% lit · up all night')
+  })
+
   it('on a site\'s clock the time has its letters, in both lines', () => {
     const there = `${clockTime(SETS, { timeZone: 'Africa/Windhoek' })} CAT`
     expect(moonLine(sets, windhoek)).toBe(`Moon 80% lit · sets ${there}`)
@@ -243,7 +253,7 @@ describe('the Moon\'s lines (#458)', () => {
   })
 
   it('with no dark stretch, the lines are what can still be said', () => {
-    const none: MoonNight = { lit: 0.8006, at: rest.start, rest: null, underWay: false, up: [] }
+    const none: MoonNight = { lit: 0.8006, at: rest.start, rest: null, underWay: false, dawns: true, up: [] }
     expect(moonLine(none, mine)).toBe('Moon 80% lit')
     expect(moonDetailLine(none, 34, mine)).toBe('Moon 80% lit · 34° away')
   })
@@ -262,7 +272,7 @@ describe('the Moon\'s phase in words (#458)', () => {
   }
   const mine: SiteClock = { zone: undefined, label: null, note: null }
   const rest = { start: NOW, end: at('2026-12-28T05:00:00Z') }
-  const night: MoonNight = { lit: 0.78, at: NOW, rest, underWay: true, up: [rest] }
+  const night: MoonNight = { lit: 0.78, at: NOW, rest, underWay: true, dawns: true, up: [rest] }
 
   it('says waxing or waning, or new or full within half a day of one', () => {
     expect(moonPhaseWord(waning, NOW)).toBe('waning')
@@ -275,7 +285,7 @@ describe('the Moon\'s phase in words (#458)', () => {
   it('the page line carries the word after the percentage', () => {
     expect(moonLine(night, mine, 'waning')).toBe('Moon 78% lit, waning · up until dawn')
     expect(moonLine(night, mine)).toBe('Moon 78% lit · up until dawn')
-    expect(moonLine({ ...night, rest: null, underWay: false, up: [] }, mine, 'waning')).toBe('Moon 78% lit, waning')
+    expect(moonLine({ ...night, rest: null, underWay: false, dawns: true, up: [] }, mine, 'waning')).toBe('Moon 78% lit, waning')
   })
 
   it('counts whole days to the next new and the next full, the nearer first', () => {

@@ -63,6 +63,7 @@ OBJECTS = {
     "M 81": (148.8882, 69.0653),
     "M 13": (250.4235, 36.4613),
     "C 80": (201.6912, -47.4769),
+    "M 44": (130.0925, 19.6721),
 }
 INSTANTS = [
     "2026-12-27T21:00:00Z",
@@ -77,7 +78,11 @@ MOON_INSTANTS = INSTANTS + [
     )
     for i in range(8)
 ]
-MOON_OBJECTS = ("M 42", "M 31", "C 80")
+# M 44 is the one near the ecliptic: the Moon passes within a degree of it.
+MOON_OBJECTS = ("M 42", "M 31", "C 80", "M 44")
+# Two rows the lunation above has none like (#501): the Moon within two degrees of the zenith,
+# where an azimuth means little, and the Moon half a degree from an object.
+MOON_EXTRA = [("Quito", "2027-02-22T06:30:00Z"), ("Zurich", "2027-01-22T20:00:00Z")]
 MOON_HORIZON = -0.8
 # Where the Moon's rise and set are pinned: not Tromso, where it skims the horizon.
 MOON_CROSSING_SITES = ("Zurich", "Seattle", "Sydney", "Quito")
@@ -334,6 +339,7 @@ def main() -> None:
             if found is not None and at in INSTANTS[:2]:
                 crossings.extend(crossing(site, name, *found) for name in OBJECTS)
     moon = [moon_row(site, at) for site in SITES for at in MOON_INSTANTS]
+    moon += [moon_row(site, at) for site, at in MOON_EXTRA]
     moon_crossings = [moon_crossing(site, at) for site in MOON_CROSSING_SITES for at in INSTANTS]
     moon_phases = [moon_phase_row(at) for at in MOON_INSTANTS]
     OUT.parent.mkdir(parents=True, exist_ok=True)

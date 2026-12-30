@@ -24,6 +24,7 @@ describe('moonNight (#458)', () => {
     const moon = moonNight(zurich, night, EVENING)
     expect(moon.rest).toEqual({ start: EVENING, end: night.end }) // the night has begun
     expect(moon.underWay).toBe(true)
+    expect(moon.dawns).toBe(true)
     expect(moon.up).toEqual([{ start: EVENING, end: night.end }]) // up all that is left
     // The percentage is the night's, not this moment's: read by day it would be hours out.
     expect(moon.at).toEqual(between(EVENING, night.end))
@@ -41,10 +42,19 @@ describe('moonNight (#458)', () => {
     expect(moon.lit).toBe(moonLit(moon.at))
   })
 
+  it('where it is dark for days the stretch ends a day on, and not in a dawn (#501)', () => {
+    const pole = { latitude: 88, longitude: 0 }
+    const night = tonight(pole, EVENING)!
+    expect(night.end.getTime() - EVENING.getTime()).toBe(24 * 3_600_000)
+    const moon = moonNight(pole, night, EVENING)
+    expect(moon.underWay).toBe(true)
+    expect(moon.dawns).toBe(false)
+  })
+
   it('with no dark stretch there is still a lit fraction, read now, and nothing else', () => {
     const midsummer = at('2026-06-21T22:30:00Z')
     const moon = moonNight({ latitude: 69.65, longitude: 18.96 }, null, midsummer)
-    expect(moon).toEqual({ lit: moonLit(midsummer), at: midsummer, rest: null, underWay: false, up: [] })
+    expect(moon).toEqual({ lit: moonLit(midsummer), at: midsummer, rest: null, underWay: false, dawns: false, up: [] })
   })
 
   it('a night with under a minute left is over: nothing is said of a Moon in its last seconds', () => {
@@ -58,7 +68,7 @@ describe('moonNight (#458)', () => {
 
 describe('moonEvent', () => {
   const rest = stretch('2026-12-27T21:00:00Z', '2026-12-28T05:00:00Z')
-  const night = (up: Stretch[]): MoonNight => ({ lit: 0.8, at: at('2026-12-28T01:00:00Z'), rest, underWay: true, up })
+  const night = (up: Stretch[]): MoonNight => ({ lit: 0.8, at: at('2026-12-28T01:00:00Z'), rest, underWay: true, dawns: true, up })
 
   it('up as the stretch begins and gone before it ends: it sets', () => {
     expect(moonEvent(night([stretch('2026-12-27T21:00:00Z', '2026-12-28T01:40:00Z')]))).toEqual({ kind: 'sets', at: at('2026-12-28T01:40:00Z') })
@@ -79,7 +89,7 @@ describe('moonEvent', () => {
   })
 
   it('with no dark stretch there is nothing to say', () => {
-    expect(moonEvent({ lit: 0.8, at: EVENING, rest: null, underWay: false, up: [] })).toBeNull()
+    expect(moonEvent({ lit: 0.8, at: EVENING, rest: null, underWay: false, dawns: true, up: [] })).toBeNull()
   })
 })
 
@@ -186,7 +196,7 @@ describe('entryMoon', () => {
   })
 
   it('with no dark stretch, or a position that is not a number, there is nothing', () => {
-    expect(entryMoon(83.8, -5.4, zurich, { lit: 0.8, at: EVENING, rest: null, underWay: false, up: [] }, null, EVENING)).toBeNull()
+    expect(entryMoon(83.8, -5.4, zurich, { lit: 0.8, at: EVENING, rest: null, underWay: false, dawns: true, up: [] }, null, EVENING)).toBeNull()
     expect(entryMoon(Number.NaN, -5.4, zurich, real, window, EVENING)).toBeNull()
   })
 })

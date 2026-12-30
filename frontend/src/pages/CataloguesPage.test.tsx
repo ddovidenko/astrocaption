@@ -398,6 +398,8 @@ describe('CataloguesPage', () => {
         at(NIGHT, withBeehive, siteConfig(ZURICH))
         show('/catalogues/messier')
         await waitFor(() => expect(card('M 44')).toBeTruthy())
+        // A region a screen reader is told of when it changes, as on a change of site (#501).
+        expect(document.querySelector('.moon-line')!.getAttribute('aria-live')).toBe('polite')
         // From Zurich the Moon, 78 % lit over what is left of the night, is up until after dawn.
         await waitFor(() => expect(moonLineText()).toBe('Moon 78% lit, waning · up until dawn · new in 11 days · full in 25 days'))
         expect(pillOf('M 44')).toMatch(/^Moon \d+° away$/)
