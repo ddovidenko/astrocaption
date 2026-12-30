@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConfigOut } from '../api'
 import { normalizeHex, type StyleForm } from '../style/styleForm'
-import { buildUpdate, changedPanels, draftsOf, newSiteId, sameOverrides, unsavedPanels, type SiteDraft } from './configForm'
+import { buildUpdate, changedPanels, draftsOf, equipmentDraftsOf, equipmentToStore, newSiteId, sameOverrides, unsavedPanels, type EquipmentDraft, type SiteDraft } from './configForm'
 
 const empty: StyleForm = {
   font_file: '',
@@ -77,6 +77,11 @@ describe('config form helpers', () => {
       observer_sites: [],
       observer_default_site: null,
       observer_sites_unread: 0,
+      equipment: [],
+      equipment_default: null,
+      public_show_equipment: false,
+      public_show_sites: false,
+      public_title_tags: false,
       observer_min_altitude: 30,
       observer_min_minutes: 30,
       anthropic_api_key_set: false,
@@ -124,6 +129,11 @@ describe('config form helpers', () => {
       defaultSite: '',
       siteMinAltitude: '30',
       siteMinMinutes: '30',
+      equipment: [],
+      equipmentDefault: '',
+      publicShowEquipment: false,
+      publicShowSites: false,
+      publicTitleTags: false,
       ...aiForm,
     }
 
@@ -209,16 +219,16 @@ describe('config form helpers', () => {
     })
 
     describe('the observing sites (#451)', () => {
-      const home = { id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null }
-      const namibia = { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek' }
+      const home = { id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null, public_coordinates: false }
+      const namibia = { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek', public_coordinates: false }
       const set = { ...config, observer_sites: [home, namibia], observer_default_site: 'home' }
       const typed = { ...form, sites: draftsOf(set), defaultSite: 'home' }
 
       it('holds a saved site as it is typed: numbers as text, no zone as blank', () => {
         // A saved site's key, which the page knows it by and never sends, is its id.
         expect(draftsOf(set)).toEqual([
-          { key: 'home', id: 'home', name: 'Home', latitude: '47.37', longitude: '8.54', timeZone: '' },
-          { key: 'namibia', id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek' },
+          { key: 'home', id: 'home', name: 'Home', latitude: '47.37', longitude: '8.54', timeZone: '', publicCoordinates: false },
+          { key: 'namibia', id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek', publicCoordinates: false },
         ])
         // Put back after a save or a Discard, a site keeps the key it had on the page: it is
         // the same line, open or not, whatever id the save gave it.
@@ -240,7 +250,7 @@ describe('config form helpers', () => {
         const spaced = typed.sites.map((s) => ({ ...s, name: `  ${s.name} `, latitude: ` ${s.latitude}0 ` }))
         expect(buildUpdate({ ...typed, sites: spaced }, set)).toEqual({})
         const at0 = { ...config, observer_sites: [{ ...home, latitude: 0, longitude: 0 }], observer_default_site: 'home' }
-        expect(buildUpdate({ ...form, sites: [{ key: 'home', id: 'home', name: 'Home', latitude: '0.00', longitude: '-0', timeZone: '' }], defaultSite: 'home' }, at0)).toEqual({})
+        expect(buildUpdate({ ...form, sites: [{ key: 'home', id: 'home', name: 'Home', latitude: '0.00', longitude: '-0', timeZone: '', publicCoordinates: false }], defaultSite: 'home' }, at0)).toEqual({})
       })
 
       it('compares the sites field by field, not by how the server happens to write them', () => {
@@ -256,13 +266,13 @@ describe('config form helpers', () => {
         expect(buildUpdate({ ...typed, sites: edit(1, { name: ' Gamsberg ' }) }, set)).toEqual(both([home, { ...namibia, name: 'Gamsberg' }], 'home'))
         expect(buildUpdate({ ...typed, sites: edit(0, { longitude: '9' }) }, set)).toEqual(both([{ ...home, longitude: 9 }, namibia], 'home'))
         expect(buildUpdate({ ...typed, sites: edit(0, { timeZone: 'Europe/Zurich' }) }, set)).toEqual(both([{ ...home, time_zone: 'Europe/Zurich' }, namibia], 'home'))
-        expect(buildUpdate({ ...typed, sites: edit(1, { timeZone: '' }) }, set)).toEqual(both([home, { ...namibia, time_zone: null }], 'home'))
+        expect(buildUpdate({ ...typed, sites: edit(1, { timeZone: '', publicCoordinates: false }) }, set)).toEqual(both([home, { ...namibia, time_zone: null }], 'home'))
         // The default alone is a change, and goes with the list.
         expect(buildUpdate({ ...typed, defaultSite: 'namibia' }, set)).toEqual(both([home, namibia], 'namibia'))
         // One removed.
         expect(buildUpdate({ ...typed, sites: [typed.sites[1]!], defaultSite: 'namibia' }, set)).toEqual(both([namibia], 'namibia'))
         // A first site.
-        expect(buildUpdate({ ...form, sites: [{ key: 'home', id: 'home', name: 'Home', latitude: '0', longitude: '0', timeZone: '' }], defaultSite: 'home' }, config)).toEqual(
+        expect(buildUpdate({ ...form, sites: [{ key: 'home', id: 'home', name: 'Home', latitude: '0', longitude: '0', timeZone: '', publicCoordinates: false }], defaultSite: 'home' }, config)).toEqual(
           both([{ ...home, latitude: 0, longitude: 0 }], 'home'),
         )
       })
@@ -285,7 +295,7 @@ describe('config form helpers', () => {
         expect(unsavedPanels({ ...typed, siteTitle: 'New sky' }, set)).toEqual(['Site'])
         // A new site with no position yet: Save would send nothing for the sites, and the
         // browser stops it at the blank field; but the owner has unsaved work in the panel.
-        const added = [...typed.sites, { key: 'new:1', id: 'new-site', name: 'Namibia 2', latitude: '', longitude: '', timeZone: '' }]
+        const added = [...typed.sites, { key: 'new:1', id: 'new-site', name: 'Namibia 2', latitude: '', longitude: '', timeZone: '', publicCoordinates: false }]
         expect(buildUpdate({ ...typed, sites: added }, set)).toEqual({})
         expect(unsavedPanels({ ...typed, sites: added }, set)).toEqual(['Observing sites'])
         // A removal, then a new site: the removal is not forgotten.
@@ -332,6 +342,94 @@ describe('config form helpers', () => {
         expect(next).toMatch(/^[a-z0-9-]{1,32}$/)
       })
     })
+
+    describe('telescopes, the coordinates tick and what visitors see (#510)', () => {
+      const s30 = { id: 's30', name: 'Seestar S30', description: 'ZWO smart scope' }
+      const s50 = { id: 's50', name: 'Seestar S50 Pro', description: '' }
+      const set = { ...config, equipment: [s30, s50], equipment_default: 's30' }
+      const typed = { ...form, equipment: equipmentDraftsOf(set), equipmentDefault: 's30' }
+      const edit = (index: number, over: Partial<EquipmentDraft>) => typed.equipment.map((e, i) => (i === index ? { ...e, ...over } : e))
+
+      it('sends nothing of them for a form that is as it was saved', () => {
+        expect(buildUpdate(form, config)).toEqual({})
+        expect(buildUpdate(typed, set)).toEqual({})
+        // As the server stores them: a name trimmed, a description as one line.
+        expect(buildUpdate({ ...typed, equipment: edit(0, { name: ' Seestar S30 ', description: 'ZWO  smart\nscope ' }) }, set)).toEqual({})
+      })
+
+      it('sends the list whole with its default when a telescope is added, changed or removed', () => {
+        const first: EquipmentDraft = { key: 'new:1', id: 'seestar-s30', name: 'Seestar S30', description: '' }
+        expect(buildUpdate({ ...form, equipment: [first], equipmentDefault: 'seestar-s30' }, config)).toEqual({
+          equipment: [{ id: 'seestar-s30', name: 'Seestar S30', description: '' }],
+          equipment_default: 'seestar-s30',
+        })
+        expect(buildUpdate({ ...typed, equipment: edit(1, { description: 'Dual-band\n  filter' }) }, set)).toEqual({
+          equipment: [s30, { ...s50, description: 'Dual-band filter' }],
+          equipment_default: 's30',
+        })
+        expect(buildUpdate({ ...typed, equipment: [typed.equipment[1]!], equipmentDefault: 's50' }, set)).toEqual({ equipment: [s50], equipment_default: 's50' })
+        expect(buildUpdate({ ...typed, equipment: [], equipmentDefault: '' }, set)).toEqual({ equipment: [], equipment_default: null })
+        // The default alone still travels with the list, as the sites' does.
+        expect(buildUpdate({ ...typed, equipmentDefault: 's50' }, set)).toEqual({ equipment: [s30, s50], equipment_default: 's50' })
+      })
+
+      it('holds back a list with a blank or repeated name, and counts it as unsaved Equipment work', () => {
+        expect(equipmentToStore(edit(1, { name: '  ' }))).toBeNull()
+        expect(equipmentToStore(edit(1, { name: 'SEESTAR s30' }))).toBeNull()
+        expect(equipmentToStore(typed.equipment)).toEqual([s30, s50])
+        const blank = { ...typed, equipment: edit(1, { name: '' }) }
+        expect(buildUpdate(blank, set)).toEqual({})
+        expect(unsavedPanels(blank, set)).toEqual(['Equipment'])
+        expect(unsavedPanels(typed, set)).toEqual([])
+      })
+
+      it('keeps the key a telescope has on the page, and gives a saved one its id', () => {
+        expect(equipmentDraftsOf(set).map((e) => e.key)).toEqual(['s30', 's50'])
+        const onPage: EquipmentDraft[] = [{ key: 'new:9', id: 's50', name: 'x', description: '' }]
+        expect(equipmentDraftsOf(set, onPage).map((e) => e.key)).toEqual(['s30', 'new:9'])
+      })
+
+      it('names a telescope with no letters "telescope"', () => {
+        expect(newSiteId('日本', [], 'telescope')).toBe('telescope')
+        expect(newSiteId('', ['telescope'], 'telescope')).toBe('telescope-2')
+        expect(newSiteId('Seestar S50 Pro', [], 'telescope')).toBe('seestar-s50-pro')
+      })
+
+      it('sends the sites, every one with its tick, when only a tick changed', () => {
+        const home = { id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null, public_coordinates: false }
+        const park = { id: 'park', name: 'Park', latitude: 1, longitude: 2, time_zone: null, public_coordinates: false }
+        const sited = { ...config, observer_sites: [home, park], observer_default_site: 'home' }
+        const drafts = draftsOf(sited)
+        expect(drafts.map((d) => d.publicCoordinates)).toEqual([false, false])
+        const ticked = drafts.map((d, i) => (i === 1 ? { ...d, publicCoordinates: true } : d))
+        expect(buildUpdate({ ...form, sites: ticked, defaultSite: 'home' }, sited)).toEqual({
+          observer_sites: [home, { ...park, public_coordinates: true }],
+          observer_default_site: 'home',
+        })
+        // A config from a server that does not send the tick reads as not ticked.
+        const old = { id: 'home', name: 'Home', latitude: 47.37, longitude: 8.54, time_zone: null }
+        expect(draftsOf({ ...config, observer_sites: [old] })[0]!.publicCoordinates).toBe(false)
+      })
+
+      it('sends each switch only when it differs', () => {
+        expect(buildUpdate({ ...form, publicShowEquipment: true }, config)).toEqual({ public_show_equipment: true })
+        expect(buildUpdate({ ...form, publicShowSites: true, publicTitleTags: true }, config)).toEqual({ public_show_sites: true, public_title_tags: true })
+        const on = { ...config, public_show_equipment: true, public_show_sites: true, public_title_tags: true }
+        expect(buildUpdate({ ...form, publicShowEquipment: true, publicShowSites: true, publicTitleTags: true }, on)).toEqual({})
+        expect(buildUpdate({ ...form, publicTitleTags: true }, on)).toEqual({ public_show_equipment: false, public_show_sites: false })
+      })
+
+      it('names the Equipment and Photo details panels, after Observing sites', () => {
+        expect(changedPanels({ equipment: [], observer_sites: [], public_title_tags: true, ai_overview_enabled: true })).toEqual([
+          'Observing sites',
+          'Equipment',
+          'Photo details',
+          'AI overview',
+        ])
+        expect(changedPanels({ equipment_default: 's30' })).toEqual(['Equipment'])
+        expect(changedPanels({ public_show_equipment: true, public_show_sites: false })).toEqual(['Photo details'])
+      })
+    })
   })
 
   describe('buildUpdate public gallery', () => {
@@ -357,6 +455,11 @@ describe('config form helpers', () => {
       observer_sites: [],
       observer_default_site: null,
       observer_sites_unread: 0,
+      equipment: [],
+      equipment_default: null,
+      public_show_equipment: false,
+      public_show_sites: false,
+      public_title_tags: false,
       observer_min_altitude: 30,
       observer_min_minutes: 30,
       anthropic_api_key_set: false,
@@ -404,6 +507,11 @@ describe('config form helpers', () => {
       defaultSite: '',
       siteMinAltitude: '30',
       siteMinMinutes: '30',
+      equipment: [],
+      equipmentDefault: '',
+      publicShowEquipment: false,
+      publicShowSites: false,
+      publicTitleTags: false,
       ...aiForm,
     }
 

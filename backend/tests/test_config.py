@@ -23,6 +23,7 @@ from app.config import (
     DEFAULT_POLL_SECONDS,
     DEFAULT_SOLVE_TIMEOUT_SECONDS,
     ConfigError,
+    Equipment,
     ObserverSite,
     Settings,
     SettingsSource,
@@ -1207,3 +1208,145 @@ def test_an_unreadable_site_description_means_none_and_is_not_echoed(
     assert load_settings(env_for(tmp_path)).site_description == "Deep sky"
     (tmp_path / "config.json").write_text(json.dumps({}))
     assert load_settings(env_for(tmp_path)).site_description == ""
+
+
+# Telescopes, the per-site coordinates tick and what visitors see (#510): config.json only.
+
+
+def _scope(**over: object) -> dict[str, object]:
+    return {"id": "s30", "name": "Seestar S30"} | over
+
+
+def _write_equipment(tmp_path: Path, equipment: object, **more: object) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({"equipment": equipment} | more))
+
+
+def test_the_photo_detail_keys_default_to_nothing_and_off(tmp_path: Path) -> None:
+    _write_sites(tmp_path, [_site()])  # a file from before #510
+    s = load_settings(env_for(tmp_path))
+    assert (s.equipment, s.equipment_default) == ((), None)
+    assert (s.public_show_equipment, s.public_show_sites, s.public_title_tags) == (
+        False,
+        False,
+        False,
+    )
+    assert s.observer_sites == (ObserverSite("home", "Home", 30.27, -97.74, None, False),)
+    assert s.locked_by == {}
+
+
+def test_equipment_is_read_in_order_with_its_default(tmp_path: Path) -> None:
+    _write_equipment(
+        tmp_path,
+        [
+            _scope(name=" Seestar S30 ", description="ZWO  smart\nscope"),
+            _scope(id="s50", name="Seestar S50 Pro"),
+        ],
+        equipment_default="s50",
+    )
+    s = load_settings(env_for(tmp_path))
+    assert s.equipment == (
+        Equipment("s30", "Seestar S30", "ZWO smart scope"),
+        Equipment("s50", "Seestar S50 Pro", ""),
+    )
+    assert s.equipment_default == "s50"
+
+
+def test_a_telescope_whose_description_is_null_has_none(tmp_path: Path) -> None:
+    _write_equipment(tmp_path, [_scope(description=None)])
+    assert load_settings(env_for(tmp_path)).equipment == (Equipment("s30", "Seestar S30", ""),)
+
+
+@pytest.mark.parametrize("default", [None, "nope", 5])
+def test_an_equipment_default_that_names_none_falls_to_the_first(
+    tmp_path: Path, default: object
+) -> None:
+    _write_equipment(tmp_path, [_scope(), _scope(id="s50", name="S50")], equipment_default=default)
+    assert load_settings(env_for(tmp_path)).equipment_default == "s30"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "SECRET",
+        {"id": "S 30", "name": "SECRET"},
+        {"id": "a", "name": ""},
+        {"id": "a", "name": "SECRET", "description": 5},
+        {"id": "a", "name": "SECRET", "description": "x" * 301},
+        {"id": "a", "name": "SECRET", "description": "a\x00b"},
+    ],
+)
+def test_a_bad_equipment_entry_is_dropped_and_the_rest_kept(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, bad: object
+) -> None:
+    _write_equipment(tmp_path, [_scope(), bad, _scope(id="c", name="Third")])
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert [e.id for e in s.equipment] == ["s30", "c"]
+    assert "equipment[1]" in caplog.text
+    for value in ("SECRET", "Seestar", "Third"):
+        assert value not in caplog.text
+
+
+def test_equipment_with_a_repeated_id_or_name_keeps_the_first(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _write_equipment(
+        tmp_path,
+        [
+            _scope(),
+            _scope(name="Other"),
+            _scope(id="x", name="seestar s30"),
+            _scope(id="y", name="Y"),
+        ],
+    )
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert [e.id for e in s.equipment] == ["s30", "y"]
+    assert "equipment[1]" in caplog.text and "equipment[2]" in caplog.text
+
+
+def test_more_than_twenty_telescopes_keeps_the_first_twenty(tmp_path: Path) -> None:
+    _write_equipment(tmp_path, [_scope(id=f"s{n}", name=f"Scope {n}") for n in range(21)])
+    s = load_settings(env_for(tmp_path))
+    assert [e.id for e in s.equipment] == [f"s{n}" for n in range(20)]
+
+
+def test_equipment_that_is_not_a_list_is_no_equipment(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _write_equipment(tmp_path, "s30", equipment_default="s30")
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert (s.equipment, s.equipment_default) == ((), None)
+    assert "equipment" in caplog.text
+
+
+def test_a_site_says_whether_visitors_may_see_its_coordinates(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _write_sites(
+        tmp_path,
+        [
+            _site(public_coordinates=True),
+            _site(id="b", name="B", public_coordinates="yes"),
+            _site(id="c", name="C"),
+        ],
+    )
+    with caplog.at_level(logging.WARNING):
+        s = load_settings(env_for(tmp_path))
+    assert [site.public_coordinates for site in s.observer_sites] == [True, False, False]
+    assert s.observer_sites_unread == 0  # the site is kept: a save loses nothing of it
+    assert "observer_sites[1]" in caplog.text and "public_coordinates" in caplog.text
+    assert "observer_sites[2]" not in caplog.text
+
+
+@pytest.mark.parametrize("key", ["public_show_equipment", "public_show_sites", "public_title_tags"])
+def test_a_photo_detail_switch_is_on_only_when_the_file_says_true(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, key: str
+) -> None:
+    (tmp_path / "config.json").write_text(json.dumps({key: True}))
+    assert getattr(load_settings(env_for(tmp_path)), key) is True
+    (tmp_path / "config.json").write_text(json.dumps({key: "true"}))
+    with caplog.at_level(logging.WARNING):
+        assert getattr(load_settings(env_for(tmp_path)), key) is False
+    assert key in caplog.text

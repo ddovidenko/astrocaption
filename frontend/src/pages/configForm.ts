@@ -1,4 +1,4 @@
-import type { ConfigOut, ConfigUpdate, ObserverSite, StyleOverrides, WatermarkCorner, WatermarkSize } from '../api'
+import type { ConfigOut, ConfigUpdate, Equipment, ObserverSite, StyleOverrides, WatermarkCorner, WatermarkSize } from '../api'
 import { overridesFromStyleForm, type StyleForm } from '../style/styleForm'
 
 /** True when two override sets carry the same fields and values, whatever their key order.
@@ -23,11 +23,25 @@ export interface SiteDraft {
   latitude: string
   longitude: string
   timeZone: string
+  /** Visitors may be shown this site's coordinates (#510). */
+  publicCoordinates: boolean
+}
+
+/** One telescope as the form holds it (#510): what is typed. `key` is the page's own name
+ *  for the line, as a site's is. */
+export interface EquipmentDraft {
+  key: string
+  id: string
+  name: string
+  description: string
 }
 
 /** The limits on the list, as the server checks them. */
 export const MAX_SITES = 20
 export const MAX_SITE_NAME = 40
+/** And on the telescopes (#510); a telescope's name is as long as a site's. */
+export const MAX_EQUIPMENT = 20
+export const MAX_EQUIPMENT_DESCRIPTION = 300
 
 let made = 0
 /** A key for a site added on the page: unlike any id (an id has no colon) and any other key. */
@@ -55,20 +69,39 @@ export function draftsOf(config: ConfigOut, onPage: readonly SiteDraft[] = []): 
     latitude: String(site.latitude),
     longitude: String(site.longitude),
     timeZone: site.time_zone ?? '',
+    publicCoordinates: site.public_coordinates === true,
+  }))
+}
+
+/** The saved telescopes as the form holds them (#510), each keeping the key its line has on
+ *  the page, by the rule `draftsOf` keeps a site's. */
+export function equipmentDraftsOf(config: ConfigOut, onPage: readonly EquipmentDraft[] = []): EquipmentDraft[] {
+  const kept = new Map<string, string>()
+  for (const item of config.equipment) {
+    const key = onPage.find((draft) => draft.id === item.id)?.key
+    if (key !== undefined) kept.set(item.id, key)
+  }
+  const held = new Set(kept.values())
+  return config.equipment.map((item) => ({
+    key: kept.get(item.id) ?? (held.has(item.id) ? newSiteKey() : item.id),
+    id: item.id,
+    name: item.name,
+    description: item.description,
   }))
 }
 
 /** An id for a site added under `name`: its letters and digits, lower case, joined by
  *  hyphens, at most 32 characters, "site" where the name has none of them, and numbered
- *  until it is not one of `taken`. What the address bar and the default refer to. */
-export function newSiteId(name: string, taken: readonly string[]): string {
+ *  until it is not one of `taken`. What the address bar and the default refer to. A
+ *  telescope's id is made the same way (#510), with "telescope" for a name that has none. */
+export function newSiteId(name: string, taken: readonly string[], fallback = 'site'): string {
   const base =
     name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 32)
-      .replace(/-+$/, '') || 'site'
+      .replace(/-+$/, '') || fallback
   if (!taken.includes(base)) return base
   for (let n = 2; ; n += 1) {
     const end = `-${n}`
@@ -91,7 +124,14 @@ function sameSites(a: readonly ObserverSite[], b: readonly ObserverSite[]): bool
     a.length === b.length &&
     a.every((site, i) => {
       const other = b[i]!
-      return site.id === other.id && site.name === other.name && site.latitude === other.latitude && site.longitude === other.longitude && site.time_zone === other.time_zone
+      return (
+        site.id === other.id &&
+        site.name === other.name &&
+        site.latitude === other.latitude &&
+        site.longitude === other.longitude &&
+        site.time_zone === other.time_zone &&
+        (site.public_coordinates === true) === (other.public_coordinates === true)
+      )
     })
   )
 }
@@ -115,9 +155,28 @@ function sitesToStore(drafts: SiteDraft[]): ObserverSite[] | null {
     const latitude = coordinate(draft.latitude)
     const longitude = coordinate(draft.longitude)
     if (latitude === null || longitude === null) return null
-    sites.push({ id: draft.id, name: draft.name.trim(), latitude, longitude, time_zone: draft.timeZone || null })
+    sites.push({ id: draft.id, name: draft.name.trim(), latitude, longitude, time_zone: draft.timeZone || null, public_coordinates: draft.publicCoordinates })
   }
   return sites
+}
+
+/** The telescopes as a save would store them (#510): names trimmed, descriptions as one
+ *  line. Null while a name is blank or repeats another's. */
+export function equipmentToStore(drafts: readonly EquipmentDraft[]): Equipment[] | null {
+  const names = new Set<string>()
+  const items: Equipment[] = []
+  for (const draft of drafts) {
+    const name = draft.name.trim()
+    const folded = foldedName(name)
+    if (name === '' || names.has(folded)) return null
+    names.add(folded)
+    items.push({ id: draft.id, name, description: oneLine(draft.description) })
+  }
+  return items
+}
+
+function sameEquipment(a: readonly Equipment[], b: readonly Equipment[]): boolean {
+  return a.length === b.length && a.every((item, i) => item.id === b[i]!.id && item.name === b[i]!.name && item.description === oneLine(b[i]!.description))
 }
 
 /** Everything the config page lets the owner edit, as the form holds it. */
@@ -154,6 +213,13 @@ export interface ConfigForm {
   defaultSite: string
   siteMinAltitude: string
   siteMinMinutes: string
+  /** The telescopes as typed, in their order, and the default one's id ('' with none); then
+   *  what visitors are shown of a photo's telescope and site (#510). No environment override. */
+  equipment: EquipmentDraft[]
+  equipmentDefault: string
+  publicShowEquipment: boolean
+  publicShowSites: boolean
+  publicTitleTags: boolean
   /** The AI overview (#385). Only the key has an environment override. */
   aiEnabled: boolean
   /** A new Claude key as typed; blank means unchanged, and removing it is a separate action. */
@@ -249,6 +315,17 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   if (altitude !== '' && Number(altitude) !== config.observer_min_altitude) body.observer_min_altitude = Number(altitude)
   const minutes = form.siteMinMinutes.trim()
   if (minutes !== '' && Number(minutes) !== config.observer_min_minutes) body.observer_min_minutes = Number(minutes)
+  // The telescopes go whole with their default, as the sites do (#510). While a name is
+  // blank or repeated nothing is sent: the panel keeps that telescope open until it is right.
+  const equipment = equipmentToStore(form.equipment)
+  const equipmentDefault = form.equipment.length > 0 ? form.equipmentDefault : null
+  if (equipment !== null && (!sameEquipment(equipment, config.equipment) || equipmentDefault !== config.equipment_default)) {
+    body.equipment = equipment
+    body.equipment_default = equipmentDefault
+  }
+  if (form.publicShowEquipment !== config.public_show_equipment) body.public_show_equipment = form.publicShowEquipment
+  if (form.publicShowSites !== config.public_show_sites) body.public_show_sites = form.publicShowSites
+  if (form.publicTitleTags !== config.public_title_tags) body.public_title_tags = form.publicTitleTags
   if (!locked('nova_api_key') && form.novaKey.trim()) body.nova_api_key = form.novaKey.trim()
   if (form.aiEnabled !== config.ai_overview_enabled) body.ai_overview_enabled = form.aiEnabled
   if (form.aiModel !== config.ai_overview_model) body.ai_overview_model = form.aiModel
@@ -263,7 +340,7 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
 }
 
 /** The config page's panels, in page order. */
-export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'Observing sites', 'AI overview', 'Solver', 'Default labels'] as const
+export const CONFIG_PANELS = ['Site', 'Watermark', 'Catalogues', 'Observing sites', 'Equipment', 'Photo details', 'AI overview', 'Solver', 'Default labels'] as const
 export type ConfigPanel = (typeof CONFIG_PANELS)[number]
 
 /** Which panel shows each field of an update. A field added to `ConfigUpdate` fails the type
@@ -288,6 +365,11 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   observer_sites_unread: 'Observing sites',
   observer_min_altitude: 'Observing sites',
   observer_min_minutes: 'Observing sites',
+  equipment: 'Equipment',
+  equipment_default: 'Equipment',
+  public_show_equipment: 'Photo details',
+  public_show_sites: 'Photo details',
+  public_title_tags: 'Photo details',
   anthropic_api_key: 'AI overview',
   ai_overview_enabled: 'AI overview',
   ai_overview_model: 'AI overview',
@@ -308,6 +390,7 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
 export function unsavedPanels(form: ConfigForm, config: ConfigOut): ConfigPanel[] {
   const touched = new Set<ConfigPanel>(changedPanels(buildUpdate(form, config)))
   if (sitesToStore(form.sites) === null) touched.add('Observing sites')
+  if (equipmentToStore(form.equipment) === null) touched.add('Equipment')
   return CONFIG_PANELS.filter((panel) => touched.has(panel))
 }
 

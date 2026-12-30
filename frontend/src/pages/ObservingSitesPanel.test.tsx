@@ -15,9 +15,9 @@ vi.mock('./timeZones', () => ({
   ],
 }))
 
-const home: SiteDraft = { key: 'home', id: 'home', name: 'Home', latitude: '30.27', longitude: '-97.74', timeZone: '' }
-const dark: SiteDraft = { key: 'dark-site', id: 'dark-site', name: 'Dark site', latitude: '30.6', longitude: '-104.02', timeZone: 'America/Chicago' }
-const namibia: SiteDraft = { key: 'namibia', id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek' }
+const home: SiteDraft = { key: 'home', id: 'home', name: 'Home', latitude: '30.27', longitude: '-97.74', timeZone: '', publicCoordinates: false }
+const dark: SiteDraft = { key: 'dark-site', id: 'dark-site', name: 'Dark site', latitude: '30.6', longitude: '-104.02', timeZone: 'America/Chicago', publicCoordinates: false }
+const namibia: SiteDraft = { key: 'namibia', id: 'namibia', name: 'Namibia', latitude: '-23.24', longitude: '16.36', timeZone: 'Africa/Windhoek', publicCoordinates: false }
 const three = [home, dark, namibia]
 
 type Ok = (position: { coords: { latitude: number; longitude: number } }) => void
@@ -91,7 +91,7 @@ describe('ObservingSitesPanel (#451)', () => {
     mount()
     expect(screen.getByRole('heading', { name: 'Observing sites' })).toBeTruthy()
     expect(
-      screen.getByText('Where you observe from. The Catalogues page uses the site you pick there to show what can be photographed. Visitors never see any of it.'),
+      screen.getByText('Where you observe from. The Catalogues page uses the site you pick there to show what can be photographed. Visitors see none of it unless you switch it on under Photo details.'),
     ).toBeTruthy()
   })
 
@@ -712,5 +712,29 @@ describe('ObservingSitesPanel (#451)', () => {
       ['minAltitude', '40'],
       ['minMinutes', '60'],
     ])
+  })
+
+  describe('the coordinates tick (#510)', () => {
+    const tick = () => within(open()!).getByLabelText(/^\s*Visitors may see the coordinates/) as HTMLInputElement
+
+    it('is off for a site that has not said, and reports the site ticked', () => {
+      const { now } = mount()
+      edit('Dark site')
+      expect(tick().checked).toBe(false)
+      fireEvent.click(tick())
+      expect(now.sites.map((site) => site.publicCoordinates)).toEqual([false, true, false])
+      expect(tick().checked).toBe(true)
+    })
+
+    it('marks a ticked site on its line, and no other', () => {
+      mount([home, { ...dark, publicCoordinates: true }])
+      expect(lines()[0]).not.toContain('coordinates public')
+      expect(lines()[1]).toContain('coordinates public')
+    })
+
+    it('says visitors see none of it unless it is switched on', () => {
+      mount()
+      expect(screen.getByText(/Visitors see none of it unless you switch it on under Photo details\./)).toBeTruthy()
+    })
   })
 })

@@ -186,6 +186,17 @@ export interface ObserverSite {
   latitude: number
   longitude: number
   time_zone: string | null
+  /** Visitors may be shown the coordinates on photos taken here (#510). The server always
+   *  says; left out of a save it means no. */
+  public_coordinates?: boolean
+}
+
+/** A telescope the owner photographs with (#510): its model, and the owner's words about it
+ *  as one line, '' when there are none. */
+export interface Equipment {
+  id: string
+  name: string
+  description: string
 }
 
 export interface ConfigOut {
@@ -232,6 +243,13 @@ export interface ConfigOut {
   observer_sites_unread: number
   observer_min_altitude: number
   observer_min_minutes: number
+  /** The owner's telescopes and the default one's id (null exactly with none), then what
+   *  visitors are shown of a photo's telescope and site (#510). */
+  equipment: Equipment[]
+  equipment_default: string | null
+  public_show_equipment: boolean
+  public_show_sites: boolean
+  public_title_tags: boolean
   /** The AI overview (#385). The Claude key is write-only: only its presence is reported. */
   anthropic_api_key_set: boolean
   ai_overview_enabled: boolean
@@ -288,6 +306,12 @@ export interface ConfigUpdate {
   observer_sites_unread?: number
   observer_min_altitude?: number
   observer_min_minutes?: number
+  /** The telescopes (#510): the list replaces what is stored, and goes with its default. */
+  equipment?: Equipment[]
+  equipment_default?: string | null
+  public_show_equipment?: boolean
+  public_show_sites?: boolean
+  public_title_tags?: boolean
   /** The AI overview (#385); `anthropic_api_key: null` clears the key. */
   anthropic_api_key?: string | null
   ai_overview_enabled?: boolean

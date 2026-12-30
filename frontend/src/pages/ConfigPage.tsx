@@ -20,7 +20,8 @@ import StyleForm from '../style/StyleForm'
 import { styleFormFromOverrides, type StyleForm as StyleFormValues } from '../style/styleForm'
 import AiOverviewPanel from './AiOverviewPanel'
 import ObservingSitesPanel, { type SitesPanelHandle } from './ObservingSitesPanel'
-import { buildUpdate, descriptionLength, draftsOf, MAX_SITE_DESCRIPTION, unsavedPanels, type ConfigForm, type SiteDraft } from './configForm'
+import { buildUpdate, descriptionLength, draftsOf, equipmentDraftsOf, MAX_SITE_DESCRIPTION, unsavedPanels, type ConfigForm, type EquipmentDraft, type SiteDraft } from './configForm'
+import EquipmentPanel from './EquipmentPanel'
 import LeaveDialog from './LeaveDialog'
 import WatermarkSample from './WatermarkSample'
 import { NOVA_COPIES_NOTE } from './novaNote'
@@ -76,6 +77,12 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const [defaultSite, setDefaultSite] = useState('')
   const [siteMinAltitude, setSiteMinAltitude] = useState('')
   const [siteMinMinutes, setSiteMinMinutes] = useState('')
+  // The telescopes as typed and the default one's id, then what visitors are shown (#510).
+  const [equipment, setEquipment] = useState<EquipmentDraft[]>([])
+  const [equipmentDefault, setEquipmentDefault] = useState('')
+  const [publicShowEquipment, setPublicShowEquipment] = useState(false)
+  const [publicShowSites, setPublicShowSites] = useState(false)
+  const [publicTitleTags, setPublicTitleTags] = useState(false)
   const [aiEnabled, setAiEnabled] = useState(false)
   const [aiKey, setAiKey] = useState('')
   const [aiModel, setAiModel] = useState('')
@@ -113,6 +120,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   const watermarkCornerId = useId()
   const watermarkFontId = useId()
   const siteDescriptionId = useId()
+  const titleTagsNoteId = useId()
   const siteDescriptionBox = useRef<HTMLTextAreaElement>(null)
   // Counted as the server counts (#475), so the box has no `maxLength`: that counts an emoji
   // twice and cuts a pasted paragraph before its line breaks are folded away. One too long
@@ -129,8 +137,9 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
   /** Apply a config from the server, loaded or just saved, to every piece of form state.
    *  `sent` is the sites as a save sent them: the answer carries the ids they had then, so
    *  that is what a line is matched to, not what has been typed over them since (a new
-   *  site's id follows its name even while its save runs). */
-  const adopt = useCallback((fresh: ConfigOut, sent?: readonly SiteDraft[]) => {
+   *  site's id follows its name even while its save runs). `sentEquipment` is the same of
+   *  the telescopes. */
+  const adopt = useCallback((fresh: ConfigOut, sent?: readonly SiteDraft[], sentEquipment?: readonly EquipmentDraft[]) => {
     setConfig(fresh)
     setSiteTitle(fresh.site_title)
     setSiteDescription(fresh.site_description)
@@ -151,6 +160,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setDefaultSite(fresh.observer_default_site ?? '')
     setSiteMinAltitude(String(fresh.observer_min_altitude))
     setSiteMinMinutes(String(fresh.observer_min_minutes))
+    setEquipment((onPage) => equipmentDraftsOf(fresh, sentEquipment ?? onPage))
+    setEquipmentDefault(fresh.equipment_default ?? '')
+    setPublicShowEquipment(fresh.public_show_equipment)
+    setPublicShowSites(fresh.public_show_sites)
+    setPublicTitleTags(fresh.public_title_tags)
     setStyle(styleFormFromOverrides(fresh.default_style))
     setNovaKey('')
     setAiEnabled(fresh.ai_overview_enabled)
@@ -200,6 +214,11 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     defaultSite,
     siteMinAltitude,
     siteMinMinutes,
+    equipment,
+    equipmentDefault,
+    publicShowEquipment,
+    publicShowSites,
+    publicTitleTags,
     aiEnabled,
     aiKey,
     aiModel,
@@ -315,7 +334,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
     setError(null)
     setSaved(null)
     try {
-      adopt(await api.updateConfig(buildUpdate(form, config)), form.sites)
+      adopt(await api.updateConfig(buildUpdate(form, config)), form.sites, form.equipment)
       const health = await refreshHealth() // the header follows site_title, the gallery site_description
       setSaved(health ? 'Saved.' : HEADER_NOT_REFRESHED)
       return true
@@ -343,6 +362,14 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
       return
     }
     if (!(await saveNow())) stay.current()
+  }
+
+  /** Turn one of the two "show" switches of Photo details (#510). With the last of them off
+   *  there is nothing left to add to a title, so "Add them to titles" goes off with it; it
+   *  does not come back by itself when one is switched on again. */
+  function showDetail(set: (on: boolean) => void, on: boolean, other: boolean) {
+    edit(set, on)
+    if (!on && !other) setPublicTitleTags(false)
   }
 
   /** Back to what is saved, at once: nothing is lost that Save had not been asked to keep. */
@@ -666,6 +693,61 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         onLate={(siteKey, latitude, longitude) => setSites((now) => now.map((site) => (site.key === siteKey ? { ...site, latitude, longitude } : site)))}
         busy={busy}
       />
+
+      <EquipmentPanel
+        equipment={equipment}
+        defaultId={equipmentDefault}
+        savedIds={config.equipment.map((item) => item.id)}
+        onChange={(next, nextDefault) =>
+          edit((to: { equipment: EquipmentDraft[]; defaultId: string }) => {
+            setEquipment(to.equipment)
+            setEquipmentDefault(to.defaultId)
+          }, { equipment: next, defaultId: nextDefault })
+        }
+        busy={busy}
+      />
+
+      {/* What a visitor is shown of a photo's telescope and site (#510). All off, nothing is. */}
+      <section className="panel">
+        <h2>Photo details</h2>
+        <p className="field-note panel-lead">What visitors see about how a published photo was taken. All off, a photo’s page shows only its title.</p>
+        <label className="field checkbox">
+          <span>
+            <input type="checkbox" checked={publicShowEquipment} onChange={(e) => showDetail(setPublicShowEquipment, e.target.checked, publicShowSites)} /> Show the telescope on
+            published photos
+          </span>
+        </label>
+        <label className="field checkbox">
+          <span>
+            <input type="checkbox" checked={publicShowSites} onChange={(e) => showDetail(setPublicShowSites, e.target.checked, publicShowEquipment)} /> Show the observing site’s name on
+            published photos
+          </span>
+          <span className="field-note">Names only. Coordinates are shown only for the sites ticked under Observing sites.</span>
+        </label>
+        {/* Nothing to add while neither is shown: it cannot be switched on then, and goes off
+            with the last of the two (`showDetail`). Not `disabled` (#389): it keeps the focus.
+            One saved on with neither shown (a hand-edited file) can still be switched off. */}
+        <label className="field checkbox">
+          <span>
+            <input
+              type="checkbox"
+              checked={publicTitleTags}
+              aria-disabled={!(publicShowEquipment || publicShowSites || publicTitleTags)}
+              aria-describedby={titleTagsNoteId}
+              onChange={(e) => {
+                if (!e.target.checked || publicShowEquipment || publicShowSites) edit(setPublicTitleTags, e.target.checked)
+              }}
+            />{' '}
+            Add them to titles and addresses
+          </span>
+          <span className="field-note" id={titleTagsNoteId}>
+            {publicShowEquipment || publicShowSites
+              ? 'For example: Gamma Cygni Nebula (Seestar S30 @ Clifton Park, NY).'
+              : 'Switch on the telescope or the site name first.'}
+          </span>
+        </label>
+        <p className="field-note">Photos get their telescope and site in an upcoming version; until then these change nothing.</p>
+      </section>
 
       <AiOverviewPanel
         config={config}

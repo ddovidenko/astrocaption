@@ -1006,6 +1006,7 @@ def _site(**over: object) -> dict[str, object]:
         "latitude": 30.27,
         "longitude": -97.74,
         "time_zone": None,
+        "public_coordinates": False,
     } | over
 
 
@@ -1414,3 +1415,196 @@ def test_the_site_description_is_validated_without_echoing_it(
         resp = client.put("/api/config", json={"site_description": long})
         assert resp.status_code == 200, resp.text
         assert len(resp.json()["site_description"]) == 300
+
+
+# --- telescopes, the per-site coordinates tick and what visitors see (#510) -------------------
+
+
+def _scope(**over: object) -> dict[str, object]:
+    return {"id": "s30", "name": "Seestar S30", "description": ""} | over
+
+
+S50 = _scope(id="s50", name="Seestar S50 Pro", description="Dual-band filter")
+EQUIPMENT_NEEDS_DEFAULT = "Choose a default telescope from the list."
+SWITCHES = ("public_show_equipment", "public_show_sites", "public_title_tags")
+
+
+def _put_equipment(client: Any, equipment: Sequence[object], default: object = ...) -> Any:
+    body: dict[str, object] = {"equipment": equipment}
+    if default is not ...:
+        body["equipment_default"] = default
+    return client.put("/api/config", json=body)
+
+
+def test_the_photo_detail_settings_start_empty_and_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        body = client.get("/api/config").json()
+        assert (body["equipment"], body["equipment_default"]) == ([], None)
+        assert [body[name] for name in SWITCHES] == [False, False, False]
+        assert not set(SWITCHES) & set(body["locked"])
+
+
+def test_equipment_is_saved_replaced_and_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        typed = _scope(name="  Seestar S30 ", description="ZWO  smart\n scope")
+        saved = _put_equipment(client, [typed, S50], "s50")
+        assert saved.status_code == 200, saved.text
+        stored = [_scope(description="ZWO smart scope"), S50]  # trimmed, one line
+        assert (saved.json()["equipment"], saved.json()["equipment_default"]) == (stored, "s50")
+        assert read_config(tmp_path)["equipment"] == stored
+        assert read_config(tmp_path)["equipment_default"] == "s50"
+        # A telescope sent without a description has none.
+        bare = _put_equipment(client, [{"id": "s50", "name": "Seestar S50 Pro"}])
+        assert bare.status_code == 200, bare.text
+        assert bare.json()["equipment"] == [S50 | {"description": ""}]
+        assert bare.json()["equipment_default"] == "s50"  # still names one of what is left
+        moved = _put_equipment(client, [_scope(), S50], "s30")
+        assert moved.status_code == 200, moved.text
+        alone = client.put("/api/config", json={"equipment_default": "s50"})
+        assert alone.status_code == 200 and read_config(tmp_path)["equipment_default"] == "s50"
+        cleared = _put_equipment(client, [], None)
+        assert cleared.status_code == 200, cleared.text
+        assert (cleared.json()["equipment"], cleared.json()["equipment_default"]) == ([], None)
+        assert "equipment" not in read_config(tmp_path)
+        assert "equipment_default" not in read_config(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"equipment": [_scope()]},  # none stored, none named
+        {"equipment": [_scope()], "equipment_default": "nope"},
+        {"equipment": [_scope()], "equipment_default": None},
+        {"equipment": [], "equipment_default": "s30"},
+        {"equipment_default": "s30"},  # no telescopes at all
+    ],
+)
+def test_the_default_must_name_a_telescope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: dict[str, object]
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = read_config(tmp_path)
+        resp = client.put("/api/config", json=body)
+        assert resp.status_code == 422, resp.text
+        assert resp.json() == {"detail": EQUIPMENT_NEEDS_DEFAULT}
+        assert read_config(tmp_path) == before
+
+
+def test_a_save_of_the_telescope_default_that_changes_nothing_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "data" / "config.json"
+    with owner_client(tmp_path, monkeypatch) as client:
+        written = path.stat().st_mtime_ns, path.stat().st_ino
+        assert client.put("/api/config", json={"equipment_default": None}).status_code == 200
+        assert (path.stat().st_mtime_ns, path.stat().st_ino) == written
+        assert _put_equipment(client, [_scope(), S50], "s50").status_code == 200
+        assert _put_sites(client, [_site()], "home").status_code == 200
+        written = path.stat().st_mtime_ns, path.stat().st_ino
+        again = client.put(
+            "/api/config", json={"equipment_default": "s50", "observer_default_site": "home"}
+        )
+        assert again.status_code == 200 and again.json()["equipment_default"] == "s50"
+        assert (path.stat().st_mtime_ns, path.stat().st_ino) == written
+        # One of the two that does change is still written.
+        both = client.put(
+            "/api/config", json={"equipment_default": "s30", "observer_default_site": "home"}
+        )
+        assert both.status_code == 200 and read_config(tmp_path)["equipment_default"] == "s30"
+
+
+HIDDEN = _scope(id="hidden-b", name="Xyzzy 130", description="Plugh reducer")
+
+
+@pytest.mark.parametrize(
+    ("second", "says"),
+    [
+        (HIDDEN | {"name": "   "}, "Telescope 2 name: "),
+        (HIDDEN | {"name": "Xyzzy " * 7}, "Telescope 2 name: "),
+        (HIDDEN | {"id": "Xyzzy 130"}, "Telescope 2 id: "),
+        (HIDDEN | {"description": "Plugh " * 51}, "Telescope 2 description: "),
+        (HIDDEN | {"description": "Plugh\x00"}, "Telescope 2 description: "),
+        (HIDDEN | {"description": 7}, "Telescope 2 description: "),
+        (HIDDEN | {"aperture": 130}, "Telescope 2 aperture: "),
+        (HIDDEN | {"name": "seestar s30"}, "Telescope 2: another telescope already has this name."),
+        (HIDDEN | {"id": "s30"}, "Telescope 2: another telescope already has this id."),
+    ],
+)
+def test_equipment_values_are_checked_without_echoing_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second: dict[str, object], says: str
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        before = read_config(tmp_path)
+        resp = _put_equipment(client, [_scope(), second], "s30")
+        assert resp.status_code == 422, resp.text
+        assert resp.json()["detail"].startswith(says), resp.text
+        for value in ("Xyzzy", "Plugh"):
+            assert value not in resp.text, f"echoes {value}"
+        assert read_config(tmp_path) == before
+
+
+def test_at_most_twenty_telescopes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        many = [_scope(id=f"s{n}", name=f"Scope {n}") for n in range(21)]
+        resp = _put_equipment(client, many, "s0")
+        assert resp.status_code == 422, resp.text
+        assert resp.json() == {"detail": "At most 20 telescopes can be saved."}
+        assert "equipment" not in read_config(tmp_path)
+        assert _put_equipment(client, many[:20], "s0").status_code == 200
+
+
+@pytest.mark.parametrize("name", SWITCHES)
+def test_a_photo_detail_switch_is_saved_and_must_be_true_or_false(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        on = client.put("/api/config", json={name: True})
+        assert on.status_code == 200 and on.json()[name] is True
+        assert read_config(tmp_path)[name] is True
+        for bad in ("true", 1, None):
+            assert client.put("/api/config", json={name: bad}).status_code == 422, bad
+        off = client.put("/api/config", json={name: False})
+        assert off.status_code == 200 and off.json()[name] is False
+
+
+def test_a_site_coordinates_tick_is_saved_and_off_when_not_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with owner_client(tmp_path, monkeypatch) as client:
+        # A page from before the tick sends sites without it.
+        unticked = [
+            {k: v for k, v in s.items() if k != "public_coordinates"} for s in (_site(), NAMIBIA)
+        ]
+        old = _put_sites(client, unticked, "home")
+        assert old.status_code == 200, old.text
+        assert [s["public_coordinates"] for s in old.json()["observer_sites"]] == [False, False]
+        ticked = _put_sites(client, [_site(), NAMIBIA | {"public_coordinates": True}])
+        assert ticked.status_code == 200, ticked.text
+        assert [s["public_coordinates"] for s in ticked.json()["observer_sites"]] == [False, True]
+        stored: Any = read_config(tmp_path)["observer_sites"]
+        assert [s["public_coordinates"] for s in stored] == [False, True]
+        bad = _put_sites(client, [_site(public_coordinates="yes")])
+        assert bad.status_code == 422 and bad.json()["detail"].startswith("Site 1 public_coord")
+
+
+def test_the_photo_detail_settings_reach_no_visitor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Until photos carry them (#510, parts 2 and 3) nothing public reads any of it, even
+    with every switch on."""
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert _put_equipment(client, [HIDDEN], "hidden-b").status_code == 200
+        place = SECRET | {"public_coordinates": True}
+        assert _put_sites(client, [place], "secret-b").status_code == 200
+        assert client.put("/api/config", json=dict.fromkeys(SWITCHES, True)).status_code == 200
+        client.cookies.clear()
+        for path in ("/api/health", "/api/gallery", "/api/gallery/catalogues", "/sitemap.xml"):
+            resp = client.get(path)
+            assert resp.status_code == 200, f"{path}: {resp.status_code}"
+            for leak in ("equipment", "public_show", "public_title", "public_coord", "Xyzzy",
+                         "Plugh", "hidden-b", "47.1234", "8.5678"):  # fmt: skip
+                assert leak not in resp.text, f"{path} carries {leak}"

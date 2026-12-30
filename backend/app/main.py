@@ -214,8 +214,10 @@ async def plain_validation_error(_: Request, exc: RequestValidationError) -> JSO
                 named.append(part)
         label = _safe_label(named)
         # A site is named by its place in the list as the owner sees it, from 1 (#451).
-        if len(named) >= 2 and named[0] == "observer_sites" and isinstance(named[1], int):
-            label = f"Site {named[1] + 1}"
+        # A telescope the same way (#510).
+        listed = {"observer_sites": "Site", "equipment": "Telescope"}
+        if len(named) >= 2 and named[0] in listed and isinstance(named[1], int):
+            label = f"{listed[str(named[0])]} {named[1] + 1}"
             if named[2:]:
                 label += f" {_safe_label(named[2:])}"
         labels.append(label)

@@ -24,7 +24,7 @@ test("the AI overview panel saves a setting through the page's one Save", async 
     await expect(page.getByRole('heading', { name: 'AI overview' })).toBeVisible() // the config has loaded
     const headings = await page.locator('h2').allTextContents()
     const at = headings.indexOf('AI overview')
-    expect([headings[at - 1], headings[at + 1]]).toEqual(['Observing sites', 'Solver'])
+    expect([headings[at - 1], headings[at + 1]]).toEqual(['Photo details', 'Solver'])
 
     const panel = page.locator('section.panel', { has: page.getByRole('heading', { name: 'AI overview' }) })
     await expect(panel.getByLabel(/^\s*Write AI overviews/)).not.toBeChecked()

@@ -59,6 +59,8 @@ button, a.button { background: var(--accent); color: #111; border: 0; border-rad
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
 button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
 button:disabled, button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+/* A tick that cannot be turned just now (#510), and its words: it keeps the focus, so it is not `disabled`. */
+.field.checkbox span:has(> input[aria-disabled='true']) { opacity: 0.5; cursor: default; }
 /* A link styled as a button: it does not inherit the form control's typography, so say it here. */
 a.button { text-decoration: none; display: inline-block; font-family: inherit; font-size: 0.85rem; line-height: 1.15; }
 .error { color: var(--danger); }
@@ -188,6 +190,13 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .site-line button { margin-left: auto; }
 .site-fields { display: grid; gap: 1.1rem; padding: 0.4rem 0 1.1rem; }
 .site-fields .actions { margin-top: 0; }
+.site-fields .field.checkbox { margin-top: 0; } /* the grid's gap is the space above it */
+/* A telescope's description on its line (#510): up to 300 characters, shown as two lines at most. */
+.equipment-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.2rem 0.9rem; }
+.equipment-head { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; min-width: 0; }
+.equipment-about { grid-column: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.equipment-line button { grid-column: 2; grid-row: 1 / span 2; margin-left: 0; }
+.equipment-line:not(:has(.equipment-about)) button { grid-row: 1; } /* no description: one row, as a site's line */
 .site-fields .site-remove { margin-left: auto; color: var(--danger); border-color: var(--danger); }
 .site-elsewhere { margin: 0.6rem 0 0; }
 .site-elsewhere:empty { margin: 0; }
