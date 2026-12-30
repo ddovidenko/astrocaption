@@ -242,7 +242,7 @@ async def finish_session(
     )
     tags = known_tags(settings, *chosen)
     if tags != chosen:
-        log.info("upload: a telescope or site chosen when the upload began is gone; none stored")
+        log.info("upload: a telescope or site chosen when the upload began is gone; left off")
     return await ingest_upload(
         settings, db, worker, image_id, upload_path, session.name, title, tags
     )

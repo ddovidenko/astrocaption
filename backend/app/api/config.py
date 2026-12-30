@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+from collections.abc import Collection
 from datetime import UTC, datetime
 from functools import partial
 from typing import NoReturn
@@ -330,31 +331,43 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     return updates
 
 
-async def _drop_unknown_tags(db: Database, fresh: Settings) -> None:
-    """After every save, a telescope or a site the config no longer holds comes off the
-    photos that carried it (#510): ids are made from names, so a later entry of the same name
-    would otherwise take the old photos over. An entry kept under its id, renamed or not,
-    keeps its photos.
+async def _drop_removed_tags(
+    db: Database, was: Settings, fresh: Settings, saved: Collection[str]
+) -> None:
+    """A save of the telescopes or of the sites takes what it removed off the photos that
+    carried it (#510): ids are made from names, so a later entry of the same name would
+    otherwise take the old photos over. An entry kept under its id, renamed or not, keeps
+    its photos.
 
-    It asks what the config holds now, not what this save removed, so it also puts right
-    what an earlier run of it could not reach and a tag written while a removal was being
-    saved. A list the file holds entries of that were not read is left alone: those entries
-    are in the file still, and their photos must not lose them to a typo.
+    Only a save that names a list touches that list's column, and it keeps exactly the ids
+    the list held before and holds still. So an entry that is new in this save never
+    inherits a photo, and a tag left behind earlier (a clearing that failed, a tag written
+    while a removal was being saved) goes now. A save of anything else clears nothing: a
+    list that is missing from the file for another reason (a restored backup, a mistyped
+    key, a file removed to get back in) must not cost every photo its tag.
 
     Never raises, for the reason `_follow_plain_zoom` gives: the settings are saved. Until
-    the next save the photos read as untagged all the same (their id names nothing)."""
-    scopes = None if fresh.equipment_unread else {e.id for e in fresh.equipment}
-    sites = None if fresh.observer_sites_unread else {s.id for s in fresh.observer_sites}
+    the next save of that list the photos read as untagged all the same."""
+    scopes = (
+        {e.id for e in was.equipment} & {e.id for e in fresh.equipment}
+        if "equipment" in saved
+        else None
+    )
+    sites = (
+        {s.id for s in was.observer_sites} & {s.id for s in fresh.observer_sites}
+        if "observer_sites" in saved
+        else None
+    )
+    if scopes is None and sites is None:
+        return
     try:
         changed = await asyncio.to_thread(db.drop_unknown_tags, scopes, sites)
         if changed:
-            log.info(
-                "tags: %d photo(s) lost a telescope or site the config no longer holds", changed
-            )
+            log.info("tags: %d photo(s) lost a telescope or site this save removed", changed)
     except Exception:
         log.exception(
             "tags: could not take removed telescopes and sites off their photos;"
-            " the next save of the settings tries again"
+            " the next save of that list tries again"
         )
 
 
@@ -488,9 +501,12 @@ async def put_config(
                 source,
                 partial(update_config, settings.config_path, updates),
             )
+        # Under the lock still: `was` and `fresh` are this save's own two ends, and the next
+        # save must not add an entry before this one has cleared what it removed.
+        if fresh.config_error is None:
+            await _drop_removed_tags(db, was, fresh, updates)
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
     if fresh.config_error is None:
-        await _drop_unknown_tags(db, fresh)
         if fresh.public_gallery_enabled != was.public_gallery_enabled:
             await _follow_gallery(tile_worker, fresh.public_gallery_enabled)
         if fresh.public_plain_zoom != was.public_plain_zoom:

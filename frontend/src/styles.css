@@ -86,6 +86,8 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
 .tag-pickers select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .tag-pickers select.none { color: var(--muted); }
 .card-tags { margin: 0 0 0.5rem; }
+/* The wrapper RemoveUsed needs to know its own question; it is no box of its own. */
+.remove-used { display: contents; }
 .card-tags select { padding: 0.2rem 0.4rem; font-size: 0.9rem; flex: 0 1 auto; }
 form.upload .upload-tags { flex: 1 1 100%; }
 .meta { color: var(--muted); font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.75rem; }

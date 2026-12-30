@@ -19,6 +19,7 @@ export default function RemoveUsed({
 }) {
   const [asking, setAsking] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
+  const group = useRef<HTMLSpanElement>(null)
   // Cancel had the focus and is gone with the question: hand it back to the button.
   const backToButton = useRef(false)
   useEffect(() => {
@@ -33,19 +34,24 @@ export default function RemoveUsed({
         ? `1 photo uses this ${noun}. Removing it leaves that photo with none.`
         : `${count} photos use this ${noun}. Removing it leaves them with none.`
     return (
-      <ConfirmInline
-        question={question}
-        confirmLabel="Remove"
-        onConfirm={() => {
-          if (busy) return
-          setAsking(false)
-          onRemove()
-        }}
-        onCancel={() => {
-          backToButton.current = true
-          setAsking(false)
-        }}
-      />
+      <span ref={group} className="remove-used">
+        <ConfirmInline
+          question={question}
+          confirmLabel="Remove"
+          onConfirm={() => {
+            if (busy) return
+            setAsking(false)
+            onRemove()
+          }}
+          onCancel={() => {
+            // Escape cancels from anywhere on the page: the focus is taken back only from
+            // this question, or from nowhere (Safari does not focus a button it is clicked on).
+            const at = document.activeElement
+            backToButton.current = at === null || at === document.body || (group.current?.contains(at) ?? false)
+            setAsking(false)
+          }}
+        />
+      </span>
     )
   }
   return (

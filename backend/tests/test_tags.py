@@ -151,6 +151,9 @@ def test_tags_refuse_what_config_does_not_hold_in_plain_words(
         resp = client.put(url, json=body)
         assert (resp.status_code, resp.json()["detail"]) == (422, sentence)
         assert "zz-top" not in resp.text
+    alone = client.put(url, json={"site_id": "zz-top"})  # one key, checked all the same
+    assert (alone.status_code, alone.json()["detail"]) == (422, UNKNOWN_SITE)
+    assert client.put(url, json={"site_id": "home", "title": "x"}).status_code == 422
     nothing = client.put(url, json={})
     assert (nothing.status_code, nothing.json()["detail"]) == (
         422,
@@ -356,19 +359,62 @@ def test_tag_counts_and_dropping_unknown_tags(settings: Settings) -> None:
         assert stored is not None and stored.updated_at == "2020-01-01T00:00:00+00:00"
 
 
-def test_a_save_puts_right_a_tag_nothing_in_config_names(
+def test_only_a_save_of_the_list_clears_and_it_puts_right_what_was_left_behind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sample_jpeg: Path
 ) -> None:
-    """What an earlier clearing could not reach, or a tag that landed while a removal was
-    being saved: the next save of anything takes it off."""
+    """A tag nothing in the config names (an earlier clearing that failed, a tag that landed
+    while a removal was being saved) goes with the next save of that list, never with a
+    save of anything else."""
     with owner_client(tmp_path, monkeypatch) as client:
         assert _put_equipment(client, [_scope()], "s30").status_code == 200
+        assert _put_sites(client, [_site()], "home").status_code == 200
         image_id = _owner_upload(client, sample_jpeg)
         db = Database(tmp_path / "data" / "astrocaption.sqlite")
         db.update_image(image_id, {"equipment_id": "ghost"})
+
+        def stored() -> tuple[object, object]:
+            rec = db.get_image(image_id)
+            assert rec is not None
+            return rec.equipment_id, rec.site_id
+
         assert client.put("/api/config", json={"observer_min_minutes": 45}).status_code == 200
-        stored = db.get_image(image_id)
-        assert stored is not None and stored.equipment_id is None
+        assert stored() == ("ghost", "home")
+        # A save of the sites leaves the telescopes' column alone.
+        assert _put_sites(client, [_site(), NAMIBIA], "home").status_code == 200
+        assert stored() == ("ghost", "home")
+        # A telescope that is new in this save cannot have photos: the ghost is not it.
+        ghost = _scope(id="ghost", name="Ghost")
+        assert _put_equipment(client, [_scope(), ghost], "s30").status_code == 200
+        assert stored() == (None, "home")
+
+
+def test_a_list_missing_from_the_file_costs_no_photo_its_tag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sample_jpeg: Path
+) -> None:
+    """A restored backup, a mistyped key, a file removed to get back in (docs/LOCKOUT.md):
+    the lists are gone from the file, and a save of anything else must not make that final."""
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert _put_equipment(client, [_scope()], "s30").status_code == 200
+        assert _put_sites(client, [_site()], "home").status_code == 200
+        image_id = _owner_upload(client, sample_jpeg)
+        db = Database(tmp_path / "data" / "astrocaption.sqlite")
+        path = tmp_path / "data" / "config.json"
+        kept = read_config(tmp_path)
+        lost = {k: v for k, v in kept.items() if k not in ("equipment", "observer_sites")}
+        path.write_text(json.dumps(lost))
+        client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        assert _tags(client.get(f"/api/images/{image_id}").json()) == (None, None)
+        assert client.put("/api/config", json={"observer_min_minutes": 45}).status_code == 200
+        rec = db.get_image(image_id)
+        assert rec is not None and (rec.equipment_id, rec.site_id) == ("s30", "home")
+        # Put back by hand, the photo has both again.
+        path.write_text(
+            json.dumps(
+                read_config(tmp_path) | {k: kept[k] for k in ("equipment", "observer_sites")}
+            )
+        )
+        client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        assert _tags(client.get(f"/api/images/{image_id}").json()) == ("s30", "home")
 
 
 def test_unread_entries_keep_their_photos_and_a_failed_clearing_does_not_fail_the_save(
@@ -381,7 +427,8 @@ def test_unread_entries_keep_their_photos_and_a_failed_clearing_does_not_fail_th
         assert _put_equipment(client, [_scope(), S50_DICT], "s30").status_code == 200
         image_id = _owner_upload(client, sample_jpeg, equipment_id="s50")
         db = Database(tmp_path / "data" / "astrocaption.sqlite")
-        # A typo by hand makes s50 unreadable: it is in the file still, and keeps its photo.
+        # A typo by hand makes s50 unreadable: it is in the file still, and keeps its photo
+        # through a save of anything but the telescopes.
         path = tmp_path / "data" / "config.json"
         broken = S50_DICT | {"name": "SECRET\nSCOPE"}
         path.write_text(json.dumps(read_config(tmp_path) | {"equipment": [_scope(), broken]}))
@@ -391,16 +438,47 @@ def test_unread_entries_keep_their_photos_and_a_failed_clearing_does_not_fail_th
         assert stored is not None and stored.equipment_id == "s50"
         path.write_text(json.dumps(read_config(tmp_path) | {"equipment": [_scope(), S50_DICT]}))
         client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        second = _owner_upload(client, sample_jpeg, equipment_id="s50")
 
         def fail(*_: object) -> int:
             raise OSError("disk I/O error")
 
+        real = Database.drop_unknown_tags
         monkeypatch.setattr(Database, "drop_unknown_tags", fail)
         with caplog.at_level("ERROR"):
             saved = _put_equipment(client, [_scope()], "s30")
         assert saved.status_code == 200, saved.text
         assert "could not take removed telescopes and sites off their photos" in caplog.text
-        assert "s50" not in caplog.text.replace("s50 ", "")
+        assert "s50" not in caplog.text and "Seestar" not in caplog.text
+        # The save of the list that takes an unread entry out of the file takes it off its
+        # photos too: the page had said it would go.
+        monkeypatch.setattr(Database, "drop_unknown_tags", real)
+        path.write_text(json.dumps(read_config(tmp_path) | {"equipment": [_scope(), broken]}))
+        client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        gone = client.put(
+            "/api/config", json={"equipment": [_scope(name="S30 again")], "equipment_unread": 1}
+        )
+        assert gone.status_code == 200, gone.text
+        for tagged in (image_id, second):
+            rec = db.get_image(tagged)
+            assert rec is not None and rec.equipment_id is None
+
+
+def test_an_upload_session_from_before_the_tags_gets_the_defaults(
+    client: TestClient, geared: Settings, sample_jpeg: Path
+) -> None:
+    size = sample_jpeg.stat().st_size
+    session = client.post("/api/uploads", json={"name": sample_jpeg.name, "size": size}).json()
+    meta = geared.partial_uploads_dir / session["id"] / "meta.json"
+    old = {k: v for k, v in json.loads(meta.read_text()).items() if not k.endswith("_id")}
+    meta.write_text(json.dumps(old))  # as a build before #510 wrote it
+    assert (
+        client.put(f"/api/uploads/{session['id']}/0", content=sample_jpeg.read_bytes()).status_code
+        == 204
+    )
+    done = client.post(f"/api/uploads/{session['id']}/finish")
+    assert done.status_code == 201, done.text
+    assert _tags(done.json()) == ("seestar-s30", "home")
 
 
 def _owner_upload(client: Any, path: Path, **tags: str) -> str:

@@ -487,6 +487,16 @@ describe('UploadPanel telescope and site (#510)', () => {
     expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toEqual({ equipment_id: 's50', site_id: null })
   })
 
+  it('a picker left alone follows a default that changes while the page is open', async () => {
+    vi.mocked(api.upload).mockResolvedValue(image())
+    const view = render(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={defaults} />)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Site' }), { target: { value: 'park' } })
+    view.rerender(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={{ equipment_id: 's50', site_id: 'home' }} />)
+    submitFile()
+    await waitFor(() => expect(api.upload).toHaveBeenCalled())
+    expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toEqual({ equipment_id: 's50', site_id: 'park' })
+  })
+
   it('sends none for a pick Config has lost since, as the picker shows', async () => {
     vi.mocked(api.upload).mockResolvedValue(image())
     const view = render(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={defaults} />)

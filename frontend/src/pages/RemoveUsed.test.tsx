@@ -43,6 +43,21 @@ describe('RemoveUsed (#510)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove site' }))
   })
 
+  it('Escape from elsewhere on the page closes the question without taking the focus', () => {
+    render(
+      <>
+        <input aria-label="Other field" />
+        <RemoveUsed noun="site" count={3} busy={false} onRemove={vi.fn()} />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove site' }))
+    const other = screen.getByLabelText('Other field')
+    other.focus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+    expect(document.activeElement).toBe(other)
+  })
+
   it('does nothing while a save runs, and stays focusable', () => {
     const onRemove = vi.fn()
     render(<RemoveUsed noun="site" count={3} busy onRemove={onRemove} />)

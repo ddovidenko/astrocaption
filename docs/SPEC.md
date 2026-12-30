@@ -1254,12 +1254,17 @@ Telescopes a hand-edited file holds unread are counted as the sites are (#488): 
 panel says how many, and the save of the telescopes that removes them from the file must
 send that count back (§ 8).
 A photo refers to its telescope and its site by id (`images.equipment_id`, `site_id`). An id
-the config does not hold reads as none everywhere. After every save of the settings a
-telescope or a site the config no longer holds is taken off the photos that carried it, so a
-later entry given the same id (ids are made from names) does not inherit them. An entry kept
-under its id, renamed or not, keeps its photos, and so do entries of a list the file holds
-unread entries of (a typo by hand must not cost a photo its telescope). If that clearing
-fails the save still stands, the server log says so, and the next save tries again.
+the config does not hold reads as none everywhere. A save of the telescopes, or of the
+sites, takes what it removed off the photos that carried it: that column keeps exactly the
+ids the list held before the save and holds still, so a later entry given the same id (ids
+are made from names) does not inherit them, and one that is new in the save never does. An
+entry kept under its id, renamed or not, keeps its photos. The save of a list that removes
+unread entries from the file (above) takes them off their photos too. A save of anything else
+clears nothing, so a list that is missing from the file for another reason (a restored
+backup, a mistyped key) costs no photo its tag: put back by hand under the same ids, the
+photos have them again. Entered again on the config page it is a new list, and that save
+clears the old tags. If the clearing fails the save still stands, the server log says so, and the next
+save of that list tries again.
 `public_show_equipment`, `public_show_sites` and `public_title_tags` (each default false, a
 JSON boolean or ignored with a warning; no environment override) are what visitors are shown
 of a photo's telescope and site: the telescope, the site's name, and both added to titles
@@ -1663,7 +1668,8 @@ Owner (cookie session):
   telescope is no longer in Config. Reload the page and choose again.` (`That site …`) before
   any byte is kept. The chunked upload's `POST /uploads` takes the same two keys in its JSON,
   where null is none too, and checks them when the session opens; an id the config has lost
-  by the finish is stored as none.
+  by the finish is stored as none, and a session opened by a version before #510 gets the
+  defaults.
 - Chunked upload (#166), for a file larger than `upload_chunk_mb`: `POST /uploads` {name, size, title} →
   {id, chunk_bytes, chunks} (415 on an extension the picker would not accept, 413 on a size over the upload
   limit, both before any byte moves); `PUT /uploads/{id}/{n}` raw chunk bytes (a repeat replaces the chunk;

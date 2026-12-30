@@ -443,12 +443,13 @@ export function UploadPanel({
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
-  // What the owner picked for the next upload; null follows Config's defaults (#510).
-  const [picked, setPicked] = useState<ImageTags | null>(null)
+  // What the owner picked for the next upload (#510). A picker they have not touched
+  // follows Config's default, also when that changes while the page is open.
+  const [picked, setPicked] = useState<Partial<ImageTags>>({})
   const tagged = equipment.length > 0 || sites.length > 0
   // What the pickers show is what goes up: an id Config has lost since it was picked reads
   // as none in both.
-  const tags = knownTags(equipment, sites, picked ?? defaults ?? NO_TAGS)
+  const tags = knownTags(equipment, sites, { ...(defaults ?? NO_TAGS), ...picked })
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -510,7 +511,7 @@ export function UploadPanel({
       if (tagged) await api.upload(file, title, onProgress, controller.signal, chunkMb, tags)
       else await api.upload(file, title, onProgress, controller.signal, chunkMb)
       setTitle('')
-      setPicked(null)
+      setPicked({})
       if (fileRef.current) fileRef.current.value = ''
       await onUploaded()
     } catch (err) {
@@ -556,7 +557,7 @@ export function UploadPanel({
           equipment={equipment}
           sites={sites}
           value={tags}
-          onChange={(next) => setPicked({ ...tags, ...next })}
+          onChange={(next) => setPicked({ ...picked, ...next })}
           disabled={uploading}
           className="tag-pickers upload-tags"
         />

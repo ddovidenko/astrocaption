@@ -76,7 +76,12 @@ default style. The next start asks you to choose a password again.
 to sign anyone in and the sign-in page says so; `reset-password` exits 3 with the same message
 and leaves the file exactly as it is — a damaged file is never overwritten. Fix the JSON, or
 remove the file. Removing it reopens setup and forgets the password, the nova key, the site
-title and the default style, nothing else.
+title and the default style, and with them every other setting the file held, among them the
+observing sites and the telescopes. Each photo still remembers which site and telescope it
+was taken with, by id, but shows none while the lists are gone. The first save of the sites
+on the config page then clears the sites from the photos for good, and the first save of the
+telescopes the telescopes (a list entered again is a new list). To keep them, put the `"observer_sites"` and `"equipment"` entries back into
+`config.json` from a backup, with their old ids, before saving either list.
 
 Either way setup is open until you complete it, and while it is open anyone who can reach the
 port can claim the site (`docs/INSTALL.md`, "First run"): finish it right away, or keep the
