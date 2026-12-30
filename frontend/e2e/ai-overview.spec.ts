@@ -185,6 +185,10 @@ test('a publish writes an overview, a visitor reads it, the owner regenerates it
         await expect(sheet).toHaveCount(0)
         await swipeUpOnPhoto()
         await expect(title).toBeVisible()
+        // At rest before the finger comes down (#484): while the sheet is still on its way up
+        // its header is not yet where `grip` is, the finger lands on the photo, and down on
+        // the photo is no gesture at all.
+        await expect.poll(lowered).toBe(0)
         await touch.path([grip, { x: grip.x, y: grip.y + 30 }, { x: grip.x, y: grip.y + 300 }])
         await expect(sheet).toHaveCount(0)
         await expect(tab).toHaveURL(photoPage(id))
