@@ -36,6 +36,12 @@ export interface ImageOverview {
   waiting: string | null
 }
 
+/** A photo's telescope and site (#510): ids of Config's two lists, null for none. */
+export interface ImageTags {
+  equipment_id: string | null
+  site_id: string | null
+}
+
 export interface ImageOut {
   id: string
   title: string
@@ -58,6 +64,9 @@ export interface ImageOut {
   gallery: GalleryCopies | null
   /** Null while AI overviews are off or the image is unpublished; absent from an older server. */
   overview?: ImageOverview | null
+  /** Its telescope and site (#510): ids Config holds, or null. */
+  equipment_id?: string | null
+  site_id?: string | null
   object_count: number
   exported_at: string | null
   /** The stored document's content hash (null until a solve stores one) and the hash of the
@@ -247,6 +256,11 @@ export interface ConfigOut {
    *  visitors are shown of a photo's telescope and site (#510). */
   equipment: Equipment[]
   equipment_default: string | null
+  /** Telescopes config.json holds that the server could not read (#510). */
+  equipment_unread?: number
+  /** How many photos carry each telescope and site, by id (#510); none is left out. */
+  equipment_use?: Record<string, number>
+  site_use?: Record<string, number>
   public_show_equipment: boolean
   public_show_sites: boolean
   public_title_tags: boolean
@@ -309,6 +323,8 @@ export interface ConfigUpdate {
   /** The telescopes (#510): the list replaces what is stored, and goes with its default. */
   equipment?: Equipment[]
   equipment_default?: string | null
+  /** With `equipment`: the count of unread telescopes the page had shown (#510). */
+  equipment_unread?: number
   public_show_equipment?: boolean
   public_show_sites?: boolean
   public_title_tags?: boolean
@@ -787,11 +803,12 @@ export async function uploadChunked(
   onProgress?: UploadProgress,
   signal?: AbortSignal,
   XHR: typeof XMLHttpRequest = XMLHttpRequest,
+  tags?: ImageTags,
 ): Promise<ImageOut> {
   let base: string | null = null
   try {
     const session = await request<UploadSessionOut>('/api/uploads', {
-      ...json('POST', { name: file.name, size: file.size, title: title.trim() || null }),
+      ...json('POST', { name: file.name, size: file.size, title: title.trim() || null, ...tags }),
       signal,
     })
     base = `/api/uploads/${session.id}`
@@ -876,13 +893,21 @@ export const api = {
     onProgress?: UploadProgress,
     signal?: AbortSignal,
     chunkMb: number | null = null,
+    /** The telescope and site (#510). Left out, the server uses Config's defaults; a null in
+     *  it means none. */
+    tags?: ImageTags,
   ): Promise<ImageOut> {
     if (chunkMb !== null && file.size > chunkMb * 1024 * 1024) {
-      return uploadChunked(file, title, onProgress, signal)
+      return uploadChunked(file, title, onProgress, signal, XMLHttpRequest, tags)
     }
     const form = new FormData()
     form.append('file', file)
     if (title.trim()) form.append('title', title.trim())
+    if (tags) {
+      // An empty field is "none"; a field left out would be the default.
+      form.append('equipment_id', tags.equipment_id ?? '')
+      form.append('site_id', tags.site_id ?? '')
+    }
     return uploadForm<ImageOut>('/api/images', form, onProgress, XMLHttpRequest, signal)
   },
   resolve: (id: string, hints?: SolveHints) =>
@@ -914,6 +939,9 @@ export const api = {
   galleryRetry: (id: string) => request<ImageOut>(`/api/images/${id}/gallery-retry`, json('POST')),
   galleryRetryAll: () => request<{ queued: number }>('/api/images/gallery-retry', json('POST')),
   rename: (id: string, title: string) => request<ImageOut>(`/api/images/${id}/title`, json('PUT', { title })),
+  /** The photo's telescope, site or both (#510): only the keys sent are written. A 422 says
+   *  an id is no longer in Config. */
+  setTags: (id: string, tags: Partial<ImageTags>) => request<ImageOut>(`/api/images/${id}/tags`, json('PUT', tags)),
   // Public: no session. A 404 means unpublished, unknown, or the gallery is switched off.
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),

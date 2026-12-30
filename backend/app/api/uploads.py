@@ -32,6 +32,8 @@ from .errors import DISK_FULL_ERRNOS
 from .images import (
     UNSUPPORTED_TYPE_MESSAGE,
     ingest_upload,
+    known_tags,
+    resolve_upload_tags,
     start_image_dir,
     too_large_detail,
 )
@@ -73,6 +75,11 @@ class _Session:
         self.name = str(meta["name"])
         self.size = int(str(meta["size"]))
         self.title = meta.get("title")
+        #: Whether the session was opened by a build that resolves the tags (#510). One
+        #: opened before the upgrade said nothing of them, which means the defaults.
+        self.tagged = "equipment_id" in meta and "site_id" in meta
+        self.equipment_id = meta.get("equipment_id")
+        self.site_id = meta.get("site_id")
         self.chunk_bytes = int(str(meta["chunk_bytes"]))
 
     @property
@@ -112,6 +119,14 @@ async def open_session(body: UploadSessionRequest, settings: SettingsDep) -> Upl
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_TYPE_MESSAGE)
     if body.size > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, too_large_detail(settings))
+    said = body.model_fields_set
+    equipment_id, site_id = resolve_upload_tags(
+        settings,
+        body.equipment_id,
+        body.site_id,
+        equipment_said="equipment_id" in said,
+        site_said="site_id" in said,
+    )
     chunk_bytes = settings.upload_chunk_mb * 1024 * 1024
     session_id = str(uuid.uuid4())
     directory = settings.partial_uploads_dir / session_id
@@ -119,6 +134,8 @@ async def open_session(body: UploadSessionRequest, settings: SettingsDep) -> Upl
         "name": Path(body.name).name,
         "size": body.size,
         "title": body.title,
+        "equipment_id": equipment_id,
+        "site_id": site_id,
         "chunk_bytes": chunk_bytes,
     }
 
@@ -213,7 +230,22 @@ async def finish_session(
         raise
     shutil.rmtree(session.directory, ignore_errors=True)
     title = session.title if isinstance(session.title, str) else None
-    return await ingest_upload(settings, db, worker, image_id, upload_path, session.name, title)
+    # The ids were checked when the session opened; one the config has lost since is dropped,
+    # not refused: the bytes are already here (#510).
+    chosen = (
+        (
+            session.equipment_id if isinstance(session.equipment_id, str) else None,
+            session.site_id if isinstance(session.site_id, str) else None,
+        )
+        if session.tagged
+        else (settings.equipment_default, settings.observer_default_site)
+    )
+    tags = known_tags(settings, *chosen)
+    if tags != chosen:
+        log.info("upload: a telescope or site chosen when the upload began is gone; none stored")
+    return await ingest_upload(
+        settings, db, worker, image_id, upload_path, session.name, title, tags
+    )
 
 
 @router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)

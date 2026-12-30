@@ -14,7 +14,10 @@ import {
   type ExportOut,
   type GalleryProblems,
   type HealthOut,
+  type Equipment,
   type ImageOut,
+  type ImageTags,
+  type ObserverSite,
   type Page,
   type SolveHints,
 } from '../api'
@@ -26,6 +29,7 @@ import { moving, overviewLine } from '../gallery/overviewOwner'
 import ListFilters from './ListFilters'
 import { EMPTY_QUERY, isFiltered, toPageQuery } from './listQuery'
 import ShowMore from './ShowMore'
+import { knownTags, TagPickers } from './TagPickers'
 import { useListQuery, type ListLocation } from './useListQuery'
 
 const POLL_MS = 3000
@@ -321,6 +325,11 @@ export default function ImagesPage({
         </div>
       )}
       <UploadPanel
+        equipment={config?.equipment}
+        sites={config?.observer_sites}
+        defaults={
+          config ? { equipment_id: config.equipment_default, site_id: config.observer_default_site } : undefined
+        }
         onUploaded={uploaded}
         maxUploadMb={config?.max_upload_mb ?? null}
         chunkMb={config?.upload_chunk_mb ?? null}
@@ -356,6 +365,8 @@ export default function ImagesPage({
         )}
         {images.map((img) => (
           <ImageCard
+            equipment={config?.equipment}
+            sites={config?.observer_sites}
             key={img.id}
             image={img}
             onChange={refresh}
@@ -410,7 +421,12 @@ async function listFirst(count: number, where: ListLocation): Promise<Page<Image
 /** What the picker accepts and a drop must match (#149); the server checks the bytes. */
 const UPLOAD_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.tif', '.tiff']
 
+const NO_TAGS: ImageTags = { equipment_id: null, site_id: null }
+
 export function UploadPanel({
+  equipment = [],
+  sites = [],
+  defaults,
   onUploaded,
   maxUploadMb,
   chunkMb = null,
@@ -420,9 +436,19 @@ export function UploadPanel({
   maxUploadMb: number | null
   /** The config's chunk size (#166); null until it arrives, and then every file goes up in one request. */
   chunkMb?: number | null
+  /** Config's telescopes and sites and its two defaults (#510); absent until Config is known. */
+  equipment?: readonly Equipment[]
+  sites?: readonly ObserverSite[]
+  defaults?: ImageTags
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [title, setTitle] = useState('')
+  // What the owner picked for the next upload; null follows Config's defaults (#510).
+  const [picked, setPicked] = useState<ImageTags | null>(null)
+  const tagged = equipment.length > 0 || sites.length > 0
+  // What the pickers show is what goes up: an id Config has lost since it was picked reads
+  // as none in both.
+  const tags = knownTags(equipment, sites, picked ?? defaults ?? NO_TAGS)
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState<{ sent: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -479,8 +505,12 @@ export function UploadPanel({
     const controller = new AbortController()
     abortRef.current = controller
     try {
-      await api.upload(file, title, (sent, total) => setProgress({ sent, total }), controller.signal, chunkMb)
+      const onProgress = (sent: number, total: number) => setProgress({ sent, total })
+      // With no picker to show, nothing is said about tags and the server's rule stands.
+      if (tagged) await api.upload(file, title, onProgress, controller.signal, chunkMb, tags)
+      else await api.upload(file, title, onProgress, controller.signal, chunkMb)
       setTitle('')
+      setPicked(null)
       if (fileRef.current) fileRef.current.value = ''
       await onUploaded()
     } catch (err) {
@@ -522,6 +552,14 @@ export function UploadPanel({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
+        <TagPickers
+          equipment={equipment}
+          sites={sites}
+          value={tags}
+          onChange={(next) => setPicked({ ...tags, ...next })}
+          disabled={uploading}
+          className="tag-pickers upload-tags"
+        />
         <button type="submit" disabled={uploading}>
           {label}
         </button>
@@ -554,9 +592,14 @@ export function ImageCard({
   onChange,
   staleAfterSeconds,
   now,
+  equipment = [],
+  sites = [],
 }: {
   image: ImageOut
   onChange: () => Promise<void>
+  /** Config's telescopes and sites (#510): the card's two pickers, when there are any. */
+  equipment?: readonly Equipment[]
+  sites?: readonly ObserverSite[]
   /** The worker's solve timeout from the config, null until it is known (then nothing is called stuck). */
   staleAfterSeconds: number | null
   /** The page's clock (when the list was last fetched), so the card never reads one in render. */
@@ -584,6 +627,8 @@ export function ImageCard({
   // Rename (#231): null while the heading shows, else the box's text. Only Save (or Enter)
   // commits and only Cancel (or Escape) reverts; a lost focus does neither.
   const [draft, setDraft] = useState<string | null>(null)
+  const stored: ImageTags = { equipment_id: image.equipment_id ?? null, site_id: image.site_id ?? null }
+  const [savingTags, setSavingTags] = useState<ImageTags | null>(null)
   const renaming = draft !== null
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -719,6 +764,19 @@ export function ImageCard({
             </button>
           </form>
         )}
+        <TagPickers
+          equipment={equipment}
+          sites={sites}
+          value={savingTags ?? stored}
+          onChange={(next) => {
+            // The choice stays on show while it is saved: the row only has it after the
+            // refresh, and a picker that jumped back meanwhile would read as a refusal.
+            setSavingTags({ ...stored, ...next })
+            void run(() => api.setTags(image.id, next)).then(() => setSavingTags(null))
+          }}
+          disabled={working}
+          className="tag-pickers card-tags"
+        />
         <div className="meta">
           <span className={`badge ${image.solve_status}`}>{statusLabel(image.solve_status)}</span>
           {busy && <span>since {relativeTime(image.updated_at, now)}</span>}

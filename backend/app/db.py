@@ -10,7 +10,7 @@ import hashlib
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -134,6 +134,12 @@ class ListFilter:
     #: empty set matches no row. Read by `Database.list_images` alone, which is the only
     #: caller ever handed one: the gallery's list, its neighbours and the counts ignore it.
     ids: frozenset[str] | None = None
+    #: The telescopes and the sites whose names ``q`` matches (#510): the search also finds
+    #: the photos that carry one of them. The names live in the config, so the caller resolves
+    #: them (`api.images.ids_named`); with an empty ``q`` they narrow and widen nothing. The
+    #: owner's list alone sets them.
+    equipment_ids: frozenset[str] = frozenset()
+    site_ids: frozenset[str] = frozenset()
 
 
 #: The whole list, unfiltered (the frozen dataclass makes one shared instance safe).
@@ -171,11 +177,25 @@ _STATUS_CONDITIONS: dict[ListStatus, tuple[str, tuple[object, ...]]] = {
     "solved": ("solve_status = ?", (SolveStatus.SOLVED.value,)),
 }
 
-_SEARCH_CONDITION = (
-    "(instr(fold(title), ?) > 0 OR EXISTS ("
+_SEARCH_TERMS = (
+    "instr(fold(title), ?) > 0 OR EXISTS ("
     "SELECT 1 FROM objects o WHERE o.image_id = images.id"
-    " AND instr(fold_names(o.catalog_names), ?) > 0))"
+    " AND instr(fold_names(o.catalog_names), ?) > 0)"
 )
+
+
+def _search_condition(filter: ListFilter, needle: str) -> tuple[str, list[object]]:
+    """The search's one WHERE fragment: the title, an object's name, or a tag whose name the
+    query matched (`ListFilter.equipment_ids`). Ids are bound, never written into the SQL."""
+    terms = [_SEARCH_TERMS]
+    values: list[object] = [needle, needle]
+    for column, chosen in (("equipment_id", filter.equipment_ids), ("site_id", filter.site_ids)):
+        if chosen:
+            ids = sorted(chosen)
+            terms.append(f"{column} IN ({_marks(ids)})")
+            values.extend(ids)
+    return f"({' OR '.join(terms)})", values
+
 
 #: An image with at least one stored object of the kind (schema 8); none at all matches nothing.
 _KIND_CONDITION = "EXISTS (SELECT 1 FROM objects o WHERE o.image_id = images.id AND o.kind = ?)"
@@ -216,12 +236,13 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     # more per row than everything above.
     needle = fold(filter.q)
     if needle:
-        conds.append(_SEARCH_CONDITION)
-        values.extend((needle, needle))
+        search, found = _search_condition(filter, needle)
+        conds.append(search)
+        values.extend(found)
     return conds, values
 
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 # What each Claude response cost (#385), one row per response: the month's budget is held to
 # the sum. `at` is UTC as `utcnow_iso` writes it, so strings compare as times. `image_id` is
@@ -280,6 +301,15 @@ def _migrate_12_exported_labels(conn: sqlite3.Connection) -> None:
     columns = {r["name"] for r in conn.execute("PRAGMA table_info(images)")}
     if "exported_labels_json" not in columns:
         conn.execute("ALTER TABLE images ADD COLUMN exported_labels_json TEXT")
+
+
+def _migrate_13_tags(conn: sqlite3.Connection) -> None:
+    """Add ``images.equipment_id`` and ``images.site_id`` (#510), each unless it is there (see
+    ``_migrate_12_exported_labels``). Every existing photo starts with neither."""
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(images)")}
+    for column in ("equipment_id", "site_id"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE images ADD COLUMN {column} TEXT")
 
 
 # Statements that bring an existing database from version N-1 to N.
@@ -489,6 +519,8 @@ MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = 
     11: (_AI_USAGE_TABLE, _AI_USAGE_INDEX),
     # 12: the AI overviews and the label list each export drew (#385).
     12: (_migrate_12_exported_labels, _AI_OVERVIEWS_TABLE, _AI_OVERVIEWS_INDEX),
+    # 13: the telescope and the site of each photo (#510), ids of the config's two lists.
+    13: (_migrate_13_tags,),
 }
 
 SCHEMA = """
@@ -516,7 +548,9 @@ CREATE TABLE IF NOT EXISTS images (
     exported_at        TEXT,
     exported_hash      TEXT,
     objects_catalog    TEXT,
-    exported_labels_json TEXT
+    exported_labels_json TEXT,
+    equipment_id       TEXT,
+    site_id            TEXT
 );
 CREATE INDEX IF NOT EXISTS images_created_at ON images (created_at);
 
@@ -944,6 +978,40 @@ class Database:
         with self.connect() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [_row_to_image(r) for r in rows]
+
+    def tag_counts(self) -> tuple[dict[str, int], dict[str, int]]:
+        """How many photos carry each telescope id and each site id (#510); photos with none
+        are left out."""
+        counts: list[dict[str, int]] = []
+        with self.connect() as conn:
+            for column in ("equipment_id", "site_id"):
+                rows = conn.execute(
+                    f"SELECT {column} AS tag, count(*) AS n FROM images"
+                    f" WHERE {column} IS NOT NULL GROUP BY {column}"
+                ).fetchall()
+                counts.append({str(r["tag"]): int(r["n"]) for r in rows})
+        return counts[0], counts[1]
+
+    def drop_unknown_tags(
+        self, equipment_ids: Collection[str] | None, site_ids: Collection[str] | None
+    ) -> int:
+        """Take off every photo a telescope or a site that is not one of these (#510): the
+        entry was removed from the config, and a new one that is later given the same id
+        must not inherit the photos. None leaves that column alone; an empty collection
+        clears it everywhere. No ``updated_at`` stamp: nothing about the photo itself
+        changed, and a running solve's clock is left alone. Returns the rows changed."""
+        changed = 0
+        with self.connect() as conn, _transaction(conn, immediate=True):
+            for column, known in (("equipment_id", equipment_ids), ("site_id", site_ids)):
+                if known is None:
+                    continue
+                ids = sorted(known)
+                unknown = f" AND {column} NOT IN ({_marks(ids)})" if ids else ""
+                changed += conn.execute(
+                    f"UPDATE images SET {column} = NULL WHERE {column} IS NOT NULL{unknown}",
+                    ids,
+                ).rowcount
+        return changed
 
     def count_published_images(self) -> int:
         """How many gallery rows there are (files on disk not checked): the gallery page's

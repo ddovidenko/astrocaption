@@ -485,6 +485,11 @@ class ImageRecord(BaseModel):
     #: AI overview is written from what is on the picture, not from what the editor holds now.
     #: NULL for an export made before schema 12.
     exported_labels_json: str | None = None
+    #: The telescope and the site the photo was taken with and from (#510): ids of
+    #: ``Settings.equipment`` and ``Settings.observer_sites``. NULL is none; an id the config
+    #: no longer holds reads as none everywhere.
+    equipment_id: str | None = None
+    site_id: str | None = None
 
     @property
     def busy(self) -> bool:
@@ -727,6 +732,9 @@ class ImageOut(BaseModel):
     gallery: GalleryCopies | None = None
     #: Its AI overview (#385); None while the feature is off or the image is not published.
     overview: ImageOverview | None = None
+    #: Its telescope and site (#510): ids the config holds, or null.
+    equipment_id: str | None = None
+    site_id: str | None = None
 
 
 class ObjectOut(BaseModel):
@@ -1114,6 +1122,13 @@ class ConfigOut(BaseModel):
     #: photo's telescope and site (#510).
     equipment: list[EquipmentModel]
     equipment_default: str | None
+    #: Telescopes config.json holds that the server could not read (#510), as
+    #: ``observer_sites_unread`` counts the sites.
+    equipment_unread: int
+    #: How many photos carry each telescope and each site (#510), by id; one no photo
+    #: carries is left out. The owner's alone, like everything here.
+    equipment_use: dict[str, int]
+    site_use: dict[str, int]
     public_show_equipment: bool
     public_show_sites: bool
     public_title_tags: bool
@@ -1154,11 +1169,33 @@ class WatermarkSample(BaseModel):
 
 
 class UploadSessionRequest(BaseModel):
-    """Opens a chunked upload (#166): the file's name, byte size and the optional title."""
+    """Opens a chunked upload (#166): the file's name, byte size and the optional title.
+    The telescope and the site (#510): a key left out means the config's default, null or an
+    empty string means none."""
 
     name: str = Field(min_length=1, max_length=512)
     size: int = Field(gt=0)
     title: str | None = None
+    equipment_id: str | None = Field(default=None, max_length=32)
+    site_id: str | None = Field(default=None, max_length=32)
+
+
+class TagsRequest(BaseModel):
+    """The telescope, the site, or both, of one photo (#510). A key that is sent is written,
+    null for none; one left out is left as it is, so a page that changes one never writes
+    what it happens to hold of the other over a change made elsewhere."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    equipment_id: str | None = None
+    site_id: str | None = None
+
+    @field_validator("equipment_id", "site_id")
+    @classmethod
+    def _an_id(cls, value: str | None) -> str | None:
+        if value is not None and not is_site_id(value):
+            raise PydanticCustomError("not_site_id", "must be 1 to 32 of a-z, 0-9 and -")
+        return value
 
 
 class UploadSessionOut(BaseModel):
@@ -1237,6 +1274,8 @@ class ConfigUpdate(BaseModel):
     #: default is one of them as they will stand (null only with no telescopes).
     equipment: list[EquipmentModel] | None = None
     equipment_default: str | None = None
+    #: With ``equipment``: the count of unread telescopes the page had shown (#510).
+    equipment_unread: Annotated[StrictInt, Field(ge=0)] | None = None
     public_show_equipment: StrictBool | None = None
     public_show_sites: StrictBool | None = None
     public_title_tags: StrictBool | None = None

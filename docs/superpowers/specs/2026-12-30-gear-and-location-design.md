@@ -151,7 +151,8 @@ PR 1 alone changes nothing a visitor or a photo sees.
 - Upload: the upload form shows two pickers, **Telescope** and **Site**, each present only
   when its list is not empty, set to the default, with a "None" choice. The session's meta
   carries the two ids; the image is created with them. An id Config does not have is
-  refused in plain words.
+  refused in plain words. An upload that says nothing of them (a script, an older page)
+  gets Config's defaults; only an explicit "none" leaves a photo untagged.
 - Images page card: two compact pickers beside the title's rename control, showing the
   current telescope and site (or "No telescope" / "No site"). Changing one saves at once.
   The title itself still shows, and edits, the owner's words only. Both pickers must hold up
@@ -282,8 +283,10 @@ ARCHITECTURE if it lists the public-data rule.
 ## PRs
 
 1. **Config:** equipment list, per-site tick, three switches. No visible effect.
-2. **Tagging:** schema 13, upload pickers, card pickers, bulk action, owner search, use
-   counts and clear-on-remove in Config. Owner-only.
+2. **Tagging**, owner-only, in two PRs (split at planning, approved 2026-12-30):
+   - **2a:** schema 13, upload pickers, card pickers, owner search, use counts,
+     clear-on-remove and the unread-telescopes notice in Config.
+   - **2b:** the bulk action with its dry run and title trimming.
 3. **Public:** the module, gallery API, addresses, served HTML, details line, SPEC rule
    reworded.
 

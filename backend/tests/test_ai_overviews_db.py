@@ -48,7 +48,7 @@ def test_a_database_at_schema_11_gains_the_table_and_the_column(
     db.init()
     with db.connect() as conn:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-    assert version == SCHEMA_VERSION == 12
+    assert version == SCHEMA_VERSION
     assert db.get_overview("img-1") is None
     assert db.queue_overview("img-1", T0)
     rec = db.get_image("img-1")

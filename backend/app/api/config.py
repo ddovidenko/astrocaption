@@ -68,7 +68,12 @@ def _ai_usage(db: Database) -> AiUsageOut:
 
 
 def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigOut:
+    # Counts of ids the config holds only: one it has lost reads as no tag everywhere.
+    scope_use, site_use = db.tag_counts()
     return ConfigOut(
+        equipment_unread=settings.equipment_unread,
+        equipment_use={e.id: scope_use[e.id] for e in settings.equipment if e.id in scope_use},
+        site_use={s.id: site_use[s.id] for s in settings.observer_sites if s.id in site_use},
         solve_timeout_seconds=worker.timeout,
         site_title=settings.site_title,
         site_description=settings.site_description,
@@ -147,6 +152,11 @@ OBSERVER_UNREAD_CHANGED = (
 )
 
 
+# As OBSERVER_UNREAD_CHANGED, of the telescopes (#510).
+EQUIPMENT_UNREAD_CHANGED = (
+    "The telescopes in config.json have changed since this page was opened. "
+    "Reload this page before saving the telescopes."
+)
 EQUIPMENT_NEEDS_DEFAULT = "Choose a default telescope from the list."
 EQUIPMENT_TOO_MANY = f"At most {MAX_EQUIPMENT} telescopes can be saved."
 
@@ -270,6 +280,9 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     # default is one of them as they will stand after this save.
     scopes = body.equipment
     if scopes is not None:
+        # Telescopes the file holds unread go with this save, as the sites' do (#488).
+        if settings.equipment_unread != (body.equipment_unread or 0):
+            raise HTTPException(status.HTTP_409_CONFLICT, EQUIPMENT_UNREAD_CHANGED)
         if len(scopes) > MAX_EQUIPMENT:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, EQUIPMENT_TOO_MANY)
         for index, scope in enumerate(scopes):
@@ -315,6 +328,34 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
             )
         updates["default_style"] = overrides or None  # an empty set removes the key
     return updates
+
+
+async def _drop_unknown_tags(db: Database, fresh: Settings) -> None:
+    """After every save, a telescope or a site the config no longer holds comes off the
+    photos that carried it (#510): ids are made from names, so a later entry of the same name
+    would otherwise take the old photos over. An entry kept under its id, renamed or not,
+    keeps its photos.
+
+    It asks what the config holds now, not what this save removed, so it also puts right
+    what an earlier run of it could not reach and a tag written while a removal was being
+    saved. A list the file holds entries of that were not read is left alone: those entries
+    are in the file still, and their photos must not lose them to a typo.
+
+    Never raises, for the reason `_follow_plain_zoom` gives: the settings are saved. Until
+    the next save the photos read as untagged all the same (their id names nothing)."""
+    scopes = None if fresh.equipment_unread else {e.id for e in fresh.equipment}
+    sites = None if fresh.observer_sites_unread else {s.id for s in fresh.observer_sites}
+    try:
+        changed = await asyncio.to_thread(db.drop_unknown_tags, scopes, sites)
+        if changed:
+            log.info(
+                "tags: %d photo(s) lost a telescope or site the config no longer holds", changed
+            )
+    except Exception:
+        log.exception(
+            "tags: could not take removed telescopes and sites off their photos;"
+            " the next save of the settings tries again"
+        )
 
 
 async def _follow_gallery(tile_worker: TileWorker, on: bool) -> None:
@@ -449,6 +490,7 @@ async def put_config(
             )
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
     if fresh.config_error is None:
+        await _drop_unknown_tags(db, fresh)
         if fresh.public_gallery_enabled != was.public_gallery_enabled:
             await _follow_gallery(tile_worker, fresh.public_gallery_enabled)
         if fresh.public_plain_zoom != was.public_plain_zoom:

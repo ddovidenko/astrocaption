@@ -357,6 +357,14 @@ describe('config form helpers', () => {
         expect(buildUpdate({ ...typed, equipment: edit(0, { name: ' Seestar S30 ', description: 'ZWO  smart\nscope ' }) }, set)).toEqual({})
       })
 
+      it('sends the unread count the page showed with a save of the telescopes, and only then', () => {
+        const first: EquipmentDraft = { key: 'new:1', id: 'seestar-s30', name: 'Seestar S30', description: '' }
+        const unread = { ...config, equipment_unread: 2 }
+        expect(buildUpdate({ ...form, equipment: [first], equipmentDefault: 'seestar-s30' }, unread).equipment_unread).toBe(2)
+        expect(buildUpdate({ ...form, siteTitle: 'Other' }, unread)).toEqual({ site_title: 'Other' })
+        expect('equipment_unread' in buildUpdate({ ...form, equipment: [first], equipmentDefault: 'seestar-s30' }, config)).toBe(false)
+      })
+
       it('sends the list whole with its default when a telescope is added, changed or removed', () => {
         const first: EquipmentDraft = { key: 'new:1', id: 'seestar-s30', name: 'Seestar S30', description: '' }
         expect(buildUpdate({ ...form, equipment: [first], equipmentDefault: 'seestar-s30' }, config)).toEqual({

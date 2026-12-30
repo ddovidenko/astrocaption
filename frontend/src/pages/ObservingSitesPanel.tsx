@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { foldedName, MAX_SITE_NAME, MAX_SITES, newSiteId, newSiteKey, OBSERVER_LIMITS, type SiteDraft } from './configForm'
+import RemoveUsed from './RemoveUsed'
 import { deviceTimeZone, timeZoneOptions } from './timeZones'
 
 /** What the page can ask of the panel. */
@@ -63,6 +64,7 @@ export default function ObservingSitesPanel({
   defaultSite,
   savedIds,
   unread,
+  use = {},
   rule,
   onSites,
   onRule,
@@ -79,6 +81,8 @@ export default function ObservingSitesPanel({
   savedIds: readonly string[]
   /** How many sites config.json holds that the server could not read (#488); 0 as a rule. */
   unread: number
+  /** How many photos carry each saved site, by id (#510): removing one of them asks first. */
+  use?: Readonly<Record<string, number>>
   rule: { minAltitude: string; minMinutes: string }
   /** An edit of the owner's: the whole list as it now is, and the default's id ('' with none). */
   onSites: (sites: SiteDraft[], defaultSite: string) => void
@@ -402,9 +406,12 @@ export default function ObservingSitesPanel({
                           Make default
                         </button>
                       )}
-                      <button type="button" className="secondary site-remove" aria-disabled={busy} onClick={() => remove(site.key)}>
-                        Remove site
-                      </button>
+                      <RemoveUsed
+                        noun="site"
+                        count={savedIds.includes(site.id) ? (use[site.id] ?? 0) : 0}
+                        busy={busy}
+                        onRemove={() => remove(site.key)}
+                      />
                       {/* Spoken when it changes, but not a second role="status": the page's one status region is the unsaved-changes bar (#351). */}
                       <span className="field-note site-message" aria-live="polite">
                         {message?.of === site.key ? message.text : ''}
