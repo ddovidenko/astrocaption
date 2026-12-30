@@ -362,7 +362,9 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
             </p>
           )}
           {moon !== null && settings !== null && phases !== null && (
-            <p className="moon-line">
+            // Announced when it changes (#501): another site is another Moon line, as it is
+            // another clock sentence above. Only the words that changed are read.
+            <p className="moon-line" aria-live="polite">
               {/* The line is a button: pressed, it adds how long since the last new and full
                   Moons (a mouse also has them on hover). The drawn Moon is for the eye; the
                   words say the same. */}

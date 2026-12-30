@@ -32,12 +32,16 @@ const angle = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180
 describe('positions against astropy (tests/fixtures/sky/vectors.json)', () => {
   it('has the fixture it expects', () => {
     expect(vectors.source).toMatch(/^astropy /)
-    expect(vectors.positions).toHaveLength(120)
+    expect(vectors.positions).toHaveLength(140)
     expect(vectors.sun).toHaveLength(20)
-    expect(vectors.moon).toHaveLength(60)
+    expect(vectors.moon).toHaveLength(62)
     expect(vectors.moon_crossings).toHaveLength(16)
     expect(vectors.moon_phases).toHaveLength(12)
-    expect(vectors.moon.every((v) => v.lit >= 0 && v.lit <= 1 && v.separations.length === 3)).toBe(true)
+    expect(vectors.moon.every((v) => v.lit >= 0 && v.lit <= 1 && v.separations.length === 4)).toBe(true)
+    // The two rows a lunation at five sites does not happen to hold (#501): the Moon within
+    // two degrees of the zenith, and the Moon beside an object.
+    expect(Math.max(...vectors.moon.map((v) => v.altitude))).toBeGreaterThan(88)
+    expect(Math.min(...vectors.moon.flatMap((v) => v.separations.map((s) => s.separation)))).toBeLessThan(1)
   })
 
   it.each(vectors.positions)('$name from $site_name at $at', (v) => {

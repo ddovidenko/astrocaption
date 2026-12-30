@@ -90,7 +90,8 @@ describe('a site clock (#451)', () => {
       expect(siteClock('America/Los_Angeles', evening)).toEqual({
         zone: 'America/Los_Angeles',
         label: 'PDT',
-        note: "Times are the site's (PDT). The gap between the two clocks changes within a day.",
+        // Both sets of letters, on the night they change (#501).
+        note: "Times are the site's (PDT, then PST). The gap between the two clocks changes within a day.",
       })
       // Each time is labelled with the letters in force at that time, not at this one.
       const clock = siteClock('America/Los_Angeles', evening)
@@ -122,7 +123,7 @@ describe('a site clock (#451)', () => {
       // apart before and after, three in between.
       process.env.TZ = 'America/Chicago'
       expect(siteClock('America/Los_Angeles', at('2026-11-01T02:00:00Z')).note).toBe(
-        "Times are the site's (PDT), 2 hours behind yours. The gap between the two clocks changes within a day.",
+        "Times are the site's (PDT, then PST), 2 hours behind yours. The gap between the two clocks changes within a day.",
       )
     })
 

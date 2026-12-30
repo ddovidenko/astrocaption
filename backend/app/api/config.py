@@ -128,9 +128,11 @@ def _locked_message(locked: list[str], settings: Settings) -> str:
 
 OBSERVER_NEEDS_DEFAULT = "Choose a default site from the list."
 OBSERVER_TOO_MANY = f"At most {MAX_OBSERVER_SITES} sites can be saved."
+# True in both directions (#501): the file came to hold sites that were not read, or the ones
+# this page counted have been put right since and a save from it would drop them.
 OBSERVER_UNREAD_CHANGED = (
-    "config.json holds sites that were not read, and saving the sites would remove them from "
-    "the file. Reload this page to see how many, then save again."
+    "The sites in config.json have changed since this page was opened. "
+    "Reload this page before saving the sites."
 )
 
 
