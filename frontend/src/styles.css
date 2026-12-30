@@ -877,7 +877,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .sky-dialog :is(.altitude-chart, .sky-no-night) { grid-column: 1; grid-row: 2 / span 6; align-self: start; margin: 0; max-height: calc(100dvh - 6.5rem); }
   .sky-dialog p:not(.sky-no-night) { grid-column: 2; }
   .sky-dialog .sky-now { margin-top: 0; }
-  .sky-dialog .actions { grid-column: 2; display: grid; justify-content: stretch; margin-top: 0.75rem; }
+  .sky-dialog .actions { grid-column: 2; display: grid; justify-content: stretch; margin-top: 0.6rem; }
   .sky-dialog .actions button { min-height: 44px; }
   /* No room in the narrow column for the line about whose clock (#451): the page says it. */
   .sky-dialog .sky-clock-note { display: none; }
@@ -888,18 +888,26 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .altitude-chart text { font-size: 15px; }
   .altitude-chart .hours.wide { display: none; }
   .altitude-chart .hours.narrow { display: inline; }
+  /* There the side column is narrow and the chart, as wide as the rest, is not as tall as
+     the window: the long lines (the window on one clock or two, or why there is none, and
+     the Moon's) go under the chart, where they are a line or two and not four, and the short
+     ones stay beside it (#498). Close is at the foot of its column. */
+  /* The chart leaves the height of those lines under it, and is never squeezed to nothing. */
+  .sky-dialog :is(.altitude-chart, .sky-no-night) { grid-row: 2 / span 3; max-height: max(7.5rem, calc(100dvh - 11rem)); }
+  /* What the chart is taller than the lines beside it goes under the last of them, not between. */
+  .sky-dialog { grid-template-rows: auto auto auto 1fr; }
+  .sky-dialog .sky-now { grid-row: 2; }
+  .sky-dialog .sky-path { grid-row: 3; }
+  .sky-dialog .sky-best { grid-row: 4; }
+  .sky-dialog p:is(.sky-window, .sky-reason) { grid-column: 1; grid-row: 5; margin-top: 0.5rem; }
+  .sky-dialog p.sky-moon { grid-column: 1; grid-row: 6; }
+  .sky-dialog .actions { grid-row: 5 / span 2; align-self: end; }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
   .altitude-chart text { font-size: 17px; }
-  /* The Moon's line (#458) is one more than the column holds here without the dialog scrolling
-     inside: the curve stays, and the page's own Moon line and the card's pill have said it. */
-  .sky-dialog .sky-moon { display: none; }
 }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 600px) {
   .altitude-chart text { font-size: 18px; }
-  /* The window on two clocks (#451) is a line longer than on one: here it goes without its
-     peak, which the chart shows, and the dialog still fits. */
-  .sky-dialog .sky-window .sky-peak { display: none; }
 }
 @media (max-width: 640px) {
   .catalogues { grid-template-columns: 1fr 1fr; }
