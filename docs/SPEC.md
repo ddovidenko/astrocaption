@@ -727,8 +727,7 @@ photographed and which are still missing.
   at every hour of the day ahead) (its offset, `UTC+2`, where the browser
   has no letters for it in the reader's locale or a few English ones); the altitude chart's
   hours are the site's, and the dialog gives the window on both, the site's first:
-  `21:10–02:35 at the site · 1:10 PM–6:35 PM for you · peak 72°` (on the smallest phone held
-  sideways, without the peak, so the dialog still fits). The month the strip outlines and
+  `21:10–02:35 at the site · 1:10 PM–6:35 PM for you · peak 72°`. The month the strip outlines and
   the year it is for are the site's. Where they are the same clock, every line is exactly
   what it was, with no zone on it. A zone the browser does not know: the browser's clock,
   no letters, and `This browser does not know the site's time zone; times are on your
@@ -782,8 +781,7 @@ photographed and which are still missing.
     down for, the distance is read in the middle of what is left of the window; with no
     window, in the middle of what is left of the night. The chart's name for a screen reader
     ends with the same line. The dialog reads its own clock, so its numbers can differ from
-    the pill's by a degree or a per cent. On a phone held sideways and no wider than 700 px
-    the line is left out, since the column has no room for it; the curve stays.
+    the pill's by a degree or a per cent. On a phone held sideways, up to 840 px wide, it is under the chart, after the window's line.
   - "Up" for the Moon is its centre above −0.8°, the almanac's allowance for refraction and
     the Moon's half-width, so a printed rise or set is within a few minutes of a published
     one at mid-latitudes. Where the Moon skims the horizon (high latitudes) it can be many
@@ -817,7 +815,12 @@ photographed and which are still missing.
   the clock on opening, each minute while the tab is in view and on coming back to it, and
   after dawn draws the next night. In a short, wide window (a phone on its side: landscape, at
   most 520 px tall) the chart sits beside its lines so that the whole dialog fits without
-  scrolling; Close takes the focus without scrolling the dialog, which opens at its top
+  scrolling. Up to 840 px wide the column beside the chart is too narrow for the long lines,
+  so the window's line (or the reason there is none) and the Moon's go under the chart at its
+  width, the short ones (now, the path, the months) stay beside it with Close at the foot of
+  their column, and the chart is no taller than leaves those lines their room (#498); measured
+  with no scrolling inside from 568 × 320 to 840 × 414 for a site on another clock with
+  12-hour times; Close takes the focus without scrolling the dialog, which opens at its top
   wherever it does not fit. It stays open if the Tonight filter drops its entry from
   the grid. It is closed, not hidden, whenever it cannot be shown (another catalogue is chosen,
   a load fails, the settings are lost): it never opens again by itself. The chart's hours are

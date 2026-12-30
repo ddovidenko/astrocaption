@@ -386,15 +386,29 @@ async function plansForSeveralSites(page: Page, browser: Browser): Promise<void>
     // Two clocks, not one printed twice.
     const [theirs, mine] = (await dialog.locator('.sky-window').innerText()).split(' · ')
     expect(theirs!.replace(' at the site', '')).not.toBe(mine!.replace(' for you', ''))
+    // Up to 840 px wide the long lines are under the chart (#498): the window on both clocks
+    // with its peak, and the Moon's, are all there on the smallest phone, a phone whose
+    // browser bar is showing (667 × 331) and the widest window of that layout.
     for (const size of [
       { width: 844, height: 390 },
+      { width: 840, height: 360 },
       { width: 667, height: 375 },
+      { width: 667, height: 331 },
       { width: 568, height: 320 },
     ]) {
       await page.setViewportSize(size)
       const at = `${size.width} × ${size.height}`
       await expect(dialog.getByRole('button', { name: 'Close' }), at).toBeInViewport({ ratio: 1 })
+      await expect(dialog.locator('.sky-peak'), at).toBeInViewport({ ratio: 1 })
+      await expect(dialog.locator('.sky-moon'), at).toBeInViewport({ ratio: 1 })
       expect(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight), `no inner scroll at ${at}`).toBe(true)
+      if (size.width <= 840) {
+        const under = await dialog.evaluate((el) => {
+          const top = (selector: string) => el.querySelector(selector)!.getBoundingClientRect()
+          return top('.sky-window').top >= top('.altitude-chart').bottom && top('.sky-moon').top >= top('.sky-window').bottom && top('.sky-now').left > top('.altitude-chart').right
+        })
+        expect(under, `the long lines under the chart at ${at}`).toBe(true)
+      }
     }
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 1280, height: 720 })

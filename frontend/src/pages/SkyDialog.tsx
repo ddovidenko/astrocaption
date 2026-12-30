@@ -112,8 +112,8 @@ export default function SkyDialog({
   const moonSays = moon !== null && apart !== null ? moonDetailLine(moon, apart.separation, clock) : null
   const clockNote =
     clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${lettersOf(night)}).` : null
-  // In three pieces: on the smallest phone held sideways the stylesheet leaves the last out,
-  // so that the dialog still fits without scrolling inside (the peak is on the chart).
+  // In three pieces: the two clocks, and the peak as one of its own, which the browser check
+  // looks for on a phone held sideways (#498).
   const bothClocks =
     verdict.window && clock.label !== null ? (
       <>
