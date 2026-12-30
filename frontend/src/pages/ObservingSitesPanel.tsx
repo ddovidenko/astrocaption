@@ -12,6 +12,15 @@ export interface SitesPanelHandle {
 const LEAD_NOTE =
   'Where you observe from. The Catalogues page uses the site you pick there to show what can be photographed. ' +
   'Visitors never see any of it.'
+/** What the panel says of sites config.json holds that the server did not read (#488): an
+ *  entry that is not a site, one past the cap, old coordinates beside the list. Only a hand
+ *  edit of the file gets here. The list a save sends replaces the stored one, so they go with
+ *  the next save of the sites: said before it happens, by count alone. */
+function unreadNote(count: number): string {
+  return count === 1
+    ? '1 site in config.json was not read and is not shown. Saving a change to the sites will remove it from the file. The server log says why.'
+    : `${count} sites in config.json were not read and are not shown. Saving a change to the sites will remove them from the file. The server log says why.`
+}
 const NO_GEOLOCATION = 'This browser does not offer a location here.'
 const REFUSED = 'Location access was refused. Enter the coordinates by hand.'
 const FAILED = 'Could not get a location. Enter the coordinates by hand.'
@@ -53,6 +62,7 @@ export default function ObservingSitesPanel({
   sites,
   defaultSite,
   savedIds,
+  unread,
   rule,
   onSites,
   onRule,
@@ -67,6 +77,8 @@ export default function ObservingSitesPanel({
    *  name as that is typed, so it is saved as "namibia", not as the "new-site" it was added
    *  as; and no site is given the id of a saved one, even one removed and not yet saved so. */
   savedIds: readonly string[]
+  /** How many sites config.json holds that the server could not read (#488); 0 as a rule. */
+  unread: number
   rule: { minAltitude: string; minMinutes: string }
   /** An edit of the owner's: the whole list as it now is, and the default's id ('' with none). */
   onSites: (sites: SiteDraft[], defaultSite: string) => void
@@ -288,6 +300,7 @@ export default function ObservingSitesPanel({
     <section className="panel">
       <h2>Observing sites</h2>
       <p className="field-note panel-lead">{LEAD_NOTE}</p>
+      {unread > 0 && <p className="notice site-unread">{unreadNote(unread)}</p>}
       {sites.length === 0 ? (
         <p className="field-note site-none">No site yet.</p>
       ) : (

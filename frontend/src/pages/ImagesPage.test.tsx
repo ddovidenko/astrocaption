@@ -61,6 +61,7 @@ const config: ConfigOut = {
   catalogues_show_completion: true,
   observer_sites: [],
   observer_default_site: null,
+  observer_sites_unread: 0,
   observer_min_altitude: 30,
   observer_min_minutes: 30,
   show_version: true,

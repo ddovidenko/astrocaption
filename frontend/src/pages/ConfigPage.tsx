@@ -650,6 +650,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         sites={sites}
         defaultSite={defaultSite}
         savedIds={config.observer_sites.map((site) => site.id)}
+        unread={config.observer_sites_unread}
         rule={{ minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
         onSites={(next, nextDefault) =>
           edit((to: { sites: SiteDraft[]; defaultSite: string }) => {

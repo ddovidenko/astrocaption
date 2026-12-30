@@ -201,6 +201,9 @@ class Settings:
     #: alone: no public route carries any of it. config.json only.
     observer_sites: tuple[ObserverSite, ...] = ()
     observer_default_site: str | None = None
+    #: How many sites config.json holds that could not be read (#488): only a hand edit gets
+    #: here, and the next save of the sites takes them out of the file.
+    observer_sites_unread: int = 0
     observer_min_altitude: int = DEFAULT_OBSERVER_MIN_ALTITUDE
     observer_min_minutes: int = DEFAULT_OBSERVER_MIN_MINUTES
     #: The AI overview (#385). The key is a secret like the nova key; the feature is on only
@@ -519,10 +522,11 @@ def _coordinate(raw: object, limit: float) -> float | None:
     return float(raw) if -limit <= raw <= limit else None
 
 
-def _legacy_site(cfg: Mapping[str, object]) -> tuple[ObserverSite, ...]:
+def _legacy_site(cfg: Mapping[str, object]) -> tuple[ObserverSite, ...] | None:
     """The one site of before the list (#444), read as "Home" on this device's clock: both
     coordinates, or no site. One without the other, or one that is not a number in range,
-    is no site. The values are never logged: they say where the owner lives."""
+    is no site, and ``None`` says that something was written and not read (#488). The
+    values are never logged: they say where the owner lives."""
     if cfg.get("observer_latitude") is None and cfg.get("observer_longitude") is None:
         return ()
     latitude = _coordinate(cfg.get("observer_latitude"), 90)
@@ -532,7 +536,7 @@ def _legacy_site(cfg: Mapping[str, object]) -> tuple[ObserverSite, ...]:
             "ignoring observer_latitude and observer_longitude in config.json: the site needs "
             "both, a number from -90 to 90 and one from -180 to 180"
         )
-        return ()
+        return None
     return (ObserverSite(LEGACY_SITE_ID, LEGACY_SITE_NAME, latitude, longitude, None),)
 
 
@@ -557,16 +561,39 @@ def _site_entry(raw: object, where: str) -> ObserverSite | str:
     return ObserverSite(str(raw["id"]), name, latitude, longitude, zone)
 
 
-def _observer_sites(cfg: Mapping[str, object]) -> tuple[tuple[ObserverSite, ...], str | None]:
-    """The observing sites and the default one's id (#451). An entry that is not a site is
-    dropped and the rest kept, by position and reason, never by value: the names and the
-    numbers say where the owner goes. A file from before the list is read as its one site;
-    it is rewritten by the first save of the sites, not here."""
+def _observer_sites(
+    cfg: Mapping[str, object],
+) -> tuple[tuple[ObserverSite, ...], str | None, int]:
+    """The observing sites, the default one's id (#451) and how many sites the file holds
+    that were not read (#488). An entry that is not a site is dropped and the rest kept, by
+    position and reason, never by value: the names and the numbers say where the owner
+    goes. A file from before the list is read as its one site; it is rewritten by the first
+    save of the sites, not here.
+
+    The count is what the next save of the sites would take out of the file for good: each
+    entry dropped, each one past the cap, and one for a list that is not a list or an old
+    site that is half a site. A time zone read as none and a default that names no site
+    lose no site and are not counted. Old coordinates beside the list are counted as one,
+    readable or not: the list is what is read, and a save of it removes them."""
     raw = cfg.get("observer_sites")
+    unread = 0
+    if raw is not None and (
+        cfg.get("observer_latitude") is not None or cfg.get("observer_longitude") is not None
+    ):
+        log.warning(
+            "ignoring observer_latitude and observer_longitude in config.json: "
+            "observer_sites is there too"
+        )
+        unread = 1
+    sites: tuple[ObserverSite, ...]
     if raw is None:
-        sites = _legacy_site(cfg)
+        legacy = _legacy_site(cfg)
+        if legacy is None:
+            unread = 1
+        sites = legacy or ()
     elif not isinstance(raw, list):
         log.warning("ignoring observer_sites in config.json: not a list")
+        unread += 1
         sites = ()
     else:
         kept: list[ObserverSite] = []
@@ -580,22 +607,24 @@ def _observer_sites(cfg: Mapping[str, object]) -> tuple[tuple[ObserverSite, ...]
                     site = "another site has its name"
             if isinstance(site, str):
                 log.warning("ignoring %s in config.json: %s", where, site)
+                unread += 1
             elif len(kept) == MAX_OBSERVER_SITES:
                 log.warning(
                     "ignoring observer_sites past the first %d in config.json", MAX_OBSERVER_SITES
                 )
+                unread += len(raw) - index
                 break
             else:
                 kept.append(site)
         sites = tuple(kept)
     if not sites:
-        return (), None
+        return (), None, unread
     default = cfg.get("observer_default_site")
     if not any(site.id == default for site in sites):
         if raw is not None and default is not None:
             log.warning("observer_default_site in config.json names no site; using the first one")
         default = sites[0].id
-    return sites, str(default)
+    return sites, str(default), unread
 
 
 def _whole_from_config(
@@ -777,7 +806,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             "setup will run again"
         )
 
-    sites, default_site = _observer_sites(cfg)
+    sites, default_site, sites_unread = _observer_sites(cfg)
     return Settings(
         data_dir=data_dir,
         fonts_dir=fonts_dir,
@@ -801,6 +830,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         ),
         observer_sites=sites,
         observer_default_site=default_site,
+        observer_sites_unread=sites_unread,
         observer_min_altitude=_whole_from_config(
             cfg,
             "observer_min_altitude",

@@ -1052,6 +1052,9 @@ class ConfigOut(BaseModel):
     #: that carries them.
     observer_sites: list[ObserverSiteModel]
     observer_default_site: str | None
+    #: How many sites in config.json could not be read and are not in the list (#488): a
+    #: count and no more, since a save of the sites replaces the list and so removes them.
+    observer_sites_unread: int
     observer_min_altitude: int
     observer_min_minutes: int
     #: The AI overview (#385). The Claude key is write-only, as the nova key is.
@@ -1166,6 +1169,10 @@ class ConfigUpdate(BaseModel):
     #: save; the route checks that, the count and that ids and names are not repeated.
     observer_sites: list[ObserverSiteModel] | None = None
     observer_default_site: str | None = None
+    #: The count of unread sites the page had shown when it sent ``observer_sites`` (#488):
+    #: a save of the list is refused while it is not the count that now stands, so no site
+    #: the owner was never told of is removed. Left out, it is 0.
+    observer_sites_unread: Annotated[StrictInt, Field(ge=0)] | None = None
     observer_min_altitude: (
         Annotated[StrictInt, Field(ge=MIN_OBSERVER_ALTITUDE, le=MAX_OBSERVER_ALTITUDE)] | None
     ) = None

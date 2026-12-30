@@ -89,6 +89,7 @@ def test_health_and_fonts(client: TestClient) -> None:
         "catalogues_show_missing": False,
         "observer_sites": [],
         "observer_default_site": None,
+        "observer_sites_unread": 0,
         "observer_min_altitude": 30,
         "observer_min_minutes": 30,
         "catalogues_show_completion": True,
