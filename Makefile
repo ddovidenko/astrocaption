@@ -42,8 +42,12 @@ lock: $(VENV)/.installed ## Re-pin backend/requirements.txt and requirements-dev
 	cd backend && $(LOCK) --extra dev --constraint requirements.txt -o requirements-dev.txt pyproject.toml
 
 audit: $(VENV)/.installed ## Known vulnerabilities in the pinned backend requirements and the frontend lockfile (network)
-	cd backend && .venv/bin/pip-audit --require-hashes --disable-pip --progress-spinner off -r requirements-dev.txt
-	$(NPM) audit
+	@# Both halves always run, and either one fails the target (#502): an advisory with no fix
+	@# on one side must not keep the other from being looked at.
+	@failed=0; \
+	(cd backend && .venv/bin/pip-audit --require-hashes --disable-pip --progress-spinner off -r requirements-dev.txt) || failed=1; \
+	$(NPM) audit || failed=1; \
+	exit $$failed
 
 runtime-eol: $(VENV)/.installed ## Fail when the image's Node or Python is within 180 days of its end of life (network; audit.yml runs it weekly)
 	cd backend && .venv/bin/python scripts/check_runtime_eol.py
