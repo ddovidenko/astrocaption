@@ -781,7 +781,7 @@ photographed and which are still missing.
     down for, the distance is read in the middle of what is left of the window; with no
     window, in the middle of what is left of the night. The chart's name for a screen reader
     ends with the same line. The dialog reads its own clock, so its numbers can differ from
-    the pill's by a degree or a per cent. On a phone held sideways it is under the chart, after the window's line.
+    the pill's by a degree or a per cent. On a phone held sideways, up to 840 px wide, it is under the chart, after the window's line.
   - "Up" for the Moon is its centre above −0.8°, the almanac's allowance for refraction and
     the Moon's half-width, so a printed rise or set is within a few minutes of a published
     one at mid-latitudes. Where the Moon skims the horizon (high latitudes) it can be many
