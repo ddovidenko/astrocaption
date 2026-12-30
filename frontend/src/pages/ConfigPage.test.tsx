@@ -68,6 +68,11 @@ const config: ConfigOut = {
   observer_sites: [],
   observer_default_site: null,
   observer_sites_unread: 0,
+  equipment: [],
+  equipment_default: null,
+  public_show_equipment: false,
+  public_show_sites: false,
+  public_title_tags: false,
   observer_min_altitude: 30,
   observer_min_minutes: 30,
   show_version: true,
@@ -411,9 +416,9 @@ describe('ConfigPage', () => {
   })
 
   describe('the Observing sites panel (#451)', () => {
-    const home = { id: 'home', name: 'Home', latitude: 30.27, longitude: -97.74, time_zone: null }
-    const namibia = { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek' }
-    const equator = { id: 'equator', name: 'Equator', latitude: 0, longitude: 0, time_zone: null }
+    const home = { id: 'home', name: 'Home', latitude: 30.27, longitude: -97.74, time_zone: null, public_coordinates: false }
+    const namibia = { id: 'namibia', name: 'Namibia', latitude: -23.24, longitude: 16.36, time_zone: 'Africa/Windhoek', public_coordinates: false }
+    const equator = { id: 'equator', name: 'Equator', latitude: 0, longitude: 0, time_zone: null, public_coordinates: false }
     const withSites = { ...config, observer_sites: [home, namibia, equator], observer_default_site: 'namibia' }
     const withHome = { ...config, observer_sites: [home], observer_default_site: 'home' }
     const lines = () => [...document.querySelectorAll('.site-line')].map((line) => line.textContent!.replace(/\s+/g, ' ').trim())
@@ -490,7 +495,7 @@ describe('ConfigPage', () => {
       fireEvent.change(fields().zone, { target: { value: 'Africa/Windhoek' } })
       expect(bar()!.textContent).toBe('Unsaved changes: Observing sites')
       // Not saved before, so its id is made from the name it has when it is.
-      const gamsberg = { id: 'gamsberg', name: 'Gamsberg', latitude: -23.34, longitude: 16.23, time_zone: 'Africa/Windhoek' }
+      const gamsberg = { id: 'gamsberg', name: 'Gamsberg', latitude: -23.34, longitude: 16.23, time_zone: 'Africa/Windhoek', public_coordinates: false }
       vi.mocked(api.updateConfig).mockResolvedValue({ ...withHome, observer_sites: [home, gamsberg] })
       press('Save changes')
       await screen.findByText('Saved.')
@@ -796,14 +801,145 @@ describe('ConfigPage', () => {
   })
 
   // #348: the page never saves on its own, so what is not saved yet is always in view.
+  describe('the Equipment and Photo details panels (#510)', () => {
+    const s30 = { id: 's30', name: 'Seestar S30', description: 'ZWO smart scope' }
+    const s50 = { id: 's50', name: 'Seestar S50 Pro', description: '' }
+    const withScopes = { ...config, equipment: [s30, s50], equipment_default: 's30' }
+    const lines = (heading: string) =>
+      [...screen.getByRole('heading', { name: heading }).closest('section')!.querySelectorAll('.site-line')].map((line) => line.textContent!.replace(/\s+/g, ' ').trim())
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    const bar = () => screen.queryByText(/Unsaved changes:/)
+    const sent = () => vi.mocked(api.updateConfig).mock.calls.map(([body]) => body)
+    const showScope = () => screen.getByLabelText(/^\s*Show the telescope on published photos/) as HTMLInputElement
+    const showSite = () => screen.getByLabelText(/^\s*Show the observing site’s name on published photos/) as HTMLInputElement
+    const inTitles = () => screen.getByLabelText(/^\s*Add them to titles and addresses/) as HTMLInputElement
+
+    it('come after Observing sites, in that order, before AI overview', async () => {
+      await mount()
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+      const at = headings.indexOf('Observing sites')
+      expect(headings.slice(at, at + 4)).toEqual(['Observing sites', 'Equipment', 'Photo details', 'AI overview'])
+      expect(screen.getByText('No telescope yet.')).toBeTruthy()
+      expect([showScope().checked, showSite().checked, inTitles().checked]).toEqual([false, false, false])
+      expect(bar()).toBeNull()
+    })
+
+    it('saves a new telescope and the two show switches in one update, and names both panels', async () => {
+      await mount()
+      press('+ Add a telescope')
+      const fields = document.querySelector('.site-fields') as HTMLElement
+      fireEvent.change(within(fields).getByLabelText(/^Model/), { target: { value: 'Seestar S30' } })
+      fireEvent.click(showScope())
+      fireEvent.click(showSite())
+      expect(bar()!.textContent).toBe('Unsaved changes: Equipment, Photo details')
+      const saved = { id: 'seestar-s30', name: 'Seestar S30', description: '' }
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, equipment: [saved], equipment_default: 'seestar-s30', public_show_equipment: true, public_show_sites: true })
+      press('Save changes')
+      await screen.findByText('Saved.')
+      expect(sent()).toEqual([{ equipment: [saved], equipment_default: 'seestar-s30', public_show_equipment: true, public_show_sites: true }])
+      expect(lines('Equipment')).toEqual(['Seestar S30 Default Done'])
+      expect(showScope().checked && showSite().checked).toBe(true)
+    })
+
+    it('shows the saved telescopes, and Discard brings back one removed with its default', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...withScopes, public_show_equipment: true })
+      await mount()
+      expect(lines('Equipment')).toEqual(['Seestar S30 Default ZWO smart scope Edit', 'Seestar S50 Pro Edit'])
+      press('Edit Seestar S30')
+      press('Remove telescope')
+      fireEvent.click(showScope())
+      expect(lines('Equipment')).toEqual(['Seestar S50 Pro Default Edit'])
+      expect(bar()!.textContent).toBe('Unsaved changes: Equipment, Photo details')
+      press('Discard')
+      expect(lines('Equipment')).toEqual(['Seestar S30 Default ZWO smart scope Edit', 'Seestar S50 Pro Edit'])
+      expect(showScope().checked).toBe(true)
+      expect(sent()).toEqual([])
+    })
+
+    it('a telescope with a blank name is unsaved work that Save does not send', async () => {
+      vi.mocked(api.config).mockResolvedValue(withScopes)
+      await mount()
+      press('Edit Seestar S50 Pro')
+      fireEvent.change(within(document.querySelector('.site-fields') as HTMLElement).getByLabelText(/^Model/), { target: { value: '' } })
+      expect(bar()!.textContent).toBe('Unsaved changes: Equipment')
+      // The browser stops the save at the blank field; nothing is sent.
+      press('Save changes')
+      expect(sent()).toEqual([])
+      expect(bar()!.textContent).toBe('Unsaved changes: Equipment')
+    })
+
+    it('"Add them to titles" cannot be turned while both show switches are off, and says why', async () => {
+      await mount()
+      expect(inTitles().getAttribute('aria-disabled')).toBe('true')
+      expect(inTitles().disabled).toBe(false)
+      expect(screen.getByText('Switch on the telescope or the site name first.')).toBeTruthy()
+      fireEvent.click(inTitles())
+      expect(inTitles().checked).toBe(false)
+      expect(bar()).toBeNull()
+      fireEvent.click(showSite())
+      expect(inTitles().getAttribute('aria-disabled')).toBe('false')
+      expect(screen.queryByText('Switch on the telescope or the site name first.')).toBeNull()
+      fireEvent.click(inTitles())
+      expect(inTitles().checked).toBe(true)
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, public_show_sites: true, public_title_tags: true })
+      press('Save changes')
+      await screen.findByText('Saved.')
+      expect(sent()).toEqual([{ public_show_sites: true, public_title_tags: true }])
+    })
+
+    it('switching off the last of the two show switches switches "Add them to titles" off with it', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, public_show_equipment: true, public_show_sites: true, public_title_tags: true })
+      await mount()
+      fireEvent.click(showScope())
+      expect(inTitles().checked).toBe(true) // the site's name is still shown
+      fireEvent.click(showSite())
+      expect(inTitles().checked).toBe(false)
+      expect(inTitles().getAttribute('aria-disabled')).toBe('true')
+      // It does not come back by itself when one is switched on again.
+      fireEvent.click(showSite())
+      expect(inTitles().checked).toBe(false)
+      fireEvent.click(showSite())
+      vi.mocked(api.updateConfig).mockResolvedValue(config)
+      press('Save changes')
+      await screen.findByText('Saved.')
+      expect(sent()).toEqual([{ public_show_equipment: false, public_show_sites: false, public_title_tags: false }])
+    })
+
+    it('"Add them to titles" can always be switched off, even while it cannot be switched on', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...config, public_title_tags: true })
+      await mount()
+      expect(inTitles().checked).toBe(true)
+      expect(screen.getByText('Switch on the telescope or the site name first.')).toBeTruthy()
+      fireEvent.click(inTitles())
+      expect(inTitles().checked).toBe(false)
+      expect(bar()!.textContent).toBe('Unsaved changes: Photo details')
+      fireEvent.click(inTitles()) // and not back on
+      expect(inTitles().checked).toBe(false)
+    })
+
+    it('a site’s coordinates tick is saved with the sites', async () => {
+      const home = { id: 'home', name: 'Home', latitude: 30.27, longitude: -97.74, time_zone: null, public_coordinates: false }
+      vi.mocked(api.config).mockResolvedValue({ ...config, observer_sites: [home], observer_default_site: 'home' })
+      await mount()
+      press('Edit Home')
+      fireEvent.click(screen.getByLabelText(/^\s*Visitors may see the coordinates/))
+      expect(bar()!.textContent).toBe('Unsaved changes: Observing sites')
+      expect(lines('Observing sites')[0]).toContain('coordinates public')
+      vi.mocked(api.updateConfig).mockResolvedValue({ ...config, observer_sites: [{ ...home, public_coordinates: true }], observer_default_site: 'home' })
+      press('Save changes')
+      await screen.findByText('Saved.')
+      expect(sent()).toEqual([{ observer_sites: [{ ...home, public_coordinates: true }], observer_default_site: 'home' }])
+    })
+  })
+
   describe('the AI overview panel (#385)', () => {
     const box = () => screen.getByLabelText(/^\s*Write AI overviews/) as HTMLInputElement
 
-    it('sits between Observing sites and Solver', async () => {
+    it('sits between Photo details and Solver', async () => {
       await mount()
       const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
       const at = headings.indexOf('AI overview')
-      expect([headings[at - 1], headings[at + 1]]).toEqual(['Observing sites', 'Solver'])
+      expect([headings[at - 1], headings[at + 1]]).toEqual(['Photo details', 'Solver'])
     })
 
     it('shows what is saved; a change raises the bar by its name and is saved alone', async () => {

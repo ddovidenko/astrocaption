@@ -26,10 +26,12 @@ from ..config import (
 from ..db import Database
 from ..fonts import list_fonts, resolve_font_file
 from ..models import (
+    MAX_EQUIPMENT,
     MAX_OBSERVER_SITES,
     AiUsageOut,
     ConfigOut,
     ConfigUpdate,
+    EquipmentModel,
     ObserverSiteModel,
     StyleConfig,
     StyleDefaults,
@@ -90,9 +92,18 @@ def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigO
                 latitude=site.latitude,
                 longitude=site.longitude,
                 time_zone=site.time_zone,
+                public_coordinates=site.public_coordinates,
             )
             for site in settings.observer_sites
         ],
+        equipment=[
+            EquipmentModel(id=item.id, name=item.name, description=item.description)
+            for item in settings.equipment
+        ],
+        equipment_default=settings.equipment_default,
+        public_show_equipment=settings.public_show_equipment,
+        public_show_sites=settings.public_show_sites,
+        public_title_tags=settings.public_title_tags,
         observer_default_site=settings.observer_default_site,
         observer_sites_unread=settings.observer_sites_unread,
         observer_min_altitude=settings.observer_min_altitude,
@@ -134,6 +145,15 @@ OBSERVER_UNREAD_CHANGED = (
     "The sites in config.json have changed since this page was opened. "
     "Reload this page before saving the sites."
 )
+
+
+EQUIPMENT_NEEDS_DEFAULT = "Choose a default telescope from the list."
+EQUIPMENT_TOO_MANY = f"At most {MAX_EQUIPMENT} telescopes can be saved."
+
+
+def _refuse_telescope(index: int, why: str) -> NoReturn:
+    """Refuse the save for the telescope at ``index``, named by its place from 1."""
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Telescope {index + 1}: {why}")
 
 
 def _refuse_site(index: int, why: str) -> NoReturn:
@@ -244,6 +264,31 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, OBSERVER_NEEDS_DEFAULT)
         updates["observer_default_site"] = default if ids else None
     for name in ("observer_min_altitude", "observer_min_minutes"):
+        if (value := getattr(body, name)) is not None:
+            updates[name] = value
+    # The telescopes (#510), as the sites above: the list replaces what is stored and the
+    # default is one of them as they will stand after this save.
+    scopes = body.equipment
+    if scopes is not None:
+        if len(scopes) > MAX_EQUIPMENT:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, EQUIPMENT_TOO_MANY)
+        for index, scope in enumerate(scopes):
+            before = scopes[:index]
+            if any(scope.id == other.id for other in before):
+                _refuse_telescope(index, "another telescope already has this id.")
+            if any(scope.name.casefold() == other.name.casefold() for other in before):
+                _refuse_telescope(index, "another telescope already has this name.")
+        updates["equipment"] = [scope.model_dump() for scope in scopes] or None
+    scope_default_sent = "equipment_default" in body.model_fields_set
+    if scopes is not None or scope_default_sent:
+        scope_ids = [scope.id for scope in (settings.equipment if scopes is None else scopes)]
+        scope_default = body.equipment_default if scope_default_sent else settings.equipment_default
+        if (not scope_ids and scope_default_sent and scope_default is not None) or (
+            scope_ids and scope_default not in scope_ids
+        ):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, EQUIPMENT_NEEDS_DEFAULT)
+        updates["equipment_default"] = scope_default if scope_ids else None
+    for name in ("public_show_equipment", "public_show_sites", "public_title_tags"):
         if (value := getattr(body, name)) is not None:
             updates[name] = value
     # Only for the two keys does an explicit null mean something: it (or a blank) clears the key.
@@ -389,7 +434,12 @@ async def put_config(
         # A save that only names the default that already is one changes nothing (#451): the
         # file that holds the secrets is not rewritten for it. Decided here, of the settings
         # as they stand, after the check above has had its say about a default that is gone.
-        if updates == {"observer_default_site": was.observer_default_site}:
+        # The same of the default telescope (#510), alone or beside the other.
+        unchanged = {
+            "observer_default_site": was.observer_default_site,
+            "equipment_default": was.equipment_default,
+        }
+        if all(name in unchanged and unchanged[name] == value for name, value in updates.items()):
             return config_out(was, worker, db)
         with config_write_guard("Settings", "config.json could not be written"):
             _, fresh = await asyncio.to_thread(

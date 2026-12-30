@@ -580,6 +580,21 @@ def is_site_description(value: object) -> bool:
     return len(line) <= MAX_SITE_DESCRIPTION and is_one_line(line)
 
 
+# A telescope the owner photographs with (#510). Its id and name follow a site's rules
+# (``is_site_id``, ``site_name``).
+MAX_EQUIPMENT = 20
+MAX_EQUIPMENT_DESCRIPTION = 300
+
+
+def equipment_description(value: object) -> str | None:
+    """``value`` as a telescope's description: one line of ordinary text of at most 300
+    characters, empty allowed, every run of white space one space. None when it is not one."""
+    if not isinstance(value, str):
+        return None
+    line = one_line(value)
+    return line if len(line) <= MAX_EQUIPMENT_DESCRIPTION and is_one_line(line) else None
+
+
 MAX_UPLOAD_MB = 1024  # the bounds config.json is clamped to and PUT /api/config validates
 
 
@@ -985,6 +1000,8 @@ class ObserverSiteModel(BaseModel):
     latitude: Annotated[StrictFloat, Field(ge=-90, le=90, allow_inf_nan=False)]
     longitude: Annotated[StrictFloat, Field(ge=-180, le=180, allow_inf_nan=False)]
     time_zone: str | None = None
+    #: Visitors may be shown the coordinates on photos taken here (#510). Off when not sent.
+    public_coordinates: StrictBool = False
 
     @field_validator("id")
     @classmethod
@@ -1009,6 +1026,42 @@ class ObserverSiteModel(BaseModel):
                 "not_time_zone", "must be a time zone name such as Africa/Windhoek"
             )
         return value
+
+
+class EquipmentModel(BaseModel):
+    """One telescope, as the API takes and returns it (#510). The id and the name follow a
+    site's rules; the description is stored as one line and may be empty."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    description: str = ""
+
+    @field_validator("id")
+    @classmethod
+    def _an_id(cls, value: str) -> str:
+        if not is_site_id(value):
+            raise PydanticCustomError("not_site_id", "must be 1 to 32 of a-z, 0-9 and -")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def _a_name(cls, value: str) -> str:
+        name = site_name(value)
+        if name is None:
+            raise PydanticCustomError("not_site_name", "must be one line of 1 to 40 characters")
+        return name
+
+    @field_validator("description")
+    @classmethod
+    def _a_description(cls, value: str) -> str:
+        line = equipment_description(value)
+        if line is None:
+            raise PydanticCustomError(
+                "not_equipment_description", "must be plain text of at most 300 characters"
+            )
+        return line
 
 
 class ConfigOut(BaseModel):
@@ -1057,6 +1110,13 @@ class ConfigOut(BaseModel):
     observer_sites_unread: int
     observer_min_altitude: int
     observer_min_minutes: int
+    #: The owner's telescopes and the default one's id, then what visitors are shown of a
+    #: photo's telescope and site (#510).
+    equipment: list[EquipmentModel]
+    equipment_default: str | None
+    public_show_equipment: bool
+    public_show_sites: bool
+    public_title_tags: bool
     #: The AI overview (#385). The Claude key is write-only, as the nova key is.
     anthropic_api_key_set: bool
     ai_overview_enabled: bool
@@ -1173,6 +1233,13 @@ class ConfigUpdate(BaseModel):
     #: a save of the list is refused while it is not the count that now stands, so no site
     #: the owner was never told of is removed. Left out, it is 0.
     observer_sites_unread: Annotated[StrictInt, Field(ge=0)] | None = None
+    #: The telescopes (#510): like the sites, the list replaces what is stored, and the
+    #: default is one of them as they will stand (null only with no telescopes).
+    equipment: list[EquipmentModel] | None = None
+    equipment_default: str | None = None
+    public_show_equipment: StrictBool | None = None
+    public_show_sites: StrictBool | None = None
+    public_title_tags: StrictBool | None = None
     observer_min_altitude: (
         Annotated[StrictInt, Field(ge=MIN_OBSERVER_ALTITUDE, le=MAX_OBSERVER_ALTITUDE)] | None
     ) = None
@@ -1245,6 +1312,9 @@ class ConfigUpdate(BaseModel):
         "show_version",
         "observer_min_altitude",
         "observer_min_minutes",
+        "public_show_equipment",
+        "public_show_sites",
+        "public_title_tags",
         "ai_overview_enabled",
         "ai_overview_model",
         "ai_overview_web_search",
@@ -1314,6 +1384,7 @@ VALIDATION_MESSAGES: dict[str, str] = {
     "not_site_id": "must be 1 to 32 of a-z, 0-9 and -",
     "not_site_name": "must be one line of 1 to 40 characters",
     "not_time_zone": "must be a time zone name such as Africa/Windhoek",
+    "not_equipment_description": "must be plain text of at most 300 characters",
     "not_plain_text": (
         "has a character that is not text (a control character, or one that is nobody's); remove it"
     ),

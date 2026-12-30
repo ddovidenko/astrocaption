@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .models import (
+    MAX_EQUIPMENT,
     MAX_OBSERVER_ALTITUDE,
     MAX_OBSERVER_MINUTES,
     MAX_OBSERVER_SITES,
@@ -33,6 +34,7 @@ from .models import (
     MIN_OBSERVER_MINUTES,
     MIN_UPLOAD_MB,
     StyleOverrides,
+    equipment_description,
     is_one_line,
     is_site_description,
     is_site_id,
@@ -163,6 +165,18 @@ class ObserverSite:
     latitude: float
     longitude: float
     time_zone: str | None
+    #: Visitors may be shown this site's coordinates on photos taken here (#510).
+    public_coordinates: bool = False
+
+
+@dataclass(frozen=True)
+class Equipment:
+    """A telescope the owner photographs with (#510): its model and the owner's words about
+    it (accessories, camera, settings), one line, empty when there are none."""
+
+    id: str
+    name: str
+    description: str
 
 
 @dataclass(frozen=True)
@@ -206,6 +220,14 @@ class Settings:
     observer_sites_unread: int = 0
     observer_min_altitude: int = DEFAULT_OBSERVER_MIN_ALTITUDE
     observer_min_minutes: int = DEFAULT_OBSERVER_MIN_MINUTES
+    #: The owner's telescopes in their order, and the id of the one a new photo gets (None
+    #: exactly when there are none); then what visitors are shown of a photo's telescope and
+    #: site (#510). All off unless the owner says otherwise. config.json only.
+    equipment: tuple[Equipment, ...] = ()
+    equipment_default: str | None = None
+    public_show_equipment: bool = False
+    public_show_sites: bool = False
+    public_title_tags: bool = False
     #: The AI overview (#385). The key is a secret like the nova key; the feature is on only
     #: with the switch on and a key set (``ai_overview_on``).
     anthropic_api_key: str | None = field(default=None, repr=False)
@@ -558,7 +580,14 @@ def _site_entry(raw: object, where: str) -> ObserverSite | str:
     if zone is not None and not is_time_zone_shape(zone):
         log.warning("ignoring the time_zone of %s in config.json: not a zone name", where)
         zone = None
-    return ObserverSite(str(raw["id"]), name, latitude, longitude, zone)
+    public = raw.get("public_coordinates", False)
+    if not isinstance(public, bool):
+        # Read as the careful answer, and the site kept: it is never dropped for this.
+        log.warning(
+            "ignoring the public_coordinates of %s in config.json: not true or false", where
+        )
+        public = False
+    return ObserverSite(str(raw["id"]), name, latitude, longitude, zone, public)
 
 
 def _observer_sites(
@@ -625,6 +654,57 @@ def _observer_sites(
             log.warning("observer_default_site in config.json names no site; using the first one")
         default = sites[0].id
     return sites, str(default), unread
+
+
+def _equipment_entry(raw: object) -> Equipment | str:
+    """One entry of ``equipment``, or why it is not a telescope."""
+    if not isinstance(raw, Mapping):
+        return "not an object"
+    if not is_site_id(raw.get("id")):
+        return "its id is not 1 to 32 of a-z, 0-9 and -"
+    name = site_name(raw.get("name"))
+    if name is None:
+        return "its name is not one line of 1 to 40 characters"
+    words = raw.get("description")  # left out or null: it has none
+    description = equipment_description("" if words is None else words)
+    if description is None:
+        return "its description is not one line of at most 300 characters"
+    return Equipment(str(raw["id"]), name, description)
+
+
+def _equipment(cfg: Mapping[str, object]) -> tuple[tuple[Equipment, ...], str | None]:
+    """The owner's telescopes and the default one's id (#510). An entry that is not a
+    telescope is dropped and the rest kept, said by its position and the reason, never by a
+    value, as the sites are."""
+    raw = cfg.get("equipment")
+    if raw is None:
+        return (), None
+    if not isinstance(raw, list):
+        log.warning("ignoring equipment in config.json: not a list")
+        return (), None
+    kept: list[Equipment] = []
+    for index, entry in enumerate(raw):
+        item = _equipment_entry(entry)
+        if not isinstance(item, str):
+            if any(item.id == other.id for other in kept):
+                item = "another telescope has its id"
+            elif any(item.name.casefold() == other.name.casefold() for other in kept):
+                item = "another telescope has its name"
+        if isinstance(item, str):
+            log.warning("ignoring equipment[%d] in config.json: %s", index, item)
+        elif len(kept) == MAX_EQUIPMENT:
+            log.warning("ignoring equipment past the first %d in config.json", MAX_EQUIPMENT)
+            break
+        else:
+            kept.append(item)
+    if not kept:
+        return (), None
+    default = cfg.get("equipment_default")
+    if not any(item.id == default for item in kept):
+        if default is not None:
+            log.warning("equipment_default in config.json names no telescope; using the first one")
+        default = kept[0].id
+    return tuple(kept), str(default)
 
 
 def _whole_from_config(
@@ -807,6 +887,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         )
 
     sites, default_site, sites_unread = _observer_sites(cfg)
+    equipment, equipment_default = _equipment(cfg)
     return Settings(
         data_dir=data_dir,
         fonts_dir=fonts_dir,
@@ -845,6 +926,11 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
             low=MIN_OBSERVER_MINUTES,
             high=MAX_OBSERVER_MINUTES,
         ),
+        equipment=equipment,
+        equipment_default=equipment_default,
+        public_show_equipment=_bool_from_config(cfg, "public_show_equipment", default=False),
+        public_show_sites=_bool_from_config(cfg, "public_show_sites", default=False),
+        public_title_tags=_bool_from_config(cfg, "public_title_tags", default=False),
         anthropic_api_key=_key(claude_key, "anthropic_api_key"),
         ai_overview_enabled=_bool_from_config(cfg, "ai_overview_enabled", default=False),
         ai_overview_model=_ai_model(cfg.get("ai_overview_model")),

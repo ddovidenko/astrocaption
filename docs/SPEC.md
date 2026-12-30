@@ -1229,6 +1229,26 @@ no site lose no site and are not counted. A rule value that is not a whole numbe
 in range is ignored with a warning, never clamped. All of it is the owner's
 alone: `GET /api/config` returns them and no other response, page or log line carries the
 position. The owner's Catalogues page reads them (§ 5.6).
+Unlike the sites, telescopes a hand-edited file holds unread are not counted: the next save
+of the telescopes replaces the list and removes them from the file without a notice.
+A site also carries `public_coordinates` (true or false, default false; #510): whether a
+visitor may be shown its coordinates on photos taken there. A value that is not a JSON
+boolean is read as false with a warning, and the site kept.
+`equipment` and `equipment_default` are the owner's telescopes (#510); no environment
+override. A telescope is `{id, name, description}`: an id and a name by a site's rules (1 to
+32 of `a-z 0-9 -`; one line of 1 to 40 characters, unlike any other's whatever its case),
+and the owner's words about it (accessories, camera, settings) stored as one line of at most
+300 characters, empty when there are none. At most 20, in the order they were added.
+`equipment_default` is the id of the one a new photo gets, set exactly when there is a
+telescope. In a hand-edited file an entry that is not a telescope is dropped and the rest
+kept, telescopes past the twentieth are dropped, and a default that names none falls to the
+first; each with a warning that names the entry by its position and never a value.
+`public_show_equipment`, `public_show_sites` and `public_title_tags` (each default false, a
+JSON boolean or ignored with a warning; no environment override) are what visitors are shown
+of a photo's telescope and site: the telescope, the site's name, and both added to titles
+and addresses. In this version they are stored and returned and nothing reads them: photos
+get a telescope and a site, and visitors see them, in the parts of #510 that follow. Until
+then no response, page or log line but `GET /api/config` carries any of it.
 `show_version` (default true; the same rules as the last two) decides whether visitors are told
 the app's version (#384). The site header shows it as `v0.4.1`, a link to the project on GitHub
 that opens in a new tab. Off, a signed-out page has no version and no link, and `GET /health`
@@ -1429,6 +1449,7 @@ Owner (cookie session):
   watermark_font, watermark_size, watermark_opacity,
   catalogues_show_missing, catalogues_show_completion, show_version,
   observer_sites, observer_default_site, observer_sites_unread, observer_min_altitude, observer_min_minutes,
+  equipment, equipment_default, public_show_equipment, public_show_sites, public_title_tags,
   anthropic_api_key_set, ai_overview_enabled, ai_overview_model, ai_overview_web_search,
   ai_overview_signed_in_only, ai_overview_monthly_budget_usd, ai_prices_as_of,
   ai_usage {month_spend_usd, overviews_this_month, average_usd},
@@ -1443,7 +1464,15 @@ Owner (cookie session):
   problem with a site is said by its place in the list, from 1, and never by a value: `Site
   2 latitude: must be at most 90`, `Site 2: another site already has this name.`, `Site 2:
   another site already has this id.`, `At most 20 sites can be saved.` The checks are made
-  again under the write lock (#343). The two
+  again under the write lock (#343). A site's `public_coordinates` is a JSON true or false;
+  left out of a `PUT` it is false. `equipment` is the whole list too (#510), with the same
+  rules: it replaces what is stored, an empty one removes every telescope and the default
+  with them, the telescopes as they will stand must have a default among them (422 `Choose a
+  default telescope from the list.`), `equipment_default` alone moves it, and a problem is
+  said by place: `Telescope 2 name: must be one line of 1 to 40 characters`, `Telescope 2:
+  another telescope already has this name.`, `At most 20 telescopes can be saved.` A save
+  that names only defaults that already stand writes nothing. The three `public_` switches
+  of #510 take a JSON true or false only. The two
   `observer_min_` values are whole numbers and never null. `PUT` takes `anthropic_api_key` as it takes
   `nova_api_key` (write-only; null or blank clears it) and the five `ai_overview_` settings
   (§ 7); `ai_prices_as_of` and `ai_usage` are read-only, `average_usd` is null until an overview
@@ -1472,7 +1501,7 @@ Owner (cookie session):
   down the first and then the second, each panel whole and the password's button under its
   panel (#397). The unsaved-changes bar stays pinned to the foot, in the middle of the page.
   The **Observing sites** panel (#451) comes after Catalogues: a line saying what it is for
-  and that visitors never see it, then, only when a hand-edited `config.json` holds sites the
+  and that visitors see none of it unless it is switched on under Photo details (#510), then, only when a hand-edited `config.json` holds sites the
   server did not read, a notice with their number (#488: `2 sites in config.json were not
   read and are not shown. Saving a change to the sites will remove them from the file. The
   server log says why.`), which stays until such a save or a corrected file, then the sites, one line each: the name, `Default` on one,
@@ -1544,7 +1573,25 @@ Owner (cookie session):
   page is not held (signing out, an ended session). "Remove key" and the password panel act on
   their own and are not part of this; "Remove key" leaves once the key is gone, and a keyboard
   focus it held goes to the Key field (#360).
-  The **AI overview** panel (#385), between Catalogues and Solver, holds the six settings of § 7:
+  Each site's fields end with a tick, **Visitors may see the coordinates** (#510), off unless
+  ticked; a ticked site's line ends `· coordinates public`.
+  The **Equipment** panel (#510) comes after Observing sites and is made as it is: a line
+  saying what it is for, the telescopes one entry each (the model with `Default` on one, under it the
+  description cut at two lines, and **Edit** at the right), or `No telescope yet.` A telescope's fields
+  are Model and Description, a box counted as the one line it is stored as (`284 left`, `3
+  over`), then **Done**, **Make default** and **Remove telescope**, which behave as the
+  sites' do. A telescope with a blank name, a name another has, or a description too long
+  cannot be closed, and the page does not send the list while one is so. **+ Add a
+  telescope** appends one named `New telescope`, open, with its name selected; its id
+  follows its name until it is first saved (`telescope` for a name with no letter or digit).
+  The **Photo details** panel (#510) follows it: three ticks, **Show the telescope on
+  published photos**, **Show the observing site's name on published photos** and **Add them
+  to titles and addresses**. The third cannot be switched on while both of the others are
+  off (it is `aria-disabled`, dimmed, and says `Switch on the telescope or the site name
+  first.`), and switching off the last of the two switches it off with them; it does not come
+  back by itself when one is switched on again. A last line
+  says that these change nothing until photos have a telescope and a site.
+  The **AI overview** panel (#385), between Photo details and Solver, holds the six settings of § 7:
   the on/off switch (with what is sent to Anthropic, and "It stays off until a key is saved."
   while there is none), the Claude key (write-only as the nova key is, its controls named
   "Claude key", "Replace Claude key" and "Remove Claude key" so the two keys can be told

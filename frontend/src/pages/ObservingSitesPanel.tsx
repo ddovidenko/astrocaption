@@ -11,7 +11,7 @@ export interface SitesPanelHandle {
 
 const LEAD_NOTE =
   'Where you observe from. The Catalogues page uses the site you pick there to show what can be photographed. ' +
-  'Visitors never see any of it.'
+  'Visitors see none of it unless you switch it on under Photo details.'
 /** What the panel says of sites config.json holds that the server did not read (#488): an
  *  entry that is not a site, one past the cap, old coordinates beside the list. Only a hand
  *  edit of the file gets here. The list a save sends replaces the stored one, so they go with
@@ -220,7 +220,7 @@ export default function ObservingSitesPanel({
     if (open !== null && !settled()) return
     const key = newSiteKey()
     const id = newSiteId('New site', [...sites.map((site) => site.id), ...savedIds])
-    onSites([...sites, { key, id, name: 'New site', latitude: '', longitude: '', timeZone: '' }], sites.length === 0 ? id : defaultSite)
+    onSites([...sites, { key, id, name: 'New site', latitude: '', longitude: '', timeZone: '', publicCoordinates: false }], sites.length === 0 ? id : defaultSite)
     setOpenKey(key)
     after.current = 'select-name'
   }
@@ -318,6 +318,7 @@ export default function ObservingSitesPanel({
                   )}
                   <span className="site-where">
                     {shown(site.latitude)}, {shown(site.longitude)} · {site.timeZone || "this device's clock"}
+                    {site.publicCoordinates && ' · coordinates public'}
                   </span>{' '}
                   <button
                     type="button"
@@ -378,6 +379,14 @@ export default function ObservingSitesPanel({
                         ))}
                       </select>
                       <span className="field-note">Whose clock this site's times are read on.</span>
+                    </label>
+                    {/* Whether a visitor may be shown where this is (#510): this site's alone. */}
+                    <label className="field checkbox">
+                      <span>
+                        <input type="checkbox" checked={site.publicCoordinates} onChange={(e) => change(site.key, { publicCoordinates: e.target.checked })} /> Visitors
+                        may see the coordinates
+                      </span>
+                      <span className="field-note">Only on photos taken here, and only while site names are shown. Leave it off for a home address.</span>
                     </label>
                     <div className="actions">
                       {/* Where the typing ends, the way on: the same as Done on the line above.
