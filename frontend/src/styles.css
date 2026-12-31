@@ -874,7 +874,29 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 }
 /* Its dialog (#444): the leave question's backdrop and panel, wider for the chart. The lines
    under it are the card's own, in the card's colours; on a phone Close is a full-width target. */
-.sky-dialog { width: 100%; max-width: 40rem; max-height: calc(100dvh - 2rem); overflow-y: auto; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
+.sky-dialog, .bulk-tags-dialog { width: 100%; max-width: 40rem; max-height: calc(100dvh - 2rem); overflow-y: auto; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
+/* The set for every matching photo (#510). */
+.bulk-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 0.75rem; }
+.bulk-tags [role='status'] { color: var(--muted); }
+.bulk-tags-dialog { max-width: 30rem; }
+.bulk-tags-dialog h2 { border-bottom: 0; padding-bottom: 0; margin-bottom: 0.4rem; }
+.bulk-tags-dialog p { margin: 0 0 0.75rem; }
+.bulk-tags-dialog :is(.bulk-whom, .bulk-example) { color: var(--muted); }
+.bulk-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.6rem 0.75rem; margin-bottom: 0.9rem; }
+.bulk-pickers > div { display: grid; gap: 0.25rem; min-width: 0; }
+.bulk-pickers select { width: 100%; min-width: 0; }
+.bulk-trim { display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.35rem; }
+.bulk-trim input { flex: none; margin-top: 0.2rem; }
+.bulk-tags-dialog .bulk-example { font-size: 0.9em; overflow-wrap: anywhere; }
+.bulk-tags-dialog .bulk-count { min-height: 1.5em; font-variant-numeric: tabular-nums; }
+.bulk-count-error { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.bulk-tags [role='status']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bulk-tags-dialog .actions { flex-wrap: wrap; justify-content: flex-end; align-items: center; margin-top: 0.25rem; }
+.bulk-tags-dialog .bulk-no-undo { margin-right: auto; color: var(--muted); }
+@media (max-width: 480px) {
+  .bulk-tags-dialog .actions { display: grid; justify-content: stretch; }
+  .bulk-tags-dialog .actions button { min-height: 44px; }
+}
 .sky-dialog h2 { border-bottom: 0; padding-bottom: 0; margin-bottom: 0.75rem; }
 .sky-dialog p { margin: 0.35rem 0 0; }
 .sky-dialog .altitude-chart { margin-bottom: 0.75rem; }

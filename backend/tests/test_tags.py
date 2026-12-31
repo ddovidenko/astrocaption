@@ -40,7 +40,7 @@ from tests.test_config_api import S50 as S50_DICT
 S30 = Equipment("seestar-s30", "Seestar S30", "")
 S50 = Equipment("s50", "S50 Pro", "with the mosaic mode")
 HOME = ObserverSite("home", "Home", 42.8, -73.7, None)
-PARK = ObserverSite("clifton-park", "Clifton Park, NY", 42.86, -73.77, None)
+PARK = ObserverSite("cherry-springs", "Cherry Springs Park, PA", 41.66, -77.82, None)
 UNKNOWN_TELESCOPE = "That telescope is no longer in Config. Reload the page and choose again."
 UNKNOWN_SITE = "That site is no longer in Config. Reload the page and choose again."
 
@@ -123,17 +123,17 @@ def test_tags_are_set_cleared_and_a_no_op_leaves_updated_at_alone(
     _backdate(geared, image["id"], 5)
     before = client.get(f"/api/images/{image['id']}").json()["updated_at"]
     url = f"/api/images/{image['id']}/tags"
-    resp = client.put(url, json={"equipment_id": "s50", "site_id": "clifton-park"})
+    resp = client.put(url, json={"equipment_id": "s50", "site_id": "cherry-springs"})
     assert resp.status_code == 200, resp.text
-    assert _tags(resp.json()) == ("s50", "clifton-park")
+    assert _tags(resp.json()) == ("s50", "cherry-springs")
     assert resp.json()["updated_at"] > before
     stamped = resp.json()["updated_at"]
-    again = client.put(url, json={"equipment_id": "s50", "site_id": "clifton-park"})
+    again = client.put(url, json={"equipment_id": "s50", "site_id": "cherry-springs"})
     assert again.json()["updated_at"] == stamped
     # Only the key that is sent is written: the other is left as the row has it, whatever
     # the page that sent this one happens to hold.
     cleared = client.put(url, json={"equipment_id": None})
-    assert _tags(cleared.json()) == (None, "clifton-park")
+    assert _tags(cleared.json()) == (None, "cherry-springs")
     moved = client.put(url, json={"site_id": "home"})
     assert _tags(moved.json()) == (None, "home")
 
@@ -236,7 +236,7 @@ def _chunked(client: TestClient, path: Path, extra: dict[str, object]) -> Any:
     [
         ({}, ("seestar-s30", "home")),  # nothing said: the Config defaults
         ({"equipment_id": "", "site_id": ""}, (None, None)),  # said: none
-        ({"equipment_id": "s50", "site_id": "clifton-park"}, ("s50", "clifton-park")),
+        ({"equipment_id": "s50", "site_id": "cherry-springs"}, ("s50", "cherry-springs")),
         ({"site_id": ""}, ("seestar-s30", None)),
     ],
 )
@@ -300,8 +300,8 @@ def test_the_filter_matches_tagged_photos_only_with_a_query(settings: Settings) 
         db.list_images(before=ids[1], filter=named)  # not a row of this list
     everything = ListFilter(equipment_ids=frozenset({"seestar-s30"}), site_ids=frozenset({"x"}))
     assert len(db.list_images(filter=everything).items) == 3
-    by_site = ListFilter(q="park", site_ids=frozenset({"clifton-park"}))
-    db.update_image(ids[1], {"site_id": "clifton-park"})
+    by_site = ListFilter(q="park", site_ids=frozenset({"cherry-springs"}))
+    db.update_image(ids[1], {"site_id": "cherry-springs"})
     assert [r.id for r in db.list_images(filter=by_site).items] == [ids[1]]
 
 
@@ -309,7 +309,7 @@ def test_the_owner_search_finds_a_photo_by_its_telescope_or_site(
     client: TestClient, sample_jpeg: Path
 ) -> None:
     tagged = _single(
-        client, sample_jpeg, {"title": "Veil", "equipment_id": "s50", "site_id": "clifton-park"}
+        client, sample_jpeg, {"title": "Veil", "equipment_id": "s50", "site_id": "cherry-springs"}
     ).json()
     _single(client, sample_jpeg, {"title": "Other", "equipment_id": "", "site_id": ""})
 
@@ -317,7 +317,7 @@ def test_the_owner_search_finds_a_photo_by_its_telescope_or_site(
         return [i["id"] for i in client.get("/api/images", params={"q": q}).json()["items"]]
 
     assert found("s50 pro") == [tagged["id"]]
-    assert found("CLIFTON") == [tagged["id"]]
+    assert found("CHERRY") == [tagged["id"]]
     assert found("mosaic") == []  # descriptions are never searched
     assert found("zzz") == []
     assert len(found("")) == 2
@@ -572,3 +572,41 @@ def test_telescopes_the_file_holds_unread_are_counted_until_a_save_of_them(
 def test_the_loader_counts_unread_telescopes(tmp_path: Path, raw: object, unread: int) -> None:
     (tmp_path / "config.json").write_text(json.dumps({"equipment": raw}))
     assert load_settings(env_for(tmp_path)).equipment_unread == unread
+
+
+def test_config_counts_the_photos_whose_tag_its_list_does_not_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sample_jpeg: Path
+) -> None:
+    """Part 2b: before a save of a list takes a tag off photos for good (the list went
+    missing from the file and is being typed in again), the page can say how many."""
+    with owner_client(tmp_path, monkeypatch) as client:
+        assert _put_equipment(client, [_scope(), S50_DICT], "s30").status_code == 200
+        assert _put_sites(client, [_site()], "home").status_code == 200
+        _owner_upload(client, sample_jpeg)
+        _owner_upload(client, sample_jpeg, equipment_id="s50")
+        _owner_upload(client, sample_jpeg, equipment_id="", site_id="")
+        body = client.get("/api/config").json()
+        assert (body["equipment_strays"], body["site_strays"]) == (0, 0)
+        path = tmp_path / "data" / "config.json"
+        kept = read_config(tmp_path)
+        # One telescope lost from the file, and the sites with it.
+        path.write_text(
+            json.dumps(
+                {k: v for k, v in kept.items() if k != "observer_sites"}
+                | {"equipment": [_scope()], "equipment_default": "s30"}
+            )
+        )
+        client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        body = client.get("/api/config").json()
+        assert (body["equipment_strays"], body["site_strays"]) == (1, 2)
+        assert body["equipment_use"] == {"s30": 1} and "s50" not in json.dumps(body["site_use"])
+        # Counts only: no id of a lost entry is in the answer.
+        assert "s50" not in json.dumps({k: body[k] for k in ("equipment_strays", "site_strays")})
+        # A hand-written entry the server cannot read is not in the list either: its photos
+        # count, since a save of the list takes it off them as well.
+        path.write_text(
+            json.dumps(read_config(tmp_path) | {"equipment": [_scope(), {"id": "s50", "name": ""}]})
+        )
+        client.app.state.settings_source.reload()  # type: ignore[attr-defined]
+        body = client.get("/api/config").json()
+        assert (body["equipment_unread"], body["equipment_strays"]) == (1, 1)

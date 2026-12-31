@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { straysNote } from './straysNote'
 import { foldedName, MAX_SITE_NAME, MAX_SITES, newSiteId, newSiteKey, OBSERVER_LIMITS, type SiteDraft } from './configForm'
 import RemoveUsed from './RemoveUsed'
 import { deviceTimeZone, timeZoneOptions } from './timeZones'
@@ -64,6 +65,7 @@ export default function ObservingSitesPanel({
   defaultSite,
   savedIds,
   unread,
+  strays = 0,
   use = {},
   rule,
   onSites,
@@ -81,6 +83,8 @@ export default function ObservingSitesPanel({
   savedIds: readonly string[]
   /** How many sites config.json holds that the server could not read (#488); 0 as a rule. */
   unread: number
+  /** Photos whose site this list does not hold: a save of the list clears it from them. */
+  strays?: number
   /** How many photos carry each saved site, by id (#510): removing one of them asks first. */
   use?: Readonly<Record<string, number>>
   rule: { minAltitude: string; minMinutes: string }
@@ -305,6 +309,7 @@ export default function ObservingSitesPanel({
       <h2>Observing sites</h2>
       <p className="field-note panel-lead">{LEAD_NOTE}</p>
       {unread > 0 && <p className="notice site-unread">{unreadNote(unread)}</p>}
+      {strays > 0 && <p className="notice site-unread">{straysNote(strays, 'site')}</p>}
       {sites.length === 0 ? (
         <p className="field-note site-none">No site yet.</p>
       ) : (

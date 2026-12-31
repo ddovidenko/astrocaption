@@ -23,6 +23,8 @@ from ..collection_index import Entry, entry_of
 from ..config import Settings, SettingsSource
 from ..db import (
     PAGE_LIMIT,
+    BulkTags,
+    CountsMoved,
     Database,
     ListFilter,
     ListStatus,
@@ -37,6 +39,8 @@ from ..models import (
     Annotations,
     AnnotationsUpdate,
     AutoarrangeRequest,
+    BulkTagsOut,
+    BulkTagsRequest,
     ExportOut,
     ExportRequest,
     GalleryCopies,
@@ -176,6 +180,8 @@ def _copy_limited(src: BinaryIO, dest: Path, limit: int) -> int:
 UNKNOWN_TELESCOPE = "That telescope is no longer in Config. Reload the page and choose again."
 UNKNOWN_SITE = "That site is no longer in Config. Reload the page and choose again."
 NO_TAG_NAMED = "Name the telescope or the site to change."
+_TAG_KEYS = frozenset({"equipment_id", "site_id"})
+COUNTS_MOVED = "The photos have changed since they were counted. Check the numbers again."
 
 
 def known_tags(
@@ -496,6 +502,39 @@ EntryParam = Annotated[Entry | None, Depends(parse_entry)]
 GalleryParam = Annotated[Literal["not_ready"] | None, Query()]
 
 
+async def _list_filter(
+    settings: Settings,
+    tile_worker: TileWorker,
+    q: str,
+    status_filter: ListStatus | None,
+    published: bool | None,
+    kind: ObjectKind | None,
+    since: date | None,
+    until: date | None,
+    entry: Entry | None,
+    gallery: Literal["not_ready"] | None,
+) -> ListFilter:
+    """The owner's list as its query parameters name it. One place, so that the list and
+    whatever acts on "every photo that matches" (#510) can never mean two things."""
+    ids: frozenset[str] | None = None
+    if gallery == "not_ready":
+        failed, preparing = await tile_worker.not_ready()
+        ids = frozenset(failed) | frozenset(preparing)
+    named = ids_named(settings, q)
+    return ListFilter(
+        q=q,
+        equipment_ids=named[0],
+        site_ids=named[1],
+        status=status_filter,
+        published=published,
+        kind=kind,
+        since=since,
+        until=until,
+        entry=entry,
+        ids=ids,
+    )
+
+
 @router.get("")
 async def list_images(
     settings: SettingsDep,
@@ -513,28 +552,11 @@ async def list_images(
     entry: EntryParam = None,
     gallery: GalleryParam = None,
 ) -> Page[ImageOut]:
-    ids: frozenset[str] | None = None
-    if gallery == "not_ready":
-        failed, preparing = await tile_worker.not_ready()
-        ids = frozenset(failed) | frozenset(preparing)
-    named = ids_named(settings, q)
+    chosen = await _list_filter(
+        settings, tile_worker, q, status_filter, published, kind, since, until, entry, gallery
+    )
     try:
-        page = db.list_images(
-            limit,
-            before,
-            ListFilter(
-                q=q,
-                equipment_ids=named[0],
-                site_ids=named[1],
-                status=status_filter,
-                published=published,
-                kind=kind,
-                since=since,
-                until=until,
-                entry=entry,
-                ids=ids,
-            ),
-        )
+        page = db.list_images(limit, before, chosen)
     except UnknownCursor:
         raise HTTPException(status.HTTP_410_GONE, PAGE_GONE) from None
     decorations = db.page_decorations([rec.id for rec in page.items])
@@ -569,6 +591,68 @@ async def gallery_problems(tile_worker: TileWorkerDep) -> GalleryProblems:
 async def retry_gallery_copies(tile_worker: TileWorkerDep) -> GalleryRetryOut:
     """Try again for every image given up on."""
     return GalleryRetryOut(queued=await tile_worker.retry_failed())
+
+
+@router.post("/tags")
+async def tag_matching_images(
+    body: BulkTagsRequest,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
+    q: QParam = "",
+    status_filter: StatusParam = None,
+    published: PublishedParam = None,
+    kind: KindParam = None,
+    since: DateParam = None,
+    until: DateParam = None,
+    entry: EntryParam = None,
+    gallery: GalleryParam = None,
+) -> BulkTagsOut:
+    """The telescope, the site or both for every photo the list's own search and filters
+    give (#510), not only the cards a page has loaded; with ``trim_titles`` a hand-typed copy
+    of their names leaves the end of the titles. Like a rename, nothing else about a photo is
+    touched. ``dry_run`` answers the numbers first: there is no undo."""
+    changes = {name: getattr(body, name) for name in sorted(body.model_fields_set & _TAG_KEYS)}
+    # A dry run may name nothing: the page asks how many match before the owner has chosen.
+    if not changes and not body.trim_titles and not body.dry_run:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NO_TAG_NAMED)
+    _require_known(settings, changes.get("equipment_id"), changes.get("site_id"))
+    chosen = await _list_filter(
+        settings, tile_worker, q, status_filter, published, kind, since, until, entry, gallery
+    )
+    expect = (
+        None
+        if body.expect is None
+        else BulkTags(body.expect.matched, body.expect.changed, body.expect.trimmed)
+    )
+    try:
+        found = await asyncio.to_thread(
+            db.tag_matching,
+            chosen,
+            changes,
+            trim=body.trim_titles,
+            names=(
+                {e.id: e.name for e in settings.equipment},
+                {s.id: s.name for s in settings.observer_sites},
+            ),
+            dry_run=body.dry_run,
+            expect=expect,
+        )
+    except CountsMoved:
+        raise HTTPException(status.HTTP_409_CONFLICT, COUNTS_MOVED) from None
+    if not body.dry_run:
+        log.info(
+            "tags: set for %d matching photos; %d changed telescope or site, %d titles shortened",
+            found.matched,
+            found.changed,
+            found.trimmed,
+        )
+    return BulkTagsOut(
+        matched=found.matched,
+        changed=found.changed,
+        trimmed=found.trimmed,
+        applied=not body.dry_run,
+    )
 
 
 RETRY_NEEDS_PUBLISH = "Publish the image first."

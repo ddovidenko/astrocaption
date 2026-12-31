@@ -31,7 +31,7 @@ function stubGeolocation(answer: (ok: Ok, fail: Fail) => void) {
 }
 
 /** The panel in a form, with the list kept as the page keeps it: what it sends comes back. */
-function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', busy = false, savedIds: string[] = sites.map((site) => site.id), unread = 0) {
+function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', busy = false, savedIds: string[] = sites.map((site) => site.id), unread = 0, strays = 0) {
   const onSites = vi.fn()
   const onRule = vi.fn()
   const onLate = vi.fn()
@@ -49,6 +49,7 @@ function mount(sites: SiteDraft[] = three, defaultSite = sites[0]?.id ?? '', bus
           defaultSite={state.defaultSite}
           savedIds={savedIds}
           unread={unread}
+          strays={strays}
           rule={{ minAltitude: '30', minMinutes: '30' }}
           onSites={(next, nextDefault) => {
             onSites(next, nextDefault)
@@ -93,6 +94,16 @@ describe('ObservingSitesPanel (#451)', () => {
     expect(
       screen.getByText('Where you observe from. The Catalogues page uses the site you pick there to show what can be photographed. Visitors see none of it unless you switch it on under Photo details.'),
     ).toBeTruthy()
+  })
+
+  it('warns that a save takes a site off the photos whose site the list does not hold (#510)', () => {
+    mount(three, 'home', false, undefined, 0, 7)
+    expect(document.querySelector('.site-unread')!.textContent).toBe(
+      '7 photos carry a site that is not in this list. Saving this list takes it off them; to keep it, restore the entry in data/config.json first (docs/LOCKOUT.md).',
+    )
+    cleanup()
+    mount(three, 'home', false, undefined, 0, 1)
+    expect(document.querySelector('.site-unread')!.textContent).toMatch(/^1 photo carries a site .* takes it off that photo;/)
   })
 
   it('says nothing of unread sites when the file held none', () => {

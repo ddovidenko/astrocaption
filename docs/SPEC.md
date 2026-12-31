@@ -177,6 +177,29 @@ while Config holds entries for it, with "No telescope" / "No site" first. A chan
 once (`PUT /images/{id}/tags`). Like a rename it touches the row alone: not the export, its
 hash, the gallery copies or the AI overview. The title shows and edits the owner's words
 only. The upload panel has the same two pickers, set to Config's defaults for each upload.
+Above the list, once Config holds a telescope or a site and the list has photos, **Set
+telescope and site…** opens a dialog for **every photo the current search and filters give**,
+not only the cards loaded (`POST /images/tags`, § 8): "For the 30 photos that match the search
+and filters." or, with neither, "For all 30 photos." It has the two pickers, each starting on
+"Leave as it is" with "No telescope" / "No site" next, and one tick, "Remove the telescope and
+site from the end of titles that already have them". The server counts after every change
+(a dry run) and the dialog says what would happen before the owner can confirm: "25 of 30
+photos change telescope or site. 3 titles are shortened.", or "Nothing would change.", in
+which case the confirm button ("Set for 30 photos") stays off. A title is shortened only when,
+trailing spaces aside, it ends with exactly ` (Telescope @ Site)` for the telescope and site
+that photo has after the change (` (Telescope)` or ` (Site)` with one of them), spelled as in
+Config; a title that would be left empty is kept. All the photos change or none do, and there
+is no undo: the dialog says so when the tick is on. The write is held to the numbers on the
+page: if its own numbers come out differently (a photo was uploaded or changed since they
+were counted; the numbers are compared, not which photos), nothing is written, the dialog says
+`The photos have changed since they were counted. Check the numbers again.` and counts again.
+A write that got no answer says that the photos may or may not have been changed, and is
+counted again too; a count that failed has a "Count again" button. "No telescope" / "No site"
+leaves alone a photo whose stored telescope or site Config has lost (it reads as none
+already, and the entry can still be restored). Afterwards the page re-reads the list and
+says what was done, also when the changed photos no longer match the search; the line goes
+with the next search. Cancel has the focus on opening, Tab stays in
+the dialog, and Escape or a press outside cancels, except while the set is being written.
 Delete asks for confirmation in the page, not in a browser dialog; so does the editor's
 "Reset positions" (§ 6).
 
@@ -1503,7 +1526,9 @@ Owner (cookie session):
   telescopes.`). The answer also carries `equipment_use` and `site_use`: how many photos
   carry each telescope and site, by id, one that none carries left out; the page asks before
   removing one that is used. A save that removes a telescope or a site clears it from those
-  photos (§ 7). The three `public_` switches
+  photos (§ 7). `equipment_strays` and `site_strays` count the photos whose stored telescope
+  or site the list does not hold (the list went missing from the file): the panel then warns
+  that saving the list takes it off them. Numbers only, never the ids. The three `public_` switches
   of #510 take a JSON true or false only. The two
   `observer_min_` values are whole numbers and never null. `PUT` takes `anthropic_api_key` as it takes
   `nova_api_key` (write-only; null or blank clears it) and the five `ai_overview_` settings
@@ -1700,6 +1725,19 @@ Owner (cookie session):
   `This month's AI overview budget is spent.` Every `ImageOut` carries `overview`: null while
   the feature is off or the image is not published, else `{state: none|queued|writing|ready|failed,
   failure, waiting}`, both sentences or null.
+- `POST /images/tags` {equipment_id?, site_id?, trim_titles, dry_run} with the list's own
+  query parameters (`q`, `status`, `published`, `gallery`, `kind`, `since`, `until`, `entry`;
+  the page size and the cursor are not part of what matches) and optionally `expect`
+  {matched, changed, trimmed} → `{matched, changed, trimmed, applied}` (#510): the same two keys as the route below, for every photo that list gives. A
+  key left out leaves each photo's own value. `trim_titles` shortens the titles as § 5.2
+  says. `dry_run` writes nothing and may name nothing (it then answers how many match);
+  otherwise naming neither key nor the trim is 422, and an id the config does not hold is 422
+  in the upload's words. A photo is written only when its telescope, site or title changes,
+  without the `updated_at` stamp while its solve is queued or running, and nothing but the
+  row is touched. One transaction: every matching photo or none. With `expect` (a dry run's
+  numbers), a write that finds other numbers is 409 `The photos have changed since they were
+  counted. Check the numbers again.` and writes nothing. Null for a key leaves a photo whose
+  stored id the config does not hold as it is.
 - `PUT /images/{id}/tags` {equipment_id?, site_id?} → the updated image (#510). Each key is an
   id the config holds or null for none; an id it does not hold is 422 in the upload's words.
   Only a key that is sent is written (the pickers send the one that changed, so a page never

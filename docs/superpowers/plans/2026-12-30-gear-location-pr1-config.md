@@ -248,7 +248,7 @@ Config page, a new `<section className="panel">` after `EquipmentPanel` (which g
 - Heading **Photo details**, lead: "What visitors see about how a published photo was taken. All off, a photo's page shows only its title."
 - Checkbox **Show the telescope on published photos**.
 - Checkbox **Show the observing site's name on published photos**, hint "Names only. Coordinates are shown only for the sites ticked under Observing sites."
-- Checkbox **Add them to titles and addresses**, hint "For example: Gamma Cygni Nebula (Seestar S30 @ Clifton Park, NY)." While both of the first two are off it is `aria-disabled`, a press changes nothing, and the hint reads "Switch on the telescope or the site name first." Its stored value is left alone (not cleared) while disabled.
+- Checkbox **Add them to titles and addresses**, hint "For example: Gamma Cygni Nebula (Seestar S30 @ Cherry Springs Park, PA)." While both of the first two are off it is `aria-disabled`, a press changes nothing, and the hint reads "Switch on the telescope or the site name first." Its stored value is left alone (not cleared) while disabled.
 - Under the three, while the photo-tagging PR has not shipped: one line, "Photos get their telescope and site in an upcoming version; until then these change nothing." (Removed in PR 2.)
 - `load`/Discard reset the new state from the fresh config with `equipmentDraftsOf(fresh, onPage)`.
 
