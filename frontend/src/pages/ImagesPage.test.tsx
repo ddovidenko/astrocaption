@@ -1128,6 +1128,36 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     expect(said()).toBe('1 selected')
   })
 
+  it('two ticked cards deleted one right after the other are both let go of, and a tick made meanwhile is kept', async () => {
+    // A full page with more to come, as the list reads it: fewer rows would be read again to fill the page.
+    const filler = (from: number) => Array.from({ length: 24 - 3 }, (_, i) => image(`f${from + i}`))
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c'), ...filler(0)], next: 'f20' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    const done: (() => void)[] = []
+    const gone = vi.spyOn(api, 'deleteImage').mockImplementation(() => new Promise<void>((resolve) => done.push(resolve)))
+    mountAt('/')
+    await tick(0)
+    tick_('a')
+    tick_('b')
+    await tick(0)
+    const confirmDelete = (id: string) => {
+      const card = screen.getByRole('checkbox', { name: `Select ${id}` }).closest('article')!
+      fireEvent.click(within(card).getByRole('button', { name: 'Delete' }))
+      fireEvent.click(within(within(card).getByRole('group', { name: 'Delete' })).getByRole('button', { name: 'Delete' }))
+    }
+    confirmDelete('a')
+    confirmDelete('b')
+    tick_('c') // while both deletes are on their way
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('c'), ...filler(0), image('f21'), image('f22')], next: 'f22' })
+    await act(async () => done.forEach((resolve) => resolve()))
+    await tick(0)
+    await tick(0)
+    gone.mockRestore()
+    expect(said()).toBe('1 selected')
+    expect(ticked('c')).toBe(true)
+  })
+
   it('sets the telescope of the ticked photos by id, then says what happened and lets go of them', async () => {
     await listed()
     tick_('a')

@@ -484,10 +484,16 @@ export default function ImagesPage({
             now={now}
             selected={isSelected(selection, img.id)}
             onSelect={(id) => select(toggle(selection, id))}
-            onDeleted={(id) => {
-              // Gone for certain: not a card that a re-read might merely have pushed off the page.
-              if (selection.ticked.has(id)) select(selection.all ? selectAll(toggle(selection, id)) : toggle(selection, id))
-            }}
+            onDeleted={(id) =>
+              // Gone for certain: not a card that a re-read might merely have pushed off the
+              // page. From the selection as it is when the delete lands, not as it was when
+              // Delete was pressed: other ticks may have come and gone meanwhile.
+              setPicked((p) =>
+                p.selection.ticked.has(id)
+                  ? { ...p, selection: p.selection.all ? selectAll(toggle(p.selection, id)) : toggle(p.selection, id) }
+                  : p,
+              )
+            }
           />
         ))}
       </section>
