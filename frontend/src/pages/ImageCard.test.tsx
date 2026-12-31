@@ -565,7 +565,7 @@ describe('ticking a card (#513)', () => {
       screen.getByRole('button', { name: 'Delete' }),
       screen.getByLabelText('Telescope'),
       screen.getByRole('link', { name: /full-resolution export/ }),
-      ...screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('https://nova.example')),
+      ...screen.getAllByRole('link').filter((a) => a.getAttribute('href') === 'https://nova.example/status/1'),
     ]
     expect(controls.length).toBeGreaterThanOrEqual(8)
     // A link would navigate jsdom nowhere; what matters is that the card does not take the click.
