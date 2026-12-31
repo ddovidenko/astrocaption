@@ -15,8 +15,8 @@ C = "b1e8cfcf-10b8-47a7-beec-543bf20562ec"
 
 
 def test_slugify() -> None:
-    assert slugify("M37 Salt and Pepper Cluster (Seestar S50 Pro @ Cypress, TX)") == (
-        "m37-salt-and-pepper-cluster-seestar-s50-pro-cypress-tx"
+    assert slugify("M37 Salt and Pepper Cluster (Seestar S50 Pro @ Cherry Springs, PA)") == (
+        "m37-salt-and-pepper-cluster-seestar-s50-pro-cherry-springs-pa"
     )
     assert slugify("Northern Cross - Sadr, γ Cygni") == "northern-cross-sadr-cygni"
     # Marks are dropped; a letter with no ASCII form (ß) is a break like any other.

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A published photo's page is `/gallery/{slug}-{short id}` (for example `/gallery/m37-salt-and-pepper-cluster-seestar-s50-pro-cypress-tx-0f502194`); every older address still leads to it.
+**Goal:** A published photo's page is `/gallery/{slug}-{short id}` (for example `/gallery/m37-salt-and-pepper-cluster-seestar-s50-pro-cherry-springs-pa-0f502194`); every older address still leads to it.
 
 **Architecture:** One Python module owns the rule (slug, short id, reading an address back). The server redirects any non-current address of a visible photo to the current one and names the current one everywhere (canonical, Open Graph, JSON-LD, sitemap, page text). The API hands the app each photo's `path`; the app links to it, never builds one, and keeps working on the full image id internally: a small route component turns the address into the id before the viewer mounts.
 
@@ -55,8 +55,8 @@
 
 ```python
 def test_slugify() -> None:
-    assert slugify("M37 Salt and Pepper Cluster (Seestar S50 Pro @ Cypress, TX)") == (
-        "m37-salt-and-pepper-cluster-seestar-s50-pro-cypress-tx"
+    assert slugify("M37 Salt and Pepper Cluster (Seestar S50 Pro @ Cherry Springs, PA)") == (
+        "m37-salt-and-pepper-cluster-seestar-s50-pro-cherry-springs-pa"
     )
     assert slugify("Northern Cross - Sadr, γ Cygni") == "northern-cross-sadr-cygni"
     assert slugify("Café Été — Größe") == "cafe-ete-gro-e"  # marks dropped; ß has no ASCII form
