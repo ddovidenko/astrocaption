@@ -96,7 +96,7 @@ describe('GalleryPage', () => {
     await waitFor(() => expect(idFor('orion-0f502194')).toBe(id))
   })
 
-  // #448: Google's reading of the page had "…Clifton Park, NY)25 Dec 2026". The day is a line
+  // #448: Google's reading of the page had "…Cherry Springs Park, PA)25 Dec 2026". The day is a line
   // of its own to the eye and had nothing between it and the title to a text reading.
   it("a card's title and day read as separate words in a text-only reading", async () => {
     vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })

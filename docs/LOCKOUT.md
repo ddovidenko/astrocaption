@@ -80,7 +80,7 @@ title and the default style, and with them every other setting the file held, am
 observing sites and the telescopes. Each photo still remembers which site and telescope it
 was taken with, by id, but shows none while the lists are gone. The first save of the sites
 on the config page then clears the sites from the photos for good, and the first save of the
-telescopes the telescopes (a list entered again is a new list). To keep them, put the `"observer_sites"` and `"equipment"` entries back into
+telescopes the telescopes (a list entered again is a new list). The config page warns of this while it is still avoidable: each list's panel says how many photos carry an entry the list does not hold. To keep them, put the `"observer_sites"` and `"equipment"` entries back into
 `config.json` from a backup, with their old ids, before saving either list.
 
 Either way setup is open until you complete it, and while it is open anyone who can reach the

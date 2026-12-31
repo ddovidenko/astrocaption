@@ -468,6 +468,22 @@ describe('the owner asks for an overview (#385)', () => {
     expect(await api.ownerOverview('a2')).toBeNull() // a server from before the feature
   })
 
+  it('setTagsForAll posts the filters in the query and only the named tags in the body', async () => {
+    const answer = { matched: 30, changed: 25, trimmed: 3, applied: false }
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(answer), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const got = await api.setTagsForAll(
+      { q: 'veil', published: true, limit: 24, before: 'img-9' },
+      { site_id: null, trim_titles: true, dry_run: true },
+    )
+    expect(got).toEqual(answer)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    // The cursor and the page size are the list's, not the set's.
+    expect(url).toBe('/api/images/tags?q=veil&published=true')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ site_id: null, trim_titles: true, dry_run: true })
+  })
+
   it("reads the month's average cost from the config", async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ai_usage: { average_usd: 0.24 } }), { status: 200 })))
     expect(await api.overviewAverage()).toBe(0.24)

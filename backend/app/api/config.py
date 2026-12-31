@@ -71,10 +71,17 @@ def _ai_usage(db: Database) -> AiUsageOut:
 def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigOut:
     # Counts of ids the config holds only: one it has lost reads as no tag everywhere.
     scope_use, site_use = db.tag_counts()
+    equipment_use = {e.id: scope_use[e.id] for e in settings.equipment if e.id in scope_use}
+    sites_use = {s.id: site_use[s.id] for s in settings.observer_sites if s.id in site_use}
     return ConfigOut(
         equipment_unread=settings.equipment_unread,
-        equipment_use={e.id: scope_use[e.id] for e in settings.equipment if e.id in scope_use},
-        site_use={s.id: site_use[s.id] for s in settings.observer_sites if s.id in site_use},
+        equipment_use=equipment_use,
+        site_use=sites_use,
+        # The photos whose stored id the list does not hold (the list went missing from the
+        # file, say): a save of that list takes the tag off them for good, so the page says
+        # how many first. A number only, never the ids.
+        equipment_strays=sum(scope_use.values()) - sum(equipment_use.values()),
+        site_strays=sum(site_use.values()) - sum(sites_use.values()),
         solve_timeout_seconds=worker.timeout,
         site_title=settings.site_title,
         site_description=settings.site_description,

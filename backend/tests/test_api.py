@@ -96,6 +96,8 @@ def test_health_and_fonts(client: TestClient) -> None:
         "equipment_default": None,
         "equipment_unread": 0,
         "equipment_use": {},
+        "equipment_strays": 0,
+        "site_strays": 0,
         "site_use": {},
         "public_show_equipment": False,
         "public_show_sites": False,

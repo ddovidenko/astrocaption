@@ -24,6 +24,8 @@ import {
 import { dayLabel } from '../day'
 import { elapsed, exportOf, exportState, relativeTime } from '../exportStatus'
 import ConfirmInline from '../ConfirmInline'
+import BulkTagsDialog from './BulkTagsDialog'
+import { bulkSummary } from './bulkTags'
 import { galleryLine, SERVER_LOG_HINT } from './galleryCopies'
 import { moving, overviewLine } from '../gallery/overviewOwner'
 import ListFilters from './ListFilters'
@@ -62,6 +64,11 @@ export default function ImagesPage({
   // (the poll's cue), wherever in the list they are (#333).
   const [problems, setProblems] = useState<GalleryProblems | null>(null)
   const [retrying, setRetrying] = useState(false)
+  // The set for every matching photo (#510): its dialog, and afterwards what it did.
+  const [bulkOpen, setBulkOpen] = useState(false)
+  // With the search it was about: beside another one it would read as being about that.
+  const [bulkDone, setBulkDone] = useState<{ text: string; about: string } | null>(null)
+  const bulkDoneRef = useRef<HTMLSpanElement>(null)
   // Why the AI overview queue stands still for every photo (no credits, a refused key), in
   // the server's words; null when it does not (#385).
   const [aiNotice, setAiNotice] = useState<string | null>(null)
@@ -287,6 +294,17 @@ export default function ImagesPage({
     }
   }, [refresh, refreshHealth, current, readAiNotice])
 
+  const queryKey = JSON.stringify(toPageQuery(query))
+  const bulkOffered = config !== null && images.length > 0 && (config.equipment.length > 0 || config.observer_sites.length > 0)
+  // Gone for good with the search it was about: back on that search it would read as new.
+  if (bulkDone !== null && bulkDone.about !== queryKey) setBulkDone(null)
+  const bulkSaid = bulkDone !== null && bulkDone.about === queryKey ? bulkDone.text : null
+  // The dialog gives the focus back to the button that opened it; when the re-read list is
+  // empty that button is gone, and the line that says what was done takes the focus.
+  useEffect(() => {
+    if (bulkSaid !== null && !bulkOffered && document.activeElement === document.body) bulkDoneRef.current?.focus()
+  }, [bulkSaid, bulkOffered])
+
   const busy = images.some(followed) || (problems?.preparing ?? 0) > 0
 
   // Every image given up on is tried again (#333). The refresh comes either way: a refusal
@@ -358,6 +376,45 @@ export default function ImagesPage({
         </div>
       )}
       <ListFilters query={query} onChange={changeQuery} owner label="Search images" />
+      {(bulkOffered || bulkSaid !== null) && (
+        <div className="bulk-tags">
+          {bulkOffered && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setBulkDone(null)
+                setBulkOpen(true)
+              }}
+            >
+              Set telescope and site…
+            </button>
+          )}
+          {/* Outside the button's condition: the photos that were changed may no longer match
+              the search, and what was done is said all the same. */}
+          {bulkSaid !== null && (
+            <span ref={bulkDoneRef} role="status" tabIndex={-1}>
+              {bulkSaid}
+            </span>
+          )}
+        </div>
+      )}
+      {bulkOpen && config && (
+        <BulkTagsDialog
+          equipment={config.equipment}
+          sites={config.observer_sites}
+          defaults={{ equipment_id: config.equipment_default, site_id: config.observer_default_site }}
+          page={toPageQuery(query)}
+          filtered={isFiltered(query)}
+          onClose={() => setBulkOpen(false)}
+          onFailed={() => void refresh()}
+          onDone={(result) => {
+            setBulkOpen(false)
+            setBulkDone({ text: bulkSummary(result), about: queryKey })
+            void refresh()
+          }}
+        />
+      )}
       {error && <p className="error">{error}</p>}
       <section className="images">
         {images.length === 0 && !error && (

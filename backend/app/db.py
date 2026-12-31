@@ -38,6 +38,7 @@ from .models import (
     validate_dropping_bad_fields,
 )
 from .objects import classify, kind_of
+from .tags import trimmed
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +54,20 @@ def _ids_condition(filter: ListFilter) -> tuple[list[str], list[object]]:
         return [], []
     chosen = sorted(filter.ids)
     return [f"id IN ({', '.join('?' * len(chosen))})" if chosen else "0"], list(chosen)
+
+
+@dataclass(frozen=True)
+class BulkTags:
+    """What `Database.tag_matching` found: the photos its filter gives, those whose telescope
+    or site changes, and those whose title is shortened."""
+
+    matched: int
+    changed: int
+    trimmed: int
+
+
+class CountsMoved(Exception):
+    """`Database.tag_matching` found other numbers than the ones it was to hold to."""
 
 
 class UnknownCursor(LookupError):
@@ -1012,6 +1027,77 @@ class Database:
                     ids,
                 ).rowcount
         return changed
+
+    def tag_matching(
+        self,
+        filter: ListFilter,
+        changes: Mapping[str, str | None],
+        *,
+        trim: bool,
+        names: tuple[Mapping[str, str], Mapping[str, str]],
+        dry_run: bool,
+        expect: BulkTags | None = None,
+    ) -> BulkTags:
+        """Set the telescope, the site or both of every photo ``filter`` gives (#510), and with
+        ``trim`` take a hand-typed copy of their names off the end of its title.
+
+        ``changes`` holds only the columns to set (``equipment_id``, ``site_id``); a column
+        left out keeps each photo's own value. ``names`` are the config's telescope and site
+        names by id: a stored id it does not hold counts as none when the title is judged.
+        Like a rename, a row is written only when something about it changes, and without
+        the ``updated_at`` stamp while its solve is queued or running. All rows or none: one
+        transaction. A dry run counts and writes nothing. With ``expect`` (the numbers a dry
+        run gave), a write whose own numbers differ raises `CountsMoved` and writes nothing."""
+        unknown = set(changes) - {"equipment_id", "site_id"}
+        if unknown:
+            raise ValueError(f"not tag columns: {sorted(unknown)}")
+        conds, values = _filter_conditions(filter)
+        id_conds, id_values = _ids_condition(filter)
+        where = " AND ".join([*conds, *id_conds]) or "1"
+        select = (
+            "SELECT id, title, equipment_id, site_id, solve_status FROM images"
+            f" WHERE {where} ORDER BY rowid"
+        )
+        known = dict(zip(("equipment_id", "site_id"), names, strict=True))
+        telescopes, sites = names
+        matched = changed = shortened = 0
+        writes: list[tuple[str, dict[str, object], bool]] = []
+        # The write lock first, for a write: the rows are read and written as one moment.
+        with self.connect() as conn, _transaction(conn, immediate=not dry_run):
+            for row in conn.execute(select, [*values, *id_values]).fetchall():
+                matched += 1
+                after: dict[str, str | None] = {}
+                for column in ("equipment_id", "site_id"):
+                    has = row[column]
+                    wanted = changes.get(column, has)
+                    # "None" for a photo whose stored id the config has lost: it reads as
+                    # none already, and the id is what restoring the entry would bring back.
+                    lost = has is not None and has not in known[column]
+                    after[column] = has if (wanted is None and lost) else wanted
+                fields: dict[str, object] = {
+                    column: value for column, value in after.items() if value != row[column]
+                }
+                if fields:
+                    changed += 1
+                if trim:
+                    title = trimmed(
+                        row["title"],
+                        telescopes.get(after["equipment_id"] or ""),
+                        sites.get(after["site_id"] or ""),
+                    )
+                    if title != row["title"]:
+                        fields["title"] = title
+                        shortened += 1
+                if fields:
+                    writes.append((row["id"], fields, row["solve_status"] not in _BUSY_STATUSES))
+            found = BulkTags(matched=matched, changed=changed, trimmed=shortened)
+            if not dry_run:
+                if expect is not None and expect != found:
+                    raise CountsMoved  # rolls back; nothing was written yet
+                for image_id, fields, stamp in writes:
+                    sql, params = _image_update(image_id, fields, stamp=stamp)
+                    conn.execute(sql, params)
+        return found
 
     def count_published_images(self) -> int:
         """How many gallery rows there are (files on disk not checked): the gallery page's

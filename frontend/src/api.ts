@@ -42,6 +42,25 @@ export interface ImageTags {
   site_id: string | null
 }
 
+/** What setting the telescope and site of every matching photo found (#510): how many
+ *  match, how many change telescope or site, how many titles are shortened. `applied` is
+ *  false for a dry run. */
+export interface BulkTagsOut {
+  matched: number
+  changed: number
+  trimmed: number
+  applied: boolean
+}
+
+/** A key left out is left as each photo has it; null is none. */
+export type BulkTagsChange = Partial<ImageTags> & {
+  trim_titles: boolean
+  dry_run: boolean
+  /** The numbers the owner was shown: a write that finds others is refused (409) and
+   *  changes nothing. */
+  expect?: Pick<BulkTagsOut, 'matched' | 'changed' | 'trimmed'>
+}
+
 export interface ImageOut {
   id: string
   title: string
@@ -261,6 +280,9 @@ export interface ConfigOut {
   /** How many photos carry each telescope and site, by id (#510); none is left out. */
   equipment_use?: Record<string, number>
   site_use?: Record<string, number>
+  /** Photos whose stored telescope or site the list does not hold (#510, part 2b). */
+  equipment_strays?: number
+  site_strays?: number
   public_show_equipment: boolean
   public_show_sites: boolean
   public_title_tags: boolean
@@ -942,6 +964,13 @@ export const api = {
   /** The photo's telescope, site or both (#510): only the keys sent are written. A 422 says
    *  an id is no longer in Config. */
   setTags: (id: string, tags: Partial<ImageTags>) => request<ImageOut>(`/api/images/${id}/tags`, json('PUT', tags)),
+  /** The same for every photo the list's search and filters give, not only the loaded cards
+   *  (#510); the page's size and cursor are not part of what matches. */
+  setTagsForAll: (page: PageQuery, change: BulkTagsChange) =>
+    request<BulkTagsOut>(
+      paged('/api/images/tags', { ...page, limit: undefined, before: undefined }),
+      json('POST', change),
+    ),
   // Public: no session. A 404 means unpublished, unknown, or the gallery is switched off.
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),

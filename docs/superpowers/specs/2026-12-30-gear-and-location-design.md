@@ -6,7 +6,7 @@ uploads, images, gallery); no milestone yet. A project: three PRs.
 ## Intent
 
 Astrophotographers say what a photo was taken with and, often, where. The owner does this
-today by typing it into every title: "Gamma Cygni Nebula (Seestar S30 @ Clifton Park, NY)".
+today by typing it into every title: "Gamma Cygni Nebula (Seestar S30 @ Cherry Springs Park, PA)".
 They want to enter their telescopes once, say per photo which telescope and which observing
 site it came from, and have the app add that text for visitors: after the title, in the
 address, and on the photo's page. The title they edit stays their own words.
@@ -220,7 +220,7 @@ Where each goes:
 | Gallery cards, viewer heading, image alt text, browser tab title | nothing to do: they read `title` |
 | Address (`Addresses.path`) | slug of the title, then slug of the suffix; when the two exceed 80, the title's part is cut first (at a hyphen, as now) and the suffix kept whole up to 40 |
 | Sitemap, `previous_path`/`next_path`, redirects | follow the address |
-| Served HTML (`seo.py`) | `<h1>`, alt, JSON-LD `name`, list links use the public title; the page text gains one sentence, "Taken with Seestar S30 at Clifton Park, NY." (each half only when shown), and the description as a sentence after it |
+| Served HTML (`seo.py`) | `<h1>`, alt, JSON-LD `name`, list links use the public title; the page text gains one sentence, "Taken with Seestar S30 at Cherry Springs Park, PA." (each half only when shown), and the description as a sentence after it |
 | Owner routes (`/api/images…`), editor, download file names | unchanged: the owner's own title |
 
 Coordinates appear in the gallery item's `site` and nowhere else: not in the served HTML,
@@ -230,14 +230,14 @@ get the name).
 Photo page, viewer bar:
 
 ```
-Gamma Cygni Nebula (Seestar S30 @ Clifton Park, NY)
-uploaded 25 Dec 2026 · Seestar S30 · Clifton Park, NY
+Gamma Cygni Nebula (Seestar S30 @ Cherry Springs Park, PA)
+uploaded 25 Dec 2026 · Seestar S30 · Cherry Springs Park, PA
 ```
 
 - The telescope name is a button when it has a description; it opens a small popover with
   the description. With no description it is plain text.
 - The site name is a button when the site is ticked; its popover shows the coordinates as
-  decimal degrees with a hemisphere letter, "42.8651° N, 73.7710° W": the stored value, at
+  decimal degrees with a hemisphere letter, "41.6628° N, 77.8236° W": the stored value, at
   most five decimals, trailing zeros dropped. The API's `site` carries the same value, cut
   to the same five decimals. Otherwise plain text. (My call; the Config row shows two
   decimals and "Use my location" stores two, but a typed value is kept in full.)
@@ -286,7 +286,11 @@ ARCHITECTURE if it lists the public-data rule.
 2. **Tagging**, owner-only, in two PRs (split at planning, approved 2026-12-30):
    - **2a:** schema 13, upload pickers, card pickers, owner search, use counts,
      clear-on-remove and the unread-telescopes notice in Config.
-   - **2b:** the bulk action with its dry run and title trimming.
+   - **2b:** the bulk action with its dry run and title trimming. Added at planning
+     (owner agreed 2026-12-30): each list's Config panel says how many photos carry an entry
+     the list does not hold, since a save of that list takes it off them (docs/LOCKOUT.md).
+     A dry run may name nothing, so the dialog can say how many photos match before the
+     owner has chosen.
 3. **Public:** the module, gallery API, addresses, served HTML, details line, SPEC rule
    reworded.
 

@@ -175,4 +175,16 @@ describe('EquipmentPanel (#510)', () => {
     fireEvent.click(button('+ Add a telescope'))
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('warns that a save takes a telescope off the photos whose telescope the list does not hold (#510)', () => {
+    const panel = (strays?: number) => render(<EquipmentPanel equipment={[s30]} defaultId="s30" savedIds={['s30']} onChange={vi.fn()} busy={false} strays={strays} />)
+    panel(7)
+    expect(screen.getByText(/^7 photos carry a telescope that is not in this list\. Saving this list takes it off them;/)).toBeTruthy()
+    cleanup()
+    panel(0)
+    expect(screen.queryByText(/not in this list/)).toBeNull()
+    cleanup()
+    panel()
+    expect(screen.queryByText(/not in this list/)).toBeNull()
+  })
 })

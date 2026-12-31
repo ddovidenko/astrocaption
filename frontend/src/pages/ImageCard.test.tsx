@@ -414,7 +414,7 @@ const SCOPES = [
 ]
 const SITES = [
   { id: 'home', name: 'Home', latitude: 1, longitude: 2, time_zone: null },
-  { id: 'park', name: 'Clifton Park, NY', latitude: 1, longitude: 2, time_zone: null },
+  { id: 'park', name: 'Cherry Springs Park, PA', latitude: 1, longitude: 2, time_zone: null },
 ]
 
 function tagged(over: Partial<ImageOut>, onChange = vi.fn(async () => {})) {

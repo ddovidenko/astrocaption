@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { straysNote } from './straysNote'
 import RemoveUsed from './RemoveUsed'
 import { descriptionLength, foldedName, MAX_EQUIPMENT, MAX_EQUIPMENT_DESCRIPTION, MAX_SITE_NAME, newSiteId, newSiteKey, type EquipmentDraft } from './configForm'
 
@@ -35,6 +36,7 @@ export default function EquipmentPanel({
   savedIds,
   use = {},
   unread = 0,
+  strays = 0,
   onChange,
   busy,
 }: {
@@ -43,6 +45,8 @@ export default function EquipmentPanel({
   use?: Readonly<Record<string, number>>
   /** How many telescopes config.json holds that the server could not read; 0 as a rule. */
   unread?: number
+  /** Photos whose telescope this list does not hold: a save of the list clears it from them. */
+  strays?: number
   /** The default telescope's id; '' with none. */
   defaultId: string
   /** The ids config.json holds: a new telescope is never given one of them, even one whose
@@ -142,6 +146,7 @@ export default function EquipmentPanel({
       <h2>Equipment</h2>
       <p className="field-note panel-lead">{LEAD_NOTE}</p>
       {unread > 0 && <p className="notice site-unread">{unreadNote(unread)}</p>}
+      {strays > 0 && <p className="notice site-unread">{straysNote(strays, 'telescope')}</p>}
       {equipment.length === 0 ? (
         <p className="field-note site-none">No telescope yet.</p>
       ) : (

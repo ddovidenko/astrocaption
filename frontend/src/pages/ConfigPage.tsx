@@ -679,6 +679,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         savedIds={config.observer_sites.map((site) => site.id)}
         unread={config.observer_sites_unread}
         use={config.site_use}
+        strays={config.site_strays}
         rule={{ minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
         onSites={(next, nextDefault) =>
           edit((to: { sites: SiteDraft[]; defaultSite: string }) => {
@@ -700,6 +701,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         defaultId={equipmentDefault}
         savedIds={config.equipment.map((item) => item.id)}
         use={config.equipment_use}
+        strays={config.equipment_strays}
         unread={config.equipment_unread}
         onChange={(next, nextDefault) =>
           edit((to: { equipment: EquipmentDraft[]; defaultId: string }) => {
@@ -745,7 +747,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
           </span>
           <span className="field-note" id={titleTagsNoteId}>
             {publicShowEquipment || publicShowSites
-              ? 'For example: Gamma Cygni Nebula (Seestar S30 @ Clifton Park, NY).'
+              ? 'For example: Gamma Cygni Nebula (Seestar S30 @ Cherry Springs Park, PA).'
               : 'Switch on the telescope or the site name first.'}
           </span>
         </label>

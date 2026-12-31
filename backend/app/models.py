@@ -1129,6 +1129,8 @@ class ConfigOut(BaseModel):
     #: carries is left out. The owner's alone, like everything here.
     equipment_use: dict[str, int]
     site_use: dict[str, int]
+    equipment_strays: int
+    site_strays: int
     public_show_equipment: bool
     public_show_sites: bool
     public_title_tags: bool
@@ -1196,6 +1198,40 @@ class TagsRequest(BaseModel):
         if value is not None and not is_site_id(value):
             raise PydanticCustomError("not_site_id", "must be 1 to 32 of a-z, 0-9 and -")
         return value
+
+
+class BulkCounts(BaseModel):
+    """A dry run's three numbers, sent back with the write they were the answer to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    matched: Annotated[StrictInt, Field(ge=0)]
+    changed: Annotated[StrictInt, Field(ge=0)]
+    trimmed: Annotated[StrictInt, Field(ge=0)]
+
+
+class BulkTagsRequest(TagsRequest):
+    """``POST /images/tags`` (#510): the same two keys, for every photo the list's search and
+    filters match. ``trim_titles`` also takes a hand-typed "(Telescope @ Site)" off the end
+    of the titles that have exactly it (`tags.trimmed`). ``dry_run`` answers the numbers and
+    writes nothing."""
+
+    trim_titles: bool = False
+    dry_run: bool = False
+    #: The numbers the owner was shown. A write whose own numbers differ is refused (409) and
+    #: changes nothing: there is no undo. Numbers, not which photos: a photo that left the
+    #: filter while another entered it is not noticed.
+    expect: BulkCounts | None = None
+
+
+class BulkTagsOut(BaseModel):
+    """How many photos match, how many change telescope or site, and how many titles are
+    shortened. ``applied`` is false for a dry run."""
+
+    matched: int
+    changed: int
+    trimmed: int
+    applied: bool
 
 
 class UploadSessionOut(BaseModel):

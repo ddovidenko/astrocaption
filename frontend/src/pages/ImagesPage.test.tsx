@@ -10,7 +10,7 @@ import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn(), aiStatus: vi.fn(), requestOverview: vi.fn() } }
+  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn(), aiStatus: vi.fn(), requestOverview: vi.fn(), setTagsForAll: vi.fn() } }
 })
 
 beforeEach(() => {
@@ -33,6 +33,7 @@ afterEach(() => {
   vi.mocked(api.galleryRetryAll).mockReset()
   vi.mocked(api.aiStatus).mockReset()
   vi.mocked(api.requestOverview).mockReset()
+  vi.mocked(api.setTagsForAll).mockReset()
 })
 
 const health = healthFixture()
@@ -973,5 +974,84 @@ describe('ImagesPage AI overview: presses and readings in order (#385)', () => {
     expect(vi.mocked(api.aiStatus).mock.calls.length).toBeGreaterThan(1)
     await act(async () => late({ notice: 'Anthropic refused the Claude API key.' }))
     expect(screen.queryByText(/AI overviews are paused/)).toBeNull()
+  })
+})
+
+describe('ImagesPage: telescope and site for every match (#510)', () => {
+  const geared: ConfigOut = {
+    ...config,
+    equipment: [{ id: 's50', name: 'S50 Pro', description: '' }],
+    equipment_default: 's50',
+  }
+  const opener = () => screen.queryByRole('button', { name: 'Set telescope and site…' })
+
+  it('offers the set only when Config holds a telescope or a site, and there are photos', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
+    vi.mocked(api.config).mockResolvedValue(config)
+    mount()
+    await tick(0)
+    expect(opener()).toBeNull()
+    cleanup()
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
+    mount()
+    await tick(0)
+    expect(opener()).toBeNull()
+    cleanup()
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
+    mount()
+    await tick(0)
+    expect(opener()).toBeTruthy()
+  })
+
+  it('asks with the list’s own search and filters, then re-reads the list and says what happened', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 30, changed: 25, trimmed: 0, applied: false })
+    mountAt('/?q=veil&published=true')
+    await tick(0)
+    fireEvent.click(opener()!)
+    await tick(0)
+    expect(api.setTagsForAll).toHaveBeenCalledWith({ q: 'veil', published: true }, { trim_titles: false, dry_run: true })
+    expect(screen.getByText('For the 30 photos that match the search and filters.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Telescope', { selector: '.bulk-tags-dialog select' }), { target: { value: 's50' } })
+    await tick(300)
+    const lists = vi.mocked(api.listImages).mock.calls.length
+    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 31, changed: 26, trimmed: 2, applied: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Set for 30 photos' }))
+    await tick(0)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(vi.mocked(api.listImages).mock.calls.length).toBeGreaterThan(lists)
+    // The apply's own numbers, not the preview's.
+    expect(screen.getByText('26 photos changed telescope or site; 2 titles shortened.')).toBeTruthy()
+    // It was about that search: a new one does not carry it along.
+    fireEvent.click(screen.getByRole('button', { name: 'Solved' }))
+    await tick(0)
+    expect(screen.queryByText(/photos changed telescope or site/)).toBeNull()
+    // And it does not come back with the old search.
+    fireEvent.click(screen.getByRole('button', { name: 'Solved' }))
+    await tick(0)
+    expect(screen.queryByText(/photos changed telescope or site/)).toBeNull()
+  })
+
+  it('still says what was done when the changed photos no longer match the search', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 1, changed: 0, trimmed: 1, applied: false })
+    mountAt('/?q=%40+Home')
+    await tick(0)
+    fireEvent.click(opener()!)
+    await tick(0)
+    fireEvent.click(screen.getByLabelText(/Remove the telescope and site/))
+    await tick(300)
+    vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
+    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 1, changed: 0, trimmed: 1, applied: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Set for 1 photo' }))
+    await tick(0)
+    expect(screen.getByText('No images match.')).toBeTruthy()
+    const said = screen.getByText('1 title shortened.')
+    expect(said.getAttribute('role')).toBe('status')
+    // The button that opened the dialog is gone with the list: the focus has a home.
+    expect(document.activeElement).toBe(said)
   })
 })
