@@ -23,6 +23,7 @@ from ..collection_index import Entry, entry_of
 from ..config import Settings, SettingsSource
 from ..db import (
     PAGE_LIMIT,
+    BulkDeleted,
     BulkPublished,
     BulkTags,
     CountsMoved,
@@ -39,6 +40,8 @@ from ..models import (
     Annotations,
     AnnotationsUpdate,
     AutoarrangeRequest,
+    BulkDeleteOut,
+    BulkDeleteRequest,
     BulkPublishOut,
     BulkPublishRequest,
     BulkTagsOut,
@@ -686,6 +689,39 @@ async def tag_matching_images(
         trimmed=found.trimmed,
         applied=not body.dry_run,
     )
+
+
+@router.post("/delete")
+async def delete_images(
+    body: BulkDeleteRequest, settings: SettingsDep, db: DbDep, tile_worker: TileWorkerDep
+) -> BulkDeleteOut:
+    """Delete the photos named by id (#513), each as ``DELETE /images/{id}`` does: its row,
+    what is remembered of its tiles, its files. By id only: this route has no "every photo
+    the filters give", and the list's query parameters mean nothing to it."""
+    e = body.expect
+    expect = None if e is None else BulkDeleted(e.matched, e.published)
+    try:
+        found = await asyncio.to_thread(
+            db.delete_many, body.ids, dry_run=body.dry_run, expect=expect
+        )
+    except CountsMoved:
+        raise HTTPException(status.HTTP_409_CONFLICT, COUNTS_MOVED) from None
+    if not body.dry_run:
+        # The rows are gone by now: a photo whose files do not go must not keep the others'
+        # on disk, nor turn the answer into an error that would say nothing was deleted.
+        failed = 0
+        for image_id in found.deleted_ids:
+            try:
+                tile_worker.forget(image_id)
+                await asyncio.to_thread(delete_image_files, settings, image_id)
+            except Exception:
+                log.exception("delete: removing one photo's files failed")
+            # Removing a folder logs what will not go and carries on, without raising: what
+            # is still on disk afterwards is what tells.
+            if image_dir(settings, image_id).exists() or render_dir(settings, image_id).exists():
+                failed += 1
+        log.info("delete: %d photos deleted; %d left files behind", found.matched, failed)
+    return BulkDeleteOut(matched=found.matched, published=found.published, applied=not body.dry_run)
 
 
 @router.post("/published")

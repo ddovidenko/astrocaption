@@ -27,7 +27,9 @@ import { dayLabel } from '../day'
 import { elapsed, exportOf, exportState, relativeTime } from '../exportStatus'
 import ConfirmInline from '../ConfirmInline'
 import BulkTagsDialog from './BulkTagsDialog'
+import BulkDeleteDialog from './BulkDeleteDialog'
 import BulkPublishDialog from './BulkPublishDialog'
+import { deleteSummary } from './bulkDelete'
 import { publishSummary } from './bulkPublish'
 import { bulkSummary } from './bulkTags'
 import { isSelected, NONE, pruned, selectAll, target, toggle, type Selection } from './selection'
@@ -77,7 +79,11 @@ export default function ImagesPage({
   const [recount, setRecount] = useState(0)
   // The dialog keeps the photos it was opened for: a re-read of the list that lets go of a
   // ticked one must not change what numbers already on the page are about.
-  const [bulkOpen, setBulkOpen] = useState<{ kind: 'tags' | 'publish' | 'unpublish'; target: BulkTargetArg } | null>(null)
+  const [bulkOpen, setBulkOpen] = useState<
+    | { kind: 'tags' | 'publish' | 'unpublish'; target: BulkTargetArg }
+    | { kind: 'delete'; ids: string[]; leftOut: number }
+    | null
+  >(null)
   // With the search it was about: beside another one it would read as being about that.
   const [bulkDone, setBulkDone] = useState<{ text: string; about: string } | null>(null)
   const bulkDoneRef = useRef<HTMLSpanElement>(null)
@@ -459,7 +465,24 @@ export default function ImagesPage({
           onDone={(result) => bulkFinished(bulkSummary(result))}
         />
       )}
-      {bulkOpen !== null && bulkOpen.kind !== 'tags' && (
+      {bulkOpen?.kind === 'delete' && (
+        <BulkDeleteDialog
+          ids={bulkOpen.ids}
+          leftOut={bulkOpen.leftOut}
+          onClose={() => setBulkOpen(null)}
+          onFailed={() => void refresh()}
+          onDone={(result) => {
+            // Only what was deleted is let go of: a selected photo that was left alone
+            // because it is not on the page stays selected.
+            const gone = new Set(bulkOpen.ids)
+            setBulkOpen(null)
+            setBulkDone({ text: deleteSummary(result), about: queryKey })
+            setPicked((p) => ({ ...p, selection: { ticked: new Set([...p.selection.ticked].filter((id) => !gone.has(id))), all: false } }))
+            void refresh()
+          }}
+        />
+      )}
+      {bulkOpen !== null && (bulkOpen.kind === 'publish' || bulkOpen.kind === 'unpublish') && (
         <BulkPublishDialog
           target={bulkOpen.target}
           publish={bulkOpen.kind === 'publish'}
@@ -512,6 +535,14 @@ export default function ImagesPage({
         onTags={() => openBulk('tags')}
         onPublish={() => openBulk('publish')}
         onUnpublish={() => openBulk('unpublish')}
+        onDelete={() => {
+          if (selection.all) return
+          // The photos ticked by hand that are on the page: one that is not in view is left
+          // alone rather than deleted unseen, and the dialog says how many those are.
+          const shown = [...selection.ticked].filter((id) => images.some((img) => img.id === id))
+          setBulkDone(null)
+          setBulkOpen({ kind: 'delete', ids: shown, leftOut: selection.ticked.size - shown.length })
+        }}
       />
     </>
   )

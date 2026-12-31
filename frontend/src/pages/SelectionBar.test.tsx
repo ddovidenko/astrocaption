@@ -9,7 +9,7 @@ afterEach(cleanup)
 const ticked = (n: number) => Array.from({ length: n }, (_, i) => `img-${i}`).reduce(toggle, NONE)
 
 function bar(selection: Selection, matching: number | null = 55, tagsOffered = true) {
-  const on = { onSelectAll: vi.fn(), onClear: vi.fn(), onTags: vi.fn(), onPublish: vi.fn(), onUnpublish: vi.fn() }
+  const on = { onSelectAll: vi.fn(), onClear: vi.fn(), onTags: vi.fn(), onPublish: vi.fn(), onUnpublish: vi.fn(), onDelete: vi.fn() }
   render(<SelectionBar selection={selection} matching={matching} tagsOffered={tagsOffered} {...on} />)
   return on
 }
@@ -29,8 +29,10 @@ describe('SelectionBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set telescope and site…' }))
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
     fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
+    const del = screen.getByRole('button', { name: 'Delete…' })
+    expect(del.classList.contains('danger')).toBe(true)
+    fireEvent.click(del)
     for (const called of Object.values(on)) expect(called).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull() // PR 2
   })
 
   it('says one, and offers no "all" when everything that matches is ticked or not counted yet', () => {
@@ -43,7 +45,7 @@ describe('SelectionBar', () => {
   })
 
   it('says how many of the ticked photos are not on the page', () => {
-    const on = { onSelectAll: vi.fn(), onClear: vi.fn(), onTags: vi.fn(), onPublish: vi.fn(), onUnpublish: vi.fn() }
+    const on = { onSelectAll: vi.fn(), onClear: vi.fn(), onTags: vi.fn(), onPublish: vi.fn(), onUnpublish: vi.fn(), onDelete: vi.fn() }
     render(<SelectionBar selection={ticked(3)} matching={55} tagsOffered notShown={1} {...on} />)
     expect(screen.getByRole('status').textContent).toBe('3 selected, 1 not shown')
     cleanup()
@@ -61,6 +63,20 @@ describe('SelectionBar', () => {
     expect(screen.getByRole('status').textContent).toBe('All that match are selected')
   })
 
+  it('Delete is off for all that match, says why, and does nothing', () => {
+    const on = bar(selectAll(ticked(2)))
+    expect(off('Delete…')).toBe(true)
+    expect(screen.getByText('Delete works on photos you ticked yourself, not on “all that match”. Clear, then tick the ones to delete.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    expect(on.onDelete).not.toHaveBeenCalled()
+    // The other actions still work on all that match.
+    expect(off('Publish')).toBe(false)
+    cleanup()
+    bar(ticked(2))
+    expect(off('Delete…')).toBe(false)
+    expect(screen.queryByText(/Delete works on photos you ticked yourself/)).toBeNull()
+  })
+
   it('leaves the tag action out when Config has no telescope and no site', () => {
     bar(ticked(1), 55, false)
     expect(screen.queryByRole('button', { name: 'Set telescope and site…' })).toBeNull()
@@ -68,8 +84,9 @@ describe('SelectionBar', () => {
 
   it('switches its actions off past the most one request may name, and says why', () => {
     const on = bar(ticked(501), 900)
-    expect(off('Publish') && off('Unpublish') && off('Set telescope and site…')).toBe(true)
+    expect(off('Publish') && off('Unpublish') && off('Set telescope and site…') && off('Delete…')).toBe(true)
     expect(screen.getByText('That is more than 500 photos. Use “Select all that match” or tick fewer.')).toBeTruthy()
+    expect(screen.getByText('To delete, tick 500 photos or fewer.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
     expect(on.onPublish).not.toHaveBeenCalled()
     // The way out still works.

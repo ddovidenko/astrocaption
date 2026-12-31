@@ -1,5 +1,13 @@
 import { expect, test } from './fixtures'
-import { ensureExported, ensureSetUpAndSignedIn, ensureSolvedImage, expectNoHorizontalOverflow, imagesTitled } from './helpers'
+import {
+  deleteImageIfPresent,
+  ensureExported,
+  ensureSetUpAndSignedIn,
+  ensureSolvedImage,
+  expectNoHorizontalOverflow,
+  imagesTitled,
+  uploadImage,
+} from './helpers'
 
 // #513: photos are picked on the Images page by a click anywhere on their card, and the bar
 // at the window's foot acts on them. Here: tick by the card's body and by its picture,
@@ -65,5 +73,51 @@ test('tick cards, then publish and unpublish them from the bar', async ({ page }
   } finally {
     const back = await page.request.put(`/api/images/${image.id}/published`, { data: { published: was } })
     if (back.status() !== 200) console.error(`[restore] PUT published answered ${back.status()}`)
+  }
+})
+
+// Delete from the bar: a throwaway photo is ticked and deleted after the confirm's count, and
+// with all that match selected the button is off and says why.
+test('delete a ticked photo from the bar, and never all that match', async ({ page }) => {
+  await ensureSetUpAndSignedIn(page)
+  await ensureSolvedImage(page, 'Orion')
+  const title = 'Throwaway for the bar'
+  await deleteImageIfPresent(page.request, title)
+  try {
+    await uploadImage(page, title)
+    const bar = page.getByRole('region', { name: 'Selected photos' })
+
+    // All that match (the throwaway and Orion at least): Delete is off, says why, and a
+    // click on it opens nothing.
+    await page.goto('/')
+    const orion = page.locator('article.card', { hasText: 'Orion' }).first()
+    await orion.getByRole('checkbox', { name: /^Select / }).check()
+    const all = bar.getByRole('button', { name: /^Select all \d+ that match$/ })
+    await expect(all).toBeVisible()
+    await all.click()
+    const del = bar.getByRole('button', { name: 'Delete…' })
+    await expect(del).toHaveAttribute('aria-disabled', 'true')
+    await expect(bar.getByText(/^Delete works on photos you ticked yourself/)).toBeVisible()
+    await del.click({ force: true })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await bar.getByRole('button', { name: 'Clear' }).click()
+    await expect(bar).toHaveCount(0)
+
+    // One ticked photo: the confirm counts, then the photo and its card are gone.
+    await page.goto(`/?q=${encodeURIComponent(title)}`)
+    const card = page.locator('article.card', { hasText: title }).first()
+    await card.getByRole('checkbox', { name: /^Select / }).check()
+    await expect(bar.getByRole('status')).toHaveText('1 selected')
+    await bar.getByRole('button', { name: 'Delete…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Delete photos' })
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await expect(dialog.getByText(/^Delete 1 photo\? Its files, labels and gallery copies go with it\. This cannot be undone\.$/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Delete 1 photo' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('1 photo deleted.')).toBeVisible()
+    await expect(page.locator('article.card', { hasText: title })).toHaveCount(0)
+    expect(await imagesTitled(page.request, title)).toHaveLength(0)
+  } finally {
+    await deleteImageIfPresent(page.request, title)
   }
 })

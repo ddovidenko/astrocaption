@@ -11,7 +11,7 @@ import unicodedata
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -1274,6 +1274,54 @@ class BulkTagsRequest(TagsRequest, BulkTarget):
     #: changes nothing: there is no undo. Numbers, not which photos: a photo that left the
     #: filter while another entered it is not noticed.
     expect: BulkCounts | None = None
+
+
+class BulkDeleteCounts(BaseModel):
+    """A delete dry run's numbers, sent back with the write they were the answer to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    matched: Annotated[StrictInt, Field(ge=0)]
+    published: Annotated[StrictInt, Field(ge=0)]
+
+
+class BulkDeleteRequest(BaseModel):
+    """``POST /images/delete`` (#513): the photos to delete, by id and by nothing else. There
+    is no "every photo the filters give" here, on purpose: what one confirmation can delete
+    is what the owner named one by one. ``dry_run`` answers the numbers and deletes nothing;
+    a write whose own numbers differ from ``expect`` is refused (409)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ids: Annotated[
+        list[Annotated[StrictStr, StringConstraints(min_length=1, max_length=64)]],
+        Field(min_length=1, max_length=MAX_BULK_IDS),
+    ]
+    dry_run: bool = False
+    expect: BulkDeleteCounts | None = None
+
+    @field_validator("ids")
+    @classmethod
+    def _unique(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise PydanticCustomError("repeated_id", "names a photo more than once")
+        return value
+
+    @model_validator(mode="after")
+    def _a_delete_says_what_it_expects(self) -> Self:
+        # There is no undo: a delete always carries the numbers it was confirmed with.
+        if not self.dry_run and self.expect is None:
+            raise PydanticCustomError("expect_missing", "a delete needs the numbers it expects")
+        return self
+
+
+class BulkDeleteOut(BaseModel):
+    """How many of the named photos exist (and were deleted, when ``applied``), and how many
+    of those were published."""
+
+    matched: int
+    published: int
+    applied: bool
 
 
 class BulkPublishCounts(BaseModel):

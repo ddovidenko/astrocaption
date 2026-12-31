@@ -944,9 +944,11 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .selection-bar { width: calc(100% - 1rem); gap: 0.4rem 0.8rem; padding: 0.5rem 0.6rem; }
   .selection-count { font-size: 0.95rem; white-space: normal; }
   .selection-bar button.link { font-size: 0.9rem; padding: 0.45rem 0; }
-  .selection-actions { margin-left: 0; flex-basis: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }
+  /* Four actions are two rows of two; without the tag action the three share one row. */
+  .selection-actions { margin-left: 0; flex-basis: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; }
+  .selection-actions:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
   .selection-actions button { min-height: 44px; padding: 0.3rem 0.4rem; font-size: 0.85rem; line-height: 1.15; white-space: normal; }
-  .selection-room { height: calc(9rem + env(safe-area-inset-bottom)); }
+  .selection-room { height: calc(15rem + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .selection-bar { animation: none; }

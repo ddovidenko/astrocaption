@@ -10,7 +10,7 @@ import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn(), aiStatus: vi.fn(), requestOverview: vi.fn(), setTagsForAll: vi.fn(), setTagsFor: vi.fn(), setPublishedFor: vi.fn() } }
+  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn(), aiStatus: vi.fn(), requestOverview: vi.fn(), setTagsForAll: vi.fn(), setTagsFor: vi.fn(), setPublishedFor: vi.fn(), deleteFor: vi.fn() } }
 })
 
 beforeEach(() => {
@@ -36,6 +36,7 @@ afterEach(() => {
   vi.mocked(api.setTagsForAll).mockReset()
   vi.mocked(api.setTagsFor).mockReset()
   vi.mocked(api.setPublishedFor).mockReset()
+  vi.mocked(api.deleteFor).mockReset()
 })
 
 const health = healthFixture()
@@ -1232,6 +1233,74 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     await tick(0)
     expect(api.setPublishedFor).toHaveBeenCalledWith({ page: { published: true } }, { published: false, dry_run: true })
     expect(screen.getByText('Unpublish 30 photos? Visitors will no longer see them.')).toBeTruthy()
+  })
+
+  it('deletes the ticked photos after its count, says what happened and lets go of them', async () => {
+    await listed()
+    tick_('a')
+    tick_('c')
+    await tick(0)
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 2, published: 0, applied: false })
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
+    await tick(0)
+    expect(api.deleteFor).toHaveBeenCalledWith(['a', 'c'], { dry_run: true })
+    const lists = vi.mocked(api.listImages).mock.calls.length
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 2, published: 0, applied: true })
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('b')], next: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 2 photos' }))
+    await tick(0)
+    await tick(0)
+    expect(api.deleteFor).toHaveBeenLastCalledWith(['a', 'c'], { dry_run: false, expect: { matched: 2, published: 0 } })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(vi.mocked(api.listImages).mock.calls.length).toBeGreaterThan(lists)
+    expect(screen.getByText('2 photos deleted.')).toBeTruthy()
+    expect(bar()).toBeNull()
+    expect(ticked('b')).toBe(false)
+  })
+
+  it('never deletes all that match: the button is off and no request is made', async () => {
+    await listed()
+    tick_('a')
+    await tick(0)
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Select all 30 that match' }))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
+    await tick(0)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(api.deleteFor).not.toHaveBeenCalled()
+  })
+
+  it('leaves a ticked photo that is not on the page out of a delete, and says so', async () => {
+    const filler = (from: number) => Array.from({ length: 24 - 3 }, (_, i) => image(`f${from + i}`))
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c'), ...filler(0)], next: 'f20' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    mountAt('/')
+    await tick(0)
+    tick_('a')
+    tick_('b')
+    await tick(0)
+    // "a" is pushed off the loaded page by a re-read; it stays ticked, but is not in view.
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('new'), image('b'), image('c'), ...filler(0)], next: 'f20' })
+    vi.mocked(api.rename).mockResolvedValue(image('c'))
+    fireEvent.click(screen.getByRole('button', { name: 'c' }))
+    fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'cc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await tick(0)
+    await tick(0)
+    expect(said()).toBe('2 selected, 1 not shown')
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 1, published: 0, applied: false })
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
+    await tick(0)
+    expect(api.deleteFor).toHaveBeenCalledWith(['b'], { dry_run: true })
+    expect(screen.getByText('1 selected photo is not shown here and is left alone.')).toBeTruthy()
+    // Left alone means left selected, too: only what was deleted is let go of.
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 1, published: 0, applied: true })
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('new'), image('c'), ...filler(0), image('f21')], next: 'f21' })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 1 photo' }))
+    await tick(0)
+    await tick(0)
+    expect(screen.getByText('1 photo deleted.')).toBeTruthy()
+    expect(said()).toBe('1 selected, 1 not shown')
   })
 
   it('a refused write keeps the selection and re-reads the list', async () => {
