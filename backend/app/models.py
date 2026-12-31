@@ -20,6 +20,7 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictInt,
+    StrictStr,
     StringConstraints,
     ValidationError,
     ValidationInfo,
@@ -1230,8 +1231,35 @@ class BulkCounts(BaseModel):
     trimmed: Annotated[StrictInt, Field(ge=0)]
 
 
-class BulkTagsRequest(TagsRequest):
-    """``POST /images/tags`` (#510): the same two keys, for every photo the list's search and
+#: The most photos one request may name by id (#513): a guard on the request's size. More
+#: than this is what "all that match" is for.
+MAX_BULK_IDS = 500
+
+
+class BulkTarget(BaseModel):
+    """Which photos a bulk request is about (#513): the ones ``ids`` names, or, without
+    ``ids``, every photo the list's own search and filters give (the query string). Never
+    both. An id that no longer exists is left out, not refused: the numbers say so."""
+
+    ids: (
+        Annotated[
+            list[Annotated[StrictStr, StringConstraints(min_length=1, max_length=64)]],
+            Field(min_length=1, max_length=MAX_BULK_IDS),
+        ]
+        | None
+    ) = None
+
+    @field_validator("ids")
+    @classmethod
+    def _unique(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and len(set(value)) != len(value):
+            raise PydanticCustomError("repeated_id", "names a photo more than once")
+        return value
+
+
+class BulkTagsRequest(TagsRequest, BulkTarget):
+    """``POST /images/tags`` (#510): the same two keys, for the photos ``ids`` names (#513) or
+    every photo the list's search and
     filters match. ``trim_titles`` also takes a hand-typed "(Telescope @ Site)" off the end
     of the titles that have exactly it (`tags.trimmed`). ``dry_run`` answers the numbers and
     writes nothing."""
@@ -1242,6 +1270,46 @@ class BulkTagsRequest(TagsRequest):
     #: changes nothing: there is no undo. Numbers, not which photos: a photo that left the
     #: filter while another entered it is not noticed.
     expect: BulkCounts | None = None
+
+
+class BulkPublishCounts(BaseModel):
+    """A publish dry run's numbers, sent back with the write they were the answer to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    matched: Annotated[StrictInt, Field(ge=0)]
+    changed: Annotated[StrictInt, Field(ge=0)]
+    unsolved: Annotated[StrictInt, Field(ge=0)]
+    unexported: Annotated[StrictInt, Field(ge=0)]
+    already: Annotated[StrictInt, Field(ge=0)]
+
+
+class BulkPublishRequest(BulkTarget):
+    """``POST /images/published`` (#513): publish or unpublish the photos ``ids`` names, or
+    every photo the list's filters give. ``dry_run`` answers the numbers and writes nothing;
+    a write whose own numbers differ from ``expect`` is refused (409)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    published: StrictBool
+    dry_run: bool = False
+    expect: BulkPublishCounts | None = None
+
+
+class PublishSkipped(BaseModel):
+    """The photos a bulk publish leaves as they are, by reason. ``already``: in the wanted
+    state before it ran (either direction)."""
+
+    unsolved: int
+    unexported: int
+    already: int
+
+
+class BulkPublishOut(BaseModel):
+    matched: int
+    changed: int
+    skipped: PublishSkipped
+    applied: bool
 
 
 class BulkTagsOut(BaseModel):

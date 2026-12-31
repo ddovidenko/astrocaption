@@ -177,8 +177,33 @@ while Config holds entries for it, with "No telescope" / "No site" first. A chan
 once (`PUT /images/{id}/tags`). Like a rename it touches the row alone: not the export, its
 hash, the gallery copies or the AI overview. The title shows and edits the owner's words
 only. The upload panel has the same two pickers, set to Config's defaults for each upload.
-Above the list, once Config holds a telescope or a site and the list has photos, **Set
-telescope and site…** opens a dialog for **every photo the current search and filters give**,
+**Selecting photos (#513).** Photos are picked on the page and acted on together. Each card
+has a tick box at the start of its title ("Select <title>"), and the whole card is the
+target: a click anywhere on it that is not on one of its controls (a button, a picker, a
+link, a field, a label, the title, which renames) ticks or unticks it, as does a click on
+its exported picture, which for that reason is no longer a link to the export (the
+"Download full-resolution export" link above it is). A click that ends a text selection
+ticks nothing. A ticked card wears the accent outline.
+While anything is selected a bar is fixed to the foot of the window (`role="region"`,
+"Selected photos"), like Config's unsaved-changes bar: the count ("3 selected"), **Select all
+N that match** (every photo the search and filters give, loaded or not; N from a dry run,
+offered only when it is more than what is ticked), **Clear**, and the actions **Set
+telescope and site…** (while Config holds a telescope or a site), **Publish** and
+**Unpublish**. With all that match selected the count reads "All 55 that match are
+selected" and every card shows ticked; unticking one goes back to the cards ticked by hand
+before, without that one. A change of search or filter clears the selection; "Show more"
+keeps it; a ticked photo that a re-read of the list no longer returns leaves it. More than
+500 ticked cards switch the actions off with "That is more than 500 photos. Use “Select all
+that match” or tick fewer."
+**Publish** and **Unpublish** each open a confirm that counts first (`POST
+/images/published`, § 8): "Publish 4 photos? 2 will be skipped: 1 is not solved, 1 has no
+export yet.", "Unpublish 5 photos? Visitors will no longer see them.", or, when nothing
+would change, a sentence that says so and only Close. The write is held to those numbers
+as the tag dialog's is, and each photo that changes gets what its own Publish button would
+do (its tiles, its AI overview). Afterwards the selection is cleared, the list is re-read
+and a line above it says what was done ("4 photos published. 2 were skipped: …").
+**Set telescope and site…** opens a dialog for the ticked photos ("For the 3 photos you
+selected.") or for **every photo the current search and filters give**,
 not only the cards loaded (`POST /images/tags`, § 8): "For the 30 photos that match the search
 and filters." or, with neither, "For all 30 photos." It has the two pickers, each starting on
 "Leave as it is" with "No telescope" / "No site" next, and one tick, "Remove the telescope and
@@ -1770,6 +1795,17 @@ Owner (cookie session):
   `This month's AI overview budget is spent.` Every `ImageOut` carries `overview`: null while
   the feature is off or the image is not published, else `{state: none|queued|writing|ready|failed,
   failure, waiting}`, both sentences or null.
+- `POST /images/published` {published, ids?, dry_run, expect?: {matched, changed, unsolved,
+  unexported, already}} with the list's own filter parameters when `ids` is left out →
+  `{matched, changed, skipped: {unsolved, unexported, already}, applied}` (#513). Publishes
+  or unpublishes the photos `ids` names (1 to 500, unique; one that no longer exists is left
+  out) or every photo the filters give; `ids` beside a filter parameter is 422. A photo
+  already in the wanted state is counted `already`; one to publish that is not solved or has
+  no export on disk is counted and left. `dry_run` writes nothing; a write whose numbers
+  differ from `expect` is 409 and changes nothing. Each changed photo gets what `PUT
+  /images/{id}/published` does for it.
+- `POST /images/tags` also takes `ids` in place of the filter parameters, under the same
+  rules (#513).
 - `POST /images/tags` {equipment_id?, site_id?, trim_titles, dry_run} with the list's own
   query parameters (`q`, `status`, `published`, `gallery`, `kind`, `since`, `until`, `entry`;
   the page size and the cursor are not part of what matches) and optionally `expect`

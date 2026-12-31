@@ -7,7 +7,7 @@ import { bulkSummary, COUNT_DEBOUNCE_MS } from './bulkTags'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, setTagsForAll: vi.fn() } }
+  return { ...real, api: { ...real.api, setTagsForAll: vi.fn(), setTagsFor: vi.fn() } }
 })
 
 const scopes: Equipment[] = [
@@ -270,5 +270,27 @@ describe('bulkSummary', () => {
   ])('%o', (result, text) => {
     expect(bulkSummary(result)).toBe(text)
   })
+  it('for ticked photos it names them by id, and says they are the ones selected (#513)', async () => {
+    const byId = vi.mocked(api.setTagsFor)
+    byId.mockReset()
+    byId.mockResolvedValueOnce(counts(2)).mockResolvedValueOnce(counts(2, 2)).mockResolvedValueOnce(counts(2, 2, 0, true))
+    const view = open({ ids: ['a', 'b'] })
+    await screen.findByText('For the 2 photos you selected.')
+    expect(byId).toHaveBeenCalledWith({ ids: ['a', 'b'] }, { trim_titles: false, dry_run: true })
+    expect(set).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Telescope'), { target: { value: 's50' } })
+    await screen.findByText('2 of 2 photos change telescope or site.')
+    fireEvent.click(screen.getByRole('button', { name: 'Set for 2 photos' }))
+    await waitFor(() => expect(view.onDone).toHaveBeenCalledWith(counts(2, 2, 0, true)))
+    expect(byId).toHaveBeenLastCalledWith(
+      { ids: ['a', 'b'] },
+      { equipment_id: 's50', trim_titles: false, dry_run: false, expect: { matched: 2, changed: 2, trimmed: 0 } },
+    )
+    cleanup()
+    byId.mockResolvedValue(counts(1))
+    open({ ids: ['a'] })
+    await screen.findByText('For the 1 photo you selected.')
+  })
+
   it('the wait before a count is short', () => expect(COUNT_DEBOUNCE_MS).toBeLessThanOrEqual(300))
 })

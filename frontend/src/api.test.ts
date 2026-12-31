@@ -484,6 +484,22 @@ describe('the owner asks for an overview (#385)', () => {
     expect(JSON.parse(String(init.body))).toEqual({ site_id: null, trim_titles: true, dry_run: true })
   })
 
+  it('setTagsFor and setPublishedFor name photos by id in the body, or by the filters in the query', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const sent = (n: number) => {
+      const [url, init] = fetchMock.mock.calls[n] as unknown as [string, RequestInit]
+      return [url, JSON.parse(String(init.body)), init.method]
+    }
+    await api.setTagsFor({ ids: ['a', 'b'] }, { equipment_id: 's30', trim_titles: false, dry_run: true })
+    expect(sent(0)).toEqual(['/api/images/tags', { ids: ['a', 'b'], equipment_id: 's30', trim_titles: false, dry_run: true }, 'POST'])
+    await api.setPublishedFor({ ids: ['a'] }, { published: true, dry_run: true })
+    expect(sent(1)).toEqual(['/api/images/published', { ids: ['a'], published: true, dry_run: true }, 'POST'])
+    const expect5 = { matched: 2, changed: 1, unsolved: 0, unexported: 1, already: 0 }
+    await api.setPublishedFor({ page: { q: 'veil', limit: 24, before: 'x' } }, { published: false, dry_run: false, expect: expect5 })
+    expect(sent(2)).toEqual(['/api/images/published?q=veil', { published: false, dry_run: false, expect: expect5 }, 'POST'])
+  })
+
   it("reads the month's average cost from the config", async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ai_usage: { average_usd: 0.24 } }), { status: 200 })))
     expect(await api.overviewAverage()).toBe(0.24)

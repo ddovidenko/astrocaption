@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import {
   ApiError,
@@ -20,12 +20,18 @@ import {
   type ObserverSite,
   type Page,
   type SolveHints,
+  type BulkTargetArg,
+  type PageQuery,
 } from '../api'
 import { dayLabel } from '../day'
 import { elapsed, exportOf, exportState, relativeTime } from '../exportStatus'
 import ConfirmInline from '../ConfirmInline'
 import BulkTagsDialog from './BulkTagsDialog'
+import BulkPublishDialog from './BulkPublishDialog'
+import { publishSummary } from './bulkPublish'
 import { bulkSummary } from './bulkTags'
+import { isSelected, NONE, pruned, selectAll, target, toggle, type Selection } from './selection'
+import SelectionBar from './SelectionBar'
 import { galleryLine, SERVER_LOG_HINT } from './galleryCopies'
 import { moving, overviewLine } from '../gallery/overviewOwner'
 import ListFilters from './ListFilters'
@@ -64,8 +70,14 @@ export default function ImagesPage({
   // (the poll's cue), wherever in the list they are (#333).
   const [problems, setProblems] = useState<GalleryProblems | null>(null)
   const [retrying, setRetrying] = useState(false)
-  // The set for every matching photo (#510): its dialog, and afterwards what it did.
-  const [bulkOpen, setBulkOpen] = useState(false)
+  // The photos picked for an action (#513), with the search they were picked under: under
+  // another one the selection is none. Then the action's dialog, and afterwards what it did.
+  const [picked, setPicked] = useState<{ about: string; selection: Selection }>({ about: '', selection: NONE })
+  const [matching, setMatching] = useState<{ about: string; n: number | null } | null>(null)
+  const [recount, setRecount] = useState(0)
+  // The dialog keeps the photos it was opened for: a re-read of the list that lets go of a
+  // ticked one must not change what numbers already on the page are about.
+  const [bulkOpen, setBulkOpen] = useState<{ kind: 'tags' | 'publish' | 'unpublish'; target: BulkTargetArg } | null>(null)
   // With the search it was about: beside another one it would read as being about that.
   const [bulkDone, setBulkDone] = useState<{ text: string; about: string } | null>(null)
   const bulkDoneRef = useRef<HTMLSpanElement>(null)
@@ -295,15 +307,61 @@ export default function ImagesPage({
   }, [refresh, refreshHealth, current, readAiNotice])
 
   const queryKey = JSON.stringify(toPageQuery(query))
-  const bulkOffered = config !== null && images.length > 0 && (config.equipment.length > 0 || config.observer_sites.length > 0)
+  const tagsOffered = config !== null && (config.equipment.length > 0 || config.observer_sites.length > 0)
+  // Only ever what the list on the page holds: a ticked photo that a re-read no longer
+  // returns (deleted, or gone from the search) is not selected any more.
+  const listedIds = images.map((img) => img.id).join('\n')
+  const selection = useMemo(
+    () => (picked.about === queryKey ? pruned(picked.selection, listedIds === '' ? [] : listedIds.split('\n')) : NONE),
+    [picked, queryKey, listedIds],
+  )
+  // Let go of for good, not hidden: a selection must not come back with the search it was
+  // made under, nor a tick with a photo that left the list and returned.
+  if (picked.selection !== selection && (picked.selection.all || picked.selection.ticked.size > 0)) {
+    setPicked({ about: queryKey, selection })
+  }
+  const selecting = selection.all || selection.ticked.size > 0
+  const select = (next: Selection) => setPicked({ about: queryKey, selection: next })
+  // How many photos the search and filters give, for "Select all N that match": asked once
+  // something is selected, and again when the list or the search has changed.
+  useEffect(() => {
+    if (!selecting) return
+    let stale = false
+    api
+      .setTagsForAll(JSON.parse(queryKey) as PageQuery, { trim_titles: false, dry_run: true })
+      .then((found) => {
+        if (!stale) setMatching({ about: queryKey, n: found.matched })
+      })
+      .catch(() => {
+        // Without the number the bar offers no "all" (the ticked photos still work), and
+        // says so by offering to count again.
+        if (!stale) setMatching({ about: queryKey, n: null })
+      })
+    return () => {
+      stale = true
+    }
+  }, [selecting, queryKey, listedIds, recount])
+  const counted = matching !== null && matching.about === queryKey ? matching : null
+  const matched = counted?.n ?? null
+  const openBulk = (kind: 'tags' | 'publish' | 'unpublish') => {
+    setBulkDone(null)
+    setBulkOpen({ kind, target: target(selection, toPageQuery(query)) })
+  }
   // Gone for good with the search it was about: back on that search it would read as new.
   if (bulkDone !== null && bulkDone.about !== queryKey) setBulkDone(null)
   const bulkSaid = bulkDone !== null && bulkDone.about === queryKey ? bulkDone.text : null
   // The dialog gives the focus back to the button that opened it; when the re-read list is
   // empty that button is gone, and the line that says what was done takes the focus.
   useEffect(() => {
-    if (bulkSaid !== null && !bulkOffered && document.activeElement === document.body) bulkDoneRef.current?.focus()
-  }, [bulkSaid, bulkOffered])
+    if (bulkSaid !== null && !selecting && document.activeElement === document.body) bulkDoneRef.current?.focus()
+  }, [bulkSaid, selecting])
+  // Done: what it did is said, the photos are let go of, and the list is read again.
+  const bulkFinished = (text: string) => {
+    setBulkOpen(null)
+    setBulkDone({ text, about: queryKey })
+    setPicked({ about: queryKey, selection: NONE })
+    void refresh()
+  }
 
   const busy = images.some(followed) || (problems?.preparing ?? 0) > 0
 
@@ -376,43 +434,35 @@ export default function ImagesPage({
         </div>
       )}
       <ListFilters query={query} onChange={changeQuery} owner label="Search images" />
-      {(bulkOffered || bulkSaid !== null) && (
+      {/* What the last action on a selection did (#513). The photos it changed may no longer
+          match the search, and it is said all the same. */}
+      {bulkSaid !== null && (
         <div className="bulk-tags">
-          {bulkOffered && (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setBulkDone(null)
-                setBulkOpen(true)
-              }}
-            >
-              Set telescope and site…
-            </button>
-          )}
-          {/* Outside the button's condition: the photos that were changed may no longer match
-              the search, and what was done is said all the same. */}
-          {bulkSaid !== null && (
-            <span ref={bulkDoneRef} role="status" tabIndex={-1}>
-              {bulkSaid}
-            </span>
-          )}
+          <span ref={bulkDoneRef} role="status" tabIndex={-1}>
+            {bulkSaid}
+          </span>
         </div>
       )}
-      {bulkOpen && config && (
+      {bulkOpen?.kind === 'tags' && config && (
         <BulkTagsDialog
           equipment={config.equipment}
           sites={config.observer_sites}
           defaults={{ equipment_id: config.equipment_default, site_id: config.observer_default_site }}
-          page={toPageQuery(query)}
+          page={'page' in bulkOpen.target ? bulkOpen.target.page : toPageQuery(query)}
           filtered={isFiltered(query)}
-          onClose={() => setBulkOpen(false)}
+          ids={'ids' in bulkOpen.target ? bulkOpen.target.ids : undefined}
+          onClose={() => setBulkOpen(null)}
           onFailed={() => void refresh()}
-          onDone={(result) => {
-            setBulkOpen(false)
-            setBulkDone({ text: bulkSummary(result), about: queryKey })
-            void refresh()
-          }}
+          onDone={(result) => bulkFinished(bulkSummary(result))}
+        />
+      )}
+      {bulkOpen !== null && bulkOpen.kind !== 'tags' && (
+        <BulkPublishDialog
+          target={bulkOpen.target}
+          publish={bulkOpen.kind === 'publish'}
+          onClose={() => setBulkOpen(null)}
+          onFailed={() => void refresh()}
+          onDone={(result) => bulkFinished(publishSummary(result, bulkOpen.kind === 'publish'))}
         />
       )}
       {error && <p className="error">{error}</p>}
@@ -429,10 +479,26 @@ export default function ImagesPage({
             onChange={refresh}
             staleAfterSeconds={config?.solve_timeout_seconds ?? null}
             now={now}
+            selected={isSelected(selection, img.id)}
+            onSelect={(id) => select(toggle(selection, id))}
           />
         ))}
       </section>
       <ShowMore next={next} busy={more.busy} error={more.error} onMore={() => void showMore()} query={query} />
+      {/* Room under the last card for the bar, which is fixed to the window's foot. */}
+      {selecting && <div className="selection-room" aria-hidden="true" />}
+      <SelectionBar
+        selection={selection}
+        matching={matched}
+        tagsOffered={tagsOffered}
+        countFailed={counted !== null && counted.n === null}
+        onRecount={() => setRecount((n) => n + 1)}
+        onSelectAll={() => select(selectAll(selection))}
+        onClear={() => select(NONE)}
+        onTags={() => openBulk('tags')}
+        onPublish={() => openBulk('publish')}
+        onUnpublish={() => openBulk('unpublish')}
+      />
     </>
   )
 }
@@ -645,6 +711,11 @@ export function UploadPanel({
   )
 }
 
+/** What on a card keeps a click for itself (#513): everything that already does something. */
+const CARD_CONTROLS = 'a, button, input, select, textarea, label, summary, [role="button"], .rename, .confirm'
+/** How far the pointer may travel between press and release and still be a click, not a drag. */
+const CLICK_SLOP_PX = 5
+
 export function ImageCard({
   image,
   onChange,
@@ -652,9 +723,15 @@ export function ImageCard({
   now,
   equipment = [],
   sites = [],
+  selected = false,
+  onSelect,
 }: {
   image: ImageOut
   onChange: () => Promise<void>
+  /** Whether the card is ticked, and what a tick tells (#513). With `onSelect` the whole card
+   *  is the target: its tick box, its picture, and anywhere on it that is not a control. */
+  selected?: boolean
+  onSelect?: (id: string) => void
   /** Config's telescopes and sites (#510): the card's two pickers, when there are any. */
   equipment?: readonly Equipment[]
   sites?: readonly ObserverSite[]
@@ -664,6 +741,9 @@ export function ImageCard({
   now: number
 }) {
   const [working, setWorking] = useState(false)
+  // Where the press that a click ends began (#513); null for a click with no press behind
+  // it (the keyboard, assistive technology).
+  const pressed = useRef<{ x: number; y: number; onControl: boolean } | null>(null)
   // The card's own error describes the row as it was when the action ran, so it carries the
   // version it belongs to: once the row changes underneath the card — its own refresh, or the
   // 3-second poll — the sentence is stale and stops being shown. (Clearing it from an effect
@@ -779,49 +859,77 @@ export function ImageCard({
       ? { url: image.export_url, preview: image.annotated_preview_url, at: image.exported_at }
       : null
   return (
-    <article className="card">
+    <article
+      className={['card', onSelect && 'selectable', selected && 'selected'].filter(Boolean).join(' ')}
+      onMouseDown={
+        onSelect &&
+        ((e) => {
+          pressed.current = { x: e.clientX, y: e.clientY, onControl: (e.target as Element).closest(CARD_CONTROLS) !== null }
+        })
+      }
+      onClick={
+        onSelect &&
+        ((e) => {
+          const press = pressed.current
+          pressed.current = null
+          // The card's own controls keep their jobs, also for a press that began on one and
+          // was let go beside it (the click then lands on the card, which holds both).
+          if (e.defaultPrevented || (e.target as Element).closest(CARD_CONTROLS) || press?.onControl) return
+          // A drag that selected text is not a tick. Text selected by anything else is no
+          // reason to refuse: a click on a picture does not drop a selection.
+          const dragged = press !== null && Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_SLOP_PX
+          if (dragged && window.getSelection()?.toString()) return
+          onSelect(image.id)
+        })
+      }
+    >
       <div>
-        {draft === null ? (
-          <h3 title={image.title}>
-            {/* The name is the control (#231): a button in heading clothes, a faint pencil after it
-                as the hint, so the action row stays for the rarer actions. */}
-            <button type="button" className="title-button" title="Rename" onClick={() => setDraft(image.title)} disabled={working}>
-              {image.title}
-            </button>
-            <span className="pencil" aria-hidden="true" />
-          </h3>
-        ) : (
-          <form
-            className="rename"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (draft.trim() === '') return // the rule lives here, not only on the disabled Save
-              void run(async () => {
-                await api.rename(image.id, draft.trim())
-                setDraft(null)
-              })
-            }}
-          >
-            <input
-              ref={box}
-              type="text"
-              aria-label="New name"
-              value={draft}
-              maxLength={200}
-              disabled={working}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setDraft(null)
+        <div className="card-head">
+          {onSelect && (
+            <input type="checkbox" className="card-tick" aria-label={`Select ${image.title}`} checked={selected} onChange={() => onSelect(image.id)} />
+          )}
+          {draft === null ? (
+            <h3 title={image.title}>
+              {/* The name is the control (#231): a button in heading clothes, a faint pencil after it
+                  as the hint, so the action row stays for the rarer actions. */}
+              <button type="button" className="title-button" title="Rename" onClick={() => setDraft(image.title)} disabled={working}>
+                {image.title}
+              </button>
+              <span className="pencil" aria-hidden="true" />
+            </h3>
+          ) : (
+            <form
+              className="rename"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (draft.trim() === '') return // the rule lives here, not only on the disabled Save
+                void run(async () => {
+                  await api.rename(image.id, draft.trim())
+                  setDraft(null)
+                })
               }}
-            />
-            <button type="submit" disabled={working || draft.trim() === ''}>
-              Save
-            </button>
-            <button type="button" className="secondary" onClick={() => setDraft(null)} disabled={working}>
-              Cancel
-            </button>
-          </form>
-        )}
+            >
+              <input
+                ref={box}
+                type="text"
+                aria-label="New name"
+                value={draft}
+                maxLength={200}
+                disabled={working}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setDraft(null)
+                }}
+              />
+              <button type="submit" disabled={working || draft.trim() === ''}>
+                Save
+              </button>
+              <button type="button" className="secondary" onClick={() => setDraft(null)} disabled={working}>
+                Cancel
+              </button>
+            </form>
+          )}
+        </div>
         <TagPickers
           equipment={equipment}
           sites={sites}
@@ -1072,9 +1180,9 @@ export function ImageCard({
             )}
           </p>
           {exported && (
-            <a href={exported.url}>
-              <img src={exported.preview} alt={`${image.title} annotated`} loading="lazy" />
-            </a>
+            // Not a link (#513): the picture is the card's largest part, and a click on it
+            // ticks the card. The export is the link in the line above.
+            <img src={exported.preview} alt={`${image.title} annotated`} loading="lazy" />
           )}
         </div>
       </div>

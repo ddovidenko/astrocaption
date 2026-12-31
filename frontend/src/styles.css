@@ -69,6 +69,18 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
 /* Titles default to the filename stem, which can be one long unbroken word (#175): wrap it
    anywhere rather than let it set the column width. The gallery caption does the same below. */
 .card h3 { overflow-wrap: anywhere; }
+/* Ticking (#513): the whole card is the target, so it says so on hover; a ticked one wears
+   the accent. The tick box leads the title. */
+.card.selectable { cursor: pointer; }
+.card.selectable:hover { border-color: #3a4a66; }
+.card.selected, .card.selected:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #18202e; }
+.card.selectable :is(a, button, select, input, label, .rename) { cursor: revert; }
+.card-head { display: flex; align-items: flex-start; gap: 0.6rem; min-width: 0; margin-bottom: 0.15rem; }
+.card-head > h3, .card-head > .rename { flex: 1; min-width: 0; }
+.card-tick { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.15rem 0 0; accent-color: var(--accent); cursor: pointer; }
+@media (pointer: coarse) {
+  .card-tick { width: 1.35rem; height: 1.35rem; margin: 0.1rem 0 0; }
+}
 .card h3 { margin: 0 0 0.25rem; }
 .card h3 .title-button { all: unset; font: inherit; color: inherit; cursor: text; overflow-wrap: anywhere; border-radius: 3px; }
 .card h3 .title-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -917,6 +929,29 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    under it are the card's own, in the card's colours; on a phone Close is a full-width target. */
 .sky-dialog, .bulk-tags-dialog { width: 100%; max-width: 40rem; max-height: calc(100dvh - 2rem); overflow-y: auto; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7); }
 /* The set for every matching photo (#510). */
+/* The bar for the selected photos (#513): at the window's foot like Config's unsaved-changes
+   bar, in the accent so it reads as "something is selected". Its buttons wrap under the
+   count on a narrow window. */
+.selection-bar { position: fixed; z-index: 20; left: 50%; bottom: max(0.75rem, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(900px, calc(100% - 1.5rem)); display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; padding: 0.6rem 0.75rem 0.6rem 1rem; background: #1b2433; border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); animation: unsaved-bar-in 150ms ease-out; }
+.selection-count { font-weight: 700; white-space: nowrap; }
+.selection-bar button.link { background: none; border: 0; padding: 0.3rem 0; color: var(--accent); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.selection-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.selection-why { flex-basis: 100%; color: var(--muted); font-size: 0.85rem; }
+.selection-room { height: calc(6rem + env(safe-area-inset-bottom)); }
+/* A phone: the count and its two links on one line, the actions in one row of equal
+   buttons under it (a long label wraps inside its button), so the bar stays two rows tall
+   and leaves the list most of the screen. */
+@media (max-width: 640px) {
+  .selection-bar { width: calc(100% - 1rem); gap: 0.4rem 0.8rem; padding: 0.5rem 0.6rem; }
+  .selection-count { font-size: 0.95rem; }
+  .selection-bar button.link { font-size: 0.9rem; padding: 0.45rem 0; }
+  .selection-actions { margin-left: 0; flex-basis: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }
+  .selection-actions button { min-height: 44px; padding: 0.3rem 0.4rem; font-size: 0.85rem; line-height: 1.15; white-space: normal; }
+  .selection-room { height: calc(9rem + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar { animation: none; }
+}
 .bulk-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 0.75rem; }
 .bulk-tags [role='status'] { color: var(--muted); }
 .bulk-tags-dialog { max-width: 30rem; }

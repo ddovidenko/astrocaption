@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NONE, selectAll, toggle, type Selection } from './selection'
+import SelectionBar from './SelectionBar'
+
+afterEach(cleanup)
+
+const ticked = (n: number) => Array.from({ length: n }, (_, i) => `img-${i}`).reduce(toggle, NONE)
+
+function bar(selection: Selection, matching: number | null = 55, tagsOffered = true) {
+  const on = { onSelectAll: vi.fn(), onClear: vi.fn(), onTags: vi.fn(), onPublish: vi.fn(), onUnpublish: vi.fn() }
+  render(<SelectionBar selection={selection} matching={matching} tagsOffered={tagsOffered} {...on} />)
+  return on
+}
+const off = (name: string | RegExp) => screen.getByRole('button', { name }).getAttribute('aria-disabled') === 'true'
+
+describe('SelectionBar', () => {
+  it('is not there while nothing is selected', () => {
+    bar(NONE)
+    expect(screen.queryByRole('region', { name: 'Selected photos' })).toBeNull()
+  })
+
+  it('counts the ticked photos and offers the rest', () => {
+    const on = bar(ticked(3))
+    expect(screen.getByRole('status').textContent).toBe('3 selected')
+    fireEvent.click(screen.getByRole('button', { name: 'Select all 55 that match' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set telescope and site…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
+    for (const called of Object.values(on)) expect(called).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull() // PR 2
+  })
+
+  it('says one, and offers no "all" when everything that matches is ticked or not counted yet', () => {
+    bar(ticked(1), 1)
+    expect(screen.getByRole('status').textContent).toBe('1 selected')
+    expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull()
+    cleanup()
+    bar(ticked(2), null)
+    expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull()
+  })
+
+  it('says when all that match are selected', () => {
+    bar(selectAll(ticked(2)))
+    expect(screen.getByRole('status').textContent).toBe('All 55 that match are selected')
+    expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull()
+    cleanup()
+    bar(selectAll(NONE), null)
+    expect(screen.getByRole('status').textContent).toBe('All that match are selected')
+  })
+
+  it('leaves the tag action out when Config has no telescope and no site', () => {
+    bar(ticked(1), 55, false)
+    expect(screen.queryByRole('button', { name: 'Set telescope and site…' })).toBeNull()
+  })
+
+  it('switches its actions off past the most one request may name, and says why', () => {
+    const on = bar(ticked(501), 900)
+    expect(off('Publish') && off('Unpublish') && off('Set telescope and site…')).toBe(true)
+    expect(screen.getByText('That is more than 500 photos. Use “Select all that match” or tick fewer.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(on.onPublish).not.toHaveBeenCalled()
+    // The way out still works.
+    expect(off('Select all 900 that match')).toBe(false)
+  })
+})
