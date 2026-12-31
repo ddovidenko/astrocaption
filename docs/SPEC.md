@@ -214,7 +214,11 @@ files, labels and gallery copies go with them. This cannot be undone.", then, wh
 published, "2 of them are published and will leave the gallery."; its button, in the danger
 style, reads "Delete 3 photos", and the focus starts on Cancel. When none of the photos
 exists any more it says so and offers only Close. The delete is held to the numbers shown,
-as the other actions are; afterwards the line above the list reads "3 photos deleted."
+as the other actions are; afterwards the line above the list reads "3 photos deleted.",
+and only the deleted photos are let go of: one that was left alone stays selected. When
+none of the selected photos is on the page the confirm asks the server nothing and says
+"None of the selected photos are shown here, so there is nothing to delete. Show more of
+the list to find them, or clear the selection."
 **Set telescope and site…** opens a dialog for the ticked photos ("For the 3 photos you
 selected.") or for **every photo the current search and filters give**,
 not only the cards loaded (`POST /images/tags`, § 8): "For the 30 photos that match the search
@@ -1819,13 +1823,13 @@ Owner (cookie session):
   /images/{id}/published` does for it.
 - `POST /images/tags` also takes `ids` in place of the filter parameters, under the same
   rules (#513).
-- `POST /images/delete` {ids, dry_run, expect?: {matched, published}} → `{matched,
+- `POST /images/delete` {ids, dry_run, expect: {matched, published}} → `{matched,
   published, applied}` (#513): deletes the photos `ids` names (1 to 500, unique, required)
   as `DELETE /images/{id}` does each. By id only: there is no filter form, a body without
   `ids` is 422, and the list's query parameters mean nothing to it. An id that no longer
   exists is left out; `matched` is how many exist and `published` how many of those are
-  published. `dry_run` deletes nothing; a write whose numbers differ from `expect` is 409
-  and deletes nothing. The rows go in one transaction; a photo whose files then fail to go
+  published. `dry_run` deletes nothing and needs no `expect`; a write must carry it (422
+  without), and one whose numbers differ from it is 409 and deletes nothing. The rows go in one transaction; a photo whose files then fail to go
   is logged and does not fail the request.
 - `POST /images/tags` {equipment_id?, site_id?, trim_titles, dry_run} with the list's own
   query parameters (`q`, `status`, `published`, `gallery`, `kind`, `since`, `until`, `entry`;
