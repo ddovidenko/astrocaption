@@ -7,7 +7,7 @@ import { ImageCard, UploadPanel } from './ImagesPage'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, setPublished: vi.fn(), resolve: vi.fn(), upload: vi.fn(), galleryRetry: vi.fn() } }
+  return { ...real, api: { ...real.api, setPublished: vi.fn(), resolve: vi.fn(), upload: vi.fn(), galleryRetry: vi.fn(), setTags: vi.fn() } }
 })
 
 afterEach(() => {
@@ -16,6 +16,7 @@ afterEach(() => {
   vi.mocked(api.resolve).mockReset()
   vi.mocked(api.upload).mockReset()
   vi.mocked(api.galleryRetry).mockReset()
+  vi.mocked(api.setTags).mockReset()
 })
 
 function image(over: Partial<ImageOut> = {}): ImageOut {
@@ -404,5 +405,117 @@ describe('UploadPanel drag and drop (#149)', () => {
     await screen.findByRole('button', { name: 'Uploading…' })
     fireEvent.drop(section, transfer([new File(['x'], 'two.jpg')]))
     expect(api.upload).toHaveBeenCalledTimes(1)
+  })
+})
+
+const SCOPES = [
+  { id: 's30', name: 'Seestar S30', description: '' },
+  { id: 's50', name: 'Seestar S50 Pro', description: '' },
+]
+const SITES = [
+  { id: 'home', name: 'Home', latitude: 1, longitude: 2, time_zone: null },
+  { id: 'park', name: 'Clifton Park, NY', latitude: 1, longitude: 2, time_zone: null },
+]
+
+function tagged(over: Partial<ImageOut>, onChange = vi.fn(async () => {})) {
+  render(
+    <MemoryRouter>
+      <ImageCard image={image(over)} onChange={onChange} staleAfterSeconds={null} now={0} equipment={SCOPES} sites={SITES} />
+    </MemoryRouter>,
+  )
+  return onChange
+}
+
+describe('ImageCard telescope and site (#510)', () => {
+  it('shows the photo\'s telescope and site, and none for a photo without', () => {
+    tagged({ equipment_id: 's50', site_id: null })
+    expect((screen.getByRole('combobox', { name: 'Telescope' }) as HTMLSelectElement).value).toBe('s50')
+    expect((screen.getByRole('combobox', { name: 'Site' }) as HTMLSelectElement).value).toBe('')
+  })
+
+  it('has no pickers when Config holds neither list', () => {
+    render(
+      <MemoryRouter>
+        <ImageCard image={image()} onChange={vi.fn(async () => {})} staleAfterSeconds={null} now={0} />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('combobox', { name: 'Telescope' })).toBeNull()
+  })
+
+  it('a change saves the one id at once, keeps the choice on show meanwhile, and refreshes the list', async () => {
+    vi.mocked(api.setTags).mockResolvedValue(image({ equipment_id: 's50', site_id: 'park' }))
+    const onChange = tagged({ equipment_id: 's50', site_id: 'home' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Site' }), { target: { value: 'park' } })
+    expect((screen.getByRole('combobox', { name: 'Site' }) as HTMLSelectElement).value).toBe('park')
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(api.setTags).toHaveBeenCalledWith('img-1', { site_id: 'park' })
+  })
+
+  it('a refusal is said on the card', async () => {
+    const sentence = 'That site is no longer in Config. Reload the page and choose again.'
+    vi.mocked(api.setTags).mockRejectedValue(new ApiError(422, sentence))
+    tagged({ equipment_id: null, site_id: null })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Site' }), { target: { value: 'park' } })
+    expect(await screen.findByText(sentence)).toBeTruthy()
+  })
+})
+
+describe('UploadPanel telescope and site (#510)', () => {
+  function submitFile() {
+    const input = document.querySelector('input[type=file]') as HTMLInputElement
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'orion.jpg', { type: 'image/jpeg' })], configurable: true })
+    fireEvent.submit(input.closest('form')!)
+  }
+  const defaults = { equipment_id: 's30', site_id: 'home' }
+
+  it('starts at the Config defaults and sends them', async () => {
+    vi.mocked(api.upload).mockResolvedValue(image())
+    render(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={defaults} />)
+    expect((screen.getByRole('combobox', { name: 'Telescope' }) as HTMLSelectElement).value).toBe('s30')
+    submitFile()
+    await waitFor(() => expect(api.upload).toHaveBeenCalled())
+    expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toEqual(defaults)
+  })
+
+  it('sends what was chosen, null for none, and goes back to the defaults afterwards', async () => {
+    vi.mocked(api.upload).mockResolvedValue(image())
+    render(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={defaults} />)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Site' }), { target: { value: '' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Telescope' }), { target: { value: 's50' } })
+    submitFile()
+    await waitFor(() => expect(api.upload).toHaveBeenCalled())
+    expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toEqual({ equipment_id: 's50', site_id: null })
+  })
+
+  it('a picker left alone follows a default that changes while the page is open', async () => {
+    vi.mocked(api.upload).mockResolvedValue(image())
+    const view = render(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={defaults} />)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Site' }), { target: { value: 'park' } })
+    view.rerender(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={{ equipment_id: 's50', site_id: 'home' }} />)
+    submitFile()
+    await waitFor(() => expect(api.upload).toHaveBeenCalled())
+    expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toEqual({ equipment_id: 's50', site_id: 'park' })
+  })
+
+  it('sends none for a pick Config has lost since, as the picker shows', async () => {
+    vi.mocked(api.upload).mockResolvedValue(image())
+    const view = render(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES} sites={SITES} defaults={defaults} />)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Telescope' }), { target: { value: 's50' } })
+    view.rerender(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} equipment={SCOPES.slice(0, 1)} sites={SITES} defaults={defaults} />)
+    expect((screen.getByRole('combobox', { name: 'Telescope' }) as HTMLSelectElement).value).toBe('')
+    submitFile()
+    await waitFor(() => expect(api.upload).toHaveBeenCalled())
+    expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toEqual({ equipment_id: null, site_id: 'home' })
+    await waitFor(() => expect((screen.getByRole('combobox', { name: 'Telescope' }) as HTMLSelectElement).value).toBe('s30'))
+    expect((screen.getByRole('combobox', { name: 'Site' }) as HTMLSelectElement).value).toBe('home')
+  })
+
+  it('with nothing in Config there are no pickers and nothing is said about tags', async () => {
+    vi.mocked(api.upload).mockResolvedValue(image())
+    render(<UploadPanel onUploaded={vi.fn(async () => {})} maxUploadMb={null} />)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    submitFile()
+    await waitFor(() => expect(api.upload).toHaveBeenCalled())
+    expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toBeUndefined()
   })
 })

@@ -269,6 +269,20 @@ describe('uploadChunked (#166)', () => {
     FakeXHR.all = []
   })
 
+  it('opens the session with the telescope and site when they are given, null for none (#510)', async () => {
+    stubFetch()
+    void uploadChunked(file, '', undefined, undefined, XHR, { equipment_id: 's50', site_id: null }).catch(() => {})
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]!.body).toEqual({ name: file.name, size: file.size, title: null, equipment_id: 's50', site_id: null })
+  })
+
+  it('says nothing of them when none are given, so the server uses its defaults (#510)', async () => {
+    stubFetch()
+    void uploadChunked(file, '', undefined, undefined, XHR).catch(() => {})
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]!.body).toEqual({ name: file.name, size: file.size, title: null })
+  })
+
   it('sends the file in order, one bar across the chunks, then finishes', async () => {
     stubFetch()
     const seen: Array<[number, number]> = []

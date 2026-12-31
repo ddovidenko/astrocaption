@@ -814,6 +814,22 @@ describe('ConfigPage', () => {
     const showSite = () => screen.getByLabelText(/^\s*Show the observing site’s name on published photos/) as HTMLInputElement
     const inTitles = () => screen.getByLabelText(/^\s*Add them to titles and addresses/) as HTMLInputElement
 
+    it('says the switches wait for the version that shows them to visitors', async () => {
+      await mount()
+      expect(screen.getByText(/Visitors see these in an upcoming version; until then these switches\s+change nothing\./)).toBeTruthy()
+    })
+
+    it('asks before removing a telescope photos use, with the count Config gave', async () => {
+      vi.mocked(api.config).mockResolvedValue({ ...withScopes, equipment_use: { s50: 3 } })
+      await mount()
+      press('Edit Seestar S50 Pro')
+      press('Remove telescope')
+      expect(screen.getByText('3 photos use this telescope. Removing it leaves them with none.')).toBeTruthy()
+      expect(bar()).toBeNull()
+      press('Remove')
+      expect(bar()!.textContent).toBe('Unsaved changes: Equipment')
+    })
+
     it('come after Observing sites, in that order, before AI overview', async () => {
       await mount()
       const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)

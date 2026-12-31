@@ -1,10 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import RemoveUsed from './RemoveUsed'
 import { descriptionLength, foldedName, MAX_EQUIPMENT, MAX_EQUIPMENT_DESCRIPTION, MAX_SITE_NAME, newSiteId, newSiteKey, type EquipmentDraft } from './configForm'
 
 const LEAD_NOTE =
   'The telescopes you photograph with. Each photo can say which one it was taken with. ' +
   'Visitors see none of it unless you switch it on under Photo details.'
 const SAME_NAME = 'Another telescope has this name.'
+
+/** As the sites' note (#488), of telescopes: only a hand edit of the file gets here. */
+function unreadNote(count: number): string {
+  return count === 1
+    ? '1 telescope in config.json was not read and is not shown. Saving a change to the telescopes will remove it from the file. The server log says why.'
+    : `${count} telescopes in config.json were not read and are not shown. Saving a change to the telescopes will remove them from the file. The server log says why.`
+}
 
 /** The config page's Equipment panel (#510, SPEC § 8), made as the Observing sites panel is:
  *  the telescopes and the default are the page's, saved by its one Save. Each telescope is a
@@ -25,10 +33,16 @@ export default function EquipmentPanel({
   equipment,
   defaultId,
   savedIds,
+  use = {},
+  unread = 0,
   onChange,
   busy,
 }: {
   equipment: EquipmentDraft[]
+  /** How many photos carry each saved telescope, by id (#510): removing one of them asks first. */
+  use?: Readonly<Record<string, number>>
+  /** How many telescopes config.json holds that the server could not read; 0 as a rule. */
+  unread?: number
   /** The default telescope's id; '' with none. */
   defaultId: string
   /** The ids config.json holds: a new telescope is never given one of them, even one whose
@@ -127,6 +141,7 @@ export default function EquipmentPanel({
     <section className="panel">
       <h2>Equipment</h2>
       <p className="field-note panel-lead">{LEAD_NOTE}</p>
+      {unread > 0 && <p className="notice site-unread">{unreadNote(unread)}</p>}
       {equipment.length === 0 ? (
         <p className="field-note site-none">No telescope yet.</p>
       ) : (
@@ -198,9 +213,12 @@ export default function EquipmentPanel({
                           Make default
                         </button>
                       )}
-                      <button type="button" className="secondary site-remove" aria-disabled={busy} onClick={() => remove(item.key)}>
-                        Remove telescope
-                      </button>
+                      <RemoveUsed
+                        noun="telescope"
+                        count={savedIds.includes(item.id) ? (use[item.id] ?? 0) : 0}
+                        busy={busy}
+                        onRemove={() => remove(item.key)}
+                      />
                     </div>
                   </div>
                 )}

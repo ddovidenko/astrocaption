@@ -28,6 +28,7 @@ from ..db import (
     ListStatus,
     PageDecoration,
     UnknownCursor,
+    fold,
     hash_of,
 )
 from ..fonts import list_fonts, resolved_style
@@ -54,6 +55,7 @@ from ..models import (
     SolveObject,
     SolveStatus,
     StyleConfig,
+    TagsRequest,
     utcnow_iso,
 )
 from ..objects import kind_of
@@ -171,6 +173,62 @@ def _copy_limited(src: BinaryIO, dest: Path, limit: int) -> int:
     return total
 
 
+UNKNOWN_TELESCOPE = "That telescope is no longer in Config. Reload the page and choose again."
+UNKNOWN_SITE = "That site is no longer in Config. Reload the page and choose again."
+NO_TAG_NAMED = "Name the telescope or the site to change."
+
+
+def known_tags(
+    settings: Settings, equipment_id: str | None, site_id: str | None
+) -> tuple[str | None, str | None]:
+    """Each id as given when the config holds it, else None: a photo whose telescope or site
+    was removed reads as having none (#510)."""
+    telescopes = {e.id for e in settings.equipment}
+    sites = {s.id for s in settings.observer_sites}
+    return (
+        equipment_id if equipment_id in telescopes else None,
+        site_id if site_id in sites else None,
+    )
+
+
+def _require_known(settings: Settings, equipment_id: str | None, site_id: str | None) -> None:
+    """422 in plain words for an id the config does not hold. The id is never echoed."""
+    known = known_tags(settings, equipment_id, site_id)
+    if equipment_id is not None and known[0] is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, UNKNOWN_TELESCOPE)
+    if site_id is not None and known[1] is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, UNKNOWN_SITE)
+
+
+def resolve_upload_tags(
+    settings: Settings,
+    equipment_id: str | None,
+    site_id: str | None,
+    *,
+    equipment_said: bool,
+    site_said: bool,
+) -> tuple[str | None, str | None]:
+    """What an upload's two fields mean (#510). Not said: the config's default (none when the
+    list is empty). Said as nothing (null or an empty string): none. Said as an id: that id,
+    or 422 when the config does not hold it."""
+    telescope = (equipment_id or None) if equipment_said else settings.equipment_default
+    site = (site_id or None) if site_said else settings.observer_default_site
+    _require_known(settings, telescope, site)
+    return telescope, site
+
+
+def ids_named(settings: Settings, q: str) -> tuple[frozenset[str], frozenset[str]]:
+    """The telescopes and the sites whose name ``q`` is part of, as the search folds both
+    (#510). Names only: descriptions and coordinates are never searched."""
+    needle = fold(q)
+    if not needle:
+        return frozenset(), frozenset()
+    return (
+        frozenset(e.id for e in settings.equipment if needle in fold(e.name)),
+        frozenset(s.id for s in settings.observer_sites if needle in fold(s.name)),
+    )
+
+
 def image_out(
     rec: ImageRecord,
     settings: Settings,
@@ -181,7 +239,10 @@ def image_out(
 ) -> ImageOut:
     base = f"/api/images/{rec.id}"
     exported = quote(rec.exported_at) if rec.exported_at else None
+    equipment_id, site_id = known_tags(settings, rec.equipment_id, rec.site_id)
     return ImageOut(
+        equipment_id=equipment_id,
+        site_id=site_id,
         id=rec.id,
         title=rec.title,
         original_name=rec.original_name,
@@ -299,15 +360,29 @@ def _require_idle(rec: ImageRecord) -> None:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def upload_image(
+    request: Request,
     file: UploadFile,
     settings: SettingsDep,
     db: DbDep,
     worker: WorkerDep,
     title: Annotated[str | None, Form()] = None,
+    equipment_id: Annotated[str | None, Form(max_length=32)] = None,
+    site_id: Annotated[str | None, Form(max_length=32)] = None,
 ) -> ImageOut:
     filename = file.filename or ""
     if normalised_extension(filename) is None:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_TYPE_MESSAGE)
+    # Before a byte is kept. An empty form field reaches the parameters as None, the same as
+    # one left out, so which of the two it was is read from the form itself (parsed once,
+    # cached by Starlette).
+    form = await request.form()
+    tags = resolve_upload_tags(
+        settings,
+        equipment_id,
+        site_id,
+        equipment_said="equipment_id" in form,
+        site_said="site_id" in form,
+    )
     limit = settings.max_upload_mb * 1024 * 1024
     image_id = str(uuid.uuid4())
     upload_path = start_image_dir(settings, image_id)
@@ -319,7 +394,7 @@ async def upload_image(
     except Exception:
         delete_image_files(settings, image_id)
         raise
-    return await ingest_upload(settings, db, worker, image_id, upload_path, filename, title)
+    return await ingest_upload(settings, db, worker, image_id, upload_path, filename, title, tags)
 
 
 def start_image_dir(settings: Settings, image_id: str) -> Path:
@@ -337,6 +412,7 @@ async def ingest_upload(
     upload_path: Path,
     filename: str,
     title: str | None,
+    tags: tuple[str | None, str | None] = (None, None),
 ) -> ImageOut:
     """The one path from bytes on disk to a queued image row, shared by the single-shot upload
     and the chunked one (#166): probe, derivatives, row, enqueue. Any failure leaves nothing
@@ -360,6 +436,8 @@ async def ingest_upload(
             thumb_path=thumb.relative_to(settings.data_dir).as_posix(),
             width=width,
             height=height,
+            equipment_id=tags[0],
+            site_id=tags[1],
         )
         db.insert_image(rec)
         worker.enqueue(image_id)
@@ -439,12 +517,15 @@ async def list_images(
     if gallery == "not_ready":
         failed, preparing = await tile_worker.not_ready()
         ids = frozenset(failed) | frozenset(preparing)
+    named = ids_named(settings, q)
     try:
         page = db.list_images(
             limit,
             before,
             ListFilter(
                 q=q,
+                equipment_ids=named[0],
+                site_ids=named[1],
                 status=status_filter,
                 published=published,
                 kind=kind,
@@ -595,6 +676,30 @@ async def rename_image(
         # guard, the card's "stuck" rule), so the name lands without the stamp; the solve's own
         # end stamps the row. A rename right after an upload is the common case.
         db.update_image(image_id, {"title": body.title}, stamp=not rec.busy)
+        rec = _get_or_404(db, image_id)
+    return await _image_with_gallery(db, settings, tile_worker, ai_worker, rec)
+
+
+@router.put("/{image_id}/tags")
+async def tag_image(
+    image_id: str,
+    body: TagsRequest,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
+) -> ImageOut:
+    """The photo's telescope and site (#510). Like a rename it touches the row alone: not the
+    export, its hash, the gallery copies or the overview; and it leaves a running solve's
+    clock be. Only the keys sent are written."""
+    rec = _get_or_404(db, image_id)
+    sent = {name: getattr(body, name) for name in sorted(body.model_fields_set)}
+    if not sent:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NO_TAG_NAMED)
+    _require_known(settings, sent.get("equipment_id"), sent.get("site_id"))
+    changed = {name: value for name, value in sent.items() if getattr(rec, name) != value}
+    if changed:  # a no-op must not bump updated_at
+        db.update_image(image_id, changed, stamp=not rec.busy)
         rec = _get_or_404(db, image_id)
     return await _image_with_gallery(db, settings, tile_worker, ai_worker, rec)
 

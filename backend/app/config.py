@@ -218,6 +218,8 @@ class Settings:
     #: How many sites config.json holds that could not be read (#488): only a hand edit gets
     #: here, and the next save of the sites takes them out of the file.
     observer_sites_unread: int = 0
+    #: The same of the telescopes (#510).
+    equipment_unread: int = 0
     observer_min_altitude: int = DEFAULT_OBSERVER_MIN_ALTITUDE
     observer_min_minutes: int = DEFAULT_OBSERVER_MIN_MINUTES
     #: The owner's telescopes in their order, and the id of the one a new photo gets (None
@@ -672,16 +674,18 @@ def _equipment_entry(raw: object) -> Equipment | str:
     return Equipment(str(raw["id"]), name, description)
 
 
-def _equipment(cfg: Mapping[str, object]) -> tuple[tuple[Equipment, ...], str | None]:
-    """The owner's telescopes and the default one's id (#510). An entry that is not a
-    telescope is dropped and the rest kept, said by its position and the reason, never by a
-    value, as the sites are."""
+def _equipment(cfg: Mapping[str, object]) -> tuple[tuple[Equipment, ...], str | None, int]:
+    """The owner's telescopes, the default one's id (#510) and how many the file holds that
+    were not read: what the next save of the telescopes would take out of it for good, as
+    `_observer_sites` counts the sites. An entry that is not a telescope is dropped and the
+    rest kept, said by its position and the reason, never by a value."""
     raw = cfg.get("equipment")
     if raw is None:
-        return (), None
+        return (), None, 0
     if not isinstance(raw, list):
         log.warning("ignoring equipment in config.json: not a list")
-        return (), None
+        return (), None, 1
+    unread = 0
     kept: list[Equipment] = []
     for index, entry in enumerate(raw):
         item = _equipment_entry(entry)
@@ -692,19 +696,21 @@ def _equipment(cfg: Mapping[str, object]) -> tuple[tuple[Equipment, ...], str | 
                 item = "another telescope has its name"
         if isinstance(item, str):
             log.warning("ignoring equipment[%d] in config.json: %s", index, item)
+            unread += 1
         elif len(kept) == MAX_EQUIPMENT:
             log.warning("ignoring equipment past the first %d in config.json", MAX_EQUIPMENT)
+            unread += len(raw) - index
             break
         else:
             kept.append(item)
     if not kept:
-        return (), None
+        return (), None, unread
     default = cfg.get("equipment_default")
     if not any(item.id == default for item in kept):
         if default is not None:
             log.warning("equipment_default in config.json names no telescope; using the first one")
         default = kept[0].id
-    return tuple(kept), str(default)
+    return tuple(kept), str(default), unread
 
 
 def _whole_from_config(
@@ -887,7 +893,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         )
 
     sites, default_site, sites_unread = _observer_sites(cfg)
-    equipment, equipment_default = _equipment(cfg)
+    equipment, equipment_default, equipment_unread = _equipment(cfg)
     return Settings(
         data_dir=data_dir,
         fonts_dir=fonts_dir,
@@ -928,6 +934,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         ),
         equipment=equipment,
         equipment_default=equipment_default,
+        equipment_unread=equipment_unread,
         public_show_equipment=_bool_from_config(cfg, "public_show_equipment", default=False),
         public_show_sites=_bool_from_config(cfg, "public_show_sites", default=False),
         public_title_tags=_bool_from_config(cfg, "public_title_tags", default=False),

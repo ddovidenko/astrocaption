@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+from collections.abc import Collection
 from datetime import UTC, datetime
 from functools import partial
 from typing import NoReturn
@@ -68,7 +69,12 @@ def _ai_usage(db: Database) -> AiUsageOut:
 
 
 def config_out(settings: Settings, worker: SolveWorker, db: Database) -> ConfigOut:
+    # Counts of ids the config holds only: one it has lost reads as no tag everywhere.
+    scope_use, site_use = db.tag_counts()
     return ConfigOut(
+        equipment_unread=settings.equipment_unread,
+        equipment_use={e.id: scope_use[e.id] for e in settings.equipment if e.id in scope_use},
+        site_use={s.id: site_use[s.id] for s in settings.observer_sites if s.id in site_use},
         solve_timeout_seconds=worker.timeout,
         site_title=settings.site_title,
         site_description=settings.site_description,
@@ -147,6 +153,11 @@ OBSERVER_UNREAD_CHANGED = (
 )
 
 
+# As OBSERVER_UNREAD_CHANGED, of the telescopes (#510).
+EQUIPMENT_UNREAD_CHANGED = (
+    "The telescopes in config.json have changed since this page was opened. "
+    "Reload this page before saving the telescopes."
+)
 EQUIPMENT_NEEDS_DEFAULT = "Choose a default telescope from the list."
 EQUIPMENT_TOO_MANY = f"At most {MAX_EQUIPMENT} telescopes can be saved."
 
@@ -270,6 +281,9 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
     # default is one of them as they will stand after this save.
     scopes = body.equipment
     if scopes is not None:
+        # Telescopes the file holds unread go with this save, as the sites' do (#488).
+        if settings.equipment_unread != (body.equipment_unread or 0):
+            raise HTTPException(status.HTTP_409_CONFLICT, EQUIPMENT_UNREAD_CHANGED)
         if len(scopes) > MAX_EQUIPMENT:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, EQUIPMENT_TOO_MANY)
         for index, scope in enumerate(scopes):
@@ -315,6 +329,46 @@ def _updates_for(body: ConfigUpdate, settings: Settings) -> dict[str, object | N
             )
         updates["default_style"] = overrides or None  # an empty set removes the key
     return updates
+
+
+async def _drop_removed_tags(
+    db: Database, was: Settings, fresh: Settings, saved: Collection[str]
+) -> None:
+    """A save of the telescopes or of the sites takes what it removed off the photos that
+    carried it (#510): ids are made from names, so a later entry of the same name would
+    otherwise take the old photos over. An entry kept under its id, renamed or not, keeps
+    its photos.
+
+    Only a save that names a list touches that list's column, and it keeps exactly the ids
+    the list held before and holds still. So an entry that is new in this save never
+    inherits a photo, and a tag left behind earlier (a clearing that failed, a tag written
+    while a removal was being saved) goes now. A save of anything else clears nothing: a
+    list that is missing from the file for another reason (a restored backup, a mistyped
+    key, a file removed to get back in) must not cost every photo its tag.
+
+    Never raises, for the reason `_follow_plain_zoom` gives: the settings are saved. Until
+    the next save of that list the photos read as untagged all the same."""
+    scopes = (
+        {e.id for e in was.equipment} & {e.id for e in fresh.equipment}
+        if "equipment" in saved
+        else None
+    )
+    sites = (
+        {s.id for s in was.observer_sites} & {s.id for s in fresh.observer_sites}
+        if "observer_sites" in saved
+        else None
+    )
+    if scopes is None and sites is None:
+        return
+    try:
+        changed = await asyncio.to_thread(db.drop_unknown_tags, scopes, sites)
+        if changed:
+            log.info("tags: %d photo(s) lost a telescope or site this save removed", changed)
+    except Exception:
+        log.exception(
+            "tags: could not take removed telescopes and sites off their photos;"
+            " the next save of that list tries again"
+        )
 
 
 async def _follow_gallery(tile_worker: TileWorker, on: bool) -> None:
@@ -447,6 +501,10 @@ async def put_config(
                 source,
                 partial(update_config, settings.config_path, updates),
             )
+        # Under the lock still: `was` and `fresh` are this save's own two ends, and the next
+        # save must not add an entry before this one has cleared what it removed.
+        if fresh.config_error is None:
+            await _drop_removed_tags(db, was, fresh, updates)
     log.info("config updated: %s", ", ".join(sorted(updates)))  # names only, never values
     if fresh.config_error is None:
         if fresh.public_gallery_enabled != was.public_gallery_enabled:

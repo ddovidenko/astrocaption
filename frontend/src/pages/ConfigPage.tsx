@@ -678,6 +678,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         defaultSite={defaultSite}
         savedIds={config.observer_sites.map((site) => site.id)}
         unread={config.observer_sites_unread}
+        use={config.site_use}
         rule={{ minAltitude: siteMinAltitude, minMinutes: siteMinMinutes }}
         onSites={(next, nextDefault) =>
           edit((to: { sites: SiteDraft[]; defaultSite: string }) => {
@@ -698,6 +699,8 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
         equipment={equipment}
         defaultId={equipmentDefault}
         savedIds={config.equipment.map((item) => item.id)}
+        use={config.equipment_use}
+        unread={config.equipment_unread}
         onChange={(next, nextDefault) =>
           edit((to: { equipment: EquipmentDraft[]; defaultId: string }) => {
             setEquipment(to.equipment)
@@ -746,7 +749,7 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
               : 'Switch on the telescope or the site name first.'}
           </span>
         </label>
-        <p className="field-note">Photos get their telescope and site in an upcoming version; until then these change nothing.</p>
+        <p className="field-note">Visitors see these in an upcoming version; until then these switches change nothing.</p>
       </section>
 
       <AiOverviewPanel

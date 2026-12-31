@@ -172,6 +172,11 @@ Escape or Cancel puts the heading back, and losing focus does neither. While a s
 without stamping `updated_at`, which is the solve's clock then; the solve's end stamps the row. Everything that shows the title (cards, the editor
 header, the gallery and its served head tags, the search, the export's download name) reads the
 row, so a rename re-exports nothing.
+Under the title the card has two pickers, **Telescope** and **Site** (#510), each there only
+while Config holds entries for it, with "No telescope" / "No site" first. A change saves at
+once (`PUT /images/{id}/tags`). Like a rename it touches the row alone: not the export, its
+hash, the gallery copies or the AI overview. The title shows and edits the owner's words
+only. The upload panel has the same two pickers, set to Config's defaults for each upload.
 Delete asks for confirmation in the page, not in a browser dialog; so does the editor's
 "Reset positions" (§ 6).
 
@@ -1102,6 +1107,10 @@ images
   exported_labels json? (the label list the last export drew: name as printed, kind, other names,
                         position; what the AI overview is written from, #385, schema 12; NULL for
                         an older export)
+  equipment_id  text?  (the telescope the photo was taken with: an id of the config's
+                        `equipment`, #510, schema 13; NULL for none and for every photo from
+                        before it)
+  site_id       text?  (the site it was taken from: an id of `observer_sites`; as above)
   updated_at
 
 objects (per image, from nova and the local catalogue; rewritten only by a re-solve and the startup backfill)
@@ -1241,8 +1250,21 @@ and the owner's words about it (accessories, camera, settings) stored as one lin
 telescope. In a hand-edited file an entry that is not a telescope is dropped and the rest
 kept, telescopes past the twentieth are dropped, and a default that names none falls to the
 first; each with a warning that names the entry by its position and never a value.
-Unlike the sites, telescopes a hand-edited file holds unread are not counted: the next save
-of the telescopes replaces the list and removes them from the file without a notice.
+Telescopes a hand-edited file holds unread are counted as the sites are (#488): the Equipment
+panel says how many, and the save of the telescopes that removes them from the file must
+send that count back (§ 8).
+A photo refers to its telescope and its site by id (`images.equipment_id`, `site_id`). An id
+the config does not hold reads as none everywhere. A save of the telescopes, or of the
+sites, takes what it removed off the photos that carried it: that column keeps exactly the
+ids the list held before the save and holds still, so a later entry given the same id (ids
+are made from names) does not inherit them, and one that is new in the save never does. An
+entry kept under its id, renamed or not, keeps its photos. The save of a list that removes
+unread entries from the file (above) takes them off their photos too. A save of anything else
+clears nothing, so a list that is missing from the file for another reason (a restored
+backup, a mistyped key) costs no photo its tag: put back by hand under the same ids, the
+photos have them again. Entered again on the config page it is a new list, and that save
+clears the old tags. If the clearing fails the save still stands, the server log says so, and the next
+save of that list tries again.
 `public_show_equipment`, `public_show_sites` and `public_title_tags` (each default false, a
 JSON boolean or ignored with a warning; no environment override) are what visitors are shown
 of a photo's telescope and site: the telescope, the site's name, and both added to titles
@@ -1367,7 +1389,9 @@ unpublished or not currently solved, its export files are missing, or the galler
   never shift it; `next` is the last item's id when a page follows, null on the last page. `limit` is
   1–100, default 24. `q` (up to 200 characters) narrows the page to images whose title or any
   object's catalogue name contains the text after case-folding and removing whitespace, on both
-  sides; blank is no filter. The cursor rule is unchanged, so `before` from a searched page
+  sides; blank is no filter. The owner's list (`GET /images`) also matches a photo whose
+  telescope's or site's name contains the text (#510), names only, never a description or
+  coordinates; the public gallery does not. The cursor rule is unchanged, so `before` from a searched page
   continues that search. `kind` (galaxy|nebula|cluster|star|other) keeps images with at least
   one stored object of that kind; `since` and `until` (`YYYY-MM-DD`) bound the upload day in
   UTC, both inclusive, and an inverted range is simply empty. Any of these malformed is 422.
@@ -1473,7 +1497,13 @@ Owner (cookie session):
   default telescope from the list.`), `equipment_default` alone moves it, and a problem is
   said by place: `Telescope 2 name: must be one line of 1 to 40 characters`, `Telescope 2:
   another telescope already has this name.`, `At most 20 telescopes can be saved.` A save
-  that names only defaults that already stand writes nothing. The three `public_` switches
+  that names only defaults that already stand writes nothing. `equipment_unread` is the
+  telescopes' `observer_sites_unread`, with the same 409 in its own words (`The telescopes in
+  config.json have changed since this page was opened. Reload this page before saving the
+  telescopes.`). The answer also carries `equipment_use` and `site_use`: how many photos
+  carry each telescope and site, by id, one that none carries left out; the page asks before
+  removing one that is used. A save that removes a telescope or a site clears it from those
+  photos (§ 7). The three `public_` switches
   of #510 take a JSON true or false only. The two
   `observer_min_` values are whole numbers and never null. `PUT` takes `anthropic_api_key` as it takes
   `nova_api_key` (write-only; null or blank clears it) and the five `ai_overview_` settings
@@ -1593,7 +1623,8 @@ Owner (cookie session):
   first.`), and switching off the last of the two switches it off with them; it does not come
   back by itself when one is switched on again. One saved on with both of the others off (a
   hand-edited file) shows ticked and can be switched off. A last line
-  says that these change nothing until photos have a telescope and a site.
+  says that visitors see these in an upcoming version and that until then the switches change
+  nothing.
   The **AI overview** panel (#385), between Photo details and Solver, holds the six settings of § 7:
   the on/off switch (with what is sent to Anthropic, and "It stays off until a key is saved."
   while there is none), the Claude key (write-only as the nova key is, its controls named
@@ -1631,7 +1662,14 @@ Owner (cookie session):
   booleans and name preference for fields without an override. Writes go through the atomic config.json
   writer under a lock, the running app re-reads the file immediately, and a `PUT` with nothing to change
   never rewrites it.
-- `POST /images` (multipart) → id, starts solve
+- `POST /images` (multipart) → id, starts solve. Two optional fields, `equipment_id` and
+  `site_id` (#510): left out, the photo gets the config's default telescope or site (none when
+  that list is empty); sent empty, none; sent as an id, that telescope or site, or 422 `That
+  telescope is no longer in Config. Reload the page and choose again.` (`That site …`) before
+  any byte is kept. The chunked upload's `POST /uploads` takes the same two keys in its JSON,
+  where null is none too, and checks them when the session opens; an id the config has lost
+  by the finish is stored as none, and a session opened by a version before #510 gets the
+  defaults.
 - Chunked upload (#166), for a file larger than `upload_chunk_mb`: `POST /uploads` {name, size, title} →
   {id, chunk_bytes, chunks} (415 on an extension the picker would not accept, 413 on a size over the upload
   limit, both before any byte moves); `PUT /uploads/{id}/{n}` raw chunk bytes (a repeat replaces the chunk;
@@ -1662,6 +1700,13 @@ Owner (cookie session):
   `This month's AI overview budget is spent.` Every `ImageOut` carries `overview`: null while
   the feature is off or the image is not published, else `{state: none|queued|writing|ready|failed,
   failure, waiting}`, both sentences or null.
+- `PUT /images/{id}/tags` {equipment_id?, site_id?} → the updated image (#510). Each key is an
+  id the config holds or null for none; an id it does not hold is 422 in the upload's words.
+  Only a key that is sent is written (the pickers send the one that changed, so a page never
+  writes what it happens to hold of the other); neither is 422 `Name the telescope or the site
+  to change.` A value that already stands does not stamp `updated_at`, nor does a change while a solve is queued
+  or running; nothing but the row is touched. Every `ImageOut` carries `equipment_id` and
+  `site_id`, null for none and for an id the config no longer holds.
 - `PUT /images/{id}/title` {title} → the updated image; trimmed, 1–200 characters, else 422; the same
   name again does not stamp `updated_at`, nor does a rename while a solve is queued or running (#231)
 - `POST /images/{id}/solve` (re-solve, optional hints: scale, downsample factor, centre + radius)

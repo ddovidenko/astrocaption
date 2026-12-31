@@ -322,6 +322,8 @@ export function buildUpdate(form: ConfigForm, config: ConfigOut): ConfigUpdate {
   if (equipment !== null && (!sameEquipment(equipment, config.equipment) || equipmentDefault !== config.equipment_default)) {
     body.equipment = equipment
     body.equipment_default = equipmentDefault
+    // The unread telescopes this save removes from the file, as the sites' above (#510).
+    if ((config.equipment_unread ?? 0) > 0) body.equipment_unread = config.equipment_unread
   }
   if (form.publicShowEquipment !== config.public_show_equipment) body.public_show_equipment = form.publicShowEquipment
   if (form.publicShowSites !== config.public_show_sites) body.public_show_sites = form.publicShowSites
@@ -367,6 +369,7 @@ const FIELD_PANEL: Record<keyof ConfigUpdate, ConfigPanel> = {
   observer_min_minutes: 'Observing sites',
   equipment: 'Equipment',
   equipment_default: 'Equipment',
+  equipment_unread: 'Equipment',
   public_show_equipment: 'Photo details',
   public_show_sites: 'Photo details',
   public_title_tags: 'Photo details',
