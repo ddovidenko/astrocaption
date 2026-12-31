@@ -23,7 +23,7 @@ from .ai.facts import drawn_facts
 from .ai.parse import Block, Span
 from .ai.view import OverviewOut, public_overview
 from .api.catalogues import find_collection, public_rows
-from .api.gallery import gallery_item, visible_image
+from .api.gallery import address_of, gallery_item, tags_of, visible_image
 from .catalog.collections import Collection, collections
 from .catalogue_views import photos_of, summary
 from .config import Settings
@@ -32,6 +32,7 @@ from .models import ImageRecord
 from .public_files import listable
 from .render import ALIAS_SEP
 from .storage import PREVIEW_MAX_PX, export_exists, fit_within
+from .tags import public_title
 
 log = logging.getLogger(__name__)
 
@@ -55,10 +56,41 @@ class Moved:
     path: str
 
 
-def page_path(addresses: Addresses | None, rec: ImageRecord) -> str:
+def page_path(
+    addresses: Addresses | None, rec: ImageRecord, settings: Settings | None = None
+) -> str:
     """The image's page: its address, or the id form for a caller that has none to give
-    (which the route sends on to the address)."""
-    return addresses.path(rec.id, rec.title) if addresses is not None else f"/gallery/{rec.id}"
+    (which the route sends on to the address). ``settings`` say whether the telescope and the
+    site are part of it (#510)."""
+    if addresses is None:
+        return f"/gallery/{rec.id}"
+    return addresses.path(rec.id, rec.title, tags_of(settings, rec).tail)
+
+
+def shown_title(settings: Settings | None, rec: ImageRecord) -> str:
+    """The title a visitor reads (#510): every title on a served page is this one."""
+    return public_title(rec.title, tags_of(settings, rec))
+
+
+def taken_lines(settings: Settings | None, rec: ImageRecord) -> list[str]:
+    """What the photo's page says of its telescope and site, as paragraphs: one sentence
+    naming whichever the owner shows, then the owner's words about the telescope. Never the
+    site's position: that is the viewer's to show on a click, and no crawler's to index."""
+    tags = tags_of(settings, rec)
+    scope = tags.equipment.name if tags.equipment else None
+    site = tags.site.name if tags.site else None
+    if scope and site:
+        sentence = f"Taken with {scope} at {site}."
+    elif scope:
+        sentence = f"Taken with {scope}."
+    elif site:
+        sentence = f"Taken at {site}."
+    else:
+        return []
+    lines = [f"<p>{_esc(sentence)}</p>"]
+    if tags.equipment and tags.equipment.description:
+        lines.append(f"<p>{_esc(tags.equipment.description)}</p>")
+    return lines
 
 
 @dataclass(frozen=True)
@@ -157,20 +189,26 @@ def overview_html(overview: OverviewOut) -> str:
 
 
 def image_body(
-    rec: ImageRecord, picture: str, names: list[str], overview: OverviewOut | None
+    rec: ImageRecord,
+    picture: str,
+    names: list[str],
+    overview: OverviewOut | None,
+    settings: Settings | None = None,
 ) -> str:
     """An image page without the app (#391): its title, the annotated preview, the overview
     a visitor may read, and every enabled label. Plain HTML the app replaces when it starts,
     so a visitor sees the viewer and a crawler reads what the viewer would show."""
     w, h = fit_within(rec.width, rec.height, PREVIEW_MAX_PX)
+    title = shown_title(settings, rec)
     lines = [
         '<article class="page-text">',
-        f"<h1>{_esc(rec.title)}</h1>",
+        f"<h1>{_esc(title)}</h1>",
         (
             f'<p><img src="{_esc(picture)}" width="{w}" height="{h}" '
-            f'alt="{_esc(rec.title)}, annotated" /></p>'
+            f'alt="{_esc(title)}, annotated" /></p>'
         ),
         f"<p>Annotated astrophoto, uploaded {day_label(rec.created_at)}.</p>",
+        *taken_lines(settings, rec),
     ]
     if overview is not None and overview.state == "ready":
         lines.append(overview_html(overview))
@@ -229,6 +267,7 @@ def image_data(
     names: list[str],
     site_description: str = "",
     path: str | None = None,
+    title: str | None = None,
 ) -> dict[str, object]:
     """The photo as schema.org's ImageObject: what the page says in words, for a search
     engine that reads structured data. ``about`` names the labelled objects; the site it is
@@ -240,7 +279,7 @@ def image_data(
     data: dict[str, object] = {
         "@context": "https://schema.org",
         "@type": "ImageObject",
-        "name": rec.title,
+        "name": title if title is not None else rec.title,
         "description": description,
         "url": base + (path or f"/gallery/{rec.id}"),
         "contentUrl": base + picture,
@@ -266,7 +305,8 @@ def image_head(
     """``overview`` is the one a signed-out visitor may read, if any: its opening is the
     description, and its text is in the body. ``addresses`` gives the page's own address
     (#449), which the canonical link, ``og:url`` and the structured data name."""
-    path = page_path(addresses, rec)
+    path = page_path(addresses, rec, settings)
+    title = shown_title(settings, rec)
     url = base + path
     ready = overview if overview is not None and overview.state == "ready" else None
     description = (
@@ -274,7 +314,7 @@ def image_head(
     ) or image_description(names, rec.created_at)
     picture = gallery_item(rec, settings=settings, addresses=None).annotated_preview_url
     tags = (
-        _common(url, "article", rec.title, description, site_title)
+        _common(url, "article", title, description, site_title)
         + _image_tags(base, rec, settings)
         + structured_data(
             image_data(
@@ -286,13 +326,14 @@ def image_head(
                 names,
                 settings.site_description if settings is not None else "",
                 path,
+                title,
             )
         )
     )
     return Head(
-        title=f"{rec.title} · {site_title}",
+        title=f"{title} · {site_title}",
         tags=tags,
-        body=image_body(rec, picture, names, ready),
+        body=image_body(rec, picture, names, ready, settings),
     )
 
 
@@ -302,6 +343,7 @@ def gallery_body(
     listed: list[ImageRecord],
     site_description: str = "",
     addresses: Addresses | None = None,
+    settings: Settings | None = None,
 ) -> str:
     """The gallery page without the app (#391): the owner's words about the site when there
     are some (#448), how many pictures there are, and a link to every picture a visitor may
@@ -312,7 +354,8 @@ def gallery_body(
     lines.append(f"<p>{_esc(count_line)}.</p>")
     if listed:
         items = "".join(
-            f'<li><a href="{_esc(page_path(addresses, rec))}">{_esc(rec.title)}</a>, '
+            f'<li><a href="{_esc(page_path(addresses, rec, settings))}">'
+            f"{_esc(shown_title(settings, rec))}</a>, "
             f"uploaded {day_label(rec.created_at)}</li>"
             for rec in listed
         )
@@ -328,6 +371,7 @@ def catalogue_body(
     photos: dict[str, list[ImageRecord]],
     others: list[Collection],
     addresses: Addresses | None = None,
+    settings: Settings | None = None,
 ) -> str:
     """A catalogue page without the app (#391): its photographed entries in catalogue order,
     each a link to the newest picture that has it. The entries still missing are not listed:
@@ -341,9 +385,9 @@ def catalogue_body(
             continue
         name = f" ({_esc(entry.name)})" if entry.name else ""
         items.append(
-            f'<li><a href="{_esc(page_path(addresses, recs[0]))}">'
+            f'<li><a href="{_esc(page_path(addresses, recs[0], settings))}">'
             f"{_esc(entry.designation)}</a>{name}, "
-            f"in {_esc(recs[0].title)}</li>"
+            f"in {_esc(shown_title(settings, recs[0]))}</li>"
         )
     if items:
         lines.append("<ul>" + "".join(items) + "</ul>")
@@ -382,7 +426,7 @@ def gallery_head(
     body = (
         ""
         if listed is None
-        else gallery_body(site_title, count_line, listed, site_description, addresses)
+        else gallery_body(site_title, count_line, listed, site_description, addresses, settings)
     )
     return Head(title=site_title, tags=tags, body=body)
 
@@ -417,7 +461,7 @@ def catalogue_head(
         ""
         if photos is None
         else catalogue_body(
-            collection, description, photos, list(collections().collections), addresses
+            collection, description, photos, list(collections().collections), addresses, settings
         )
     )
     return Head(title=f"{name} · {site_title}", tags=tags, body=body)
@@ -470,7 +514,7 @@ def image_head_for(
     rec = visible_image(settings, db, image_id) if image_id is not None else None
     if rec is None:
         return None
-    path = addresses.path(rec.id, rec.title)
+    path = address_of(addresses, settings, rec)
     # With ``slash`` the address asked for ended in one: another address, even after the
     # current words, so it moves like the rest and only one answers 200.
     if slash or path != f"/gallery/{ref}":

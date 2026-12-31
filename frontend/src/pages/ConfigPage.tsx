@@ -751,7 +751,10 @@ export default function ConfigPage({ refreshHealth }: { refreshHealth: () => Pro
               : 'Switch on the telescope or the site name first.'}
           </span>
         </label>
-        <p className="field-note">Visitors see these in an upcoming version; until then these switches change nothing.</p>
+        <p className="field-note">
+          Visitors see these on the gallery, on each photo’s page and in search. A change here changes the addresses of the photos it touches; the old
+          addresses lead to the new ones.
+        </p>
       </section>
 
       <AiOverviewPanel

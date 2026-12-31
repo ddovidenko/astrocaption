@@ -151,8 +151,9 @@ class ListFilter:
     ids: frozenset[str] | None = None
     #: The telescopes and the sites whose names ``q`` matches (#510): the search also finds
     #: the photos that carry one of them. The names live in the config, so the caller resolves
-    #: them (`api.images.ids_named`); with an empty ``q`` they narrow and widen nothing. The
-    #: owner's list alone sets them.
+    #: them (`tags.named_ids`); with an empty ``q`` they narrow and widen nothing. The
+    #: owner's list sets them for every name; the gallery's list and its neighbours only for
+    #: a kind the owner shows to visitors, so a hidden name can never be searched for.
     equipment_ids: frozenset[str] = frozenset()
     site_ids: frozenset[str] = frozenset()
 

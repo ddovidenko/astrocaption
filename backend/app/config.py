@@ -211,8 +211,10 @@ class Settings:
     catalogues_show_completion: bool = True  # each catalogue's total and percentage
     #: Where the owner observes from (#451): the saved sites in the owner's order and the id
     #: of the one the Catalogues page opens on (None exactly when there are no sites); then
-    #: what counts as high enough for long enough at every one of them (#444). The owner's
-    #: alone: no public route carries any of it. config.json only.
+    #: what counts as high enough for long enough at every one of them (#444). The owner's,
+    #: except what the owner hands visitors of a site a published photo carries (#510): its
+    #: name while ``public_show_sites`` is on, its position only when that site is ticked.
+    #: ``tags.public_tags`` is the one place that hands either out. config.json only.
     observer_sites: tuple[ObserverSite, ...] = ()
     observer_default_site: str | None = None
     #: How many sites config.json holds that could not be read (#488): only a hand edit gets

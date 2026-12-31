@@ -18,6 +18,8 @@ if TYPE_CHECKING:
 
 #: The longest slug. A title may be 200 characters; an address that long is not read.
 MAX_SLUG = 80
+#: The most of it the telescope and site may take (#510).
+MAX_TAIL_SLUG = 40
 #: The fewest hex digits of an image id an address carries, and the step it grows by.
 SHORT = 8
 SHORT_STEP = 4
@@ -27,20 +29,33 @@ _WHOLE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 _HEX = re.compile(r"[0-9a-f]+")
 
 
-def slugify(title: str) -> str:
+def slugify(title: str, limit: int = MAX_SLUG) -> str:
     """``title`` as the words of an address: accents dropped, lower case, every run of
-    anything but ``a-z0-9`` one hyphen, at most ``MAX_SLUG`` characters, cut at a hyphen
+    anything but ``a-z0-9`` one hyphen, at most ``limit`` characters, cut at a hyphen
     where there is one. Empty for a title with no ASCII letter or digit."""
     plain = "".join(
         ch for ch in unicodedata.normalize("NFKD", title) if not unicodedata.combining(ch)
     )
     slug = _NOT_SLUG.sub("-", plain.lower()).strip("-")
-    if len(slug) <= MAX_SLUG:
+    if len(slug) <= limit:
         return slug
-    head = slug[:MAX_SLUG]
-    if slug[MAX_SLUG] != "-" and "-" in head:
+    head = slug[:limit]
+    if slug[limit] != "-" and "-" in head:
         head = head[: head.rindex("-")]  # the cut fell inside a word: drop the piece of it
     return head.strip("-")
+
+
+def slug_of_parts(title: str, tail: str = "") -> str:
+    """The words of an address for a title and what follows it there (#510: the telescope
+    and the site a visitor may read). The tail is kept, up to ``MAX_TAIL_SLUG``, and it is
+    the title's words that give way when the two would pass ``MAX_SLUG``: the tail is the
+    same on many photos and short, the title is what a long address has too much of. With
+    no tail, or one an address can carry nothing of, this is ``slugify(title)``."""
+    end = slugify(tail, MAX_TAIL_SLUG) if tail else ""
+    if not end:
+        return slugify(title)
+    start = slugify(title, MAX_SLUG - len(end) - 1)
+    return f"{start}-{end}" if start else end
 
 
 def _hex(image_id: str) -> str:
@@ -78,12 +93,12 @@ class Addresses:
         # An image this list was read before (uploaded since): its own first eight.
         return self._short.get(image_id) or _hex(image_id)[:SHORT]
 
-    def path(self, image_id: str, title: str) -> str:
-        """The image's current address. An id that is not of the form the app gives out (a
+    def path(self, image_id: str, title: str, tail: str = "") -> str:
+        """The image's current address: the title's words, then the tail's. An id that is not of the form the app gives out (a
         hand-made row) has no short form to read back: its address is the id itself."""
         if not _WHOLE_ID.fullmatch(image_id.lower()):
             return f"/gallery/{image_id}"
-        slug = slugify(title)
+        slug = slug_of_parts(title, tail)
         return (
             f"/gallery/{slug}-{self.short(image_id)}"
             if slug

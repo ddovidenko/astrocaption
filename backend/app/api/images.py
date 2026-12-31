@@ -30,7 +30,6 @@ from ..db import (
     ListStatus,
     PageDecoration,
     UnknownCursor,
-    fold,
     hash_of,
 )
 from ..fonts import list_fonts, resolved_style
@@ -77,6 +76,7 @@ from ..storage import (
     render_dir,
     slug_of,
 )
+from ..tags import named_ids
 from ..tile_worker import TileWorker
 from ..worker import SolveWorker
 from .deps import (
@@ -221,18 +221,6 @@ def resolve_upload_tags(
     site = (site_id or None) if site_said else settings.observer_default_site
     _require_known(settings, telescope, site)
     return telescope, site
-
-
-def ids_named(settings: Settings, q: str) -> tuple[frozenset[str], frozenset[str]]:
-    """The telescopes and the sites whose name ``q`` is part of, as the search folds both
-    (#510). Names only: descriptions and coordinates are never searched."""
-    needle = fold(q)
-    if not needle:
-        return frozenset(), frozenset()
-    return (
-        frozenset(e.id for e in settings.equipment if needle in fold(e.name)),
-        frozenset(s.id for s in settings.observer_sites if needle in fold(s.name)),
-    )
 
 
 def image_out(
@@ -520,7 +508,7 @@ async def _list_filter(
     if gallery == "not_ready":
         failed, preparing = await tile_worker.not_ready()
         ids = frozenset(failed) | frozenset(preparing)
-    named = ids_named(settings, q)
+    named = named_ids(settings, q, public=False)
     return ListFilter(
         q=q,
         equipment_ids=named[0],

@@ -296,6 +296,19 @@ ARCHITECTURE if it lists the public-data rule.
 
 Each is releasable on its own.
 
+Calls made while building PR 3 (2026-12-31):
+
+- The gallery item always carries `equipment` and `site`, null when not shown; apart from
+  those two keys, every public answer with all switches off is what it was.
+- The viewer's bar grows a second line only for a photo with a telescope or a site to show.
+- The popover's open state is the page's: Escape closes it first, any key that moves on
+  closes it, and the controls do not fade while it is open.
+- Catalogue cards use the public title on the owner's page too.
+- The meta description is unchanged; the served page text carries the sentence and the
+  telescope's description.
+- `named_ids` (search by name) lives in `tags.py` with `public_tags`, so one module reads
+  the switches.
+
 ## Left to the builder
 
 Names of fields, routes and modules where "suggested"; the pickers' exact form on the card

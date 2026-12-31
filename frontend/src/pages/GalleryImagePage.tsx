@@ -24,6 +24,7 @@ import type { ZoomState, ZoomViewerHandle } from '../gallery/ZoomViewer'
 import { alias, pathFor, prime, remember, takePrimed } from '../gallery/addresses'
 import { usePageTitle } from '../usePageTitle'
 import { readListQuery, toPageQuery, viewerSearch } from './listQuery'
+import { PhotoDetails, type OpenDetail } from './PhotoDetails'
 
 // Its own chunk: OpenSeadragon is only fetched by a visitor who opens a picture.
 const ZoomViewer = lazy(() => import('../gallery/ZoomViewer'))
@@ -164,6 +165,9 @@ export default function GalleryImagePage({
   const [note, setNote] = useState({ text: '', shown: false })
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
+  // The telescope's or the site's popover (#510), held with the photo it was opened on: a step
+  // to another photo leaves it closed there.
+  const [detailOf, setDetailOf] = useState<{ id: string; open: OpenDetail }>({ id: '', open: null })
   const [viewerFailed, setViewerFailed] = useState(false)
   const [tileLooks, setTileLooks] = useState({ id: '', n: 0 })
   const viewer = useRef<ZoomViewerHandle>(null)
@@ -194,7 +198,9 @@ export default function GalleryImagePage({
   // A neighbour's address as its item or the neighbours answer told it (#449); by its id
   // until then, which the route accepts and then replaces.
   const pictureAt = (other: string) => `${pathFor(other)}${search}`
-  const faded = useIdle() && !focused && !hovered
+  const detail: OpenDetail = item && detailOf.id === item.id ? detailOf.open : null
+  const setDetail = (open: OpenDetail) => setDetailOf({ id: item?.id ?? '', open })
+  const faded = useIdle() && !focused && !hovered && detail === null
 
   usePageTitle(item?.title, siteTitle)
 
@@ -636,6 +642,8 @@ export default function GalleryImagePage({
     const other = neighbours?.[side]
     if (!other) return
     stepping.current = { to: other, from: id, side }
+    // An open popover (#510) is closed, not just out of sight until this photo comes back.
+    setDetailOf({ id: '', open: null })
     void navigate(pictureAt(other), { replace: true })
   }
   /** The same by a swipe: the photo has slid away, and one that was read ahead is shown at
@@ -663,6 +671,16 @@ export default function GalleryImagePage({
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Ctrl/Cmd with +, − or 0 is the browser's own zoom, and a field keeps what is typed in it.
     if (e.ctrlKey || e.metaKey || e.altKey || isField(e.target)) return
+    if (detail !== null && e.key === 'Escape') {
+      // Escape closes an open popover and does only that: the focus goes back to the name
+      // that opened it. No other key closes it (Enter or Space on that name is followed by
+      // the button's own click, which would open it again); a step to another photo does.
+      const opener = document.querySelector<HTMLElement>('.viewer-tag button[aria-expanded="true"]')
+      setDetail(null)
+      opener?.focus()
+      e.preventDefault()
+      return
+    }
     if (reading && e.key === 'Escape') {
       closeOverview()
       e.preventDefault()
@@ -792,6 +810,12 @@ export default function GalleryImagePage({
     )
   }
   const noPicture = zoom === null
+  // "1 of 1" would say nothing.
+  const count = shown?.position != null && shown.total > 1 && (
+    <span className="viewer-count" data-testid="viewer-count" title="Place in the list you came from">
+      {shown.position} of {shown.total}
+    </span>
+  )
   return (
     <section
       ref={swipes}
@@ -839,16 +863,24 @@ export default function GalleryImagePage({
         <Link ref={back} className="viewer-back" to={list} aria-label="Back to the gallery" title="Back to the gallery (Esc)">
           ← <span>Gallery</span>
         </Link>
-        <div className="viewer-what">
-          <h2 title={item.title}>{item.title}</h2>
-          <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
-          {/* "1 of 1" would say nothing. */}
-          {shown?.position != null && shown.total > 1 && (
-            <span className="viewer-count" data-testid="viewer-count" title="Place in the list you came from">
-              {shown.position} of {shown.total}
-            </span>
-          )}
-        </div>
+        {/* With a telescope or a site to show (#510) the date moves under the title, onto a
+            line with them; without, the bar is what it always was. */}
+        {(item.equipment ?? item.site) ? (
+          <div className="viewer-what with-details">
+            <h2 title={item.title}>{item.title}</h2>
+            <div className="viewer-sub">
+              <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
+              <PhotoDetails item={item} open={detail} onOpen={setDetail} />
+              {count}
+            </div>
+          </div>
+        ) : (
+          <div className="viewer-what">
+            <h2 title={item.title}>{item.title}</h2>
+            <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
+            {count}
+          </div>
+        )}
         {!viewerFailed && (
           <button
             type="button"

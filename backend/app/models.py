@@ -879,6 +879,22 @@ class GalleryNeighbours(BaseModel):
 PublicOverview = Literal["ready", "writing", "none"]
 
 
+class GalleryEquipment(BaseModel):
+    """The telescope of a photo, while the owner shows telescopes to visitors (#510)."""
+
+    name: str
+    description: str | None = None
+
+
+class GallerySite(BaseModel):
+    """Where a photo was taken, while the owner shows sites to visitors (#510). The position
+    only for a site the owner ticked, at most five decimals; else both None."""
+
+    name: str
+    latitude: float | None = None
+    longitude: float | None = None
+
+
 class GalleryItem(BaseModel):
     """One published image as a visitor sees it (SPEC § 8, public). Only URLs under
     ``/api/gallery``; never a path, never anything about the solve."""
@@ -888,7 +904,11 @@ class GalleryItem(BaseModel):
     #: The app links to this and never builds one; it changes with a rename, and the address
     #: from before still leads here.
     path: str
+    #: The owner's title, then "(Telescope @ Site)" when the owner adds them (#510).
     title: str
+    #: What the photo's page says under the title (#510); None when not shown or not set.
+    equipment: GalleryEquipment | None = None
+    site: GallerySite | None = None
     width: int
     height: int
     #: The upload stamp: the card names its day, which is what the gallery's From/To filters

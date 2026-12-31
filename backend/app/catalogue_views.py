@@ -48,12 +48,13 @@ def entries(
     collection: Collection,
     photos: Photos,
     thumb_url: Callable[[ImageRecord], str],
+    title_of: Callable[[ImageRecord], str],
     *,
     with_missing: bool = True,
     unlabelled: Photos | None = None,
 ) -> list[CatalogueEntryOut]:
     """The collection's cards in catalogue order, each with its photo count and its newest
-    image; without the entries nobody has photographed when `with_missing` is off. A missing
+    image under the title ``title_of`` gives it (what a visitor reads, #510); without the entries nobody has photographed when `with_missing` is off. A missing
     entry that `unlabelled` has (the owner's rows only, #307) names the newest image holding
     it with its label off."""
 
@@ -61,7 +62,7 @@ def entries(
         if not images:
             return None
         return CatalogueImage(
-            id=images[0].id, title=images[0].title, thumb_url=thumb_url(images[0])
+            id=images[0].id, title=title_of(images[0]), thumb_url=thumb_url(images[0])
         )
 
     cards: list[CatalogueEntryOut] = []
