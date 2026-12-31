@@ -30,6 +30,14 @@ what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/is
   Previous/Next between photos (a swipe, on a phone); an optional watermark, in the size and opacity you choose, goes on what visitors see and download. If you allow it, visitors can also zoom and download the
   photo without its labels: a fresh copy of its pixels, never your upload itself.
   The editor, the configuration and unpublished images stay behind the owner login.
+- **Credit.** List your telescopes and give each photo its telescope and observing site. If you
+  switch it on, visitors see them: "(Telescope @ Site)" after the title and in the photo's
+  address, a line under the title with the telescope's description behind a click, and
+  search by either name. A site's coordinates are shown only for a site you tick. All of it is
+  off until you say so, and your own titles stay as you typed them.
+- **Manage.** On the Images page, tick photos (a click anywhere on a card) or select everything a
+  search gives, then set their telescope and site, publish or unpublish them in one step; delete
+  works on the photos you ticked yourself. Each step counts first and tells you what it will do.
 - **Explain (optional).** With your own Claude API key, each published photo gets a short AI-written
   overview of what its labels show, with sources, for visitors to read beside the picture and,
   in the page's own HTML, for search engines. Off by
@@ -44,7 +52,7 @@ what is planned is in the [issues](https://github.com/ddovidenko/astrocaption/is
   the call to you. A Tonight filter beside
   Missing gives the list of what you could photograph now and have not; a button on each card
   opens tonight's altitude chart for it. Worked out in your browser; visitors see none of it,
-  and your position goes nowhere.
+  and your position goes nowhere unless you choose to show a site's coordinates on its photos.
 
 The editor needs a current browser: Chrome, Edge, Firefox or Safari. When it opens it checks that the
 browser measures text the way the export does and says so if not (docs/INSTALL.md).
