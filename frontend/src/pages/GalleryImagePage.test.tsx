@@ -886,6 +886,24 @@ describe('GalleryImagePage', () => {
         expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
         expect(screen.queryByRole('dialog', { name: 'About Seestar S30' })).toBeNull()
       })
+
+      it('the on-screen arrows close it for good too, when worked from the keyboard (#517)', async () => {
+        const tagged = (id: string): GalleryItem => ({ ...picture(id), equipment: { name: 'Seestar S30', description: 'ZWO, alt-az' } })
+        vi.mocked(api.galleryImage).mockImplementation((id) => Promise.resolve(tagged(id)))
+        vi.mocked(api.galleryNeighbours).mockImplementation((id) =>
+          Promise.resolve(id === 'b' ? around('c', 'a') : id === 'a' ? around('b', 'z') : ALONE),
+        )
+        routed('/gallery/b')
+        fireEvent.click(await screen.findByRole('button', { name: 'Seestar S30' }))
+        expect(screen.getByRole('dialog', { name: 'About Seestar S30' })).toBeTruthy()
+        // Enter on a focused link is a click with no pointer press before it: nothing else
+        // has closed the popover by then.
+        fireEvent.click(await screen.findByRole('link', { name: 'Next image' }))
+        expect(await screen.findByRole('heading', { name: 'Picture a' })).toBeTruthy()
+        fireEvent.click(await screen.findByRole('link', { name: 'Previous image' }))
+        expect(await screen.findByRole('heading', { name: 'Picture b' })).toBeTruthy()
+        expect(screen.queryByRole('dialog', { name: 'About Seestar S30' })).toBeNull()
+      })
     })
 
     it('shows no arrow where the list ends', async () => {

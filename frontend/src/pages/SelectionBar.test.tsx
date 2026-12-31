@@ -86,7 +86,10 @@ describe('SelectionBar', () => {
     const on = bar(ticked(501), 900)
     expect(off('Publish') && off('Unpublish') && off('Set telescope and site…') && off('Delete…')).toBe(true)
     expect(screen.getByText('That is more than 500 photos. Use “Select all that match” or tick fewer.')).toBeTruthy()
-    expect(screen.getByText('To delete, tick 500 photos or fewer.')).toBeTruthy()
+    const general = screen.getByText('That is more than 500 photos. Use “Select all that match” or tick fewer.')
+    const forDelete = screen.getByText('To delete, tick 500 photos or fewer.')
+    // The general reason first, then the one that is Delete's alone.
+    expect(general.compareDocumentPosition(forDelete) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
     expect(on.onPublish).not.toHaveBeenCalled()
     // The way out still works.

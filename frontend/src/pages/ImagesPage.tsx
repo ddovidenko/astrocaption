@@ -365,11 +365,21 @@ export default function ImagesPage({
     if (bulkSaid !== null && !selecting && document.activeElement === document.body) bulkDoneRef.current?.focus()
   }, [bulkSaid, selecting])
   // Done: what it did is said, the photos are let go of, and the list is read again.
+  // Under the search the page is on when the write lands, which the browser's Back may have
+  // changed while it ran: what was done is said all the same.
+  const latestKey = useRef(queryKey)
+  useEffect(() => {
+    latestKey.current = queryKey
+  }, [queryKey])
   const bulkFinished = (text: string) => {
     setBulkOpen(null)
-    setBulkDone({ text, about: queryKey })
-    setPicked({ about: queryKey, selection: NONE })
+    setBulkDone({ text, about: latestKey.current })
+    setPicked({ about: latestKey.current, selection: NONE })
     void refresh()
+  }
+  const unpick = (ids: readonly string[]) => {
+    const gone = new Set(ids)
+    setPicked((p) => ({ ...p, selection: { ticked: new Set([...p.selection.ticked].filter((id) => !gone.has(id))), all: false } }))
   }
 
   const busy = images.some(followed) || (problems?.preparing ?? 0) > 0
@@ -471,13 +481,17 @@ export default function ImagesPage({
           leftOut={bulkOpen.leftOut}
           onClose={() => setBulkOpen(null)}
           onFailed={() => void refresh()}
+          onGone={(ids) => {
+            // Gone without this page having deleted them (another tab): their cards go too.
+            unpick(ids)
+            void refresh()
+          }}
           onDone={(result) => {
             // Only what was deleted is let go of: a selected photo that was left alone
             // because it is not on the page stays selected.
-            const gone = new Set(bulkOpen.ids)
             setBulkOpen(null)
-            setBulkDone({ text: deleteSummary(result), about: queryKey })
-            setPicked((p) => ({ ...p, selection: { ticked: new Set([...p.selection.ticked].filter((id) => !gone.has(id))), all: false } }))
+            setBulkDone({ text: deleteSummary(result), about: latestKey.current })
+            unpick(bulkOpen.ids)
             void refresh()
           }}
         />

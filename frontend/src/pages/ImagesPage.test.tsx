@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type ConfigOut, type ImageOut, type ImageOverview } from '../api'
 import ImagesPage from './ImagesPage'
@@ -1301,6 +1301,64 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     await tick(0)
     expect(screen.getByText('1 photo deleted.')).toBeTruthy()
     expect(said()).toBe('1 selected, 1 not shown')
+  })
+
+  it('lets go of ticked photos that a delete’s recount finds gone, though more of the list is still to come', async () => {
+    const filler = Array.from({ length: 22 }, (_, i) => image(`f${i}`))
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), ...filler], next: 'f21' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    mountAt('/')
+    await tick(0)
+    tick_('a')
+    tick_('b')
+    await tick(0)
+    // The delete goes through, but its answer is lost; the recount then finds neither photo.
+    vi.mocked(api.deleteFor)
+      .mockResolvedValueOnce({ matched: 2, published: 0, applied: false })
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ matched: 0, published: 0, applied: false })
+    vi.mocked(api.listImages).mockResolvedValue({ items: [...filler, image('g1'), image('g2')], next: 'g2' })
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 2 photos' }))
+    await tick(0)
+    await tick(0)
+    expect(screen.getByText('These photos no longer exist.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(bar()).toBeNull()
+  })
+
+  it('says what a bulk write did under the search the page is on when it lands', async () => {
+    // The browser's Back while a write is on its way changes the search under the dialog.
+    function Back() {
+      const navigate = useNavigate()
+      return <button data-testid="back" onClick={() => void navigate('/?q=elsewhere')} />
+    }
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b')], next: null })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <ImagesPage health={health} refreshHealth={vi.fn(async () => health)} />
+        <Back />
+      </MemoryRouter>,
+    )
+    await tick(0)
+    tick_('a')
+    await tick(0)
+    let land: (v: ReturnType<typeof published>) => void = () => {}
+    vi.mocked(api.setPublishedFor)
+      .mockResolvedValueOnce(published(1, 1))
+      .mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Publish' }))
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Publish 1 photo' }))
+    fireEvent.click(screen.getByTestId('back'))
+    await tick(0)
+    await act(async () => land(published(1, 1, true)))
+    await tick(0)
+    expect(screen.getByText('1 photo published.')).toBeTruthy()
   })
 
   it('a refused write keeps the selection and re-reads the list', async () => {
