@@ -13,7 +13,7 @@ const del = vi.mocked(api.deleteFor)
 const found = (matched: number, published = 0, applied = false): BulkDeleteOut => ({ matched, published, applied })
 
 function open(ids = ['a', 'b', 'c'], leftOut = 0) {
-  const on = { onClose: vi.fn(), onDone: vi.fn(), onFailed: vi.fn() }
+  const on = { onClose: vi.fn(), onDone: vi.fn(), onFailed: vi.fn(), onGone: vi.fn() }
   render(<BulkDeleteDialog ids={ids} leftOut={leftOut} {...on} />)
   return on
 }
@@ -88,6 +88,10 @@ describe('BulkDeleteDialog (#513)', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/The photos may or may not have been deleted; they are being counted again\.$/)
     await screen.findByText('These photos no longer exist.')
     expect(on.onFailed).toHaveBeenCalledOnce()
+    // Gone is the answer to "may or may not": that line goes, and the page is told which
+    // photos to let go of.
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(on.onGone).toHaveBeenCalledExactlyOnceWith(['a', 'b'])
   })
 
   it('a count that cannot be read says so and can be asked again', async () => {

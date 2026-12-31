@@ -103,12 +103,6 @@ export default function SelectionBar({
           Delete…
         </button>
       </span>
-      {tooMany && (
-        // The advice above ("Select all that match") is no way to a delete.
-        <span className="selection-why" id={tooManyToDeleteId}>
-          To delete, tick {MAX_BULK_IDS} photos or fewer.
-        </span>
-      )}
       {selection.all && (
         <span className="selection-why" id={whyNotDeleteId}>
           Delete works on photos you ticked yourself, not on “all that match”. Clear, then tick the ones to delete.
@@ -117,6 +111,12 @@ export default function SelectionBar({
       {tooMany && (
         <span className="selection-why" id={whyId}>
           That is more than {MAX_BULK_IDS} photos. Use “Select all that match” or tick fewer.
+        </span>
+      )}
+      {tooMany && (
+        // The advice above ("Select all that match") is no way to a delete.
+        <span className="selection-why" id={tooManyToDeleteId}>
+          To delete, tick {MAX_BULK_IDS} photos or fewer.
         </span>
       )}
     </div>

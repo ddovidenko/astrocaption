@@ -19,6 +19,7 @@ export default function BulkDeleteDialog({
   onClose,
   onDone,
   onFailed,
+  onGone,
 }: {
   ids: readonly string[]
   /** How many selected photos are not among these, because they are not on the page. */
@@ -27,6 +28,9 @@ export default function BulkDeleteDialog({
   onDone: (result: BulkDeleteOut) => void
   /** A delete was refused or went unanswered: the page re-reads its list. */
   onFailed?: () => void
+  /** A count found that none of these photos exists any more (deleted elsewhere, or by a
+   *  delete whose answer was lost): the page lets go of them. */
+  onGone?: (ids: string[]) => void
 }) {
   const headingId = useId()
   const statusId = useId()
@@ -39,6 +43,12 @@ export default function BulkDeleteDialog({
   const [applying, setApplying] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useModalKeys(boxRef, closeRef, onClose, applying)
+  // The latest `onGone`, for the count's answer: the count is not asked again because the
+  // page handed over a new function.
+  const gone = useRef(onGone)
+  useEffect(() => {
+    gone.current = onGone
+  }, [onGone])
 
   // The question as one string: which photos, which round. The numbers on the page are for
   // the question they answered; under another one they are being counted.
@@ -57,6 +67,11 @@ export default function BulkDeleteDialog({
         setFound(answer)
         setCountError(null)
         setAnswered(asked)
+        if (answer.matched === 0) {
+          // "May or may not have been deleted" has its answer; nothing else was in doubt.
+          setError(null)
+          gone.current?.(which)
+        }
       })
       .catch((err: unknown) => {
         if (mine !== seq.current) return

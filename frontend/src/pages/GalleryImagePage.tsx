@@ -801,7 +801,12 @@ export default function GalleryImagePage({
         title={hint}
         onClick={(e) => {
           if (!settled) e.preventDefault()
-          else stepping.current = { to: other, from: id, side }
+          else {
+            stepping.current = { to: other, from: id, side }
+            // As `step()` does (#517): an open popover is closed, not just out of sight. A
+            // press on the arrow closes it by itself; Enter on the focused link does not.
+            setDetailOf({ id: '', open: null })
+          }
         }}
         {...hold}
       >
