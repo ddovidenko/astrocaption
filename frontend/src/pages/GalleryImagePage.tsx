@@ -642,6 +642,8 @@ export default function GalleryImagePage({
     const other = neighbours?.[side]
     if (!other) return
     stepping.current = { to: other, from: id, side }
+    // An open popover (#510) is closed, not just out of sight until this photo comes back.
+    setDetailOf({ id: '', open: null })
     void navigate(pictureAt(other), { replace: true })
   }
   /** The same by a swipe: the photo has slid away, and one that was read ahead is shown at

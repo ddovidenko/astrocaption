@@ -28,7 +28,7 @@ SITE = ("cherry springs", "cherry-springs")
 POSITION = ("41.66", "77.82")
 UNUSED = ("unused", "refractor", "ridge", "never on a photo", "10.5", "20.5")
 
-PAGES = {"/gallery", "/catalogues", "/catalogues/messier"}
+PAGES = {"/", "/gallery", "/catalogues", "/catalogues/messier"}
 
 Visitor = Callable[..., TestClient]
 
@@ -104,9 +104,11 @@ def everything(c: TestClient, photo: dict[str, Any]) -> dict[str, str]:
     for url in urls:
         resp = c.get(url, follow_redirects=False)
         headers = "\n".join(f"{k}: {v}" for k, v in resp.headers.items())
-        if resp.status_code == 200 and url in PAGES | {current}:
-            # A page whose head could not be built is served as the bare shell, which would
-            # pass every "is nowhere" check for the wrong reason.
+        if url in PAGES | {current}:
+            # A page that stopped answering, or whose head could not be built (it is then
+            # served as the bare shell), would pass every "is nowhere" check for the wrong
+            # reason.
+            assert resp.status_code == 200, url
             assert 'rel="canonical"' in resp.text, url
         out[url] = (headers + "\n" + resp.text).lower()
     return out

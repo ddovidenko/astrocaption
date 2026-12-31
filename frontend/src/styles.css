@@ -637,6 +637,15 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 @media (max-width: 640px) {
   .viewer-what.with-details .viewer-sub { max-width: calc(100vw - 5.5rem); }
 }
+/* Hanging, the line is under the bar's buttons: a finger's extra reach on a name goes down
+   and not up into them. */
+@media (pointer: coarse) and (max-width: 1100px), (pointer: coarse) and (max-height: 500px) {
+  .viewer-what.with-details .viewer-tag > button { padding-top: 0.1rem; margin-top: -0.1rem; }
+}
+/* Beside the overview's side panel the line ends where the bar does, not under the panel. */
+@media (min-width: 900px) and (max-width: 1100px), (min-width: 641px) and (max-height: 500px) {
+  .viewer.with-overview .viewer-what.with-details .viewer-sub { max-width: calc(100vw - var(--overview-w) - 7rem); }
+}
 
 .viewer-switch, .viewer-download { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: rgba(5, 7, 11, 0.35); color: var(--text); font-weight: 400; font-size: 1rem; white-space: nowrap; text-decoration: none; }
 :is(.viewer-switch, .viewer-download):hover { border-color: var(--muted); }
