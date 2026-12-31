@@ -484,6 +484,10 @@ export default function ImagesPage({
             now={now}
             selected={isSelected(selection, img.id)}
             onSelect={(id) => select(toggle(selection, id))}
+            onDeleted={(id) => {
+              // Gone for certain: not a card that a re-read might merely have pushed off the page.
+              if (selection.ticked.has(id)) select(selection.all ? selectAll(toggle(selection, id)) : toggle(selection, id))
+            }}
           />
         ))}
       </section>
@@ -495,6 +499,7 @@ export default function ImagesPage({
         matching={matched}
         tagsOffered={tagsOffered}
         countFailed={counted !== null && counted.n === null}
+        notShown={[...selection.ticked].filter((id) => !images.some((img) => img.id === id)).length}
         onRecount={() => setRecount((n) => n + 1)}
         onSelectAll={() => select(selectAll(selection))}
         onClear={() => select(NONE)}
@@ -728,9 +733,12 @@ export function ImageCard({
   sites = [],
   selected = false,
   onSelect,
+  onDeleted,
 }: {
   image: ImageOut
   onChange: () => Promise<void>
+  /** The card's own Delete went through (#513): the page lets go of its tick. */
+  onDeleted?: (id: string) => void
   /** Whether the card is ticked, and what a tick tells (#513). With `onSelect` the whole card
    *  is the target: its tick box, its picture, and anywhere on it that is not a control. */
   selected?: boolean
@@ -832,6 +840,7 @@ export function ImageCard({
         // the end state that was asked for, so the refresh below is the whole story.
         if (!(err instanceof ApiError && err.status === 404)) throw err
       }
+      onDeleted?.(image.id)
     })
   }
 

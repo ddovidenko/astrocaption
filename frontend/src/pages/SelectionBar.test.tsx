@@ -42,6 +42,16 @@ describe('SelectionBar', () => {
     expect(screen.queryByRole('button', { name: /Select all/ })).toBeNull()
   })
 
+  it('says how many of the ticked photos are not on the page', () => {
+    const on = { onSelectAll: vi.fn(), onClear: vi.fn(), onTags: vi.fn(), onPublish: vi.fn(), onUnpublish: vi.fn() }
+    render(<SelectionBar selection={ticked(3)} matching={55} tagsOffered notShown={1} {...on} />)
+    expect(screen.getByRole('status').textContent).toBe('3 selected, 1 not shown')
+    cleanup()
+    // Not while all that match are selected: most of those are not on the page by nature.
+    render(<SelectionBar selection={selectAll(ticked(3))} matching={55} tagsOffered notShown={1} {...on} />)
+    expect(screen.getByRole('status').textContent).toBe('All 55 that match are selected')
+  })
+
   it('says when all that match are selected', () => {
     bar(selectAll(ticked(2)))
     expect(screen.getByRole('status').textContent).toBe('All 55 that match are selected')

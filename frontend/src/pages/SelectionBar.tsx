@@ -12,6 +12,7 @@ export default function SelectionBar({
   matching,
   tagsOffered,
   countFailed = false,
+  notShown = 0,
   onRecount,
   onSelectAll,
   onClear,
@@ -26,6 +27,10 @@ export default function SelectionBar({
   /** The count of what matches could not be read: the bar offers to count again, since
    *  without the number there is no "Select all". */
   countFailed?: boolean
+  /** How many of the ticked photos are not among the cards on the page (pushed off the
+   *  loaded part of the list, or gone from the search): said, so that an action never
+   *  reaches a photo the owner has no sign of. */
+  notShown?: number
   onRecount?: () => void
   onSelectAll: () => void
   onClear: () => void
@@ -37,7 +42,13 @@ export default function SelectionBar({
   const ticked = selection.ticked.size
   if (!selection.all && ticked === 0) return null
   const n = count(selection, matching)
-  const said = selection.all ? (n === null ? 'All that match are selected' : `All ${n} that match are selected`) : `${ticked} selected`
+  const said = selection.all
+    ? n === null
+      ? 'All that match are selected'
+      : `All ${n} that match are selected`
+    : notShown > 0
+      ? `${ticked} selected, ${notShown} not shown`
+      : `${ticked} selected`
   // One request names at most this many photos; past it, "all that match" is the tool.
   const tooMany = !selection.all && ticked > MAX_BULK_IDS
   const act = (run: () => void) => () => {

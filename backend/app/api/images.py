@@ -747,8 +747,9 @@ async def publish_matching_images(
     if not body.dry_run:
         # The photos are published by now, whatever happens here: one whose follow-up fails
         # must not cost the others theirs, nor turn the answer into an error that would say
-        # nothing was done. It is logged. Its tiles are cut at the next start or by the
-        # owner's Retry; its AI overview, if it was never offered, waits for the owner to ask.
+        # nothing was done. It is logged. Its tiles are queued the next time its gallery
+        # state is read (the page's own refresh) or at the next start; its AI overview, if
+        # it was never offered, waits for the owner to ask or for its next export.
         failed = 0
         for image_id in found.changed_ids:
             try:

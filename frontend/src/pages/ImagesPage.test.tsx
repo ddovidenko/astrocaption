@@ -1104,7 +1104,28 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     await tick(0)
     await tick(0)
     expect(screen.queryByRole('checkbox', { name: 'Select c' })).toBeNull()
-    expect(said()).toBe('2 selected')
+    // Still selected, and the bar says that one of them is not in view.
+    expect(said()).toBe('2 selected, 1 not shown')
+  })
+
+  it('a ticked card that is deleted from its own button is let go of, whatever is loaded', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c')], next: 'c' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    const gone = vi.spyOn(api, 'deleteImage').mockResolvedValue(undefined)
+    mountAt('/')
+    await tick(0)
+    tick_('a')
+    tick_('b')
+    await tick(0)
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('b'), image('c'), image('d')], next: 'd' })
+    const card = screen.getByRole('checkbox', { name: 'Select a' }).closest('article')!
+    fireEvent.click(within(card).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(within(card).getByRole('group', { name: 'Delete' })).getByRole('button', { name: 'Delete' }))
+    await tick(0)
+    await tick(0)
+    gone.mockRestore()
+    expect(said()).toBe('1 selected')
   })
 
   it('sets the telescope of the ticked photos by id, then says what happened and lets go of them', async () => {
