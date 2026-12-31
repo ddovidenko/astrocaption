@@ -41,11 +41,19 @@ lock: $(VENV)/.installed ## Re-pin backend/requirements.txt and requirements-dev
 	cd backend && $(LOCK) -o requirements.txt pyproject.toml
 	cd backend && $(LOCK) --extra dev --constraint requirements.txt -o requirements-dev.txt pyproject.toml
 
+# Advisories `make audit` passes over, each with the day it was added and its issue. One goes
+# here only when no fixed version exists and the app does not use the affected code, so that
+# a red audit means something new. backend/tests/test_audit_ignore.py fails once the pin it
+# was written for has moved, which is when the entry has to go.
+#   GHSA-rr9w-vmjp-9cg9  2026-12-31  #387  Pillow <= 13.0.0, ImageMath division; no fix
+#                                          released, and the app never calls ImageMath.
+AUDIT_IGNORE := GHSA-rr9w-vmjp-9cg9
+
 audit: $(VENV)/.installed ## Known vulnerabilities in the pinned backend requirements and the frontend lockfile (network)
 	@# Both halves always run, and either one fails the target (#502): an advisory with no fix
 	@# on one side must not keep the other from being looked at.
 	@failed=0; \
-	(cd backend && .venv/bin/pip-audit --require-hashes --disable-pip --progress-spinner off -r requirements-dev.txt) || failed=1; \
+	(cd backend && .venv/bin/pip-audit --require-hashes --disable-pip --progress-spinner off -r requirements-dev.txt $(AUDIT_IGNORE:%=--ignore-vuln %)) || failed=1; \
 	$(NPM) audit || failed=1; \
 	exit $$failed
 
