@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.addresses import Addresses, slugify
+from app.addresses import Addresses, slug_of_parts, slugify
 from app.db import Database
 from tests.test_seo import _rec
 
@@ -106,3 +106,32 @@ def test_many_images_are_read_quickly() -> None:
     made = Addresses(ids)
     assert time.perf_counter() - start < 1.0
     assert made.find(f"x-{made.short(ids[777])}") == ids[777]
+
+
+TAIL = "Seestar S30 @ Cherry Springs Park, PA"
+
+
+def test_the_tail_follows_the_title_in_the_address() -> None:
+    a = Addresses([C])
+    assert a.path(C, "Gamma Cygni Nebula", TAIL) == (
+        "/gallery/gamma-cygni-nebula-seestar-s30-cherry-springs-park-pa-b1e8cfcf"
+    )
+    assert a.find("gamma-cygni-nebula-seestar-s30-cherry-springs-park-pa-b1e8cfcf") == C
+    # No tail, or one with nothing an address can carry: the address of before.
+    assert a.path(C, "Orion", "") == a.path(C, "Orion") == a.path(C, "Orion", "☆ ☆")
+    assert a.path(C, "星雲", TAIL) == "/gallery/seestar-s30-cherry-springs-park-pa-b1e8cfcf"
+
+
+def test_a_long_title_gives_way_to_the_tail() -> None:
+    slug = slug_of_parts("word " * 40, TAIL)
+    assert len(slug) <= 80
+    assert slug.endswith("-seestar-s30-cherry-springs-park-pa")
+    title_part = slug.removesuffix("-seestar-s30-cherry-springs-park-pa")
+    assert set(title_part.split("-")) == {"word"}  # cut at a word, no stray hyphen
+
+
+def test_a_long_tail_is_cut_at_a_word() -> None:
+    slug = slug_of_parts("Orion", "telescope " * 7)
+    tail = slug.removeprefix("orion-")
+    assert len(tail) <= 40 and set(tail.split("-")) == {"telescope"}
+    assert slug_of_parts("Orion", "x" * 70) == "orion-" + "x" * 40

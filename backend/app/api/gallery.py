@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import re
 import stat
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape as xml_escape
@@ -24,13 +25,17 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from ..addresses import Addresses
 from ..ai.view import OverviewOut, public_overview, public_state
 from ..catalog.collections import collections
+from ..collection_index import Entry
 from ..config import Settings
 from ..db import PAGE_LIMIT, Database, ListFilter, UnknownCursor
 from ..models import (
+    GalleryEquipment,
     GalleryItem,
     GalleryNeighbours,
+    GallerySite,
     GalleryZoom,
     ImageRecord,
+    ObjectKind,
     Page,
     PublicOverview,
     TileSet,
@@ -43,6 +48,7 @@ from ..public_files import (
     public_version,
 )
 from ..storage import export_exists, render_dir, slug_of
+from ..tags import NO_TAGS, PublicTags, named_ids, public_tags, public_title
 from ..tiles import (
     MEDIA_TYPES,
     PLAIN_DOWNLOAD,
@@ -158,6 +164,20 @@ def zoom_of(settings: Settings, rec: ImageRecord) -> GalleryZoom:
     )
 
 
+def tags_of(settings: Settings | None, rec: ImageRecord) -> PublicTags:
+    """What a visitor may have of ``rec``'s telescope and site (#510); nothing for a caller
+    that has no settings to say (it only wants a file address)."""
+    if settings is None:
+        return NO_TAGS
+    return public_tags(settings, rec.equipment_id, rec.site_id)
+
+
+def address_of(addresses: Addresses, settings: Settings, rec: ImageRecord) -> str:
+    """``rec``'s page: the one place a public address is put together, so the list, the
+    viewer's steps, the sitemap and the served pages cannot disagree about it."""
+    return addresses.path(rec.id, rec.title, tags_of(settings, rec).tail)
+
+
 def gallery_item(
     rec: ImageRecord,
     zoom: GalleryZoom | None = None,
@@ -173,7 +193,23 @@ def gallery_item(
     there is a download only once its stamped copy exists. Without, or with none given (the
     head tags only need the address), they are what they have always been."""
     assert rec.exported_at  # export_exists() checked it
-    path = addresses.path(rec.id, rec.title) if addresses is not None else f"/gallery/{rec.id}"
+    tags = tags_of(settings, rec)
+    path = (
+        addresses.path(rec.id, rec.title, tags.tail)
+        if addresses is not None
+        else f"/gallery/{rec.id}"
+    )
+    title = public_title(rec.title, tags)
+    equipment = (
+        GalleryEquipment(name=tags.equipment.name, description=tags.equipment.description)
+        if tags.equipment
+        else None
+    )
+    site = (
+        GallerySite(name=tags.site.name, latitude=tags.site.latitude, longitude=tags.site.longitude)
+        if tags.site
+        else None
+    )
     base = f"/api/gallery/{rec.id}/files"
     v = quote(rec.exported_at)
     # The unlabelled download lives in the unlabelled set (#437): named exactly when that
@@ -195,7 +231,9 @@ def gallery_item(
         return GalleryItem(
             id=rec.id,
             path=path,
-            title=rec.title,
+            title=title,
+            equipment=equipment,
+            site=site,
             width=rec.width,
             height=rec.height,
             created_at=rec.created_at,
@@ -211,7 +249,9 @@ def gallery_item(
     return GalleryItem(
         id=rec.id,
         path=path,
-        title=rec.title,
+        title=title,
+        equipment=equipment,
+        site=site,
         width=rec.width,
         height=rec.height,
         created_at=rec.created_at,
@@ -245,6 +285,29 @@ def _visible(settings: Settings, db: Database, image_id: str) -> ImageRecord:
 
 # The public API answers HEAD too (#233), the way the file route has since #137: the second
 # decorator keeps the OpenAPI operation ids distinct.
+def _public_filter(
+    settings: Settings,
+    q: str,
+    kind: ObjectKind | None,
+    since: date | None,
+    until: date | None,
+    entry: Entry | None,
+) -> ListFilter:
+    """The gallery's filter. A search also matches the name of a telescope or a site, each
+    only while the owner shows that kind to visitors (#510): with its switch off the list is
+    what it was before photos carried either."""
+    telescopes, sites = named_ids(settings, q, public=True)
+    return ListFilter(
+        q=q,
+        kind=kind,
+        since=since,
+        until=until,
+        entry=entry,
+        equipment_ids=telescopes,
+        site_ids=sites,
+    )
+
+
 @router.get("")
 @router.head("", include_in_schema=False)
 async def list_gallery(
@@ -261,7 +324,7 @@ async def list_gallery(
 ) -> Page[GalleryItem]:
     try:
         page = db.list_published_images(
-            limit, before, ListFilter(q=q, kind=kind, since=since, until=until, entry=entry)
+            limit, before, _public_filter(settings, q, kind, since, until, entry)
         )
     except UnknownCursor:
         raise HTTPException(status.HTTP_410_GONE, PAGE_GONE) from None
@@ -345,7 +408,7 @@ async def get_gallery_neighbours(
     here too, or a step would land on "not published"."""
     _visible(settings, db, image_id)
     around = db.published_neighbours(
-        image_id, ListFilter(q=q, kind=kind, since=since, until=until, entry=entry)
+        image_id, _public_filter(settings, q, kind, since, until, entry)
     )
     if around is None:
         return GalleryNeighbours()
@@ -366,8 +429,8 @@ async def get_gallery_neighbours(
     return GalleryNeighbours(
         previous=previous.id if previous else None,
         next=following.id if following else None,
-        previous_path=addresses.path(previous.id, previous.title) if previous else None,
-        next_path=addresses.path(following.id, following.title) if following else None,
+        previous_path=address_of(addresses, settings, previous) if previous else None,
+        next_path=address_of(addresses, settings, following) if following else None,
         position=around.position,
         total=around.total,
     )
@@ -502,7 +565,7 @@ async def sitemap(request: Request, settings: SettingsDep, db: DbDep) -> Respons
                 + gallery_item(rec, settings=settings, addresses=None).annotated_preview_url
             )
             urls.append(
-                f"  <url><loc>{base}{xml_escape(addresses.path(rec.id, rec.title))}</loc>"
+                f"  <url><loc>{base}{xml_escape(address_of(addresses, settings, rec))}</loc>"
                 f"<lastmod>{xml_escape(rec.exported_at)}</lastmod>"
                 f"<image:image><image:loc>{picture}</image:loc></image:image></url>"
             )

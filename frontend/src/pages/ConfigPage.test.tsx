@@ -814,9 +814,10 @@ describe('ConfigPage', () => {
     const showSite = () => screen.getByLabelText(/^\s*Show the observing site’s name on published photos/) as HTMLInputElement
     const inTitles = () => screen.getByLabelText(/^\s*Add them to titles and addresses/) as HTMLInputElement
 
-    it('says the switches wait for the version that shows them to visitors', async () => {
+    it('no longer says the switches wait for a later version, and says what a change does', async () => {
       await mount()
-      expect(screen.getByText(/Visitors see these in an upcoming version; until then these switches\s+change nothing\./)).toBeTruthy()
+      expect(screen.queryByText(/upcoming version/)).toBeNull()
+      expect(screen.getByText(/A change here changes the addresses of the photos it touches; the old addresses lead to the new ones\./)).toBeTruthy()
     })
 
     it('asks before removing a telescope photos use, with the count Config gave', async () => {

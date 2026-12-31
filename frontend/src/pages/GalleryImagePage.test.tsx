@@ -384,6 +384,72 @@ describe('GalleryImagePage', () => {
     expect(await screen.findByText('The list')).toBeTruthy()
   })
 
+  describe('the telescope and the site (#510)', () => {
+    const tagged: GalleryItem = {
+      ...item,
+      equipment: { name: 'Seestar S30', description: 'ZWO, alt-az' },
+      site: { name: 'Cherry Springs Park, PA', latitude: 41.6628, longitude: -77.8236 },
+    }
+
+    it('leaves the bar as it was for a photo with neither', async () => {
+      await open()
+      const what = document.querySelector('.viewer-what')!
+      expect(what.classList.contains('with-details')).toBe(false)
+      expect(what.querySelector('.viewer-sub, .viewer-tags')).toBeNull()
+      expect([...what.children].map((el) => el.tagName)).toEqual(['H2', 'TIME'])
+    })
+
+    it('puts them on a line under the title', async () => {
+      await open(tagged)
+      const what = document.querySelector('.viewer-what')!
+      expect(what.classList.contains('with-details')).toBe(true)
+      const line = what.querySelector('.viewer-sub')!
+      expect(line.querySelector('time')).toBeTruthy()
+      expect(line.textContent).toContain('Seestar S30')
+      expect(line.textContent).toContain('Cherry Springs Park, PA')
+    })
+
+    it('Escape closes an open popover first, and only then leaves', async () => {
+      await open(tagged)
+      const telescope = screen.getByRole('button', { name: 'Seestar S30' })
+      fireEvent.click(telescope)
+      expect(screen.getByRole('dialog', { name: 'About Seestar S30' })).toBeTruthy()
+      key('Escape')
+      expect(screen.queryByRole('dialog', { name: 'About Seestar S30' })).toBeNull()
+      expect(screen.queryByText('The list')).toBeNull()
+      expect(document.activeElement).toBe(telescope)
+      key('Escape')
+      expect(await screen.findByText('The list')).toBeTruthy()
+    })
+
+    it('keeps the controls shown while a popover is open', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        await open(tagged)
+        fireEvent.click(screen.getByRole('button', { name: 'Cherry Springs Park, PA' }))
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(60_000)
+        })
+        expect(faded()).toBe(false)
+        expect(screen.getByRole('dialog', { name: 'Where Cherry Springs Park, PA is' })).toBeTruthy()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('only Escape closes it from the keyboard: Enter on its name is the button’s own', async () => {
+      await open(tagged)
+      const telescope = screen.getByRole('button', { name: 'Seestar S30' })
+      fireEvent.click(telescope)
+      // A browser follows Enter or Space on the button with a click; closing on the key as
+      // well would have that click open it again.
+      for (const k of ['Enter', ' ', 'Shift', 'Tab']) fireEvent.keyDown(telescope, { key: k })
+      expect(screen.getByRole('dialog', { name: 'About Seestar S30' })).toBeTruthy()
+      fireEvent.click(telescope)
+      expect(screen.queryByRole('dialog', { name: 'About Seestar S30' })).toBeNull()
+    })
+  })
+
   it('leaves Ctrl + 0 and keys typed in a field to the browser', async () => {
     await open()
     key('0', { ctrlKey: true })

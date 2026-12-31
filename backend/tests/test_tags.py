@@ -39,7 +39,7 @@ from tests.test_config_api import S50 as S50_DICT
 
 S30 = Equipment("seestar-s30", "Seestar S30", "")
 S50 = Equipment("s50", "S50 Pro", "with the mosaic mode")
-HOME = ObserverSite("home", "Home", 42.8, -73.7, None)
+HOME = ObserverSite("home", "Home", 41.7, -77.8, None)
 PARK = ObserverSite("cherry-springs", "Cherry Springs Park, PA", 41.66, -77.82, None)
 UNKNOWN_TELESCOPE = "That telescope is no longer in Config. Reload the page and choose again."
 UNKNOWN_SITE = "That site is no longer in Config. Reload the page and choose again."

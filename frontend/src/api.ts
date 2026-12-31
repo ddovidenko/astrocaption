@@ -541,7 +541,14 @@ export interface GalleryItem {
   /** The image's page (#449): `/gallery/{its title's words}-{the start of its id}`. The
    *  server makes it; the app links to it and never builds one. */
   path: string
+  /** The owner's title, then "(Telescope @ Site)" when the owner adds them (#510). */
   title: string
+  /** The photo's telescope, while the owner shows telescopes to visitors (#510); absent from
+   *  an older server. */
+  equipment?: { name: string; description: string | null } | null
+  /** Where it was taken, while the owner shows sites; the position only for a site the
+   *  owner ticked. */
+  site?: { name: string; latitude: number | null; longitude: number | null } | null
   width: number
   height: number
   created_at: string

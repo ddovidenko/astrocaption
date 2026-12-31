@@ -605,6 +605,38 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .viewer-what h2 { margin: 0; font-size: 1.05rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .viewer-what time { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
 .viewer-count { color: var(--muted); font-size: 0.85rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A photo with a telescope or a site to show (#510): the title on top, and under it one muted
+   line with the date, the two names and the count. A name with something behind it is a
+   button; its popover hangs under the line. */
+.viewer-what.with-details { flex-direction: column; align-items: stretch; gap: 0.1rem; position: relative; }
+.viewer-sub { display: flex; align-items: baseline; gap: 0.45rem; min-width: 0; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+.viewer-sub time::after, .viewer-tag:not(:last-child)::after { content: '·'; margin-left: 0.45rem; }
+.viewer-tags { display: flex; align-items: baseline; gap: 0.45rem; min-width: 0; }
+/* Each name is what its popover hangs from, so the popover opens under the name pressed. */
+.viewer-tag { position: relative; min-width: 0; display: inline-flex; align-items: baseline; }
+.viewer-tag > span:first-child, .viewer-tag > button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-tag > button { all: unset; cursor: pointer; color: var(--text); text-decoration: underline dotted; text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-tag > button:hover, .viewer-tag > button[aria-expanded='true'] { text-decoration-style: solid; }
+.viewer-tag > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.viewer-popover { position: absolute; z-index: 5; left: 0; top: calc(100% + 0.4rem); width: max-content; max-width: min(24rem, calc(100vw - 2rem)); max-height: calc(100dvh - 6rem); overflow: auto; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; background: #0d1220; color: var(--text); font-size: 0.9rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); user-select: text; }
+/* While one is open the bar is above the overview panel and the step arrows, which would
+   otherwise draw over a popover that reaches under them on a small window. */
+.viewer-bar:has(.viewer-popover) { z-index: 4; }
+/* A finger needs more than a line of small text to land on. */
+@media (pointer: coarse) {
+  .viewer-tag > button { padding: 0.5rem 0; margin: -0.5rem 0; }
+}
+/* A bar without the room (a phone either way up, a narrow window): its buttons leave the
+   title's column too little for two names. The line then hangs under the whole bar, from the
+   title's left edge to the window's right, over the bar's own fade; the bar keeps its
+   height. The popover takes the window's width under it. */
+@media (max-width: 1100px), (max-height: 500px) {
+  .viewer-what.with-details .viewer-sub { position: absolute; left: 0; top: calc(100% + 0.85rem); width: max-content; max-width: calc(100vw - 9.5rem); }
+  .viewer-popover { position: fixed; left: 0.75rem; right: 0.75rem; top: 5.4rem; width: auto; max-width: none; max-height: calc(100dvh - 6.2rem); }
+}
+@media (max-width: 640px) {
+  .viewer-what.with-details .viewer-sub { max-width: calc(100vw - 5.5rem); }
+}
 
 .viewer-switch, .viewer-download { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: rgba(5, 7, 11, 0.35); color: var(--text); font-weight: 400; font-size: 1rem; white-space: nowrap; text-decoration: none; }
 :is(.viewer-switch, .viewer-download):hover { border-color: var(--muted); }

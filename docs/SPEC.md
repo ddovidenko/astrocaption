@@ -498,6 +498,46 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   words inside the app or under the Vite dev server, or renamed while open): replaced, the
   list's filter kept, no history entry. Catalogue cards still link to the filtered list, and
   the owner's pages (`/images/{id}`) are unchanged.
+- A photo's telescope and site for visitors (#510). A published photo that carries a
+  telescope or an observing site (§ 5.2) shows them as far as the owner's three Photo details
+  switches and each site's coordinates tick allow (§ 7), and `backend/app/tags.py`
+  (`public_tags`) is the one place that reads those: every public route, page, address and
+  search asks it. An id the config does not hold is no telescope and no site.
+  - **Title.** With `public_title_tags` on, the title a visitor reads is the owner's title,
+    then ` (Telescope @ Site)`, or the one of them that is shown and set: on gallery cards,
+    the viewer, catalogue cards, the browser tab, and every title in the served HTML and head
+    tags. The owner's Images page, the editor and the download's file name keep the owner's
+    own words, and nothing is written into the stored title.
+  - **Address.** The same words follow the title's in the address:
+    `/gallery/gamma-cygni-nebula-seestar-s30-cherry-springs-park-pa-0f502194`. The
+    telescope-and-site part is kept, up to 40 characters, and the title's words are cut (at a
+    hyphen) so the whole stays within 80. Flipping a switch, renaming or re-tagging changes
+    the address at once, and the address from before moves to it (301) like any older one.
+  - **The photo's page.** With either shown, the viewer's bar has a second, muted line under
+    the title: `uploaded 25 Dec 2026 · Seestar S30 · Cherry Springs Park, PA`. A telescope
+    with a description is a button that opens the description in a small popover; a site the
+    owner ticked is a button that opens its position, `41.6628° N, 77.8236° W` (the stored
+    value, at most five decimals); otherwise each is plain text. One popover is open at a
+    time. It closes on Escape (which then does nothing else: a second Escape leaves the
+    viewer), on a press anywhere outside it, and on a step to
+    another photo; the controls do not fade while it is open. The popover opens under the name that was pressed. In a window up to 1100 px wide or 500 px
+    high (a phone either way up) the bar's buttons leave the title's column too little room,
+    so the line hangs under the whole bar, from the title's left edge towards the window's
+    right, and the popover takes the window's width under it; the date is dropped where the
+    bar already drops it. With neither shown the bar is what it was.
+  - **Served HTML.** The photo's page text gains one sentence after the upload line,
+    `Taken with Seestar S30 at Cherry Springs Park, PA.` (`Taken with …` or `Taken at …` for
+    one), then the telescope's description as a paragraph. The meta description is
+    unchanged. A site's position is never in served HTML, structured data, head tags or the
+    sitemap: only in the gallery item (§ 8).
+  - **Search.** The gallery's search also finds a photo by its telescope's name while
+    `public_show_equipment` is on and by its site's name while `public_show_sites` is on;
+    with a switch off that kind has no names, so a search gives exactly what it gave before.
+    Descriptions and positions are never searched.
+  - With all three switches off (the state after an upgrade) a visitor gets nothing of
+    either, and a telescope or site that no published photo carries reaches no visitor at
+    all. `backend/tests/test_tags_leak.py` fetches every public route and page under each
+    switch and pins this.
 - An image page's text (#391): for `/gallery/{id}` the server also writes the page's own
   text into the app's root element (the `<!--app-body-->` marker in `frontend/index.html`),
   for a crawler or a reader without JavaScript: the title as `<h1>`, the annotated preview
@@ -1293,9 +1333,8 @@ JSON boolean or ignored with a warning; no environment override) are what visito
 of a photo's telescope and site: the telescope, the site's name, and both added to titles
 and addresses. Only a part whose own switch is on is ever added to a title or an address:
 `public_title_tags` with both of the others off adds nothing, and the server stores that
-state as it is given. In this version they are stored and returned and nothing reads them: photos
-get a telescope and a site, and visitors see them, in the parts of #510 that follow. Until
-then no response, page or log line but `GET /api/config` carries any of it.
+state as it is given. What each hands a visitor is § 5.5 (a photo's telescope and site for
+visitors); with all three off no response or page but `GET /api/config` carries any of it.
 `show_version` (default true; the same rules as the last two) decides whether visitors are told
 the app's version (#384). The site header shows it as `v0.4.1`, a link to the project on GitHub
 that opens in a new tab. Off, a signed-out page has no version and no link, and `GET /health`
@@ -1395,7 +1434,8 @@ caller of the writer. No public route queues anything: a visitor can never start
 Public (no cookie; every miss is 404 `Image not found.`, whether the id is unknown, the image is
 unpublished or not currently solved, its export files are missing, or the gallery is switched off):
 - `GET /gallery?limit=24&before=<id>&q=<text>` → one page of published images newest first,
-  `{items: GalleryItem[], next: <id> | null}`. `GalleryItem` is {id, path, title, width, height,
+  `{items: GalleryItem[], next: <id> | null}`. `q` also matches a telescope's or a site's name
+  while the owner shows that kind (#510, § 5.5). `GalleryItem` is {id, path, title, equipment, site, width, height,
   created_at, exported_at, thumb_url, preview_url, annotated_preview_url, export_url, plain_export_url, zoom}; the URLs are all under
   `/api/gallery/{id}/files/…` and carry `?v=<exported_at>` where the file changes with an export.
   `zoom` is `{annotated: TileSet | null, plain: TileSet | null}` (#303), a `TileSet` being
@@ -1437,6 +1477,11 @@ unpublished or not currently solved, its export files are missing, or the galler
   `null` until the stamped download exists, and an image whose stamped previews do not exist
   yet is 404 here and absent from the list, the neighbours and the head tags. A `GalleryItem`
   also carries `overview`: `ready`, `writing` or `none` (§ 7, the AI overview's worker).
+  `title` and `path` are the ones a visitor reads (#510, § 5.5). `equipment` is `{name,
+  description | null}` or null, `site` is `{name, latitude | null, longitude | null}` or
+  null: each null unless the owner shows that kind and the photo carries one, and the
+  position null unless that site is ticked (then at most five decimals). The neighbours'
+  paths, the catalogue cards' titles and the sitemap follow the same title and address.
 - `GET /gallery/{id}/overview` → the image's AI overview (#385): `{state: ready|writing, blocks,
   sources, written_at, model}`. `blocks` are `{type: heading|paragraph|list, spans, items}` with
   spans `{text, strong, em, href, cite}`; `sources` are `{n, url, title}`; both are null while
@@ -1648,8 +1693,8 @@ Owner (cookie session):
   first.`), and switching off the last of the two switches it off with them; it does not come
   back by itself when one is switched on again. One saved on with both of the others off (a
   hand-edited file) shows ticked and can be switched off. A last line
-  says that visitors see these in an upcoming version and that until then the switches change
-  nothing.
+  says where visitors see these (the gallery, each photo's page, search) and that a change
+  changes the addresses of the photos it touches, the old ones leading to the new.
   The **AI overview** panel (#385), between Photo details and Solver, holds the six settings of § 7:
   the on/off switch (with what is sent to Anthropic, and "It stays off until a key is saved."
   while there is none), the Claude key (write-only as the nova key is, its controls named

@@ -61,7 +61,7 @@ def test_the_fold_counts_and_orders(settings: Settings) -> None:
         key="messier", title="Messier", photographed=2, total=110
     )
     assert summary(messier, photos, with_total=False).total is None
-    cards = entries(messier, photos, lambda rec: f"/t/{rec.id}")
+    cards = entries(messier, photos, lambda rec: f"/t/{rec.id}", lambda rec: rec.title)
     assert [c.designation for c in cards] == [e.designation for e in messier.entries]
     m42 = next(c for c in cards if c.designation == "M 42")
     assert m42.photos == 2
@@ -70,7 +70,7 @@ def test_the_fold_counts_and_orders(settings: Settings) -> None:
     assert m42.size_arcmin is not None and m42.magnitude is not None
     m1 = next(c for c in cards if c.designation == "M 1")
     assert (m1.photos, m1.image) == (0, None)
-    shot = entries(messier, photos, lambda rec: rec.id, with_missing=False)
+    shot = entries(messier, photos, lambda rec: rec.id, lambda rec: rec.title, with_missing=False)
     assert [c.designation for c in shot] == ["M 42", "M 43"]
 
 
@@ -126,7 +126,9 @@ def test_a_missing_card_names_the_image_that_has_it_with_its_label_off(settings:
     off = photos_of(messier, db.entry_photos(public=False, labelled=False))
     cards = {
         c.designation: c
-        for c in entries(messier, photos, lambda rec: f"/t/{rec.id}", unlabelled=off)
+        for c in entries(
+            messier, photos, lambda rec: f"/t/{rec.id}", lambda rec: rec.title, unlabelled=off
+        )
     }
     assert cards["M 43"].image is None and cards["M 43"].photos == 0
     assert cards["M 43"].unlabelled == CatalogueImage(
@@ -134,7 +136,10 @@ def test_a_missing_card_names_the_image_that_has_it_with_its_label_off(settings:
     )
     assert cards["M 42"].unlabelled is None and cards["M 1"].unlabelled is None
     # A photographed entry is not also "label off", whatever another image says.
-    both = entries(messier, off, lambda rec: f"/t/{rec.id}", unlabelled=off)
+    both = entries(messier, off, lambda rec: f"/t/{rec.id}", lambda rec: rec.title, unlabelled=off)
     assert next(c for c in both if c.designation == "M 43").unlabelled is None
     # Without the rows (a visitor) no card carries it.
-    assert all(c.unlabelled is None for c in entries(messier, photos, lambda rec: rec.id))
+    assert all(
+        c.unlabelled is None
+        for c in entries(messier, photos, lambda rec: rec.id, lambda rec: rec.title)
+    )

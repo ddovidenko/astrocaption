@@ -149,9 +149,12 @@ def test_gallery_lists_published_images_newest_first_and_nothing_else(
         "created_at",
         "overview",
         "path",
+        "equipment",
+        "site",
     }
     assert item["plain_export_url"] is None  # only with the unlabelled-zoom setting (#437)
     assert item["overview"] == "none"  # the AI overview is off unless the owner switches it on
+    assert item["equipment"] is None and item["site"] is None  # off until the owner says (#510)
     assert item["title"] == "Orion Field"
     assert item["created_at"] == second["created_at"]  # the day the From/To filter selects on
     base = f"/api/gallery/{second['id']}/files/"

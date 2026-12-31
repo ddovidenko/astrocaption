@@ -12,6 +12,7 @@ registered before the gallery router, whose ``/{image_id}`` would answer them ot
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -22,6 +23,7 @@ from ..db import Database, EntryPhoto
 from ..models import CatalogueDetail, CatalogueSummary, ImageRecord, PublicCatalogueDetail
 from ..public_files import listable
 from ..storage import export_exists
+from ..tags import public_tags, public_title
 from .deps import DbDep, SettingsDep, require_owner
 from .gallery import require_gallery_open
 
@@ -81,6 +83,12 @@ def _public_thumb(rec: ImageRecord) -> str:
     return f"/api/gallery/{rec.id}/files/thumb"
 
 
+def _public_title(settings: Settings) -> Callable[[ImageRecord], str]:
+    """A card's title as the gallery gives it (#510). The owner's page too: what the owner
+    sees in the Catalogues section is what visitors see."""
+    return lambda rec: public_title(rec.title, public_tags(settings, rec.equipment_id, rec.site_id))
+
+
 @router.get("")
 async def list_catalogues(db: DbDep) -> list[CatalogueSummary]:
     rows = db.entry_photos(public=False)
@@ -88,7 +96,7 @@ async def list_catalogues(db: DbDep) -> list[CatalogueSummary]:
 
 
 @router.get("/{key}")
-async def get_catalogue(key: str, db: DbDep) -> CatalogueDetail:
+async def get_catalogue(key: str, settings: SettingsDep, db: DbDep) -> CatalogueDetail:
     collection = _collection(key)
     photos = photos_of(collection, db.entry_photos(public=False, collection=collection.key))
     # In frame with the label off (#307): the owner's alone, so only this route asks for it.
@@ -97,7 +105,7 @@ async def get_catalogue(key: str, db: DbDep) -> CatalogueDetail:
     )
     return CatalogueDetail(
         **summary(collection, photos).model_dump(),
-        entries=entries(collection, photos, _owner_thumb, unlabelled=off),
+        entries=entries(collection, photos, _owner_thumb, _public_title(settings), unlabelled=off),
     )
 
 
@@ -121,7 +129,11 @@ async def get_public_catalogue(key: str, settings: SettingsDep, db: DbDep) -> Pu
     return PublicCatalogueDetail(
         **summary(collection, photos, with_total=settings.catalogues_show_completion).model_dump(),
         entries=entries(
-            collection, photos, _public_thumb, with_missing=settings.catalogues_show_missing
+            collection,
+            photos,
+            _public_thumb,
+            _public_title(settings),
+            with_missing=settings.catalogues_show_missing,
         ),
         show_missing=settings.catalogues_show_missing,
         show_completion=settings.catalogues_show_completion,
