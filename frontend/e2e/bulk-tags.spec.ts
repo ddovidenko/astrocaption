@@ -1,8 +1,9 @@
 import { expect, test } from './fixtures'
 import { ensureSetUpAndSignedIn, ensureSolvedImage, imagesTitled } from './helpers'
 
-// #510: the telescope of every photo the search gives is set from the dialog, after its
-// count, and the card's own picker then shows it. The telescope is this spec's alone: it is
+// #510, #513: the telescope of every photo the search gives is set from the dialog, after its
+// count, and the card's own picker then shows it. The dialog opens from the bar of selected
+// photos: a card is ticked, then the selection is widened to all that match. The telescope is this spec's alone: it is
 // taken out of Config again afterwards, which also takes it off the photo.
 const SCOPE = { id: 'e2e-scope', name: 'E2E Scope', description: '' }
 
@@ -22,10 +23,23 @@ test('the dialog sets a telescope for every photo the search gives', async ({ pa
     const card = page.locator('article.card', { hasText: 'Orion' }).first()
     await expect(card.getByLabel('Telescope')).toHaveValue('')
 
-    await page.getByRole('button', { name: 'Set telescope and site…' }).click()
+    // The bar offers "all that match" once it has counted them: wait for that count.
+    const countedAll = page.waitForResponse((r) => r.url().includes('/api/images/tags') && r.request().method() === 'POST')
+    await card.getByRole('checkbox', { name: /^Select / }).check()
+    await countedAll
+    const bar = page.getByRole('region', { name: 'Selected photos' })
+    await expect(bar.getByRole('status')).toHaveText('1 selected')
+    const all = bar.getByRole('button', { name: /^Select all \d+ that match$/ })
+    // With one photo matching there is nothing to widen to: the ticked one is all of them.
+    if (await all.count()) {
+      await all.click()
+      await expect(bar.getByRole('status')).toHaveText(/^All \d+ that match are selected$/)
+    }
+    const widened = (await bar.getByRole('status').textContent())?.startsWith('All') ?? false
+    await bar.getByRole('button', { name: 'Set telescope and site…' }).click()
     const dialog = page.getByRole('dialog', { name: 'Set telescope and site' })
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
-    await expect(dialog.getByText(/^For the \d+ photos? that match/)).toBeVisible()
+    await expect(dialog.getByText(widened ? /^For the \d+ photos? that match/ : 'For the 1 photo you selected.')).toBeVisible()
     const confirm = dialog.getByRole('button', { name: /^Set for \d+ photo/ })
     await expect(confirm).toHaveAttribute('aria-disabled', 'true')
 

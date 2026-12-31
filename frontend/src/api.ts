@@ -61,6 +61,37 @@ export type BulkTagsChange = Partial<ImageTags> & {
   expect?: Pick<BulkTagsOut, 'matched' | 'changed' | 'trimmed'>
 }
 
+/** Which photos a bulk request is about (#513): the ones named by id, or every photo the
+ *  list's search and filters give. */
+export type BulkTargetArg = { ids: string[] } | { page: PageQuery }
+
+/** The most photos one request may name by id. */
+export const MAX_BULK_IDS = 500
+
+/** What `POST /api/images/published` found (#513): `changed` are published or unpublished;
+ *  the rest are left, by reason (`already`: in the wanted state before). */
+export interface BulkPublishOut {
+  matched: number
+  changed: number
+  skipped: { unsolved: number; unexported: number; already: number }
+  applied: boolean
+}
+
+export interface BulkPublishCounts {
+  matched: number
+  changed: number
+  unsolved: number
+  unexported: number
+  already: number
+}
+
+export interface BulkPublishChange {
+  published: boolean
+  dry_run: boolean
+  /** The numbers the owner was shown: a write that finds others is refused (409). */
+  expect?: BulkPublishCounts
+}
+
 export interface ImageOut {
   id: string
   title: string
@@ -873,6 +904,13 @@ function retryable(err: unknown): boolean {
   return err instanceof TransportError || (err instanceof ApiError && err.status >= 500)
 }
 
+/** A bulk request: ids go in the body, the list's filters in the query (never its cursor or
+ *  page size), and never both. */
+function bulk<T>(path: string, target: BulkTargetArg, change: object): Promise<T> {
+  if ('ids' in target) return request<T>(path, json('POST', { ids: target.ids, ...change }))
+  return request<T>(paged(path, { ...target.page, limit: undefined, before: undefined }), json('POST', change))
+}
+
 export const api = {
   health: () => request<HealthOut>('/api/health'),
   setup: (body: SetupRequest) => request<void>('/api/setup', json('POST', body)),
@@ -978,6 +1016,11 @@ export const api = {
       paged('/api/images/tags', { ...page, limit: undefined, before: undefined }),
       json('POST', change),
     ),
+  /** The same for the photos a selection names (#513). */
+  setTagsFor: (target: BulkTargetArg, change: BulkTagsChange) => bulk<BulkTagsOut>('/api/images/tags', target, change),
+  /** Publish or unpublish them; what cannot be published is skipped and counted. */
+  setPublishedFor: (target: BulkTargetArg, change: BulkPublishChange) =>
+    bulk<BulkPublishOut>('/api/images/published', target, change),
   // Public: no session. A 404 means unpublished, unknown, or the gallery is switched off.
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),

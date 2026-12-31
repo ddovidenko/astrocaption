@@ -10,7 +10,7 @@ import { healthFixture } from './healthTestData'
 
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>()
-  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn(), aiStatus: vi.fn(), requestOverview: vi.fn(), setTagsForAll: vi.fn() } }
+  return { ...real, api: { ...real.api, listImages: vi.fn(), config: vi.fn(), image: vi.fn(), setPublished: vi.fn(), rename: vi.fn(), upload: vi.fn(), galleryProblems: vi.fn(), galleryRetry: vi.fn(), galleryRetryAll: vi.fn(), aiStatus: vi.fn(), requestOverview: vi.fn(), setTagsForAll: vi.fn(), setTagsFor: vi.fn(), setPublishedFor: vi.fn() } }
 })
 
 beforeEach(() => {
@@ -34,6 +34,8 @@ afterEach(() => {
   vi.mocked(api.aiStatus).mockReset()
   vi.mocked(api.requestOverview).mockReset()
   vi.mocked(api.setTagsForAll).mockReset()
+  vi.mocked(api.setTagsFor).mockReset()
+  vi.mocked(api.setPublishedFor).mockReset()
 })
 
 const health = healthFixture()
@@ -977,81 +979,297 @@ describe('ImagesPage AI overview: presses and readings in order (#385)', () => {
   })
 })
 
-describe('ImagesPage: telescope and site for every match (#510)', () => {
+describe('ImagesPage: select photos and act on them (#513)', () => {
   const geared: ConfigOut = {
     ...config,
     equipment: [{ id: 's50', name: 'S50 Pro', description: '' }],
     equipment_default: 's50',
   }
-  const opener = () => screen.queryByRole('button', { name: 'Set telescope and site…' })
+  const counted = (matched: number, changed = 0, trimmed = 0, applied = false) => ({ matched, changed, trimmed, applied })
+  const published = (matched: number, changed: number, applied = false) => ({ matched, changed, skipped: { unsolved: 0, unexported: 0, already: 0 }, applied })
+  const bar = () => screen.queryByRole('region', { name: 'Selected photos' })
+  const said = () => within(bar()!).getByRole('status').textContent
+  const tick_ = (id: string) => fireEvent.click(screen.getByRole('checkbox', { name: `Select ${id}` }))
+  const ticked = (id: string) => (screen.getByRole('checkbox', { name: `Select ${id}` }) as HTMLInputElement).checked
 
-  it('offers the set only when Config holds a telescope or a site, and there are photos', async () => {
-    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
-    vi.mocked(api.config).mockResolvedValue(config)
-    mount()
+  async function listed(path = '/', items = [image('a'), image('b'), image('c')], cfg = geared) {
+    vi.mocked(api.listImages).mockResolvedValue({ items, next: null })
+    vi.mocked(api.config).mockResolvedValue(cfg)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    mountAt(path)
     await tick(0)
-    expect(opener()).toBeNull()
-    cleanup()
-    vi.mocked(api.config).mockResolvedValue(geared)
-    vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
-    mount()
-    await tick(0)
-    expect(opener()).toBeNull()
-    cleanup()
-    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
-    mount()
-    await tick(0)
-    expect(opener()).toBeTruthy()
+  }
+
+  it('has no bar and no button above the list until a photo is ticked', async () => {
+    await listed()
+    expect(bar()).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Set telescope and site…' })).toBeNull()
+    expect(api.setTagsForAll).not.toHaveBeenCalled()
   })
 
-  it('asks with the list’s own search and filters, then re-reads the list and says what happened', async () => {
-    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
-    vi.mocked(api.config).mockResolvedValue(geared)
-    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 30, changed: 25, trimmed: 0, applied: false })
-    mountAt('/?q=veil&published=true')
+  it('ticks a card by a click on it, counts what matches, and offers the rest', async () => {
+    await listed('/?q=veil&published=true')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select a' }).closest('article')!)
     await tick(0)
-    fireEvent.click(opener()!)
-    await tick(0)
+    expect(ticked('a')).toBe(true)
+    expect(said()).toBe('1 selected')
+    // How many the list's own search and filters give, loaded or not.
     expect(api.setTagsForAll).toHaveBeenCalledWith({ q: 'veil', published: true }, { trim_titles: false, dry_run: true })
-    expect(screen.getByText('For the 30 photos that match the search and filters.')).toBeTruthy()
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Select all 30 that match' }))
+    expect(said()).toBe('All 30 that match are selected')
+    expect(ticked('a') && ticked('b') && ticked('c')).toBe(true)
+    // Unticking one goes back to what was ticked by hand, without it.
+    tick_('b')
+    expect(said()).toBe('1 selected')
+    expect([ticked('a'), ticked('b'), ticked('c')]).toEqual([true, false, false])
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Clear' }))
+    expect(bar()).toBeNull()
+  })
+
+  it('a change of search or filter clears the selection', async () => {
+    await listed()
+    tick_('a')
+    await tick(0)
+    expect(bar()).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Solved' }))
+    await tick(0)
+    expect(bar()).toBeNull()
+    expect(ticked('a')).toBe(false)
+  })
+
+  it('a selection cleared by a new search does not come back with the old one', async () => {
+    await listed()
+    tick_('a')
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Solved' }))
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Solved' }))
+    await tick(0)
+    expect(bar()).toBeNull()
+    expect(ticked('a')).toBe(false)
+  })
+
+  it('says when what matches could not be counted, and counts again on request', async () => {
+    await listed()
+    vi.mocked(api.setTagsForAll).mockRejectedValueOnce(new ApiError(500, 'Something went wrong on the server.'))
+    tick_('a')
+    await tick(0)
+    expect(within(bar()!).queryByRole('button', { name: /^Select all/ })).toBeNull()
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Count all that match' }))
+    await tick(0)
+    expect(within(bar()!).getByRole('button', { name: 'Select all 30 that match' })).toBeTruthy()
+  })
+
+  it('drops a ticked photo the re-read list no longer holds', async () => {
+    await listed()
+    tick_('a')
+    tick_('b')
+    await tick(0)
+    expect(said()).toBe('2 selected')
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('b'), image('c')], next: null })
+    // Any card action re-reads the list: a rename will do.
+    vi.mocked(api.rename).mockResolvedValue(image('c'))
+    fireEvent.click(screen.getByRole('button', { name: 'c' }))
+    fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'cc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await tick(0)
+    await tick(0)
+    expect(said()).toBe('1 selected')
+    // Back in the list, it is a photo like any other: not ticked again by itself.
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c')], next: null })
+    fireEvent.click(screen.getByRole('button', { name: 'c' }))
+    fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'ccc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await tick(0)
+    await tick(0)
+    expect(said()).toBe('1 selected')
+    expect(ticked('a')).toBe(false)
+  })
+
+  it('keeps a tick on a photo that a re-read pushed off the loaded page: more of the list is still to come', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c')], next: 'c' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    mountAt('/')
+    await tick(0)
+    tick_('b')
+    tick_('c')
+    await tick(0)
+    // A new photo on top: the same number of rows is read again, and "c" falls off the end.
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('new'), image('a'), image('b')], next: 'b' })
+    vi.mocked(api.rename).mockResolvedValue(image('a'))
+    fireEvent.click(screen.getByRole('button', { name: 'a' }))
+    fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'aa' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await tick(0)
+    await tick(0)
+    expect(screen.queryByRole('checkbox', { name: 'Select c' })).toBeNull()
+    // Still selected, and the bar says that one of them is not in view.
+    expect(said()).toBe('2 selected, 1 not shown')
+  })
+
+  it('a ticked card that is deleted from its own button is let go of, whatever is loaded', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c')], next: 'c' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    const gone = vi.spyOn(api, 'deleteImage').mockResolvedValue(undefined)
+    mountAt('/')
+    await tick(0)
+    tick_('a')
+    tick_('b')
+    await tick(0)
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('b'), image('c'), image('d')], next: 'd' })
+    const card = screen.getByRole('checkbox', { name: 'Select a' }).closest('article')!
+    fireEvent.click(within(card).getByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(within(card).getByRole('group', { name: 'Delete' })).getByRole('button', { name: 'Delete' }))
+    await tick(0)
+    await tick(0)
+    gone.mockRestore()
+    expect(said()).toBe('1 selected')
+  })
+
+  it('two ticked cards deleted one right after the other are both let go of, and a tick made meanwhile is kept', async () => {
+    // A full page with more to come, as the list reads it: fewer rows would be read again to fill the page.
+    const filler = (from: number) => Array.from({ length: 24 - 3 }, (_, i) => image(`f${from + i}`))
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c'), ...filler(0)], next: 'f20' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    const done: (() => void)[] = []
+    const gone = vi.spyOn(api, 'deleteImage').mockImplementation(() => new Promise<void>((resolve) => done.push(resolve)))
+    mountAt('/')
+    await tick(0)
+    tick_('a')
+    tick_('b')
+    await tick(0)
+    const confirmDelete = (id: string) => {
+      const card = screen.getByRole('checkbox', { name: `Select ${id}` }).closest('article')!
+      fireEvent.click(within(card).getByRole('button', { name: 'Delete' }))
+      fireEvent.click(within(within(card).getByRole('group', { name: 'Delete' })).getByRole('button', { name: 'Delete' }))
+    }
+    confirmDelete('a')
+    confirmDelete('b')
+    tick_('c') // while both deletes are on their way
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('c'), ...filler(0), image('f21'), image('f22')], next: 'f22' })
+    await act(async () => done.forEach((resolve) => resolve()))
+    await tick(0)
+    await tick(0)
+    gone.mockRestore()
+    expect(said()).toBe('1 selected')
+    expect(ticked('c')).toBe(true)
+  })
+
+  it('sets the telescope of the ticked photos by id, then says what happened and lets go of them', async () => {
+    await listed()
+    tick_('a')
+    tick_('c')
+    await tick(0)
+    vi.mocked(api.setTagsFor).mockResolvedValue(counted(2, 2))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Set telescope and site…' }))
+    await tick(0)
+    expect(screen.getByText('For the 2 photos you selected.')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Telescope', { selector: '.bulk-tags-dialog select' }), { target: { value: 's50' } })
     await tick(300)
+    expect(api.setTagsFor).toHaveBeenLastCalledWith({ ids: ['a', 'c'] }, { equipment_id: 's50', trim_titles: false, dry_run: true })
     const lists = vi.mocked(api.listImages).mock.calls.length
-    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 31, changed: 26, trimmed: 2, applied: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Set for 30 photos' }))
+    vi.mocked(api.setTagsFor).mockResolvedValue(counted(2, 2, 0, true))
+    fireEvent.click(screen.getByRole('button', { name: 'Set for 2 photos' }))
     await tick(0)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(vi.mocked(api.listImages).mock.calls.length).toBeGreaterThan(lists)
-    // The apply's own numbers, not the preview's.
-    expect(screen.getByText('26 photos changed telescope or site; 2 titles shortened.')).toBeTruthy()
+    const line = screen.getByText('2 photos changed telescope or site.')
+    expect(line.getAttribute('role')).toBe('status')
+    // The bar that opened the dialog is gone with the selection: the focus has a home.
+    expect(bar()).toBeNull()
+    expect(document.activeElement).toBe(line)
     // It was about that search: a new one does not carry it along.
     fireEvent.click(screen.getByRole('button', { name: 'Solved' }))
     await tick(0)
-    expect(screen.queryByText(/photos changed telescope or site/)).toBeNull()
-    // And it does not come back with the old search.
-    fireEvent.click(screen.getByRole('button', { name: 'Solved' }))
-    await tick(0)
-    expect(screen.queryByText(/photos changed telescope or site/)).toBeNull()
+    expect(screen.queryByText(/changed telescope or site/)).toBeNull()
   })
 
-  it('still says what was done when the changed photos no longer match the search', async () => {
-    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a')], next: null })
-    vi.mocked(api.config).mockResolvedValue(geared)
-    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 1, changed: 0, trimmed: 1, applied: false })
-    mountAt('/?q=%40+Home')
+  it('for all that match the tag dialog goes by the list’s search and filters', async () => {
+    await listed('/?q=veil')
+    tick_('a')
     await tick(0)
-    fireEvent.click(opener()!)
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Select all 30 that match' }))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Set telescope and site…' }))
     await tick(0)
-    fireEvent.click(screen.getByLabelText(/Remove the telescope and site/))
-    await tick(300)
-    vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
-    vi.mocked(api.setTagsForAll).mockResolvedValue({ matched: 1, changed: 0, trimmed: 1, applied: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Set for 1 photo' }))
+    expect(screen.getByText('For the 30 photos that match the search and filters.')).toBeTruthy()
+    expect(api.setTagsFor).not.toHaveBeenCalled()
+  })
+
+  it('leaves the tag action out when Config has no telescope and no site', async () => {
+    await listed('/', [image('a')], config)
+    tick_('a')
     await tick(0)
-    expect(screen.getByText('No images match.')).toBeTruthy()
-    const said = screen.getByText('1 title shortened.')
-    expect(said.getAttribute('role')).toBe('status')
-    // The button that opened the dialog is gone with the list: the focus has a home.
-    expect(document.activeElement).toBe(said)
+    expect(within(bar()!).queryByRole('button', { name: 'Set telescope and site…' })).toBeNull()
+    expect(within(bar()!).getByRole('button', { name: 'Publish' })).toBeTruthy()
+  })
+
+  it('publishes the ticked photos after its count, and says what happened', async () => {
+    await listed()
+    tick_('b')
+    await tick(0)
+    vi.mocked(api.setPublishedFor).mockResolvedValue(published(1, 1))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Publish' }))
+    await tick(0)
+    expect(api.setPublishedFor).toHaveBeenCalledWith({ ids: ['b'] }, { published: true, dry_run: true })
+    vi.mocked(api.setPublishedFor).mockResolvedValue(published(1, 1, true))
+    fireEvent.click(screen.getByRole('button', { name: 'Publish 1 photo' }))
+    await tick(0)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('1 photo published.')).toBeTruthy()
+    expect(bar()).toBeNull()
+  })
+
+  it('unpublishes all that match by the list’s filters', async () => {
+    await listed('/?published=true')
+    tick_('a')
+    await tick(0)
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Select all 30 that match' }))
+    vi.mocked(api.setPublishedFor).mockResolvedValue(published(30, 30))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Unpublish' }))
+    await tick(0)
+    expect(api.setPublishedFor).toHaveBeenCalledWith({ page: { published: true } }, { published: false, dry_run: true })
+    expect(screen.getByText('Unpublish 30 photos? Visitors will no longer see them.')).toBeTruthy()
+  })
+
+  it('a refused write keeps the selection and re-reads the list', async () => {
+    await listed()
+    tick_('a')
+    await tick(0)
+    vi.mocked(api.setPublishedFor)
+      .mockResolvedValueOnce(published(1, 1))
+      .mockRejectedValueOnce(new ApiError(409, 'The photos have changed since they were counted. Check the numbers again.'))
+      .mockResolvedValue(published(1, 0))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Publish' }))
+    await tick(0)
+    const lists = vi.mocked(api.listImages).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Publish 1 photo' }))
+    await tick(0)
+    expect(screen.getByRole('dialog', { name: 'Publish photos' })).toBeTruthy()
+    expect(vi.mocked(api.listImages).mock.calls.length).toBeGreaterThan(lists)
+    expect(said()).toBe('1 selected')
+  })
+
+  it('an open dialog stays about the photos it was opened for, even when the list lets go of them', async () => {
+    await listed()
+    tick_('a')
+    await tick(0)
+    vi.mocked(api.setPublishedFor)
+      .mockResolvedValueOnce(published(1, 1))
+      .mockRejectedValueOnce(new ApiError(409, 'The photos have changed since they were counted. Check the numbers again.'))
+      .mockResolvedValue(published(0, 0))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Publish' }))
+    await tick(0)
+    // Deleted elsewhere: the re-read after the refusal no longer has it.
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('b'), image('c')], next: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Publish 1 photo' }))
+    await tick(0)
+    await tick(0)
+    expect(bar()).toBeNull()
+    // Counted again for the same photo, never for an empty list of them.
+    for (const [target] of vi.mocked(api.setPublishedFor).mock.calls) expect(target).toEqual({ ids: ['a'] })
+    expect(screen.getByText('There are no photos to publish.')).toBeTruthy()
   })
 })

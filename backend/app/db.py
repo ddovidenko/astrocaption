@@ -12,7 +12,7 @@ import logging
 import sqlite3
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Literal, NamedTuple, get_args
@@ -64,6 +64,23 @@ class BulkTags:
     matched: int
     changed: int
     trimmed: int
+
+
+@dataclass(frozen=True)
+class BulkPublished:
+    """What `Database.publish_matching` found: the photos its filter gives, those it changes,
+    and those it leaves, by reason."""
+
+    matched: int
+    changed: int
+    unsolved: int = 0
+    unexported: int = 0
+    already: int = 0
+    changed_ids: tuple[str, ...] = ()
+
+    @property
+    def counts(self) -> tuple[int, int, int, int, int]:
+        return (self.matched, self.changed, self.unsolved, self.unexported, self.already)
 
 
 class CountsMoved(Exception):
@@ -1099,6 +1116,55 @@ class Database:
                     sql, params = _image_update(image_id, fields, stamp=stamp)
                     conn.execute(sql, params)
         return found
+
+    def publish_matching(
+        self,
+        filter: ListFilter,
+        published: bool,
+        *,
+        why_not: Callable[[ImageRecord], Literal["unsolved", "unexported"] | None],
+        dry_run: bool,
+        expect: BulkPublished | None = None,
+    ) -> BulkPublished:
+        """Publish or unpublish every photo ``filter`` gives (#513). A photo already in the
+        wanted state is counted as such and left alone; one to publish that ``why_not`` names
+        a reason for (not solved, no export) is counted under that reason and left alone.
+        The rows are read and written as one moment, and a write whose numbers differ from
+        ``expect`` raises `CountsMoved` before any row changes. Stamped like the single
+        publish. ``changed_ids`` are the photos written, for the caller's follow-up work."""
+        conds, values = _filter_conditions(filter)
+        id_conds, id_values = _ids_condition(filter)
+        where = " AND ".join([*conds, *id_conds]) or "1"
+        select = f"SELECT {_LIGHT_COLUMNS} FROM images WHERE {where} ORDER BY rowid"
+        counts = {"unsolved": 0, "unexported": 0, "already": 0}
+        matched = 0
+        change: list[str] = []
+        with self.connect() as conn, _transaction(conn, immediate=not dry_run):
+            for row in conn.execute(select, [*values, *id_values]).fetchall():
+                rec = _row_to_image(row)
+                matched += 1
+                if rec.published == published:
+                    counts["already"] += 1
+                    continue
+                reason = why_not(rec) if published else None
+                if reason is not None:
+                    counts[reason] += 1
+                    continue
+                change.append(rec.id)
+            found = BulkPublished(
+                matched=matched,
+                changed=len(change),
+                unsolved=counts["unsolved"],
+                unexported=counts["unexported"],
+                already=counts["already"],
+            )
+            if not dry_run:
+                if expect is not None and expect.counts != found.counts:
+                    raise CountsMoved  # rolls back; nothing was written yet
+                for image_id in change:
+                    sql, params = _image_update(image_id, {"published": published}, stamp=True)
+                    conn.execute(sql, params)
+        return replace(found, changed_ids=tuple(change))
 
     def count_published_images(self) -> int:
         """How many gallery rows there are (files on disk not checked): the gallery page's

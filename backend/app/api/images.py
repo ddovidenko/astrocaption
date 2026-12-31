@@ -23,6 +23,7 @@ from ..collection_index import Entry, entry_of
 from ..config import Settings, SettingsSource
 from ..db import (
     PAGE_LIMIT,
+    BulkPublished,
     BulkTags,
     CountsMoved,
     Database,
@@ -38,6 +39,8 @@ from ..models import (
     Annotations,
     AnnotationsUpdate,
     AutoarrangeRequest,
+    BulkPublishOut,
+    BulkPublishRequest,
     BulkTagsOut,
     BulkTagsRequest,
     ExportOut,
@@ -53,6 +56,7 @@ from ..models import (
     ObjectOut,
     Page,
     PublishRequest,
+    PublishSkipped,
     RenameRequest,
     SolveHints,
     SolveObject,
@@ -523,6 +527,37 @@ async def _list_filter(
     )
 
 
+BOTH_TARGETS = "Give the photos by id or by the list's filters, not both."
+
+
+async def _bulk_filter(
+    ids: list[str] | None,
+    settings: Settings,
+    tile_worker: TileWorker,
+    q: str,
+    status_filter: ListStatus | None,
+    published: bool | None,
+    kind: ObjectKind | None,
+    since: date | None,
+    until: date | None,
+    entry: Entry | None,
+    gallery: Literal["not_ready"] | None,
+) -> ListFilter:
+    """The photos a bulk request is about (#513): the ones it names by id, or what the
+    list's own parameters give. Named photos are those and no others, so a request that
+    gives both is refused: narrowing the ids by a filter the page did not show would act on
+    fewer photos than the owner ticked, without a word."""
+    if ids is None:
+        return await _list_filter(
+            settings, tile_worker, q, status_filter, published, kind, since, until, entry, gallery
+        )
+    if q or any(
+        p is not None for p in (status_filter, published, kind, since, until, entry, gallery)
+    ):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, BOTH_TARGETS)
+    return ListFilter(ids=frozenset(ids))
+
+
 @router.get("")
 async def list_images(
     settings: SettingsDep,
@@ -605,8 +640,18 @@ async def tag_matching_images(
     if not changes and not body.trim_titles and not body.dry_run:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NO_TAG_NAMED)
     _require_known(settings, changes.get("equipment_id"), changes.get("site_id"))
-    chosen = await _list_filter(
-        settings, tile_worker, q, status_filter, published, kind, since, until, entry, gallery
+    chosen = await _bulk_filter(
+        body.ids,
+        settings,
+        tile_worker,
+        q,
+        status_filter,
+        published,
+        kind,
+        since,
+        until,
+        entry,
+        gallery,
     )
     expect = (
         None
@@ -639,6 +684,100 @@ async def tag_matching_images(
         matched=found.matched,
         changed=found.changed,
         trimmed=found.trimmed,
+        applied=not body.dry_run,
+    )
+
+
+@router.post("/published")
+async def publish_matching_images(
+    body: BulkPublishRequest,
+    settings: SettingsDep,
+    db: DbDep,
+    tile_worker: TileWorkerDep,
+    ai_worker: AiWorkerDep,
+    q: QParam = "",
+    status_filter: StatusParam = None,
+    published: PublishedParam = None,
+    kind: KindParam = None,
+    since: DateParam = None,
+    until: DateParam = None,
+    entry: EntryParam = None,
+    gallery: GalleryParam = None,
+) -> BulkPublishOut:
+    """Publish or unpublish the photos named by id, or every photo the list's filters give
+    (#513). A photo that cannot be published (not solved, no export) is left and counted, as
+    is one already in the wanted state; each photo that changes gets what the single
+    ``PUT /images/{id}/published`` does for it."""
+    chosen = await _bulk_filter(
+        body.ids,
+        settings,
+        tile_worker,
+        q,
+        status_filter,
+        published,
+        kind,
+        since,
+        until,
+        entry,
+        gallery,
+    )
+
+    def why_not(rec: ImageRecord) -> Literal["unsolved", "unexported"] | None:
+        if rec.solve_status != SolveStatus.SOLVED:
+            return "unsolved"
+        return None if export_exists(settings, rec) else "unexported"
+
+    e = body.expect
+    expect = (
+        None
+        if e is None
+        else BulkPublished(e.matched, e.changed, e.unsolved, e.unexported, e.already)
+    )
+    try:
+        found = await asyncio.to_thread(
+            db.publish_matching,
+            chosen,
+            body.published,
+            why_not=why_not,
+            dry_run=body.dry_run,
+            expect=expect,
+        )
+    except CountsMoved:
+        raise HTTPException(status.HTTP_409_CONFLICT, COUNTS_MOVED) from None
+    if not body.dry_run:
+        # The photos are published by now, whatever happens here: one whose follow-up fails
+        # must not cost the others theirs, nor turn the answer into an error that would say
+        # nothing was done. It is logged. Its tiles are queued the next time its gallery
+        # state is read (the page's own refresh) or at the next start; its AI overview, if
+        # it was never offered, waits for the owner to ask.
+        failed = 0
+        for image_id in found.changed_ids:
+            try:
+                if body.published:
+                    rec = db.get_image(image_id)
+                    if rec is None or not rec.published:
+                        continue  # deleted or unpublished again in the moment since
+                    tile_worker.enqueue(image_id)
+                    ai_worker.on_published(rec)
+                else:
+                    tile_worker.forget(image_id)
+            except Exception:
+                failed += 1
+                log.exception("published: the follow-up work for one photo failed")
+        if failed:
+            log.error("published: %d of %d photos were not queued", failed, found.changed)
+        log.info(
+            "published: %s %d photos; %d left as they were",
+            "published" if body.published else "unpublished",
+            found.changed,
+            found.matched - found.changed,
+        )
+    return BulkPublishOut(
+        matched=found.matched,
+        changed=found.changed,
+        skipped=PublishSkipped(
+            unsolved=found.unsolved, unexported=found.unexported, already=found.already
+        ),
         applied=not body.dry_run,
     )
 

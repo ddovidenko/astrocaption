@@ -519,3 +519,107 @@ describe('UploadPanel telescope and site (#510)', () => {
     expect(vi.mocked(api.upload).mock.calls[0]?.[5]).toBeUndefined()
   })
 })
+
+describe('ticking a card (#513)', () => {
+  const scopes = [{ id: 's30', name: 'Seestar S30', description: '' }]
+  function selectable(img: ImageOut, selected = false) {
+    const onSelect = vi.fn()
+    const view = render(
+      <MemoryRouter>
+        <ImageCard image={img} onChange={vi.fn(async () => {})} staleAfterSeconds={900} now={Date.now()} equipment={scopes} selected={selected} onSelect={onSelect} />
+      </MemoryRouter>,
+    )
+    return { onSelect, card: view.container.querySelector('article')! }
+  }
+
+  it('is ticked by a click anywhere on it that is not a control', () => {
+    const { onSelect, card } = selectable(image())
+    fireEvent.click(screen.getByText('uploaded 22 Sep 2026'))
+    fireEvent.click(card)
+    expect(onSelect.mock.calls).toEqual([['img-1'], ['img-1']])
+    expect(card.classList.contains('selectable')).toBe(true)
+  })
+
+  it('has a tick box at the start of its title that ticks it once, not twice', () => {
+    const { onSelect, card } = selectable(image())
+    const box = screen.getByRole('checkbox', { name: 'Select Orion' }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(card.querySelector('.card-head')!.firstElementChild).toBe(box)
+    fireEvent.click(box)
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('img-1')
+  })
+
+  it('shows that it is ticked', () => {
+    const { card } = selectable(image(), true)
+    expect((screen.getByRole('checkbox', { name: 'Select Orion' }) as HTMLInputElement).checked).toBe(true)
+    expect(card.classList.contains('selected')).toBe(true)
+  })
+
+  it('leaves every control on it to its own job', () => {
+    const { onSelect } = selectable(image({ ...exported, nova_status_url: 'https://nova.example/status/1' }))
+    const controls: Element[] = [
+      screen.getByRole('button', { name: 'Orion' }), // the title, which renames
+      screen.getByRole('link', { name: 'Edit' }),
+      screen.getByRole('button', { name: 'Export' }),
+      screen.getByRole('button', { name: /Publish/ }),
+      screen.getByRole('button', { name: 'Delete' }),
+      screen.getByLabelText('Telescope'),
+      screen.getByRole('link', { name: /full-resolution export/ }),
+      ...screen.getAllByRole('link').filter((a) => a.getAttribute('href') === 'https://nova.example/status/1'),
+    ]
+    expect(controls.length).toBeGreaterThanOrEqual(8)
+    // A link would navigate jsdom nowhere; what matters is that the card does not take the click.
+    for (const el of controls) fireEvent.click(el)
+    expect(onSelect).not.toHaveBeenCalled()
+    // The rename field, once open, and the text inside a label.
+    fireEvent.click(screen.getByLabelText('New name'))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('is ticked by its exported picture, which is no longer a link', () => {
+    const { onSelect } = selectable(image(exported))
+    const picture = screen.getByAltText('Orion annotated')
+    expect(picture.closest('a')).toBeNull()
+    fireEvent.click(picture)
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('img-1')
+  })
+
+  it('does not take the click that ends a drag which selected text', () => {
+    const { onSelect, card } = selectable(image())
+    const spy = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'Orion' } as Selection)
+    fireEvent.mouseDown(card, { clientX: 10, clientY: 10 })
+    fireEvent.click(card, { clientX: 80, clientY: 12 })
+    expect(onSelect).not.toHaveBeenCalled()
+    // Text that is selected somewhere, with no drag in this gesture, is no reason to refuse:
+    // a browser does not drop a selection for a click on a picture.
+    fireEvent.mouseDown(card, { clientX: 10, clientY: 10 })
+    fireEvent.click(card, { clientX: 11, clientY: 10 })
+    spy.mockRestore()
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('img-1')
+  })
+
+  it('does not take a press that began on a control and was let go on the card', () => {
+    const { onSelect, card } = selectable(image())
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Delete' }), { clientX: 10, clientY: 10 })
+    fireEvent.click(card, { clientX: 60, clientY: 60 }) // a press slid off its button lands on what holds both
+    expect(onSelect).not.toHaveBeenCalled()
+    // The next press, on the card itself, is its own gesture.
+    fireEvent.mouseDown(card, { clientX: 5, clientY: 5 })
+    fireEvent.click(card, { clientX: 5, clientY: 5 })
+    expect(onSelect).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the delete question and its buttons alone', () => {
+    const { onSelect } = selectable(image())
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    fireEvent.click(screen.getByText('Delete “Orion” and its export?'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('without a selection to report to it has no tick box and takes no clicks', () => {
+    renderCard(image(exported))
+    expect(screen.queryByRole('checkbox', { name: 'Select Orion' })).toBeNull()
+    expect(screen.getByAltText('Orion annotated').closest('a')).toBeNull()
+  })
+})

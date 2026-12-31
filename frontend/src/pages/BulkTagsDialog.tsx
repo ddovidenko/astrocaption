@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { COUNT_DEBOUNCE_MS, LEAVE, plural } from './bulkTags'
-import { api, ApiError, pageError, type BulkTagsOut, type Equipment, type ImageTags, type ObserverSite, type PageQuery } from '../api'
+import { useModalKeys } from './modalKeys'
+import { api, ApiError, pageError, type BulkTagsChange, type BulkTagsOut, type Equipment, type ImageTags, type ObserverSite, type PageQuery } from '../api'
 
 function countLine(found: BulkTagsOut, trim: boolean): string {
   if (found.changed === 0 && found.trimmed === 0) return 'Nothing would change.'
@@ -28,6 +29,7 @@ export default function BulkTagsDialog({
   defaults,
   page,
   filtered,
+  ids,
   onClose,
   onDone,
   onFailed,
@@ -40,6 +42,9 @@ export default function BulkTagsDialog({
   page: PageQuery
   /** Whether `page` narrows anything: the dialog says "all" when it does not. */
   filtered: boolean
+  /** The photos ticked by hand (#513): with these the dialog is about them, by id, and the
+   *  search and filters play no part. */
+  ids?: readonly string[]
   onClose: () => void
   onDone: (result: BulkTagsOut) => void
   /** A write was refused or went unanswered: the page re-reads its list, which may have
@@ -70,56 +75,25 @@ export default function BulkTagsDialog({
   // Counted again without a change of choice: after a failed count or a failed write.
   const [round, setRound] = useState(0)
 
-  useEffect(() => {
-    const from = document.activeElement
-    cancelRef.current?.focus({ preventScroll: true })
-    return () => {
-      if (from instanceof HTMLElement && from.isConnected) from.focus()
-    }
-  }, [])
-
-  // The latest answers for the one document-level listener.
-  const live = useRef({ onClose, applying })
-  useEffect(() => {
-    live.current = { onClose, applying }
-  }, [onClose, applying])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (!live.current.applying) live.current.onClose()
-      } else if (e.key === 'Tab') {
-        // Tab stays inside: off either end it goes round, and from outside it comes back in.
-        const box = boxRef.current
-        if (!box) return
-        const stops = Array.from(box.querySelectorAll<HTMLElement>('select:not([disabled]), input:not([disabled]), button'))
-        if (stops.length === 0) return
-        const at = stops.indexOf(document.activeElement as HTMLElement)
-        const edge = e.shiftKey ? 0 : stops.length - 1
-        if (at === -1 || at === edge) {
-          e.preventDefault()
-          stops[e.shiftKey ? stops.length - 1 : 0]?.focus()
-        }
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  useModalKeys(boxRef, cancelRef, onClose, applying)
 
   const change: Partial<ImageTags> = {}
   if (scope !== LEAVE) change.equipment_id = scope || null
   if (site !== LEAVE) change.site_id = site || null
   const chosen = scope !== LEAVE || site !== LEAVE || trim
   // The question as one string: the effect below asks again only when it differs.
-  const asked = JSON.stringify([page, change, trim, round])
+  const asked = JSON.stringify([ids ?? page, change, trim, round])
+  // By id for ticked photos, else by what the list's search and filters give.
+  const send = (where: readonly string[] | PageQuery, body: BulkTagsChange) =>
+    Array.isArray(where) ? api.setTagsFor({ ids: [...where] }, body) : api.setTagsForAll(where as PageQuery, body)
 
   const seq = useRef(0)
   const first = useRef(true)
   useEffect(() => {
     const mine = ++seq.current
-    const [where, what, tick] = JSON.parse(asked) as [PageQuery, Partial<ImageTags>, boolean, number]
+    const [where, what, tick] = JSON.parse(asked) as [string[] | PageQuery, Partial<ImageTags>, boolean, number]
     const ask = () => {
-      api
-        .setTagsForAll(where, { ...what, trim_titles: tick, dry_run: true })
+      send(where, { ...what, trim_titles: tick, dry_run: true })
         .then((answer) => {
           if (mine !== seq.current) return
           setFound(answer)
@@ -157,7 +131,7 @@ export default function BulkTagsDialog({
     const { matched: all, changed, trimmed } = found
     try {
       // Held to the numbers on the page: there is no undo, so nothing else is written.
-      onDone(await api.setTagsForAll(page, { ...change, trim_titles: trim, dry_run: false, expect: { matched: all, changed, trimmed } }))
+      onDone(await send(ids ?? page, { ...change, trim_titles: trim, dry_run: false, expect: { matched: all, changed, trimmed } }))
     } catch (err) {
       // Null: the session is gone and the shell is on its way to the sign-in page.
       const said = pageError(err)
@@ -183,8 +157,9 @@ export default function BulkTagsDialog({
   }
 
   const status = !chosen ? 'Choose a telescope, a site or the tick.' : counting ? 'Counting…' : found ? countLine(found, trim) : ''
-  const whom =
-    matched === null
+  const whom = ids
+    ? `For the ${plural(matched ?? ids.length, 'photo', 'photos')} you selected.`
+    : matched === null
       ? filtered
         ? 'For the photos that match the search and filters.'
         : 'For all photos.'

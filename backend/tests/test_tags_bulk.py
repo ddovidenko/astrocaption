@@ -361,3 +361,72 @@ def test_a_search_by_a_telescopes_name_gives_the_bulk_the_lists_own_rows(
     assert (answer["matched"], answer["changed"]) == (1, 1)
     rows = _rows(db)
     assert (rows[tagged][2], rows[other][2]) == ("home", None)
+
+
+# -- by a list of ids (#513) ----------------------------------------------------------------
+
+BOTH = "Give the photos by id or by the list's filters, not both."
+
+
+def test_ids_name_the_photos_and_nothing_else_changes(
+    client: TestClient, geared: Settings, db: Database
+) -> None:
+    a, b, c = _seed(geared, db, 3)
+    was = _rows(db)
+    answer = _post(client, {"equipment_id": "s50", "ids": [a, c]})
+    assert answer == {"matched": 2, "changed": 2, "trimmed": 0, "applied": True}
+    rows = _rows(db)
+    assert (rows[a][1], rows[c][1]) == ("s50", "s50") and rows[b] == was[b]
+
+
+def test_an_id_that_is_gone_is_left_out_and_not_an_error(
+    client: TestClient, geared: Settings, db: Database
+) -> None:
+    (a,) = _seed(geared, db, 1)
+    answer = _post(client, {"equipment_id": "s50", "ids": [a, "no-such-photo"], "dry_run": True})
+    assert (answer["matched"], answer["changed"]) == (1, 1)
+
+
+def test_ids_are_one_to_five_hundred_unique_and_never_beside_a_filter(
+    client: TestClient, geared: Settings, db: Database
+) -> None:
+    (a,) = _seed(geared, db, 1)
+    was = _rows(db)
+    many = [f"id-{n}" for n in range(501)]
+    for ids in ([], many, [a, a], [""], ["x" * 65], [7]):
+        resp = client.post(URL, json={"equipment_id": "s50", "ids": ids})
+        assert resp.status_code == 422, ids[:2]
+    assert client.post(URL, json={"equipment_id": "s50", "ids": many[:500]}).status_code == 200
+    for params in (
+        {"q": "veil"},
+        {"status": "failed"},
+        {"published": "true"},
+        {"kind": "galaxy"},
+        {"since": "2026-01-01"},
+        {"until": "2026-01-01"},
+        {"entry": "messier:M 42"},
+        {"gallery": "not_ready"},
+    ):
+        both = client.post(URL, json={"equipment_id": "s50", "ids": [a]}, params=params)
+        assert (both.status_code, both.json()["detail"]) == (422, BOTH), params
+    assert _rows(db) == was
+
+
+def test_a_photo_deleted_since_the_count_refuses_the_write_by_ids(
+    client: TestClient, geared: Settings, db: Database
+) -> None:
+    a, b = _seed(geared, db, 2)
+    counted = _post(client, {"equipment_id": "s50", "ids": [a, b], "dry_run": True})
+    expect = {k: counted[k] for k in ("matched", "changed", "trimmed")}
+    assert db.delete_image(b)
+    was = _rows(db)
+    late = client.post(URL, json={"equipment_id": "s50", "ids": [a, b], "expect": expect})
+    assert late.status_code == 409 and _rows(db) == was
+
+
+def test_a_busy_photo_named_by_id_keeps_its_stamp(
+    client: TestClient, geared: Settings, db: Database
+) -> None:
+    (solving,) = _seed(geared, db, 1, solve_status=SolveStatus.SOLVING)
+    _post(client, {"equipment_id": "s50", "ids": [solving]})
+    assert _rows(db)[solving][1::2] == ("s50", THEN)
