@@ -1086,6 +1086,27 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     expect(ticked('a')).toBe(false)
   })
 
+  it('keeps a tick on a photo that a re-read pushed off the loaded page: more of the list is still to come', async () => {
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('a'), image('b'), image('c')], next: 'c' })
+    vi.mocked(api.config).mockResolvedValue(geared)
+    vi.mocked(api.setTagsForAll).mockResolvedValue(counted(30))
+    mountAt('/')
+    await tick(0)
+    tick_('b')
+    tick_('c')
+    await tick(0)
+    // A new photo on top: the same number of rows is read again, and "c" falls off the end.
+    vi.mocked(api.listImages).mockResolvedValue({ items: [image('new'), image('a'), image('b')], next: 'b' })
+    vi.mocked(api.rename).mockResolvedValue(image('a'))
+    fireEvent.click(screen.getByRole('button', { name: 'a' }))
+    fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'aa' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await tick(0)
+    await tick(0)
+    expect(screen.queryByRole('checkbox', { name: 'Select c' })).toBeNull()
+    expect(said()).toBe('2 selected')
+  })
+
   it('sets the telescope of the ticked photos by id, then says what happened and lets go of them', async () => {
     await listed()
     tick_('a')

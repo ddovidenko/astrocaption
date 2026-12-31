@@ -220,4 +220,7 @@ Each is releasable on its own.
 - An id that no longer exists is skipped and counted out, on all three routes; no 404.
 - Delete's numbers are "exist" and "published", so its check can actually fail.
 - Bulk publish and unpublish stamp `updated_at` as the single route does.
-- A ticked photo is pruned on a full list refresh, not by the 3-second poll.
+- A ticked photo is pruned on a full list refresh, not by the 3-second poll, and only when
+  the whole list is loaded: while "Show more" is still offered, a ticked card that a new
+  upload pushed off the loaded page stays ticked (review of PR #518).
+- `ids: null` is refused; "by the filters" is said by leaving `ids` out (review of PR #518).

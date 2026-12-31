@@ -308,13 +308,16 @@ export default function ImagesPage({
 
   const queryKey = JSON.stringify(toPageQuery(query))
   const tagsOffered = config !== null && (config.equipment.length > 0 || config.observer_sites.length > 0)
-  // Only ever what the list on the page holds: a ticked photo that a re-read no longer
-  // returns (deleted, or gone from the search) is not selected any more.
+  // A ticked photo that a re-read of the whole list no longer returns (deleted, or gone from
+  // the search) is not selected any more. Only of the whole list: while more of it is still
+  // to come (`next`), a ticked card may just have been pushed off the loaded page by a new
+  // upload on top, and stays ticked. The bulk routes leave out an id that is gone.
   const listedIds = images.map((img) => img.id).join('\n')
-  const selection = useMemo(
-    () => (picked.about === queryKey ? pruned(picked.selection, listedIds === '' ? [] : listedIds.split('\n')) : NONE),
-    [picked, queryKey, listedIds],
-  )
+  const whole = next === null
+  const selection = useMemo(() => {
+    if (picked.about !== queryKey) return NONE
+    return whole ? pruned(picked.selection, listedIds === '' ? [] : listedIds.split('\n')) : picked.selection
+  }, [picked, queryKey, listedIds, whole])
   // Let go of for good, not hidden: a selection must not come back with the search it was
   // made under, nor a tick with a photo that left the list and returned.
   if (picked.selection !== selection && (picked.selection.all || picked.selection.ticked.size > 0)) {

@@ -151,6 +151,7 @@ def test_refusals(client: TestClient, settings: Settings, db: Database) -> None:
         {"published": "yes", "ids": ids},
         {"published": 1, "ids": ids},
         {"published": True, "ids": []},
+        {"published": True, "ids": None},  # "no ids" is said by leaving the key out
         {"published": True, "ids": ids, "expect": {"matched": 4}},
         {"published": True, "ids": ids, "extra": 1},
     ):

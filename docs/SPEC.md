@@ -192,7 +192,8 @@ telescope and site…** (while Config holds a telescope or a site), **Publish** 
 **Unpublish**. With all that match selected the count reads "All 55 that match are
 selected" and every card shows ticked; unticking one goes back to the cards ticked by hand
 before, without that one. A change of search or filter clears the selection; "Show more"
-keeps it; a ticked photo that a re-read of the list no longer returns leaves it. More than
+keeps it; a ticked photo that a re-read of the whole list no longer returns leaves it (while
+more of the list is still to be shown, a card pushed off the loaded page stays ticked). More than
 500 ticked cards switch the actions off with "That is more than 500 photos. Use “Select all
 that match” or tick fewer."
 **Publish** and **Unpublish** each open a confirm that counts first (`POST

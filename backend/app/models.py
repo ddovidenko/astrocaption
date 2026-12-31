@@ -1252,7 +1252,11 @@ class BulkTarget(BaseModel):
     @field_validator("ids")
     @classmethod
     def _unique(cls, value: list[str] | None) -> list[str] | None:
-        if value is not None and len(set(value)) != len(value):
+        # "By the filters" is said by leaving the key out. A null that was sent is more
+        # likely a page that lost its list than a wish to act on everything that matches.
+        if value is None:
+            raise PydanticCustomError("null_ids", "must be a list of ids, or left out")
+        if len(set(value)) != len(value):
             raise PydanticCustomError("repeated_id", "names a photo more than once")
         return value
 
