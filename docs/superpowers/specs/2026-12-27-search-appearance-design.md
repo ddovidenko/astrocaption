@@ -31,7 +31,7 @@ address to say what the photo is.
 - Google's rendered copy of `/` and `/gallery` shows the photo grid.
 - The owner can write a description of the site; search results and link previews use it,
   and visitors read it on the gallery page.
-- A photo's address reads `/gallery/m37-salt-and-pepper-cluster-seestar-s50-pro-cypress-tx-0f502194`.
+- A photo's address reads `/gallery/m37-salt-and-pepper-cluster-seestar-s50-pro-cherry-springs-pa-0f502194`.
 - Every address that worked before still leads to the photo.
 
 ## Non-goals
@@ -116,8 +116,8 @@ it reads like a list, not like a site.
 
 - `slug`: the title, decomposed (NFKD) with combining marks dropped, lower-cased, every run
   of characters outside `a-z0-9` made one hyphen, hyphens trimmed from both ends, cut to at
-  most 80 characters at a hyphen. "M37 Salt and Pepper Cluster (Seestar S50 Pro @ Cypress,
-  TX)" gives `m37-salt-and-pepper-cluster-seestar-s50-pro-cypress-tx`. Letters with no
+  most 80 characters at a hyphen. "M37 Salt and Pepper Cluster (Seestar S50 Pro @ Cherry Springs,
+  PA)" gives `m37-salt-and-pepper-cluster-seestar-s50-pro-cherry-springs-pa`. Letters with no
   ASCII form (γ) are dropped.
 - `short`: the first 8 hex digits of the image id. Where another image (published or not)
   shares those 8, the newer of the two uses 12, then 16, and so on (the id's hex digits with its hyphens

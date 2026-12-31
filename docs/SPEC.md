@@ -472,7 +472,7 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   proxy must forward `Host` (INSTALL), or every absolute link names the upstream address. The
   app sets the same title on the viewer when a visitor navigates to it in-app.
 - A photo's address (#449): its page is `/gallery/{slug}-{short}`, for example
-  `/gallery/m37-salt-and-pepper-cluster-seestar-s50-pro-cypress-tx-0f502194`. `slug` is the
+  `/gallery/m37-salt-and-pepper-cluster-seestar-s50-pro-cherry-springs-pa-0f502194`. `slug` is the
   title with accents dropped, in lower case, every run of anything but `a-z0-9` one hyphen,
   at most 80 characters, cut at a hyphen; a title with no ASCII letter or digit has none and
   the address is `/gallery/{short}`. `short` is the first eight hex digits of the image id,
