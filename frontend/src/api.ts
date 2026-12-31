@@ -77,6 +77,14 @@ export interface BulkPublishOut {
   applied: boolean
 }
 
+/** What `POST /api/images/delete` found (#513): how many of the named photos exist (and were
+ *  deleted, when `applied`), and how many of those were published. */
+export interface BulkDeleteOut {
+  matched: number
+  published: number
+  applied: boolean
+}
+
 export interface BulkPublishCounts {
   matched: number
   changed: number
@@ -1021,6 +1029,9 @@ export const api = {
   /** Publish or unpublish them; what cannot be published is skipped and counted. */
   setPublishedFor: (target: BulkTargetArg, change: BulkPublishChange) =>
     bulk<BulkPublishOut>('/api/images/published', target, change),
+  /** Delete the photos named by id (#513): by id only, there is no "all that match" here. */
+  deleteFor: (ids: string[], change: { dry_run: boolean; expect?: Pick<BulkDeleteOut, 'matched' | 'published'> }) =>
+    request<BulkDeleteOut>('/api/images/delete', json('POST', { ids, ...change })),
   // Public: no session. A 404 means unpublished, unknown, or the gallery is switched off.
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),

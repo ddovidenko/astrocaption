@@ -19,6 +19,7 @@ export default function SelectionBar({
   onTags,
   onPublish,
   onUnpublish,
+  onDelete,
 }: {
   selection: Selection
   matching: number | null
@@ -37,8 +38,11 @@ export default function SelectionBar({
   onTags: () => void
   onPublish: () => void
   onUnpublish: () => void
+  onDelete: () => void
 }) {
   const whyId = useId()
+  const whyNotDeleteId = useId()
+  const tooManyToDeleteId = useId()
   const ticked = selection.ticked.size
   if (!selection.all && ticked === 0) return null
   const n = count(selection, matching)
@@ -85,7 +89,31 @@ export default function SelectionBar({
         <button {...action} onClick={act(onUnpublish)}>
           Unpublish
         </button>
+        {/* Only ever the photos ticked by hand: one confirmation must not be able to delete
+            everything a search gives. */}
+        <button
+          type="button"
+          className="danger"
+          aria-disabled={tooMany || selection.all}
+          aria-describedby={selection.all ? whyNotDeleteId : tooMany ? tooManyToDeleteId : undefined}
+          onClick={() => {
+            if (!tooMany && !selection.all) onDelete()
+          }}
+        >
+          Delete…
+        </button>
       </span>
+      {tooMany && (
+        // The advice above ("Select all that match") is no way to a delete.
+        <span className="selection-why" id={tooManyToDeleteId}>
+          To delete, tick {MAX_BULK_IDS} photos or fewer.
+        </span>
+      )}
+      {selection.all && (
+        <span className="selection-why" id={whyNotDeleteId}>
+          Delete works on photos you ticked yourself, not on “all that match”. Clear, then tick the ones to delete.
+        </span>
+      )}
       {tooMany && (
         <span className="selection-why" id={whyId}>
           That is more than {MAX_BULK_IDS} photos. Use “Select all that match” or tick fewer.

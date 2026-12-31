@@ -188,8 +188,8 @@ While anything is selected a bar is fixed to the foot of the window (`role="regi
 "Selected photos"), like Config's unsaved-changes bar: the count ("3 selected"), **Select all
 N that match** (every photo the search and filters give, loaded or not; N from a dry run,
 offered only when it is more than what is ticked), **Clear**, and the actions **Set
-telescope and site…** (while Config holds a telescope or a site), **Publish** and
-**Unpublish**. With all that match selected the count reads "All 55 that match are
+telescope and site…** (while Config holds a telescope or a site), **Publish**,
+**Unpublish** and **Delete…**. With all that match selected the count reads "All 55 that match are
 selected" and every card shows ticked; unticking one goes back to the cards ticked by hand
 before, without that one. A change of search or filter clears the selection; "Show more"
 keeps it; a ticked photo that a re-read of the whole list no longer returns leaves it (while
@@ -205,6 +205,16 @@ would change, a sentence that says so and only Close. The write is held to those
 as the tag dialog's is, and each photo that changes gets what its own Publish button would
 do (its tiles, its AI overview). Afterwards the selection is cleared, the list is re-read
 and a line above it says what was done ("4 photos published. 2 were skipped: …").
+**Delete…** works on photos ticked by hand only. With all that match selected it is
+`aria-disabled` and the bar says "Delete works on photos you ticked yourself, not on “all
+that match”. Clear, then tick the ones to delete."; a ticked photo that is not on the page
+is left out, and the confirm says how many ("1 selected photo is not shown here and is left
+alone."). The confirm counts first (`POST /images/delete`, § 8): "Delete 3 photos? Their
+files, labels and gallery copies go with them. This cannot be undone.", then, when some are
+published, "2 of them are published and will leave the gallery."; its button, in the danger
+style, reads "Delete 3 photos", and the focus starts on Cancel. When none of the photos
+exists any more it says so and offers only Close. The delete is held to the numbers shown,
+as the other actions are; afterwards the line above the list reads "3 photos deleted."
 **Set telescope and site…** opens a dialog for the ticked photos ("For the 3 photos you
 selected.") or for **every photo the current search and filters give**,
 not only the cards loaded (`POST /images/tags`, § 8): "For the 30 photos that match the search
@@ -1809,6 +1819,14 @@ Owner (cookie session):
   /images/{id}/published` does for it.
 - `POST /images/tags` also takes `ids` in place of the filter parameters, under the same
   rules (#513).
+- `POST /images/delete` {ids, dry_run, expect?: {matched, published}} → `{matched,
+  published, applied}` (#513): deletes the photos `ids` names (1 to 500, unique, required)
+  as `DELETE /images/{id}` does each. By id only: there is no filter form, a body without
+  `ids` is 422, and the list's query parameters mean nothing to it. An id that no longer
+  exists is left out; `matched` is how many exist and `published` how many of those are
+  published. `dry_run` deletes nothing; a write whose numbers differ from `expect` is 409
+  and deletes nothing. The rows go in one transaction; a photo whose files then fail to go
+  is logged and does not fail the request.
 - `POST /images/tags` {equipment_id?, site_id?, trim_titles, dry_run} with the list's own
   query parameters (`q`, `status`, `published`, `gallery`, `kind`, `since`, `until`, `entry`;
   the page size and the cursor are not part of what matches) and optionally `expect`

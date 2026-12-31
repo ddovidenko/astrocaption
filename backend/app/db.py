@@ -83,6 +83,20 @@ class BulkPublished:
         return (self.matched, self.changed, self.unsolved, self.unexported, self.already)
 
 
+@dataclass(frozen=True)
+class BulkDeleted:
+    """What `Database.delete_many` found: how many of the named photos exist, and how many of
+    those are published."""
+
+    matched: int
+    published: int
+    deleted_ids: tuple[str, ...] = ()
+
+    @property
+    def counts(self) -> tuple[int, int]:
+        return (self.matched, self.published)
+
+
 class CountsMoved(Exception):
     """`Database.tag_matching` found other numbers than the ones it was to hold to."""
 
@@ -1116,6 +1130,37 @@ class Database:
                     sql, params = _image_update(image_id, fields, stamp=stamp)
                     conn.execute(sql, params)
         return found
+
+    def delete_many(
+        self, ids: Collection[str], *, dry_run: bool, expect: BulkDeleted | None = None
+    ) -> BulkDeleted:
+        """Delete the photos ``ids`` names (#513): by id and by nothing else, so no filter
+        can widen what goes. An id that does not exist is left out. The rows are read and
+        deleted as one moment, all or none, and a write whose numbers differ from ``expect``
+        raises `CountsMoved` before any row goes. ``deleted_ids`` are the rows deleted, for
+        the caller to remove their files."""
+        chosen = sorted(set(ids))
+        marks = ", ".join("?" * len(chosen))
+        with self.connect() as conn, _transaction(conn, immediate=not dry_run):
+            rows = (
+                conn.execute(
+                    f"SELECT id, published FROM images WHERE id IN ({marks}) ORDER BY rowid",
+                    chosen,
+                ).fetchall()
+                if chosen
+                else []
+            )
+            found = BulkDeleted(matched=len(rows), published=sum(1 for r in rows if r["published"]))
+            if dry_run:
+                return found
+            if expect is not None and expect.counts != found.counts:
+                raise CountsMoved  # rolls back; nothing was deleted yet
+            present = [r["id"] for r in rows]
+            if present:
+                conn.execute(
+                    f"DELETE FROM images WHERE id IN ({', '.join('?' * len(present))})", present
+                )
+        return replace(found, deleted_ids=tuple(present))
 
     def publish_matching(
         self,
