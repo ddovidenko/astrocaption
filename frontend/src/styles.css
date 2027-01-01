@@ -308,10 +308,9 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
   .field.half-input input { max-width: none; }
   .grid3 { grid-template-columns: 1fr 1fr; }
 }
-/* Phones (#169): nothing may set a width the viewport cannot hold. The nav drops under the title,
-   the side panel leaves a strip of canvas and a 16 px gutter remains. (The editor toolbar has its
-   own compact form further down.) */
-@media (max-width: 640px) {
+/* The header's two-row form starts wider than the phone rules below (#509): with the logo and
+   the owner's four links and Log out, one row needs about 750 px. */
+@media (max-width: 800px) {
   /* The title's row carries its own space below, so a header with no links under it (first-run
      setup, health not read yet) is not flush on its border. */
   header { flex-wrap: wrap; gap: 0 0.6rem; padding: 0.6rem 1rem 0; }
@@ -323,6 +322,11 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
   header nav a { padding: 0.5rem 0.4rem calc(0.5rem - 3px); }
   /* Log out stays on the title's row, at its right edge; the links get the row below (#317). */
   header .logout { order: 1; margin-left: auto; }
+}
+/* Phones (#169): nothing may set a width the viewport cannot hold. The nav drops under the title,
+   the side panel leaves a strip of canvas and a 16 px gutter remains. (The editor toolbar has its
+   own compact form further down.) */
+@media (max-width: 640px) {
   main { padding: 1rem; }
   .editor-body { grid-template-columns: 1fr min(320px, calc(100vw - 3rem)); }
   /* The card: one-line title (the full one is the tooltip), smaller detail text, and the
