@@ -125,7 +125,9 @@ floor does not move. Other hard-coded greys move to the tokens where they mean t
   icons on the three (my call: the words are clear, and icons would be invented).
 - **Planning banner:** one glass banner in two zones. Left: "Planning for", a pin, the site
   select, and the time-zone note under it. Right: the Moon glyph (existing `MoonGlyph`, larger,
-  with a cyan glow), the lit percentage in cyan, and the rise/set and next-phase text. All
+  with a cyan glow), and the rise/set and next-phase text. (The lit percentage is not
+  coloured: the line is one string that tests and the browser suite pin.) The site's zone is
+  as wide as what it says and the Moon's takes the rest. All
   existing text, the "more" control and the live regions are kept. The zones stack on a phone.
   Each zone is drawn only when its content exists today (the planning zone needs more than one
   site or a clock note; the Moon zone needs a Moon reading): with one zone the banner is that

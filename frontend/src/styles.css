@@ -843,10 +843,10 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .catalogue[aria-current='page'] { --ink: var(--accent); --ink-tint: var(--accent-12); --ink-line: var(--accent-35); border-color: var(--accent); background: linear-gradient(160deg, var(--accent-12), transparent 55%), var(--panel-glass); box-shadow: 0 0 0 3px var(--accent-12), 0 0 24px var(--accent-12); }
 .catalogue-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.5rem; }
 .catalogue-name { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
-.catalogue-pct { font-variant-numeric: tabular-nums; font-size: 0.78rem; font-weight: 600; white-space: nowrap; padding: 0.1rem 0.55rem; border-radius: 999px; color: var(--ink); background: var(--ink-tint); border: 1px solid var(--ink-line); }
+.catalogue-pct { font-variant-numeric: tabular-nums; font-size: 0.78rem; font-weight: 600; padding: 0.1rem 0.55rem; border-radius: 999px; color: var(--ink); background: var(--ink-tint); border: 1px solid var(--ink-line); }
 .catalogue-count { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .catalogue .bar { display: block; height: 0.4rem; border-radius: 999px; background: var(--bg); box-shadow: 0 0 10px var(--ink-line); overflow: hidden; }
-.catalogue .bar > span { display: block; height: 100%; min-width: 0.4rem; background: var(--ink); border-radius: 999px; }
+.catalogue .bar > span { display: block; height: 100%; background: var(--ink); border-radius: 999px; }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--border); }
 .section-head h2 { margin: 0; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.01em; }
 .section-head h2 .count { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -868,17 +868,22 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    neither is half a banner of empty panel; one under the other, each fills its row. */
 .planning-banner > p { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0.65rem 1rem; background: var(--panel); align-content: center; }
 .planning-banner > .moon-line { flex: 999 1 18rem; }
-.planning-banner:empty { display: none; }
 .planning { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; color: var(--muted); font-size: 0.9rem; }
 .planning label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .planning-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .planning-pin { flex: none; color: var(--accent); }
 .planning select { width: auto; max-width: 100%; color: var(--text); font-weight: 600; }
+/* Whose clock the times are on goes under the picker, so the zone stays narrow and the Moon's
+   keeps its line. Empty, it takes no room. */
+.planning-note { flex-basis: 100%; }
+.planning-note:empty { flex-basis: auto; }
 /* The grid: every entry in catalogue order, in the gallery card's box and caption (rules shared above). */
 /* A card (#509): one panel, the picture on top and the text under it. */
 .catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.1rem; }
 .catalogue-entry { margin: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 a.catalogue-entry:hover { border-color: var(--border-strong); }
+/* A link's focus ring rounds its corners to 2 px (#351): a card keeps its own. */
+a.catalogue-entry:focus-visible { border-radius: 12px; }
 .catalogue-entry figure { margin: 0; }
 .catalogue-frame { aspect-ratio: 3 / 2; border-radius: 0; border-bottom: 1px solid var(--border); }
 .catalogue-entry figcaption { padding: 0.7rem 0.85rem 0.85rem; }
@@ -903,7 +908,7 @@ a.catalogue-entry:hover { border-color: var(--border-strong); }
 .catalogue-entry.gap figcaption { color: var(--muted); }
 .catalogue-entry.gap figcaption .designation { color: var(--text); }
 /* A gap that is in one of the owner's images with its label off (#307): that picture, dimmed
-   behind the dashed border, and a line saying why it does not count. */
+   in the chart's place, and a line saying why it does not count. */
 .catalogue-entry.gap.label-off img { opacity: 0.35; }
 .catalogue-entry.gap.label-off:is(:hover, :focus-visible) img { opacity: 0.6; }
 .catalogue-frame .note { position: absolute; left: 0.4rem; bottom: 0.4rem; background: rgba(0, 0, 0, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--text); }
@@ -921,8 +926,8 @@ a.catalogue-entry:hover { border-color: var(--border-strong); }
 /* The Moon's is an outline on the picture, so the two are told apart by more than hue. */
 .moon-pill { background: rgba(10, 14, 26, 0.82); border-color: var(--moon); color: #9FDCF7; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-/* Tonight's Moon, said once under the heading (#458): where the planning line would be when
-   there is none, and close under it when there is (the page's rows are 1.5rem apart). */
+/* Tonight's Moon, said once under the heading (#458): the banner's second zone, or the whole
+   of it when the page has no site to pick and no clock to explain. */
 .moon-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.75rem; color: var(--muted); font-size: 0.9rem; }
 /* The line is a button that reads as text: pressed, it adds the days since the last new and
    full Moons. The drawn Moon is the size of the text beside it. */

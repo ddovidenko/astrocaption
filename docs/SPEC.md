@@ -752,17 +752,23 @@ photographed and which are still missing.
   owner's API and counts every solved image; signed out it reads the public API and counts
   only what the gallery would show (published, solved, exported, files on disk). The two
   figures differ while unpublished photos exist; that is intended.
-- **Picker:** one tile per catalogue with its title, percentage, a bar and "41 of 110". The
-  percentage is rounded down, so 100% means complete. The selected tile is marked; choosing
-  another keeps the All / Photographed / Missing choice.
+- **Picker:** one tile per catalogue with its title, a "37% complete" badge, a gauge and
+  "41 of 110". The percentage is rounded down, so 100% means complete. The selected tile is
+  marked (the accent, where the others are cyan; #509); choosing another keeps the
+  All / Photographed / Missing choice. Those three are drawn as one pill-shaped control, since
+  one of them is on; Tonight (below) is a pill of its own beside them.
 - **Grid:** every entry in catalogue order, in the gallery's 3:2 box, at least 200 px wide, two
   columns on a phone (≤ 640 px). A photographed card shows the newest image that has the entry
   (its thumbnail, loaded lazily), a "3 photos" badge when there are several, and is a link to
   the list filtered to that entry: `/?entry=messier:M 42` for the owner, `/gallery?entry=…`
-  for a visitor (§ 5.5). A gap is a dashed empty box with the designation in it and no link.
+  for a visitor (§ 5.5). A gap is the same box with a star chart in the picture's place, a
+  drawing of the kind of object on it (six drawings cover the types the catalogues hold; a
+  type without one gets the chart alone), and no link. Every card, photo or gap, carries its
+  designation over the picture (#509); the drawing and that number are for the eye, and the
+  caption says both.
 - **In frame, label off** (owner only, #307): a gap whose object is in one of the owner's solved
   images, with neither its label nor one at the same spot switched on, shows the newest such
-  image dimmed inside the dashed box with the line "In frame, label off", and is a link to
+  image dimmed in the chart's place with the line "In frame, label off", and is a link to
   that image's editor (`/images/{id}`), where the label can be switched on. It is still a gap:
   not counted, and listed under Missing. This is what a small object in a wide field looks
   like, since its label starts off (§ 5.2 step 5). A visitor's gap never shows it.
@@ -884,7 +890,7 @@ photographed and which are still missing.
     and the line is the percentage, the phase and the days. It is
     there on a dark-Moon night too. A time is on the site's clock, with its letters where
     that is not the reader's (`sets 01:40 CAT`).
-  - *The mark*: an entry that qualifies tonight wears a pale `Moon 34°` pill after
+  - *The mark*: an entry that qualifies tonight wears a cyan-outlined `Moon 34°` pill after
     `Tonight` (under it on a narrow card) when the Moon is **more than 25 % lit**, is **less
     than 60° from it**, and is **up at some moment of what is left of its window**. Both
     numbers are taken as the page prints them, whole: a Moon the line calls `25% lit` marks
