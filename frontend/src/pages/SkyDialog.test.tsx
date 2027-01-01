@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CatalogueEntry } from '../api'
 import { skySettings, type SkySettings } from './catalogueSky'
 import { m14, m2, omegaCen, orion, siteAt, siteConfig, ZURICH } from './catalogueTestData'
-import { nightCurve, tonight, verdictTonight } from '../sky'
+import { nightArc, nightCurve, tonight, verdictTonight } from '../sky'
 import { hourLabels, WIDE_LABEL } from './chartHours'
 import SkyDialog, { SKY_DIALOG_TICK_MS } from './SkyDialog'
 import { entryMoon, moonEvent, moonNight } from './moonTonight'
@@ -280,6 +280,11 @@ describe('SkyDialog (#444)', () => {
       const mine = `${clockTime(w.start)}–${clockTime(w.end)}`
       expect(site).not.toBe(mine)
       expect(document.querySelector('.sky-window')!.textContent).toBe(`${site} at the site · ${mine} for you · peak ${w.peak}°`)
+      // The meridian crossing (#509) is on the site's clock, with its letters, and not the reader's.
+      const settings = at('Africa/Windhoek')
+      const crossing = nightArc(orion.ra, orion.dec, settings.site, settings.rule.minAltitude, tonight(settings.site, BEFORE)!, w).transit!
+      expect(clockTime(crossing, windhoek)).not.toBe(clockTime(crossing))
+      expect(document.querySelector('.sky-meridian')!.textContent).toBe(` · crosses the meridian at ${clockTime(crossing, windhoek)} CAT`)
     })
 
     it('says "now" on both for a window under way', () => {

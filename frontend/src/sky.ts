@@ -402,17 +402,21 @@ export interface NightArc {
 /** How many steps the arc's curve is sampled in. */
 const ARC_STEPS = 16
 
-/** The arc of a J2000 position over `night`; null when it is never at the minimum altitude in it. */
-export function nightArc(ra: number, dec: number, site: Site, minAltitude: number, night: Night): NightArc | null {
-  const found = longestWindow(ra, dec, site, minAltitude, night.start, night.end)
-  if (found === null) return null
+/** The arc of a J2000 position over `night`, around `window`: the window the card states,
+ *  which is what is left of the night. The arc is the whole of the stretch that window is the
+ *  rest of, back to where the object came up to the minimum altitude or to dusk, so the two
+ *  never speak of different stretches for an object that is up twice in a night. */
+export function nightArc(ra: number, dec: number, site: Site, minAltitude: number, night: Night, window: { start: Date; end: Date }): NightArc {
   const now = precess(ra, dec, night.start)
-  const [start, end] = [found.start.getTime(), found.end.getTime()]
+  const up = (ms: number) => horizontal(now.ra, now.dec, site, new Date(ms)).altitude >= minAltitude
+  const end = window.end.getTime()
+  const from = window.start.getTime()
+  const start = from > night.start.getTime() && up(from) ? lastWhile(from, -1, night.start.getTime(), up) : from
   const curve = Array.from({ length: ARC_STEPS + 1 }, (_, i) => {
     const at = start + ((end - start) * i) / ARC_STEPS
     return { at, altitude: horizontal(now.ra, now.dec, site, new Date(at)).altitude }
   })
-  return { night, start: found.start, end: found.end, transit: transitIn(ra, dec, site, found.start, found.end), curve }
+  return { night, start: new Date(start), end: window.end, transit: transitIn(ra, dec, site, new Date(start), window.end), curve }
 }
 
 /** What is left of `night` at `now`: all of it before it begins, from now on once it has. */

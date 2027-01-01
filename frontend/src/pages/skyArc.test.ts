@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { horizontal, longestWindow, nightArc, precess, tonight, transitIn, type NightArc } from '../sky'
+import type { CatalogueEntry } from '../api'
+import { horizontal, longestWindow, nightArc, precess, tonight, transitIn, windowTonight, type NightArc } from '../sky'
+import { arcsOf, type SkySettings } from './catalogueSky'
 import { ARC_BOX, arcShape } from './skyArc'
 import { arcLabel } from './skyFormat'
 
@@ -51,12 +53,17 @@ describe('when an object crosses the meridian (#509)', () => {
 
 describe('the whole night for one object (#509)', () => {
   const night = tonight(SITE, EVENING)!
+  const RULE = { minAltitude: 30, minMinutes: 60 }
 
-  it('is its longest window from dusk, with the crossing inside it and the curve between its ends', () => {
-    const arc = nightArc(M1.ra, M1.dec, SITE, 30, night)!
+  it('is the whole of the stretch the card\'s window is the rest of, with the crossing inside it and the curve between its ends', () => {
+    // The card's window at 20:00 begins "now"; the object has been up since before that.
+    const left = windowTonight(M1.ra, M1.dec, SITE, RULE, night, EVENING)!
+    expect(left.start).toEqual(EVENING)
+    const arc = nightArc(M1.ra, M1.dec, SITE, 30, night, left)
     const whole = longestWindow(M1.ra, M1.dec, SITE, 30, night.start, night.end)!
-    expect(arc.start).toEqual(whole.start)
-    expect(arc.end).toEqual(whole.end)
+    expect(Math.abs(arc.start.getTime() - whole.start.getTime())).toBeLessThan(2000)
+    expect(arc.start.getTime()).toBeLessThan(EVENING.getTime())
+    expect(arc.end).toEqual(left.end)
     expect(arc.transit!.getTime()).toBeGreaterThan(arc.start.getTime())
     expect(arc.transit!.getTime()).toBeLessThan(arc.end.getTime())
     expect(arc.curve).toHaveLength(17)
@@ -67,13 +74,42 @@ describe('the whole night for one object (#509)', () => {
   })
 
   it('an object that rises late and is still climbing at dawn has no crossing', () => {
-    const arc = nightArc(M3.ra, M3.dec, SITE, 30, night)!
+    const arc = nightArc(M3.ra, M3.dec, SITE, 30, night, windowTonight(M3.ra, M3.dec, SITE, RULE, night, EVENING)!)
     expect(arc.transit).toBeNull()
     expect(arc.end).toEqual(night.end)
   })
 
-  it('is null for an object that is never high enough in the night', () => {
-    expect(nightArc(270, -34.8, SITE, 30, night)).toBeNull()
+  it('an object that is up twice in a night: the arc is the stretch the card speaks of, not the longer one that is over', () => {
+    // The Cat's Eye from 41.7° north in December: high in the evening, under the pole
+    // mid-night, high again before dawn. At 02:00 UTC the evening's stretch is over.
+    const cat = { ra: 269.6, dec: 66.6 }
+    const at = new Date('2026-12-21T02:00:00Z')
+    const long = tonight(SITE, at)!
+    const left = windowTonight(cat.ra, cat.dec, SITE, RULE, long, at)!
+    const evening = longestWindow(cat.ra, cat.dec, SITE, 30, long.start, long.end)!
+    expect(evening.end.getTime()).toBeLessThan(at.getTime())
+    const arc = nightArc(cat.ra, cat.dec, SITE, 30, long, left)
+    expect(arc.start).toEqual(left.start)
+    expect(arc.end).toEqual(left.end)
+    // Something of it is still to come, as the card says.
+    expect(arcShape(arc, 30, at).ahead).not.toBeNull()
+  })
+
+  it('arcsOf gives an arc to each entry that is up tonight, around its own window, and to no other', () => {
+    const settings = { site: SITE, rule: RULE } as SkySettings
+    const entries = [
+      { designation: 'M 1', ...M1 },
+      { designation: 'M 3', ...M3 },
+      { designation: 'low', ra: 270, dec: -34.8 },
+    ] as CatalogueEntry[]
+    const up = new Map(entries.flatMap((e) => {
+      const w = windowTonight(e.ra, e.dec, SITE, RULE, night, EVENING)
+      return w ? [[e.designation, w] as const] : []
+    }))
+    const arcs = arcsOf(entries, settings, EVENING, up)
+    expect([...arcs.keys()]).toEqual(['M 1', 'M 3'])
+    expect(arcs.get('M 1')!.end).toEqual(up.get('M 1')!.end)
+    expect(arcs.get('M 3')!.start).toEqual(up.get('M 3')!.start)
   })
 })
 

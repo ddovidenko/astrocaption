@@ -65,9 +65,8 @@ export function arcsOf(entries: CatalogueEntry[], { site, rule }: SkySettings, n
   const night = tonight(site, now)
   if (night === null) return arcs
   for (const e of entries) {
-    if (!upTonight.has(e.designation)) continue
-    const arc = nightArc(e.ra, e.dec, site, rule.minAltitude, night)
-    if (arc !== null) arcs.set(e.designation, arc)
+    const window = upTonight.get(e.designation)
+    if (window) arcs.set(e.designation, nightArc(e.ra, e.dec, site, rule.minAltitude, night, window))
   }
   return arcs
 }

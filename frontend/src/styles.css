@@ -949,10 +949,12 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
    in the Moon's cyan and the meridian crossing a tick, white until it is past. */
 .sky-tonight { display: block; margin-top: 0.5rem; }
 .catalogue-entry figcaption .sky-tonight .sky-window { margin-top: 0; }
-.sky-path-row { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
-.catalogue-entry figcaption .sky-path-row .sky-path { flex: none; }
+/* The path keeps its words whole where it can and wraps where it cannot; an arc with less
+   than 3rem beside it goes under the path, at the card's width. */
+.sky-path-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6rem; min-width: 0; }
+.catalogue-entry figcaption .sky-path-row .sky-path { flex: 0 1 auto; min-width: 0; }
 /* Stretched to the room beside the path, at its own height: the strokes keep their width. */
-.sky-arc { display: block; flex: 1 1 0; min-width: 0; max-width: 9rem; margin-left: auto; height: 18px; overflow: visible; }
+.sky-arc { display: block; flex: 1 1 3rem; min-width: 3rem; max-width: 9rem; margin-left: auto; height: 18px; overflow: visible; }
 .sky-arc path { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .sky-arc .arc-night { stroke: var(--border-strong); }
 .sky-arc .arc-past { stroke: var(--accent-35); }
@@ -1116,8 +1118,9 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
   .sky-dialog .sky-now { grid-row: 2; }
   .sky-dialog .sky-path { grid-row: 3; }
   /* No room beside the chart for when the meridian is crossed (#509): the chart's own line
-     says where, and the hours under it when. */
-  .sky-dialog .sky-meridian { display: none; }
+     says where, and the hours under it when. Out of sight, not out of the page: the chart's
+     name does not say it, so a screen reader still reads it here. */
+  .sky-dialog .sky-meridian { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sky-dialog .sky-best { grid-row: 4; }
   .sky-dialog p:is(.sky-window, .sky-reason) { grid-column: 1; grid-row: 5; margin-top: 0.5rem; }
   .sky-dialog p.sky-moon { grid-column: 1; grid-row: 6; }

@@ -114,7 +114,7 @@ export default function SkyDialog({
   // the whole night, so it is still named, as past, once it is behind. Only beside a window
   // that is left, since it is said on the path's line (and there, not in the chart's name:
   // the line is text a screen reader reads next).
-  const transit = night !== null && verdict.window ? (nightArc(entry.ra, entry.dec, site, rule.minAltitude, night)?.transit ?? null) : null
+  const transit = night !== null && verdict.window ? nightArc(entry.ra, entry.dec, site, rule.minAltitude, night, verdict.window).transit : null
   const meridian = transit === null ? null : meridianWords(transit, now, there, (at) => zoneLabelAt(clock, at))
   const clockNote =
     clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${lettersOf(night)}).` : null
