@@ -119,7 +119,7 @@ def create_app(
                 left = len(leftover) - len(gone)
                 log.log(
                     logging.WARNING if left else logging.INFO,
-                    "delete: finished %d interrupted delete(s); %d still have files on disk",
+                    "delete: cleared up after %d deleted photo(s); %d still have files on disk",
                     len(gone),
                     left,
                 )

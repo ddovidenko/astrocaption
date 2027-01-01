@@ -7,6 +7,7 @@ from __future__ import annotations
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -123,7 +124,18 @@ def test_a_photo_deleted_during_its_cut_is_cleared_after_a_stop_in_between(
         assert started.wait(10)
         assert client.delete("/api/images/x").status_code == 204
         assert db.files_to_remove() == ["x"] and not render_dir(settings, "x").exists()
-        threading.Timer(0.3, go.set).start()  # the app stops while the cut carries on
+        # The app stops while the cut carries on: the cut is let go only once the worker
+        # has been told to stop, so it is never the worker that clears up after it.
+        worker: Any = client.app.state.tile_worker  # type: ignore[attr-defined]
+        real_stop = worker.stop
+
+        async def stop_then_let_go() -> None:
+            try:
+                await real_stop()
+            finally:
+                go.set()
+
+        monkeypatch.setattr(worker, "stop", stop_then_let_go)
     monkeypatch.undo()
     deadline = time.monotonic() + 10
     while not render_dir(settings, "x").exists() and time.monotonic() < deadline:
@@ -132,6 +144,26 @@ def test_a_photo_deleted_during_its_cut_is_cleared_after_a_stop_in_between(
     with make_client(settings, lambda: None):  # the next start
         pass
     assert not render_dir(settings, "x").exists() and db.files_to_remove() == []
+
+
+def test_an_export_that_waited_while_its_photo_was_deleted_renders_nothing(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The export read the photo, then waited for the lock; the delete came in between."""
+    rec = publish_exported(settings, db, "x")
+
+    def then_deleted(db: Database, image_id: str) -> Any:
+        # The layout is a stand-in: the route must answer before it is ever looked at.
+        assert db.delete_image(image_id)
+        storage.delete_image_files(settings, image_id)
+        return rec, SimpleNamespace(content_hash="h")
+
+    monkeypatch.setattr(images_api, "_editable_layout", then_deleted)
+    with make_client(settings, lambda: None) as client:
+        login(client)
+        late = client.post("/api/images/x/export")
+        assert (late.status_code, late.json()["detail"]) == (404, "Image not found.")
+    assert not render_dir(settings, "x").exists()
 
 
 def test_a_note_for_a_photo_that_has_a_row_removes_nothing(

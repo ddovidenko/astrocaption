@@ -716,7 +716,8 @@ async def _remove_files(
     # A cut or an export that began before the row went may still write the photo's render
     # folder back (the tile worker removes what its own cut wrote, unless the app stops
     # first). While one holds the lock the note stays: the next start removes whatever is
-    # there then, and nothing if nothing is. No new one can begin for a photo without a row.
+    # there then, and nothing if nothing is. None begins for a photo without a row: a cut
+    # and an export each read the row again once they hold the lock.
     if tile_worker.lock.locked():
         return True
     try:
@@ -1260,6 +1261,9 @@ async def export_image(
     # One whole picture in memory at a time: waits for a tile cut in progress (#303).
     try:
         async with tile_worker.lock:
+            # Deleted while this waited for the lock (#524): nothing is rendered, so the
+            # photo's render folder is not made again behind the delete.
+            _get_or_404(db, image_id)
             width, height, size, encoding = await asyncio.to_thread(
                 _render_export, settings, rec, objects, ann, req.quality, req.scale
             )

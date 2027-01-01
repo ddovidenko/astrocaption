@@ -1281,6 +1281,7 @@ restart in between, or a file that will not go, leaves the id there, and the nex
 removes those folders before anything is served and logs how many. The id also stays while
 a tile cut or an export holds the render lock at that moment, since one that began before
 the delete can write the render folder back; the next start then removes whatever is there.
+An export that waited for the lock while its photo was deleted answers 404 and renders nothing.
 A failure in that start-up step is logged and does not stop the app from starting. Only ids a delete
 recorded are ever removed: a folder that merely has no row (a database restored from an
 older backup) is left alone.
