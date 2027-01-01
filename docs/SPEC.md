@@ -805,7 +805,18 @@ photographed and which are still missing.
   the frame's top left, and two lines after the months: the window in the browser's time
   zone and habit with the highest altitude in it, `19:10–03:20 · peak 47°` (a window already
   under way starts `now–`), and the path, the 16-point compass direction at the window's
-  start, peak and end with equal neighbours merged, `ESE → S → WSW`. The months are a
+  start, peak and end with equal neighbours merged, `ESE → S → WSW`. Beside the path, in the
+  room that line leaves (under it where there is less than 3rem), is the night's **arc**
+  (#509), a glance that adds no line to the card: a strip whose width is the night, dusk at
+  its left and dawn at its right; the stretch at or above the minimum that the card's window
+  is the rest of, as a curve that is higher where the entry is higher, dim where it is
+  already gone and in the accent where it is to come; now as a dot in the Moon's cyan; and a
+  tick across the curve at the moment the entry crosses the meridian, white until it is
+  past, on every entry that crosses while it is up. It is one image, named and titled in
+  words: `Tonight, dusk to dawn: up now–03:31 · peak 69°, crosses the meridian at 22:55`
+  (`crossed` once it has; `does not cross the meridian tonight while it is up`). The
+  crossing is the true one and the words never say "flip": the app does not know the mount.
+  The months are a
   strip of twelve, January first: a month is lit (filled and bold) when the entry would
   qualify on the night that begins on its 15th this year, the whole dark stretch counted, and
   this month is outlined. A screen reader hears the strip as words: `Best November to
@@ -925,13 +936,16 @@ photographed and which are still missing.
   of it): the sky behind shaded day, twilight and night from the Sun's altitude, the entry's
   altitude from the horizon to the zenith drawn where it is above the horizon, the Moon's
   behind it as a fainter dashed curve (#458), the minimum as
-  a dashed line with its value written on it, the window that qualifies as a band, whole hours
+  a dashed line with its value written on it, the window that qualifies as a band (the
+  entry's curve is dim, and the accent inside that band, as the card's arc is; #509), the
+  meridian crossing, when the entry crosses while it is up, as a dashed line with the word
+  `Meridian` at its foot, whole hours
   along the bottom on the site's clock (the browser's where they are the same; every hour that is a multiple of the smallest step
   of 1, 2, 3, 4, 6 or 12 h at which the labels stand clear of each other in the type the
   window gives the chart, less any whose label would run off the picture or over the one
   before it, an hour the clock has twice written once; #457), and a line
-  at now with a dot at the entry's altitude, the one the line below prints, while it is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
-  window and path lines, or why there is none: `Does not qualify tonight: it stays below
+  at now (in the Moon's cyan) with a dot at the entry's altitude, the one the line below prints, while it is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
+  window and path lines (the path's ends `· crosses the meridian at 22:55`, `crossed` once it has, on the site's clock with its letters; #509), or why there is none: `Does not qualify tonight: it stays below
   30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… the rest
   of the night has less than 30 min above 30°.` (the whole night would have done; in what is left it is up there
   now or again later, but no longer for long enough), `… its time above 30° has passed.` (it

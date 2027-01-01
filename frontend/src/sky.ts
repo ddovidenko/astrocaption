@@ -387,10 +387,10 @@ export function transitIn(ra: number, dec: number, site: Site, from: Date, to: D
   return at >= first && at <= last ? new Date(Math.round(at)) : null
 }
 
-/** One object over the whole of a night (#509), for the card's small arc: the longest stretch
- *  it spends at or above the minimum altitude, counted from dusk and not from now; its
- *  altitude along that stretch, ends included; and when in it the object crosses the meridian,
- *  if it does. */
+/** One object over the whole of a night (#509), for the card's small arc: the stretch at or
+ *  above the minimum altitude that the card's window is the rest of, counted from where it
+ *  began (or from dusk) and not from now; its altitude along that stretch, ends included; and
+ *  when in it the object crosses the meridian, if it does. */
 export interface NightArc {
   night: Night
   start: Date

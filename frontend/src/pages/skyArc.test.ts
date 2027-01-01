@@ -111,6 +111,15 @@ describe('the whole night for one object (#509)', () => {
     expect(arcs.get('M 1')!.end).toEqual(up.get('M 1')!.end)
     expect(arcs.get('M 3')!.start).toEqual(up.get('M 3')!.start)
   })
+
+  it('arcsOf builds each arc around the window it is handed, for an object that is up twice in a night', () => {
+    const cat = { designation: 'NGC 6543', ra: 269.6, dec: 66.6 } as CatalogueEntry
+    const at = new Date('2026-12-21T02:00:00Z')
+    const left = windowTonight(cat.ra, cat.dec, SITE, RULE, tonight(SITE, at)!, at)!
+    const arc = arcsOf([cat], { site: SITE, rule: RULE } as SkySettings, at, new Map([[cat.designation, left]])).get(cat.designation)!
+    expect(arc.start).toEqual(left.start)
+    expect(arc.end).toEqual(left.end)
+  })
 })
 
 describe('the arc as a drawing (#509)', () => {
