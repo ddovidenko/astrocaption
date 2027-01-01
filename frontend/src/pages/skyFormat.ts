@@ -67,6 +67,13 @@ export function meridianWords(transit: Date, now: Date, clock: Clock = {}, zoneL
   return `${transit.getTime() < now.getTime() ? 'crossed' : 'crosses'} the meridian at ${when}`
 }
 
+/** "3h 13m", "45m", "2h": a length of time to the minute. */
+export function durationWords(ms: number): string {
+  const minutes = Math.max(0, Math.round(ms / 60_000))
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60]
+  return h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
 /** "ESE → S → WSW": where the object is at the window's start, its peak and its end. */
 export function pathLine(w: SkyWindow): string {
   return w.path.join(' → ')

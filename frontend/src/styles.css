@@ -1010,6 +1010,14 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
 .altitude-chart .curve-window { stroke: var(--accent); stroke-width: 2.5; }
 .altitude-chart .meridian-line { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 4; opacity: 0.7; }
 .altitude-chart .meridian-label { fill: var(--text); opacity: 0.85; }
+/* Under each curve, faintly (#509): the object's inside its window, the Moon's wherever it is up. */
+.altitude-chart .curve-area { fill: var(--accent-12); }
+.altitude-chart .moon-area { fill: var(--cyan-12); opacity: 0.45; }
+/* The window's ends and the crossing, as dots with their times; the times are for a chart at
+   its own size and are left out where its type is enlarged. */
+.altitude-chart .mark-dot { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; }
+.altitude-chart .chart-note { fill: var(--accent); font-weight: 600; }
+.altitude-chart .mark-peak .chart-note { fill: var(--text); }
 /* The Moon's altitude (#458): fainter than the object's, and dashed, so that the two are told
    apart without colour. */
 .altitude-chart .moon-curve { fill: none; stroke: var(--moon); stroke-width: 1.25; stroke-dasharray: 5 4; stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
@@ -1022,6 +1030,7 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
 @media (max-width: 640px) {
   .altitude-chart text { font-size: 17px; }
   .altitude-chart .hours.wide { display: none; }
+  .altitude-chart .chart-note { display: none; }
   .altitude-chart .hours.narrow { display: inline; }
 }
 /* Its dialog (#444): the leave question's backdrop and panel, wider for the chart. The lines
@@ -1074,10 +1083,33 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
   .bulk-tags-dialog .actions { display: grid; justify-content: stretch; }
   .bulk-tags-dialog .actions button { min-height: 44px; }
 }
-.sky-dialog h2 { border-bottom: 0; padding-bottom: 0; margin-bottom: 0.75rem; }
+.sky-dialog h2 { border-bottom: 0; padding-bottom: 0; margin: 0; }
+/* The chart dialog (#509): a head, three tiles, the chart, and a foot of short lines beside
+   Close. On a phone held upright it is a sheet at the foot of the window; on one held
+   sideways (below) the tiles and the foot are taken apart into lines beside the chart. */
+.sky-dialog { max-width: 46rem; }
+.sky-head { display: flex; align-items: flex-start; gap: 0.5rem 0.9rem; margin-bottom: 0.9rem; }
+.sky-thumb { position: relative; flex: none; width: 4.25rem; height: 4.25rem; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: var(--bg); }
+.sky-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sky-title { flex: 1 1 0; min-width: 0; }
+.sky-dialog .sky-about { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.sky-pill { flex: none; border-radius: 999px; padding: 0.1rem 0.65rem; font-size: 0.78rem; font-weight: 700; white-space: nowrap; color: var(--accent); background: var(--accent-12); border: 1px solid var(--accent-35); }
+.sky-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }
+.sky-tile { min-width: 0; padding: 0.55rem 0.75rem; border-radius: 8px; background: var(--well); border: 1px solid var(--border); }
+.sky-tile-label { display: block; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.sky-dialog .sky-tile p { margin: 0.15rem 0 0; font-weight: 600; }
+.sky-dialog .sky-tile :is(.sky-tile-sub, .sky-reason) { font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+.sky-dialog .sky-tile .sky-reason { font-size: 0.9rem; }
+.sky-dialog .sky-transit { font-variant-numeric: tabular-nums; }
+/* In a tile the peak is the crossing's to say and the Moon's name its label's. */
+.sky-dialog :is(.sky-peak, .sky-moon-word) { display: none; }
+.sky-bottom { display: flex; align-items: flex-end; gap: 0.75rem 1rem; }
+.sky-foot { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 0.45rem; font-size: 0.9rem; }
+.sky-dialog .sky-foot p { margin: 0; }
+.sky-foot p + p::before { content: '· '; color: var(--muted); }
+.sky-dialog .sky-bottom .actions { flex: none; margin-top: 0; }
 .sky-dialog p { margin: 0.35rem 0 0; }
 .sky-dialog .altitude-chart { margin-bottom: 0.75rem; }
-.sky-dialog .sky-meridian { color: var(--text); }
 .sky-dialog :is(.sky-window, .sky-path) { color: var(--accent); font-variant-numeric: tabular-nums; }
 .sky-dialog :is(.sky-reason, .sky-best, .sky-no-night, .sky-clock-note) { color: var(--muted); }
 .sky-dialog .sky-moon { color: var(--moon); font-variant-numeric: tabular-nums; }
@@ -1086,16 +1118,45 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
 @media (max-width: 640px) {
   .sky-dialog .actions { display: grid; justify-content: stretch; }
   .sky-dialog .actions button { min-height: 44px; }
+  .sky-bottom { display: block; }
+  .sky-dialog .sky-bottom .actions { margin-top: 0.8rem; }
+}
+/* A phone held upright: a sheet at the foot of the window, under the thumb. */
+@media (max-width: 640px) and (orientation: portrait) {
+  .sky-backdrop { place-items: end stretch; padding: 0; }
+  .sky-dialog { max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  /* The grip: the sheet closes on a swipe down (sheetSwipe.ts), and this is what says so. */
+  .sky-dialog::before { content: ''; display: block; width: 2.5rem; height: 4px; margin: 0 auto 0.6rem; border-radius: 2px; background: var(--border-strong); }
+  /* The pill goes under the name, which keeps the row to itself. */
+  .sky-head { flex-wrap: wrap; }
+  .sky-title { flex-basis: calc(100% - 4rem); }
+  .sky-pill { margin-left: 3.9rem; }
+  .sky-thumb { width: 3rem; height: 3rem; }
+  .sky-tiles { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .sky-tile { padding: 0.45rem 0.6rem; }
+  .sky-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 /* A short, wide window (a phone on its side): there is no room to stack the chart over its
    lines, so they sit beside it and the whole dialog fits without scrolling. The chart takes the
    left column and every row below the heading; the lines and Close go down the right. */
 @media (orientation: landscape) and (max-height: 520px) {
   .sky-dialog { max-width: 56rem; display: grid; grid-template-columns: minmax(0, 1fr) clamp(10rem, 24vw, 15rem); column-gap: 1.25rem; align-content: start; padding-block: 0.9rem; }
-  .sky-dialog h2 { grid-column: 1 / -1; margin-bottom: 0.5rem; }
+  /* No tiles and no foot here: what they hold are lines of the grid, as they were (#457,
+     #498), with the peak back on the window's line and the Moon's name on its own. The
+     crossing's tile is out of sight but not out of the page: the chart's line says where. */
+  .sky-head { grid-column: 1 / -1; margin-bottom: 0.5rem; }
+  .sky-dialog :is(.sky-thumb, .sky-about, .sky-pill, .sky-tile-label, .sky-tile-sub) { display: none; }
+  .sky-dialog :is(.sky-tiles, .sky-tile, .sky-bottom, .sky-foot) { display: contents; }
+  .sky-dialog .sky-tile-transit { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sky-dialog :is(.sky-peak, .sky-moon-word) { display: inline; }
+  .sky-dialog .sky-tile p { margin: 0.35rem 0 0; font-weight: 400; }
+  .sky-dialog .sky-tile .sky-reason { font-size: inherit; }
+  .sky-dialog .sky-foot p { margin: 0.35rem 0 0; font-size: 1rem; }
+  .sky-foot p + p::before { content: none; }
+  .sky-dialog .sky-bottom .actions { margin-top: 0.6rem; }
   .sky-dialog :is(.altitude-chart, .sky-no-night) { grid-column: 1; grid-row: 2 / span 6; align-self: start; margin: 0; max-height: calc(100dvh - 6.5rem); }
   .sky-dialog p:not(.sky-no-night) { grid-column: 2; }
-  .sky-dialog .sky-now { margin-top: 0; }
+  .sky-dialog .sky-tile :is(.sky-window, .sky-reason) { margin-top: 0; }
   .sky-dialog .actions { grid-column: 2; display: grid; justify-content: stretch; margin-top: 0.6rem; }
   .sky-dialog .actions button { min-height: 44px; }
   /* No room in the narrow column for the line about whose clock (#451): the page says it. */
@@ -1106,6 +1167,7 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 840px) {
   .altitude-chart text { font-size: 15px; }
   .altitude-chart .hours.wide { display: none; }
+  .altitude-chart .chart-note { display: none; }
   .altitude-chart .hours.narrow { display: inline; }
   /* There the side column is narrow and the chart, as wide as the rest, is not as tall as
      the window: the long lines (the window on one clock or two, or why there is none, and
@@ -1117,12 +1179,10 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
   .sky-dialog { grid-template-rows: auto auto auto 1fr; }
   .sky-dialog .sky-now { grid-row: 2; }
   .sky-dialog .sky-path { grid-row: 3; }
-  /* No room beside the chart for when the meridian is crossed (#509): the chart's own line
-     says where, and the hours under it when. Out of sight, not out of the page: the chart's
-     name does not say it, so a screen reader still reads it here. */
-  .sky-dialog .sky-meridian { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sky-dialog .sky-best { grid-row: 4; }
-  .sky-dialog p:is(.sky-window, .sky-reason) { grid-column: 1; grid-row: 5; margin-top: 0.5rem; }
+  .sky-dialog .sky-tile p:is(.sky-window, .sky-reason) { grid-column: 1; grid-row: 5; margin-top: 0.5rem; }
+  /* The first line beside the chart starts level with it. */
+  .sky-dialog .sky-foot .sky-now { margin-top: 0; }
   .sky-dialog p.sky-moon { grid-column: 1; grid-row: 6; }
   .sky-dialog .actions { grid-row: 5 / span 2; align-self: end; }
 }

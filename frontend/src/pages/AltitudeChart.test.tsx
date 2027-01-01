@@ -269,4 +269,44 @@ describe('AltitudeChart: the meridian and the window\'s curve (#509)', () => {
     cleanup()
     expect(draw({ window: null }).querySelector('.curve-window, clipPath')).toBeNull()
   })
+
+  it('fills under the curve inside the window, and under the Moon where it is up', () => {
+    const chart = draw({ transit: at(6) })
+    const area = chart.querySelector('path.curve-area')!
+    expect(area.getAttribute('clip-path')).toBe(chart.querySelector('path.curve-window')!.getAttribute('clip-path'))
+    // Closed down to the horizon at both ends.
+    expect(area.getAttribute('d')).toMatch(new RegExp(`^M[\\d.]+ ${PICTURE.bottom} L.+ ${PICTURE.bottom}Z$`))
+    expect(chart.querySelector('.moon-area')).toBeNull() // this Moon stays down
+    cleanup()
+    expect(draw({ window: null }).querySelector('.curve-area')).toBeNull()
+  })
+
+  it('marks the window\'s ends and the crossing with dots and their times, on the curve', () => {
+    const chart = draw({ transit: at(6) })
+    const dots = [...chart.querySelectorAll('circle.mark-dot')]
+    expect(dots).toHaveLength(3)
+    // The ends are at the window's altitude there (50° and 30° on this curve), the crossing at the top.
+    const ys = dots.map((dot) => Number(dot.getAttribute('cy')))
+    expect(ys[2]).toBeLessThan(Math.min(ys[0]!, ys[1]!))
+    expect([...chart.querySelectorAll('.chart-note')].map((el) => el.textContent)).toEqual([
+      clockTime(at(2)),
+      clockTime(at(10)),
+      `70° · ${clockTime(at(6))}`,
+    ])
+    cleanup()
+    // A window under way: its start is a dot without a time. No window: no marks but the crossing's.
+    expect([...draw({ now: at(3), transit: at(6) }).querySelectorAll('.chart-note')]).toHaveLength(2)
+    cleanup()
+    expect(draw({ window: null }).querySelector('.mark')).toBeNull()
+    cleanup()
+    // A crossing close to an end of the window: that end keeps its dot and leaves its time out,
+    // which the crossing's note would lie over.
+    const close = draw({ transit: at(2.5) })
+    expect(close.querySelectorAll('circle.mark-dot')).toHaveLength(3)
+    expect([...close.querySelectorAll('.chart-note')].map((el) => el.textContent)).toHaveLength(2)
+    expect(close.querySelector('.mark-start .chart-note')).toBeNull()
+    cleanup()
+    // A little further off, that end's time runs away from the crossing and is kept.
+    expect(draw({ transit: at(3.5) }).querySelectorAll('.chart-note')).toHaveLength(3)
+  })
 })

@@ -2,10 +2,12 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { CatalogueEntry } from '../api'
 import { horizontal, nightArc, nightCurve, precess, tonight, verdictTonight } from '../sky'
 import AltitudeChart from './AltitudeChart'
+import ObjectChart from './ObjectChart'
 import type { SkySettings } from './catalogueSky'
 import { entryMoon, moonNight } from './moonTonight'
+import { useSheetSwipe } from './sheetSwipe'
 import { siteClock, zoneLabelAt } from './siteClock'
-import { meridianWords, monthsLabel, moonDetailLine, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
+import { clockTime, durationWords, monthsLabel, moonDetailLine, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
 
 /** How often the open dialog reads the clock: the "now" reading is to the minute. */
 export const SKY_DIALOG_TICK_MS = 60_000
@@ -13,8 +15,12 @@ export const SKY_DIALOG_TICK_MS = 60_000
 /** One catalogue object's night from the owner's site (#444, SPEC § 5.6): its altitude curve,
  *  where it is at this minute, the window in which it qualifies or the reason it does not, and
  *  its good months in words. For a site on a clock that is not the reader's (#451) the chart's
- *  hours are the site's and the window is given on both clocks. Everything shown is worked out
- *  from one reading of the clock,
+ *  hours are the site's and the window is given on both clocks. Laid out (#509) as a head
+ *  (the entry's picture or its star chart, its name and what it is), three tiles (the imaging
+ *  window; the meridian crossing, or the window's peak where it does not cross in it; the
+ *  Moon), the chart, and a foot of the short lines beside Close; a phone held upright has it
+ *  as a sheet at the foot of the window, which a swipe down closes (`useSheetSwipe`), one held
+ *  sideways as lines beside the chart. Everything shown is worked out from one reading of the clock,
  *  taken on opening, each minute while the tab is in view, and on coming back to it; after dawn
  *  the night drawn is the next one.
  *
@@ -37,6 +43,8 @@ export default function SkyDialog({
 }) {
   const headingId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useSheetSwipe(sheetRef, onClose)
   const [now, setNow] = useState(() => new Date())
 
   // Declared before the focus moves in, so it sees where the focus was.
@@ -110,12 +118,17 @@ export default function SkyDialog({
   const moon = night === null ? null : moonNight(site, night, now)
   const apart = moon === null ? null : entryMoon(entry.ra, entry.dec, site, moon, verdict.window, now)
   const moonSays = moon !== null && apart !== null ? moonDetailLine(moon, apart.separation, clock) : null
-  // The meridian crossing (#509), as the card's arc has it: within the object's window over
-  // the whole night, so it is still named, as past, once it is behind. Only beside a window
-  // that is left, since it is said on the path's line (and there, not in the chart's name:
-  // the line is text a screen reader reads next).
+  // The meridian crossing (#509), as the card's arc has it: within the stretch the window is
+  // the rest of, so it is still named, as past, once it is behind. Its tile says when and how
+  // high, on the site's clock with its letters; the true crossing, so never "flip".
   const transit = night !== null && verdict.window ? nightArc(entry.ra, entry.dec, site, rule.minAltitude, night, verdict.window).transit : null
-  const meridian = transit === null ? null : meridianWords(transit, now, there, (at) => zoneLabelAt(clock, at))
+  const transitLetters = transit === null ? null : zoneLabelAt(clock, transit)
+  const transitSays =
+    transit === null
+      ? null
+      : `${Math.round(horizontal(ofDate.ra, ofDate.dec, site, transit).altitude)}° at ${clockTime(transit, there)}${transitLetters ? ` ${transitLetters}` : ''}`
+  // How long the window is, from now on for one under way.
+  const length = verdict.window ? `${durationWords(verdict.window.end.getTime() - Math.max(verdict.window.start.getTime(), now.getTime()))} above ${rule.minAltitude}°` : null
   const clockNote =
     clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${lettersOf(night)}).` : null
   // In three pieces: the two clocks, and the peak as one of its own, which the browser check
@@ -127,19 +140,77 @@ export default function SkyDialog({
         <span className="sky-peak"> · peak {verdict.window.peak}°</span>
       </>
     ) : null
+  // On one clock the same: the times, and the peak as a piece of its own. The tiles leave the
+  // peak to the crossing's; the sideways phone, which has no tiles, shows it here.
+  const PEAK = ' · peak '
+  const oneClock = summary.includes(PEAK) ? (
+    <>
+      {summary.slice(0, summary.indexOf(PEAK))}
+      <span className="sky-peak">{summary.slice(summary.indexOf(PEAK))}</span>
+    </>
+  ) : (
+    summary
+  )
+  // The Moon's line begins with its name, which its tile's label already says.
+  const moonWord = moonSays?.startsWith('Moon ') ? 'Moon ' : ''
+  const about = [
+    entry.type,
+    entry.constellation,
+    entry.magnitude === null ? null : `mag\u00a0${entry.magnitude.toFixed(1)}${entry.magnitude_band === 'B' ? '\u00a0(B)' : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div
-      className="leave-backdrop"
+      className="leave-backdrop sky-backdrop"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="panel sky-dialog" role="dialog" aria-modal="true" aria-labelledby={headingId}>
-        <h2 id={headingId}>
-          {entry.designation}
-          {entry.name && ` · ${entry.name}`}
-        </h2>
+      <div ref={sheetRef} className="panel sky-dialog" role="dialog" aria-modal="true" aria-labelledby={headingId}>
+        <div className="sky-head">
+          <span className="sky-thumb" aria-hidden="true">
+            {entry.image ? <img src={entry.image.thumb_url} alt="" /> : <ObjectChart type={entry.type} />}
+          </span>
+          <div className="sky-title">
+            <h2 id={headingId}>
+              {entry.designation}
+              {entry.name && ` · ${entry.name}`}
+            </h2>{' '}
+            {about && <p className="sky-about">{about}</p>}
+          </div>{' '}
+          {verdict.window && <span className="sky-pill">Visible tonight</span>}
+        </div>
+        <div className="sky-tiles">
+          <div className="sky-tile">
+            <span className="sky-tile-label">Imaging window</span>{' '}
+            {verdict.window ? (
+              <>
+                <p className="sky-window">{bothClocks ?? oneClock}</p> <p className="sky-tile-sub sky-length">{length}</p>
+              </>
+            ) : (
+              <p className="sky-reason">{summary}</p>
+            )}
+          </div>{' '}
+          {verdict.window && (
+            <div className="sky-tile sky-tile-transit">
+              <span className="sky-tile-label">Meridian</span> <p className="sky-transit">{transitSays ?? `Peak ${verdict.window.peak}°`}</p>{' '}
+              <p className="sky-tile-sub">
+                {transit === null ? 'No crossing in tonight’s window' : transit.getTime() < now.getTime() ? 'Crossed the meridian' : 'Crosses the meridian'}
+              </p>
+            </div>
+          )}{' '}
+          {moonSays !== null && (
+            <div className="sky-tile">
+              <span className="sky-tile-label">Moon</span>{' '}
+              <p className="sky-moon">
+                {moonWord && <span className="sky-moon-word">{moonWord}</span>}
+                {moonSays.slice(moonWord.length)}
+              </p>
+            </div>
+          )}
+        </div>
         {night === null ? (
           <p className="sky-no-night">The sky does not get dark tonight.</p>
         ) : (
@@ -155,29 +226,20 @@ export default function SkyDialog({
             label={`Altitude of ${entry.designation} tonight. ${summary}${moonSays ? `${summary.endsWith('.') ? '' : '.'} ${moonSays}` : ''}`}
           />
         )}
-        <p className="sky-now">{nowLine(where)}</p>
-        {verdict.window ? (
-          <>
-            <p className="sky-window">{bothClocks ?? summary}</p>
-            <p className="sky-path">
-              <span className="sky-compass">{pathLine(verdict.window)}</span>
-              {meridian && <span className="sky-meridian"> · {meridian}</span>}
-            </p>
-          </>
-        ) : (
-          <p className="sky-reason">{summary}</p>
-        )}
-        {moonSays !== null && <p className="sky-moon">{moonSays}</p>}
-        {/* Whose clock, where the lines above do not already say: times on the reader's own
-            for a site whose zone the browser does not know; and the chart's hours on the
-            site's when there is no window to print on both. The page's own line is behind
-            the dialog. Left out on a phone held sideways, where there is no room for it. */}
-        {clockNote !== null && <p className="sky-clock-note">{clockNote}</p>}
-        <p className="sky-best">{monthsLabel(months)}</p>
-        <div className="actions">
-          <button ref={closeRef} type="button" className="secondary" onClick={onClose}>
-            Close
-          </button>
+        <div className="sky-bottom">
+          <div className="sky-foot">
+            <p className="sky-now">{nowLine(where)}</p> {verdict.window && <p className="sky-path">{pathLine(verdict.window)}</p>}{' '}
+            {/* Whose clock, where the lines above do not already say: times on the reader's own
+                for a site whose zone the browser does not know; and the chart's hours on the
+                site's when there is no window to print on both. The page's own line is behind
+                the dialog. Left out on a phone held sideways, where there is no room for it. */}
+            {clockNote !== null && <p className="sky-clock-note">{clockNote}</p>} <p className="sky-best">{monthsLabel(months)}</p>
+          </div>
+          <div className="actions">
+            <button ref={closeRef} type="button" className="secondary" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

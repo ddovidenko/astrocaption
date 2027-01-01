@@ -3,7 +3,7 @@ import type { CatalogueEntry } from '../api'
 import { horizontal, longestWindow, nightArc, precess, tonight, transitIn, windowTonight, type NightArc } from '../sky'
 import { arcsOf, type SkySettings } from './catalogueSky'
 import { ARC_BOX, arcShape } from './skyArc'
-import { arcLabel } from './skyFormat'
+import { arcLabel, durationWords } from './skyFormat'
 
 // Cherry Springs State Park, Pennsylvania.
 const SITE = { latitude: 41.66, longitude: -77.82 }
@@ -197,5 +197,14 @@ describe('the arc as a drawing (#509)', () => {
     expect(arcLabel('now–08:00 · peak 60°', at(5), at(6), clock, () => 'CAT')).toMatch(/ CAT$/)
     expect(arcLabel('now–08:00 · peak 60°', null, at(6), clock)).toBe('Tonight, dusk to dawn: up now–08:00 · peak 60°, does not cross the meridian tonight while it is up')
     expect(`${crosses}`).not.toMatch(/flip/i)
+  })
+})
+
+describe('a length of time in words (#509)', () => {
+  it('is hours and minutes, with whichever is nothing left out', () => {
+    expect(durationWords(193 * MINUTE)).toBe('3h 13m')
+    expect(durationWords(45 * MINUTE)).toBe('45m')
+    expect(durationWords(120 * MINUTE)).toBe('2h')
+    expect(durationWords(-5)).toBe('0m')
   })
 })

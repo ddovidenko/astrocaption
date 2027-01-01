@@ -21,7 +21,9 @@ const fixed = (n: number) => Number(n.toFixed(1))
  *  line, with a dot at the object's altitude while it is above the horizon; the Moon's
  *  altitude is a second, fainter curve (#458). The object's curve is dim, and the accent
  *  inside the window (#509), as the card's arc is; the moment it crosses the meridian while
- *  it is up is a dashed line with the word on it. The whole hours
+ *  it is up is a dashed line with the word on it. Under each curve is a faint fill, the
+ *  object's inside its window only; the window's ends and the crossing are dots on the curve
+ *  with their times. The whole hours
  *  along the bottom are written twice, for the chart's own type and for the larger type it is
  *  given where it is drawn small (`hourLabels`, #457); the stylesheet shows one set. It is
  *  one image to a screen reader, named by `label`, which says in words what the picture
@@ -67,32 +69,71 @@ export default function AltitudeChart({
     if (open?.kind !== kind) bands.push({ kind, from: at, to: at })
   }
 
-  // A curve where its altitude is above the horizon, in as many pieces as that takes.
-  const pathOf = (altitudeOf: (point: CurvePoint) => number) => {
-    const pieces: string[] = []
+  // A curve where its altitude is above the horizon, in as many pieces as that takes; each
+  // piece is its points, "x y".
+  const piecesOf = (altitudeOf: (point: CurvePoint) => number) => {
+    const pieces: string[][] = []
     let piece: string[] = []
     for (const point of points) {
       const altitude = altitudeOf(point)
       if (altitude >= 0) piece.push(`${x(point.at.getTime())} ${y(altitude)}`)
       else if (piece.length > 0) {
-        pieces.push(piece.join(' L'))
+        pieces.push(piece)
         piece = []
       }
     }
-    if (piece.length > 0) pieces.push(piece.join(' L'))
-    return pieces.filter((p) => p.includes('L')).map((p) => `M${p}`).join(' ')
+    if (piece.length > 0) pieces.push(piece)
+    return pieces.filter((p) => p.length > 1)
   }
-  const curve = pathOf((point) => point.altitude)
+  const lineOf = (pieces: string[][]) => pieces.map((p) => `M${p.join(' L')}`).join(' ')
+  // What is under a curve, down to the horizon (#509).
+  const areaOf = (pieces: string[][]) =>
+    pieces.map((p) => `M${p[0]!.split(' ')[0]} ${BOTTOM} L${p.join(' L')} L${p.at(-1)!.split(' ')[0]} ${BOTTOM}Z`).join(' ')
+  const own = piecesOf((point) => point.altitude)
+  const curve = lineOf(own)
   // The Moon's (#458), fainter and behind the object's: where it is in the sky while the
   // object is where the other curve says. What it means for the object is the dialog's line.
   // Drawn above the chart's own horizon, 0°; the line's "up until" allows for air and the
   // Moon's width (−0.8°), so its time is a few minutes after the curve meets the axis.
-  const moonCurve = pathOf((point) => point.moon)
+  const moon = piecesOf((point) => point.moon)
+  const moonCurve = lineOf(moon)
 
+  /** The object's altitude at an instant on the chart, between the two samples around it. */
+  const altitudeAt = (ms: number) => {
+    const after = points.findIndex((point) => point.at.getTime() >= ms)
+    const [a, b] = [points[Math.max(after - 1, 0)]!, points[after === -1 ? points.length - 1 : after]!]
+    const span = b.at.getTime() - a.at.getTime()
+    return span > 0 ? a.altitude + ((b.altitude - a.altitude) * (ms - a.at.getTime())) / span : b.altitude
+  }
+  // The window's ends and the crossing, as dots on the curve with their times (#509). The
+  // words are for a chart at its own size: the stylesheet leaves them out where it is small.
+  const time = (ms: number) => clockTime(new Date(ms), { timeZone: zone })
+  const marks: { key: string; cx: number; cy: number; note: string | null; anchor: 'start' | 'middle' | 'end'; dx: number; dy: number }[] = []
+  if (window) {
+    const [from, to] = [window.start.getTime(), window.end.getTime()]
+    const underWay = from <= now.getTime()
+    const [fx, tx] = [x(from), x(to)]
+    marks.push({ key: 'start', cx: fx, cy: y(altitudeAt(from)), note: underWay ? null : time(from), ...(fx - LEFT < 70 ? { anchor: 'start', dx: 7 } : { anchor: 'end', dx: -7 }), dy: -7 })
+    marks.push({ key: 'end', cx: tx, cy: y(altitudeAt(to)), note: time(to), ...(RIGHT - tx < 70 ? { anchor: 'end', dx: -7 } : { anchor: 'start', dx: 7 }), dy: -7 })
+  }
   const nowMs = now.getTime()
   const nowOnChart = nowMs >= first && nowMs <= last
   const transitMs = transit?.getTime()
   const meridianX = transitMs !== undefined && transitMs >= first && transitMs <= last ? x(transitMs) : null
+  if (meridianX !== null && transitMs !== undefined) {
+    const altitude = altitudeAt(transitMs)
+    const cy = y(altitude)
+    // Over the dot, kept inside the plot: under it where the curve is at the top.
+    marks.push({ key: 'peak', cx: meridianX, cy, note: `${Math.round(altitude)}° · ${time(transitMs)}`, anchor: 'middle', dx: fixed(Math.min(Math.max(meridianX, LEFT + 50), RIGHT - 50) - meridianX), dy: cy - 11 < TOP + 10 ? 20 : -11 })
+  }
+  // An end of the window that the crossing is close to leaves its time to the crossing's
+  // note, which would lie over it: from further off where the end's own note runs towards
+  // the crossing (an end near the plot's edge) than where it runs away from it.
+  if (meridianX !== null)
+    for (const mark of marks) {
+      const towards = (mark.anchor === 'start') === (mark.cx < meridianX)
+      if (mark.key !== 'peak' && Math.abs(mark.cx - meridianX) < (towards ? 100 : 35)) mark.note = null
+    }
   // The word goes on the side of the line that has room for it.
   const meridianLeft = meridianX !== null && meridianX > RIGHT - 70
 
@@ -136,7 +177,9 @@ export default function AltitudeChart({
         <text className="min-label" x={RIGHT - 4} y={Math.max(y(minAltitude) - 4, TOP + 10)} textAnchor="end">
           {minAltitude}°
         </text>
+        {moonCurve && <path className="moon-area" d={areaOf(moon)} />}
         {moonCurve && <path className="moon-curve" d={moonCurve} />}
+        {curve && window && <path className="curve-area" d={areaOf(own)} clipPath={`url(#${clipId})`} />}
         {meridianX !== null && (
           <>
             <line className="meridian-line" x1={meridianX} x2={meridianX} y1={TOP} y2={BOTTOM} />
@@ -147,6 +190,17 @@ export default function AltitudeChart({
         )}
         {curve && <path className="curve" d={curve} />}
         {curve && window && <path className="curve-window" d={curve} clipPath={`url(#${clipId})`} />}
+        {curve &&
+          marks.map((mark) => (
+            <g key={mark.key} className={`mark mark-${mark.key}`}>
+              <circle className="mark-dot" cx={mark.cx} cy={mark.cy} r={3.5} />
+              {mark.note && (
+                <text className="chart-note" x={fixed(mark.cx + mark.dx)} y={fixed(mark.cy + mark.dy)} textAnchor={mark.anchor}>
+                  {mark.note}
+                </text>
+              )}
+            </g>
+          ))}
         {nowOnChart && <line className="now-line" x1={x(nowMs)} x2={x(nowMs)} y1={TOP} y2={BOTTOM} />}
         {nowOnChart && nowAltitude >= 0 && <circle className="now-dot" cx={x(nowMs)} cy={y(nowAltitude)} r={4} />}
       </g>
