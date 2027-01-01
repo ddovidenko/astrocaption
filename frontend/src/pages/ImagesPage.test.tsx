@@ -1319,6 +1319,9 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValue({ matched: 0, published: 0, applied: false, seen: 'mark' })
     vi.mocked(api.listImages).mockResolvedValue({ items: [...filler, image('g1'), image('g2')], next: 'g2' })
+    // Focused as a keyboard or Chrome press leaves it: the dialog hands the focus back
+    // to this button, which by then is gone with the bar.
+    within(bar()!).getByRole<HTMLButtonElement>('button', { name: 'Delete…' }).focus()
     fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
     await tick(0)
     fireEvent.click(screen.getByRole('button', { name: 'Delete 2 photos' }))
@@ -1338,6 +1341,7 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     await tick(0)
     vi.mocked(api.deleteFor).mockResolvedValue({ matched: 0, published: 0, applied: false, seen: 'x' })
     vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
+    within(bar()!).getByRole<HTMLButtonElement>('button', { name: 'Delete…' }).focus()
     fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
     await tick(0)
     await tick(0)
@@ -1345,6 +1349,22 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     await tick(0)
     expect(bar()).toBeNull()
     expect(document.activeElement?.className).toBe('images')
+  })
+
+  it('a dialog cancelled with the bar still there moves no focus to a card', async () => {
+    // Safari does not focus a button that is pressed, so the dialog has nothing to hand
+    // the focus back to and it stays on the page: as before the dialog, and no scroll.
+    await listed()
+    tick_('c')
+    await tick(0)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    vi.mocked(api.setPublishedFor).mockResolvedValue(published(1, 1))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Unpublish' }))
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await tick(0)
+    expect(bar()).not.toBeNull()
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('the bar takes the number a dialog counted for all that match', async () => {

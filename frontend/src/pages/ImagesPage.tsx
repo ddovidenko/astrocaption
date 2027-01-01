@@ -370,6 +370,10 @@ export default function ImagesPage({
   // the page itself (#524). It goes to the line that says what was done, else to the first
   // card's tick box, else to the list. Runs after the dialog's own hand-back.
   const dialogWasOpen = useRef(false)
+  const barShown = useRef(selecting)
+  useEffect(() => {
+    barShown.current = selecting
+  }, [selecting])
   const dialogOpen = bulkOpen !== null
   useEffect(() => {
     if (dialogOpen) {
@@ -378,7 +382,10 @@ export default function ImagesPage({
     }
     if (!dialogWasOpen.current) return
     dialogWasOpen.current = false
-    if (document.activeElement !== document.body) return
+    // Only when the bar is gone. With the bar there, a focus on the page itself is where
+    // it was before the dialog: Safari does not focus a button that is pressed, and moving
+    // the focus to a card would scroll the list from under the owner's finger.
+    if (barShown.current || document.activeElement !== document.body) return
     const home = bulkDoneRef.current ?? listRef.current?.querySelector<HTMLElement>('input[type="checkbox"]') ?? listRef.current
     home?.focus()
   }, [dialogOpen])
