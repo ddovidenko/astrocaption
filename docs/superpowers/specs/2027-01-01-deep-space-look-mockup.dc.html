@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Catalogues, owner view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;background:#0A0E1A}
+a{color:inherit;text-decoration:none}a:hover{color:#FFFFFF}
+button{font:inherit;cursor:pointer}
+.tnum{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0A0E1A; color: #F4F7FC; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0 24px; border-bottom: 1px solid #222B45; background: #0D1222">
+<svg width="30" height="30" viewBox="0 0 32 32" role="img" aria-label="AstroCaption logo" style="flex: none"><circle cx="16" cy="16" r="12" fill="#141A2E" stroke="#F4F7FC" stroke-width="2"/><path d="M16 0v9M16 23v9M0 16h9M23 16h9" stroke="#F4F7FC" stroke-width="2"/><path d="M12 9l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1zM20.5 17l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="#F5B83D"/></svg>
+<a href="#top" style="font-size: 19px; font-weight: 700; letter-spacing: -0.01em; padding: 18px 0">AstroCaption</a>
+<span style="color: #9AA7BD; font-size: 13px">v0.11.0</span>
+<nav aria-label="Sections" style="margin-left: auto; display: flex; flex-wrap: wrap; align-items: stretch; gap: 4px">
+<a href="#top" style="padding: 20px 14px; color: #9AA7BD">Images</a>
+<a href="#top" style="padding: 20px 14px; color: #9AA7BD">Gallery</a>
+<a href="#top" aria-current="page" style="padding: 20px 14px 17px; color: #FFFFFF; font-weight: 600; border-bottom: 3px solid #F5B83D; background: linear-gradient(to top, rgba(245,184,61,0.14), rgba(245,184,61,0) 70%)">Catalogues</a>
+<a href="#top" style="padding: 20px 14px; color: #9AA7BD">Config</a>
+<a href="#top" style="padding: 20px 14px; color: #9AA7BD">Log out</a>
+</nav>
+</header>
+
+<main id="top" style="max-width: 1240px; margin: 0 auto; padding: 28px 20px 56px; display: flex; flex-direction: column; gap: 22px">
+
+<nav aria-label="Catalogues" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+<a href="#top" onClick="{{ t.pick }}" style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 12px; background: {{ t.bg }}; border: 1px solid {{ t.line }}; box-shadow: {{ t.glow }}">
+<span style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<span style="font-size: 17px; font-weight: 600">{{ t.name }}</span>
+<span class="tnum" style="font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; color: {{ t.ink }}; border: 1px solid {{ t.line }}; background: {{ t.tint }}">{{ t.pct }}% complete</span>
+</span>
+<span style="display: block; height: 6px; border-radius: 999px; background: #0A0E1A; overflow: hidden"><span style="display: block; height: 100%; width: {{ t.pct }}%; min-width: 6px; border-radius: 999px; background: {{ t.ink }}; box-shadow: 0 0 10px {{ t.ink }}"></span></span>
+<span class="tnum" style="color: #9AA7BD; font-size: 13.5px">{{ t.count }}</span>
+</a>
+</sc-for>
+</nav>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-bottom: 14px; border-bottom: 1px solid #222B45">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Messier <span class="tnum" style="color: #9AA7BD; font-weight: 500">· 20 of 110</span></h1>
+<div role="group" aria-label="Show" style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: #141A2E; border: 1px solid #2A3554">
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="4">
+<button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}" style="min-height: 36px; padding: 0 16px; border-radius: 999px; border: 0; font-weight: {{ c.weight }}; color: {{ c.fg }}; background: {{ c.bg }}">{{ c.label }}</button>
+</sc-for>
+</div>
+</div>
+
+<section aria-label="Planning" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); border-radius: 12px; background: rgba(20,26,46,0.85); border: 1px solid #2A3554; backdrop-filter: blur(8px)">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px">
+<label for="site" style="color: #9AA7BD; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600">Planning for</label>
+<span style="display: inline-flex; align-items: center; gap: 6px; padding-left: 10px; border-radius: 8px; border: 1px solid #2A3554; background: #0A0E1A">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F5B83D" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>
+<select id="site" style="min-height: 38px; padding: 0 8px 0 2px; border: 0; background: transparent; color: #F4F7FC; font: inherit; font-weight: 600"><option>Cherry Springs Park, PA</option><option>Back yard</option></select>
+</span>
+<span style="color: #9AA7BD; font-size: 14px; flex-basis: 100%">Times are the site's (EST) · the same as yours</span>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-left: 1px solid #2A3554">
+<svg width="44" height="44" viewBox="0 0 44 44" role="img" aria-label="Moon, 56% lit, waning" style="flex: none; filter: drop-shadow(0 0 8px rgba(110,200,240,0.55))"><circle cx="22" cy="22" r="19" fill="#1B2440"/><path d="M22 3a19 19 0 0 0 0 38c-3.500-5-3.500-33 0-38z" fill="#DCEBFA"/><circle cx="22" cy="22" r="19" fill="none" stroke="#6EC8F0" stroke-width="1"/></svg>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-weight: 600">Moon <span class="tnum" style="color: #6EC8F0">56% lit</span>, waning</span>
+<span class="tnum" style="color: #9AA7BD; font-size: 14px">rises 23:33 · new in 9 days · full in 23 days</span>
+</div>
+</div>
+</section>
+
+<p aria-live="polite" style="margin: -6px 0 -6px; color: #9AA7BD; font-size: 14px">{{ shown }}</p>
+
+<section aria-label="Messier" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px">
+<sc-for list="{{ cards }}" as="e" hint-placeholder-count="8">
+<article style="display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: #141A2E; border: 1px solid {{ e.line }}; box-shadow: {{ e.glow }}">
+<div style="position: relative; aspect-ratio: 3 / 2; background: {{ e.art }}; border-bottom: 1px solid #222B45; overflow: hidden">
+<sc-if value="{{ e.chart }}" hint-placeholder-val="{{ true }}">
+<svg viewBox="0 0 300 200" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%"><g fill="none" stroke="#2C3A5E" stroke-width="1"><circle cx="150" cy="100" r="90"/><circle cx="150" cy="100" r="56"/><path d="M150 0v200M0 100h300"/></g>
+<sc-if value="{{ e.glob }}" hint-placeholder-val="{{ false }}"><g fill="#8FA6CC"><circle cx="150" cy="100" r="26" opacity="0.16"/><circle cx="150" cy="100" r="15" opacity="0.28"/><circle cx="150" cy="100" r="7" opacity="0.55"/><circle cx="128" cy="86" r="1.400"/><circle cx="171" cy="90" r="1.400"/><circle cx="165" cy="121" r="1.400"/><circle cx="133" cy="119" r="1.400"/><circle cx="150" cy="70" r="1.200"/><circle cx="118" cy="104" r="1.200"/><circle cx="183" cy="106" r="1.200"/><circle cx="152" cy="133" r="1.200"/><circle cx="140" cy="94" r="1.600"/><circle cx="160" cy="105" r="1.600"/></g></sc-if>
+<sc-if value="{{ e.open }}" hint-placeholder-val="{{ false }}"><g><path d="M112 128l22-40 34 8 26-30M134 88l-8-34" fill="none" stroke="#3E5488" stroke-width="1"/><g fill="#A9BEE3"><circle cx="112" cy="128" r="2.600"/><circle cx="134" cy="88" r="3.200"/><circle cx="168" cy="96" r="2.600"/><circle cx="194" cy="66" r="3"/><circle cx="126" cy="54" r="2.200"/><circle cx="182" cy="134" r="1.600"/><circle cx="96" cy="78" r="1.600"/></g></g></sc-if>
+<sc-if value="{{ e.neb }}" hint-placeholder-val="{{ false }}"><g fill="none" stroke="#5E79B3" stroke-width="1.400"><path d="M104 104c-6-26 18-48 44-42 16-14 46-4 48 18 18 10 14 40-8 44-10 18-40 20-52 6-18 6-34-8-32-26z" stroke-dasharray="4 5"/><path d="M128 100c2-14 18-22 30-14 12-4 22 8 18 20-8 12-34 14-48-6z" opacity="0.6"/></g></sc-if>
+</svg>
+</sc-if>
+<span aria-hidden="true" style="position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; font-weight: 700; letter-spacing: 0.02em; color: {{ e.numInk }}; text-shadow: 0 2px 14px rgba(0,0,0,0.75)">{{ e.id }}</span>
+<span style="position: absolute; top: 10px; left: 10px; display: flex; gap: 6px">
+<sc-if value="{{ e.tonight }}" hint-placeholder-val="{{ false }}"><span style="padding: 2px 10px; border-radius: 999px; background: #F5B83D; color: #1A1204; font-size: 12.5px; font-weight: 700">Tonight</span></sc-if>
+<sc-if value="{{ e.moon }}" hint-placeholder-val="{{ false }}"><span class="tnum" style="padding: 2px 10px; border-radius: 999px; background: rgba(10,14,26,0.8); border: 1px solid #6EC8F0; color: #9FDcF7; font-size: 12.5px; font-weight: 600">Moon {{ e.moon }}°</span></sc-if>
+</span>
+<sc-if value="{{ e.hasSky }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Altitude chart" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; border: 0; background: transparent"><span style="width: 32px; height: 32px; display: grid; place-items: center; border-radius: 999px; background: rgba(10,14,26,0.8); border: 1px solid #3A4870"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F4F7FC" stroke-width="1.800" aria-hidden="true"><path d="M3 19h18M5 19c2-12 12-12 14 0"/></svg></span></button></sc-if>
+<sc-if value="{{ e.photos }}" hint-placeholder-val="{{ false }}"><span class="tnum" style="position: absolute; right: 10px; bottom: 10px; padding: 1px 9px; border-radius: 999px; background: rgba(10,14,26,0.8); border: 1px solid #3A4870; font-size: 12.5px; font-weight: 600">{{ e.photos }} photos</span></sc-if>
+</div>
+<div style="display: flex; flex-direction: column; gap: 5px; padding: 12px 14px 14px">
+<h2 style="margin: 0; font-size: 16.5px; font-weight: 700">{{ e.id }}<span style="font-weight: 500; color: #D5DCEA">{{ e.name }}</span></h2>
+<span style="color: #9AA7BD; font-size: 14px">{{ e.kind }}</span>
+<span class="tnum" style="color: #9AA7BD; font-size: 14px">{{ e.where }}</span>
+<sc-if value="{{ e.never }}" hint-placeholder-val="{{ false }}"><span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; padding: 3px 10px; border-radius: 6px; background: rgba(245,184,61,0.1); border: 1px solid rgba(245,184,61,0.45); color: #F8CE78; font-size: 13px; font-weight: 500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v5M12 17.500v.5"/></svg>Never above 30° from here</span></sc-if>
+<sc-if value="{{ e.hasSky }}" hint-placeholder-val="{{ true }}">
+<span role="img" aria-label="{{ e.monthsLabel }}" style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 3px">
+<sc-for list="{{ e.months }}" as="m" hint-placeholder-count="12"><span aria-hidden="true" style="text-align: center; font-size: 11.5px; font-weight: 700; line-height: 20px; border-radius: 4px; background: {{ m.bg }}; color: {{ m.fg }}; box-shadow: {{ m.ring }}">{{ m.l }}</span></sc-for>
+</span>
+</sc-if>
+<sc-if value="{{ e.window }}" hint-placeholder-val="{{ false }}">
+<span style="display: flex; align-items: center; gap: 10px; margin-top: 2px; color: #F8CE78; font-size: 14px">
+<svg width="56" height="24" viewBox="0 0 56 24" role="img" aria-label="{{ e.arcLabel }}" style="flex: none"><title>{{ e.arcLabel }}</title><path d="M2 21h52" stroke="#3A4870" stroke-width="2" stroke-linecap="round"/><path d="{{ e.arc }}" fill="none" stroke="#F5B83D" stroke-width="2" stroke-linecap="round"/><sc-if value="{{ e.flip }}" hint-placeholder-val="{{ false }}"><path d="{{ e.tick }}" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></sc-if><circle cx="{{ e.nowX }}" cy="21" r="2.6" fill="#6EC8F0"/></svg>
+<span class="tnum" style="display: flex; flex-direction: column"><span>{{ e.window }}</span><span>{{ e.path }}</span></span>
+</span>
+</sc-if>
+</div>
+</article>
+</sc-for>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const tab = s.tab || 'Messier', show = s.show || 'All';
+    const AMBER = '#F5B83D', CYAN = '#6EC8F0';
+    const tabs = [['Messier', 18, '20 of 110'], ['Caldwell', 9, '10 of 109'], ['Sharpless', 9, '31 of 313'], ['Barnard', 3, '13 of 349']].map(([name, pct, count]) => {
+      const on = name === tab;
+      return { name, pct, count, ink: on ? AMBER : CYAN, line: on ? AMBER : '#2A3554', tint: on ? 'rgba(245,184,61,0.12)' : 'rgba(110,200,240,0.08)',
+        bg: on ? 'linear-gradient(160deg, rgba(245,184,61,0.12), rgba(20,26,46,0.9) 55%)' : 'rgba(20,26,46,0.85)',
+        glow: on ? '0 0 0 3px rgba(245,184,61,0.12), 0 0 24px rgba(245,184,61,0.16)' : 'none',
+        pick: (ev) => { ev.preventDefault(); this.setState({ tab: name }); } };
+    });
+    const chips = ['All', 'Photographed', 'Missing', 'Tonight'].map((label) => {
+      const on = label === show;
+      return { label, on: on ? 'true' : 'false', weight: on ? 700 : 500, fg: on ? '#1A1204' : '#C3CCDD', bg: on ? AMBER : 'transparent', pick: () => this.setState({ show: label }) };
+    });
+    const L = 'JFMAMJJASOND'.split('');
+    const months = (lit) => L.map((l, i) => ({ l, bg: lit.includes(i) ? AMBER : '#1B2440', fg: lit.includes(i) ? '#1A1204' : '#93A0BA', ring: i === 0 ? '0 0 0 1.5px #F4F7FC' : 'none' }));
+    const crab = 'radial-gradient(ellipse 34% 40% at 50% 50%, #E9B98A, #7A4B6E 55%, rgba(16,20,36,0) 100%), #05070D';
+    const lagoon = 'radial-gradient(ellipse 60% 55% at 52% 48%, #F08A9A, #A3324A 50%, #2A0E1C 100%)';
+    const raw = [
+      { id: 'M 1', name: 'Crab Nebula', kind: 'Supernova remnant · Tau', where: '5h 35m +22° 01′ · 8′ · mag 8.4', photo: crab, photos: 2, tonight: true, lit: [0, 1, 2, 9, 10, 11], window: 'now–03:31 · peak 69°', path: 'E → S → W', ws: 0.15, we: 0.8, tr: 0.4, trAt: '22:55' },
+      { id: 'M 2', kind: 'Globular cluster · Aqr', where: '21h 33m −0° 49′ · 8.4′ · mag 6.2', art: 'glob', lit: [7, 8, 9, 10] },
+      { id: 'M 3', kind: 'Globular cluster · CVn', where: '13h 42m +28° 23′ · 16.2′ · mag 6.4', art: 'glob', tonight: true, moon: 41, lit: [0, 1, 2, 3, 4, 5, 6], window: '02:07–05:43 · peak 68°', path: 'ENE → SE', ws: 0.67, we: 0.99, tr: 1.12 },
+      { id: 'M 4', kind: 'Globular cluster · Sco', where: '16h 24m −26° 32′ · 28.2′ · mag 5.4', art: 'glob', never: true },
+      { id: 'M 5', kind: 'Globular cluster · Ser', where: '15h 19m +2° 05′ · 15′ · mag 6.0', art: 'glob', lit: [2, 3, 4, 5, 6, 7] },
+      { id: 'M 6', name: 'Butterfly Cluster', kind: 'Open cluster · Sco', where: '17h 40m −32° 15′ · 15.6′ · mag 4.2', art: 'open', never: true },
+      { id: 'M 7', name: "Ptolemy's Cluster", kind: 'Open cluster · Sco', where: '17h 54m −34° 48′ · 22.2′ · mag 3.3', art: 'open', never: true },
+      { id: 'M 8', name: 'Lagoon Nebula', kind: 'Nebula · Sgr', where: '18h 04m −24° 23′ · 45′ · mag 5.8', photo: lagoon, photos: 0, never: true },
+      { id: 'M 9', kind: 'Globular cluster · Oph', where: '17h 19m −18° 31′ · 9.6′ · mag 7.9', art: 'glob', lit: [4, 5, 6] },
+      { id: 'M 16', name: 'Eagle Nebula', kind: 'Cluster with nebula · Ser', where: '18h 19m −13° 47′ · 7′ · mag 6.0', art: 'neb', lit: [5, 6, 7] }
+    ];
+    const NOW = 0.15, X = (f) => 2 + 52 * f;
+    const arcOf = (e) => {
+      if (e.ws == null) return {};
+      const span = Math.max(Math.abs(e.ws - e.tr), Math.abs(e.we - e.tr));
+      const Y = (f) => 21 - 17 * (0.2 + 0.8 * (1 - Math.pow((f - e.tr) / span, 2)));
+      const pts = []; for (let i = 0; i <= 14; i++) { const f = e.ws + (e.we - e.ws) * i / 14; pts.push((i ? 'L' : 'M') + X(f).toFixed(1) + ' ' + Y(f).toFixed(1)); }
+      const flip = e.tr >= e.ws && e.tr <= e.we;
+      return { arc: pts.join(' '), flip, tick: 'M' + X(e.tr).toFixed(1) + ' 1v7', nowX: X(NOW),
+        arcLabel: 'Tonight, dusk to dawn: up ' + e.window.split(' · ')[0] + (flip ? ', crosses the meridian at ' + e.trAt : ', does not cross the meridian while it is up') };
+    };
+    const cards = raw.filter((e) => show === 'All' || (show === 'Photographed' && e.photo) || (show === 'Missing' && !e.photo) || (show === 'Tonight' && e.tonight)).map((e) => ({
+      ...e, ...arcOf(e), name: e.name ? ' · ' + e.name : '', chart: !e.photo, glob: e.art === 'glob', open: e.art === 'open', neb: e.art === 'neb',
+      art: e.photo || 'radial-gradient(circle at 50% 50%, #18213C, #0D1222 75%)', numInk: e.photo ? '#FFFFFF' : '#C9D5EC',
+      line: e.tonight ? AMBER : '#2A3554', glow: e.tonight ? '0 0 0 1px rgba(245,184,61,0.35), 0 0 22px rgba(245,184,61,0.12)' : 'none',
+      hasSky: !e.never, months: months(e.lit || []), monthsLabel: 'Months this object is well placed'
+    }));
+    const shown = show === 'All' ? 'Showing the first 10 of 110, as a sample.' : 'Showing ' + cards.length + ' of the 10 sample entries: ' + show + '.';
+    return { tabs, chips, cards, shown };
+  }
+}
+</script>
+</body>
+</html>

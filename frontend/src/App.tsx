@@ -100,6 +100,8 @@ export default function App() {
   return (
     <>
       <header>
+        {/* Decoration beside the site's own title (#509): the icon the browser tab already shows. */}
+        <img className="logo" src="/icon-192.png" alt="" width="32" height="32" />
         <h1>
           <Link to="/">{health?.site_title ?? 'AstroCaption'}</Link>
         </h1>
