@@ -5,7 +5,7 @@ import Chip from '../Chip'
 import { moonPhases } from '../sky'
 import CatalogueCard from './CatalogueCard'
 import { countLabel, percent } from './catalogueFormat'
-import { monthsOf, moonOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
+import { arcsOf, monthsOf, moonOf, skySettings, SKY_TICK_MS, tonightOf } from './catalogueSky'
 import { siteClock, wallClock } from './siteClock'
 import MoonGlyph from './MoonGlyph'
 import { moonAhead, moonLine, moonPhaseWord, moonSince } from './skyFormat'
@@ -192,6 +192,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
   const thisMonth = there.month
   const months = useMemo(() => (settings && entries ? monthsOf(entries, settings, year) : null), [settings, entries, year])
   const upTonight = useMemo(() => (settings && entries ? tonightOf(entries, settings, now) : null), [settings, entries, now])
+  const arcs = useMemo(() => (settings && entries && upTonight ? arcsOf(entries, settings, now, upTonight) : null), [settings, entries, now, upTonight])
   // Tonight's Moon at the site, and the entries it may affect (#458). Said, never applied:
   // what qualifies tonight is `upTonight`, which knows nothing of it.
   const moon = useMemo(() => (settings && entries && upTonight ? moonOf(entries, settings, now, upTonight) : null), [settings, entries, now, upTonight])
@@ -451,6 +452,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                       to={to}
                       sky={{
                         tonight: upTonight.get(entry.designation) ?? null,
+                        arc: arcs?.get(entry.designation),
                         months: entryMonths,
                         minAltitude: settings.rule.minAltitude,
                         now,

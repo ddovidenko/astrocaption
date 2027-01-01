@@ -942,8 +942,26 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
 .moon-since { color: var(--moon); }
 .catalogue-entry figcaption .detail:is(.sky-window, .sky-path) { color: var(--accent); }
 .sky-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 0.5rem; }
-/* Tonight's lines follow the strip (#455), a little further from it than lines are from each other. */
-.catalogue-entry figcaption .sky-months + .detail { margin-top: 0.4rem; }
+/* Tonight's lines follow the strip (#455), a little further from it than lines are from each
+   other. Beside the compass path, in the room it leaves, is the night's arc (#509; SkyArc): a
+   glance, not a chart, so it adds no height to the card. The night is a base line, the
+   object's window a curve (dim where it is gone, the accent where it is to come), now a dot
+   in the Moon's cyan and the meridian crossing a tick, white until it is past. */
+.sky-tonight { display: block; margin-top: 0.5rem; }
+.catalogue-entry figcaption .sky-tonight .sky-window { margin-top: 0; }
+/* The path keeps its words whole where it can and wraps where it cannot; an arc with less
+   than 3rem beside it goes under the path, at the card's width. */
+.sky-path-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6rem; min-width: 0; }
+.catalogue-entry figcaption .sky-path-row .sky-path { flex: 0 1 auto; min-width: 0; }
+/* Stretched to the room beside the path, at its own height: the strokes keep their width. */
+.sky-arc { display: block; flex: 1 1 3rem; min-width: 3rem; max-width: 9rem; margin-left: auto; height: 18px; overflow: visible; }
+.sky-arc path { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.sky-arc .arc-night { stroke: var(--border-strong); }
+.sky-arc .arc-past { stroke: var(--accent-35); }
+.sky-arc .arc-ahead { stroke: var(--accent); }
+.sky-arc .arc-tick { stroke: #fff; }
+.sky-arc .arc-tick.past { stroke: var(--muted); }
+.sky-arc .arc-now { stroke: var(--cyan); stroke-width: 5; }
 /* Blocks (#509): a lit month is the accent with dark letters, the others a muted well. */
 .sky-months span { padding: 0.15rem 0; border-radius: 4px; background: var(--well); color: var(--muted); font-size: 0.66rem; font-weight: 600; line-height: 1.3; text-align: center; }
 .sky-months .lit { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
@@ -977,22 +995,26 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
    twilight to night; the minimum is dashed and carries its value, so it is not told by colour
    alone; the window that qualifies is a faint band of the accent. */
 .altitude-chart { display: block; width: 100%; height: auto; }
-.altitude-chart .plot { fill: var(--panel); }
-.altitude-chart .sky-day { fill: #2b3a5c; }
-.altitude-chart .sky-twilight { fill: #1a2438; }
+.altitude-chart .plot { fill: var(--bg); }
+.altitude-chart .sky-day { fill: var(--well); }
+.altitude-chart .sky-twilight { fill: #111831; }
 .altitude-chart .sky-night { fill: var(--bg); }
-.altitude-chart .window-band { fill: var(--accent-12); }
+.altitude-chart .window-band { fill: var(--accent-06); }
 .altitude-chart .grid-line { stroke: var(--border); stroke-width: 1; }
 .altitude-chart :is(.horizon, .hour-tick) { stroke: var(--muted); stroke-width: 1; }
 .altitude-chart text { fill: var(--muted); font-size: 11px; }
-.altitude-chart .min-line { stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.altitude-chart .min-label { fill: var(--ok); font-weight: 600; }
-.altitude-chart .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.altitude-chart .min-line { stroke: var(--border-strong); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.altitude-chart .min-label { fill: var(--muted); font-weight: 600; }
+/* The object's curve, as the card's arc (#509): dim, and the accent inside the window. */
+.altitude-chart :is(.curve, .curve-window) { fill: none; stroke: var(--accent-35); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.altitude-chart .curve-window { stroke: var(--accent); stroke-width: 2.5; }
+.altitude-chart .meridian-line { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 4; opacity: 0.7; }
+.altitude-chart .meridian-label { fill: var(--text); opacity: 0.85; }
 /* The Moon's altitude (#458): fainter than the object's, and dashed, so that the two are told
    apart without colour. */
 .altitude-chart .moon-curve { fill: none; stroke: var(--moon); stroke-width: 1.25; stroke-dasharray: 5 4; stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
-.altitude-chart .now-line { stroke: var(--text); stroke-width: 1; }
-.altitude-chart .now-dot { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
+.altitude-chart .now-line { stroke: var(--cyan); stroke-width: 1; }
+.altitude-chart .now-dot { fill: var(--cyan); stroke: var(--bg); stroke-width: 1.5; }
 /* The hours are written twice (#457), spaced for this type and for the larger one below. */
 .altitude-chart .hours.narrow { display: none; }
 /* On a phone the picture is drawn at about half its size: its words are set larger to stay
@@ -1055,6 +1077,7 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
 .sky-dialog h2 { border-bottom: 0; padding-bottom: 0; margin-bottom: 0.75rem; }
 .sky-dialog p { margin: 0.35rem 0 0; }
 .sky-dialog .altitude-chart { margin-bottom: 0.75rem; }
+.sky-dialog .sky-meridian { color: var(--text); }
 .sky-dialog :is(.sky-window, .sky-path) { color: var(--accent); font-variant-numeric: tabular-nums; }
 .sky-dialog :is(.sky-reason, .sky-best, .sky-no-night, .sky-clock-note) { color: var(--muted); }
 .sky-dialog .sky-moon { color: var(--moon); font-variant-numeric: tabular-nums; }
@@ -1094,6 +1117,10 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
   .sky-dialog { grid-template-rows: auto auto auto 1fr; }
   .sky-dialog .sky-now { grid-row: 2; }
   .sky-dialog .sky-path { grid-row: 3; }
+  /* No room beside the chart for when the meridian is crossed (#509): the chart's own line
+     says where, and the hours under it when. Out of sight, not out of the page: the chart's
+     name does not say it, so a screen reader still reads it here. */
+  .sky-dialog .sky-meridian { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sky-dialog .sky-best { grid-row: 4; }
   .sky-dialog p:is(.sky-window, .sky-reason) { grid-column: 1; grid-row: 5; margin-top: 0.5rem; }
   .sky-dialog p.sky-moon { grid-column: 1; grid-row: 6; }

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { CurvePoint, SkyWindow } from '../sky'
 import { hourLabels, NARROW_LABEL, PICTURE, WIDE_LABEL } from './chartHours'
 import type { ClockZone } from './siteClock'
@@ -18,7 +19,9 @@ const fixed = (n: number) => Number(n.toFixed(1))
  *  day, twilight and night from the Sun's altitude at each sample; the owner's minimum is a
  *  dashed line with its value written on it; the window that qualifies is a band; "now" is a
  *  line, with a dot at the object's altitude while it is above the horizon; the Moon's
- *  altitude is a second, fainter curve (#458). The whole hours
+ *  altitude is a second, fainter curve (#458). The object's curve is dim, and the accent
+ *  inside the window (#509), as the card's arc is; the moment it crosses the meridian while
+ *  it is up is a dashed line with the word on it. The whole hours
  *  along the bottom are written twice, for the chart's own type and for the larger type it is
  *  given where it is drawn small (`hourLabels`, #457); the stylesheet shows one set. It is
  *  one image to a screen reader, named by `label`, which says in words what the picture
@@ -29,6 +32,7 @@ export default function AltitudeChart({
   window,
   now,
   nowAltitude,
+  transit = null,
   label,
   zone,
 }: {
@@ -40,10 +44,13 @@ export default function AltitudeChart({
   /** The object's altitude at `now`, as the line under the chart has it: the dot is put there,
    *  not between two samples, so the two never disagree about the horizon (#457). */
   nowAltitude: number
+  /** When the object crosses the meridian while it is up tonight (#509); null when it does not. */
+  transit?: Date | null
   label: string
   /** Whose clock the hours along the bottom are (#451): the site's, or the device's for none. */
   zone?: ClockZone
 }) {
+  const clipId = useId()
   if (points.length < 2) return null
   const first = points[0]!.at.getTime()
   const last = points.at(-1)!.at.getTime()
@@ -84,6 +91,10 @@ export default function AltitudeChart({
 
   const nowMs = now.getTime()
   const nowOnChart = nowMs >= first && nowMs <= last
+  const transitMs = transit?.getTime()
+  const meridianX = transitMs !== undefined && transitMs >= first && transitMs <= last ? x(transitMs) : null
+  // The word goes on the side of the line that has room for it.
+  const meridianLeft = meridianX !== null && meridianX > RIGHT - 70
 
   return (
     <svg className="altitude-chart" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label}>
@@ -92,7 +103,14 @@ export default function AltitudeChart({
         {bands.map((band) => (
           <rect key={band.from} className={`sky ${band.kind}`} x={x(band.from)} y={TOP} width={fixed(x(band.to) - x(band.from))} height={BOTTOM - TOP} />
         ))}
-        {window && <rect className="window-band" x={x(window.start.getTime())} y={TOP} width={fixed(x(window.end.getTime()) - x(window.start.getTime()))} height={BOTTOM - TOP} />}
+        {window && (
+          <>
+            <rect className="window-band" x={x(window.start.getTime())} y={TOP} width={fixed(x(window.end.getTime()) - x(window.start.getTime()))} height={BOTTOM - TOP} />
+            <clipPath id={clipId}>
+              <rect x={x(window.start.getTime())} y={TOP} width={fixed(x(window.end.getTime()) - x(window.start.getTime()))} height={BOTTOM - TOP} />
+            </clipPath>
+          </>
+        )}
         {[30, 60, 90].map((degrees) => (
           <g key={degrees}>
             <line className="grid-line" x1={LEFT} x2={RIGHT} y1={y(degrees)} y2={y(degrees)} />
@@ -119,7 +137,16 @@ export default function AltitudeChart({
           {minAltitude}°
         </text>
         {moonCurve && <path className="moon-curve" d={moonCurve} />}
+        {meridianX !== null && (
+          <>
+            <line className="meridian-line" x1={meridianX} x2={meridianX} y1={TOP} y2={BOTTOM} />
+            <text className="meridian-label" x={meridianX + (meridianLeft ? -5 : 5)} y={BOTTOM - 6} textAnchor={meridianLeft ? 'end' : 'start'}>
+              Meridian
+            </text>
+          </>
+        )}
         {curve && <path className="curve" d={curve} />}
+        {curve && window && <path className="curve-window" d={curve} clipPath={`url(#${clipId})`} />}
         {nowOnChart && <line className="now-line" x1={x(nowMs)} x2={x(nowMs)} y1={TOP} y2={BOTTOM} />}
         {nowOnChart && nowAltitude >= 0 && <circle className="now-dot" cx={x(nowMs)} cy={y(nowAltitude)} r={4} />}
       </g>

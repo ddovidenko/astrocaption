@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { CatalogueEntry } from '../api'
-import { horizontal, nightCurve, precess, tonight, verdictTonight } from '../sky'
+import { horizontal, nightArc, nightCurve, precess, tonight, verdictTonight } from '../sky'
 import AltitudeChart from './AltitudeChart'
 import type { SkySettings } from './catalogueSky'
 import { entryMoon, moonNight } from './moonTonight'
 import { siteClock, zoneLabelAt } from './siteClock'
-import { monthsLabel, moonDetailLine, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
+import { meridianWords, monthsLabel, moonDetailLine, nowLine, pathLine, reasonLine, windowLine, windowTimes } from './skyFormat'
 
 /** How often the open dialog reads the clock: the "now" reading is to the minute. */
 export const SKY_DIALOG_TICK_MS = 60_000
@@ -110,6 +110,12 @@ export default function SkyDialog({
   const moon = night === null ? null : moonNight(site, night, now)
   const apart = moon === null ? null : entryMoon(entry.ra, entry.dec, site, moon, verdict.window, now)
   const moonSays = moon !== null && apart !== null ? moonDetailLine(moon, apart.separation, clock) : null
+  // The meridian crossing (#509), as the card's arc has it: within the object's window over
+  // the whole night, so it is still named, as past, once it is behind. Only beside a window
+  // that is left, since it is said on the path's line (and there, not in the chart's name:
+  // the line is text a screen reader reads next).
+  const transit = night !== null && verdict.window ? nightArc(entry.ra, entry.dec, site, rule.minAltitude, night, verdict.window).transit : null
+  const meridian = transit === null ? null : meridianWords(transit, now, there, (at) => zoneLabelAt(clock, at))
   const clockNote =
     clock.label === null ? clock.note : verdict.window === null && night !== null ? `The chart's hours are the site's (${lettersOf(night)}).` : null
   // In three pieces: the two clocks, and the peak as one of its own, which the browser check
@@ -144,6 +150,7 @@ export default function SkyDialog({
             now={now}
             zone={clock.zone}
             nowAltitude={where.altitude}
+            transit={transit}
             // One sentence after another: a reason ends in its own full stop.
             label={`Altitude of ${entry.designation} tonight. ${summary}${moonSays ? `${summary.endsWith('.') ? '' : '.'} ${moonSays}` : ''}`}
           />
@@ -152,7 +159,10 @@ export default function SkyDialog({
         {verdict.window ? (
           <>
             <p className="sky-window">{bothClocks ?? summary}</p>
-            <p className="sky-path">{pathLine(verdict.window)}</p>
+            <p className="sky-path">
+              <span className="sky-compass">{pathLine(verdict.window)}</span>
+              {meridian && <span className="sky-meridian"> · {meridian}</span>}
+            </p>
           </>
         ) : (
           <p className="sky-reason">{summary}</p>

@@ -50,6 +50,23 @@ export function windowLine(w: SkyWindow, now: Date, clock: Clock = {}, zoneLabel
   return `${from}–${clockTime(w.end, clock)}${last ? ` ${last}` : ''} · peak ${w.peak}°`
 }
 
+/** The card's arc in words (#509): "Tonight, dusk to dawn: up now–03:31, crosses the meridian
+ *  at 22:55". `windowWords` are the card's own for the window. The crossing is said as what
+ *  it is: the app does not know the mount, so it never says "flip". */
+export function arcLabel(windowWords: string, transit: Date | null, now: Date, clock: Clock = {}, zoneLabel?: ZoneLabel): string {
+  const up = `Tonight, dusk to dawn: up ${windowWords}`
+  if (transit === null) return `${up}, does not cross the meridian tonight while it is up`
+  return `${up}, ${meridianWords(transit, now, clock, zoneLabel)}`
+}
+
+/** "crosses the meridian at 22:55", or "crossed" once it has (#509): the true crossing, which
+ *  is for every mount, so never "flip". The site's letters follow a time on its clock. */
+export function meridianWords(transit: Date, now: Date, clock: Clock = {}, zoneLabel?: ZoneLabel): string {
+  const letters = typeof zoneLabel === 'function' ? zoneLabel(transit) : (zoneLabel ?? null)
+  const when = `${clockTime(transit, clock)}${letters ? ` ${letters}` : ''}`
+  return `${transit.getTime() < now.getTime() ? 'crossed' : 'crosses'} the meridian at ${when}`
+}
+
 /** "ESE → S → WSW": where the object is at the window's start, its peak and its end. */
 export function pathLine(w: SkyWindow): string {
   return w.path.join(' → ')

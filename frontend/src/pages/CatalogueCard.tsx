@@ -1,16 +1,20 @@
 import { Fragment } from 'react'
 import { Link } from 'react-router'
 import type { CatalogueEntry } from '../api'
-import type { SkyWindow } from '../sky'
+import type { NightArc, SkyWindow } from '../sky'
 import { detailLines } from './catalogueFormat'
 import ObjectChart from './ObjectChart'
 import { zoneLabelAt, type SiteClock } from './siteClock'
-import { MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine } from './skyFormat'
+import SkyArc from './SkyArc'
+import { arcLabel, MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine, type ZoneLabel } from './skyFormat'
 
 /** What the sky says about one entry from the owner's observing site (#444). */
 export interface EntrySky {
   /** The window, when the entry meets the owner's rule in what is left of tonight; else null. */
   tonight: SkyWindow | null
+  /** The whole night's arc of an entry that qualifies (#509): drawn over its window's lines.
+   *  Left out, the card has the lines alone. */
+  arc?: NightArc
   /** January first: the months it meets the rule in. Null when it never reaches the minimum
    *  altitude from the site at all. */
   months: boolean[] | null
@@ -78,6 +82,9 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
   // first is as tall as the tallest of them, so the month strips sit at one height even when
   // a long name or a detail wraps onto another line (#453; the grid's rows are shared with
   // the cards in styles.css).
+  // The window in the card's own words: its line, and what the arc beside it is called.
+  const zoneLabel: ZoneLabel = (at) => (sky?.clock ? zoneLabelAt(sky.clock, at) : null)
+  const windowWords = tonight && sky ? windowLine(tonight, sky.now, { timeZone: sky.clock?.zone }, zoneLabel) : ''
   const caption = (
     <figcaption>
       <span className="card-text">
@@ -113,11 +120,15 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
             <MonthStrip months={sky.months} thisMonth={sky.thisMonth ?? sky.now.getMonth()} />
           )}
           {tonight && (
-            <>
+            <span className="sky-tonight">
               {' '}
-              <span className="detail sky-window">{windowLine(tonight, sky.now, { timeZone: sky.clock?.zone }, (at) => (sky.clock ? zoneLabelAt(sky.clock, at) : null))}</span>{' '}
-              <span className="detail sky-path">{pathLine(tonight)}</span>
-            </>
+              <span className="detail sky-window">{windowWords}</span>{' '}
+              <span className="sky-path-row">
+                {' '}
+                <span className="detail sky-path">{pathLine(tonight)}</span>
+                {sky.arc && <SkyArc arc={sky.arc} minAltitude={sky.minAltitude} now={sky.now} label={arcLabel(windowWords, sky.arc.transit, sky.now, { timeZone: sky.clock?.zone }, zoneLabel)} />}
+              </span>
+            </span>
           )}
         </span>
       )}

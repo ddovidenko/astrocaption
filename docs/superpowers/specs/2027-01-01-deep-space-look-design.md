@@ -157,10 +157,14 @@ floor does not move. Other hard-coded greys move to the tokens where they mean t
   - "Never above N° from here": a badge with a warning triangle, amber on a faint amber tint.
     Same words.
   - The altitude-chart button stays top right.
-  - **Arc** (owner cards that are up tonight): a small drawing beside the window line. Its
-    width is the night, dusk to dawn. The amber curve is the object's window, highest where
-    the object is highest; a cyan dot on the base line is now; a white tick at the top marks
-    the moment the object crosses the meridian, on every object that crosses while it is up.
+  - **Arc** (owner cards that are up tonight; a PR of its own after the Catalogues one): a
+    small strip beside the compass path, in the room that line leaves, so it adds no height
+    to the card (the owner's call after seeing a card-wide strip: the card is a quick guide
+    and the chart dialog is the drill-down, and a taller card left more empty space on
+    cards with nothing tonight). Its width is the night, dusk to dawn. The amber curve is the
+    object's window, highest where the object is highest; a cyan dot on the base line is
+    now; a white tick across the curve marks the moment the object crosses the meridian, on
+    every object that crosses while it is up.
     The drawing has a text equivalent (`role="img"` label and `<title>`). The tick is the true
     crossing time; the label does not say "flip", because the app does not know the mount.
     My calls on the part of the night already gone (today's `SkyWindow` is only what is left of
@@ -173,10 +177,18 @@ floor does not move. Other hard-coded greys move to the tokens where they mean t
       up".
     - The label's times are the card's own words for the window ("now–03:31").
     - Before dusk there is no now dot.
+  - **Chart dialog** (same PR as the arc, the owner's ask): the chart says the same things
+    the same way. The object's curve is dim and amber inside the window; now is a cyan line
+    and dot; the meridian crossing is a dashed line with the word "Meridian" at its foot, and
+    the path's line ends "· crosses the meridian at 22:55" ("crossed" once past). The minimum
+    is a quiet dashed line with its value, no longer green, and the sky's bands use the
+    palette. The chart's spoken name is unchanged: the crossing is read from the line under it.
 - **Sky maths:** the card is given the night's start and end, the object's window over the
   whole night (not only what is left), and `transit: Date | null`, the upper crossing of the
-  meridian inside that whole-night window. `SkyWindow` as the card's text uses it is unchanged. `transit` is pinned in
-  the sky fixture with the rest (`make sky-vectors`, #444).
+  meridian inside that whole-night window. `SkyWindow` as the card's text uses it is unchanged. The crossing is not a new
+  row of the astropy fixture (my call): it is tested against `horizontal`, which that fixture
+  pins, as the instant the object is due south or north and highest, so no fixture is
+  regenerated.
 
 ### PR 3: photo cards on Images and Gallery
 
