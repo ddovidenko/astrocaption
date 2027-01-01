@@ -983,7 +983,14 @@ export function ImageCard({
         // Not a link (#513): the picture is the card's largest part, and a click on it ticks
         // the card. The export is a link among the downloads. It leads the card (#509): beside
         // the text in a wide window, over it in a narrow one.
-        <img className="card-picture" src={exported.preview} alt={`${image.title} annotated`} loading="lazy" />
+        <img
+          className="card-picture"
+          src={exported.preview}
+          alt={`${image.title} annotated`}
+          loading="lazy"
+          // Its place is kept before it arrives: the card does not grow under the reader.
+          style={{ aspectRatio: `${image.width} / ${image.height}` }}
+        />
       )}
       <div>
         <div className="card-head">
