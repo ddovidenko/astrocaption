@@ -1,5 +1,5 @@
 import type { CatalogueEntry, ConfigOut } from '../api'
-import { goodMonths, neverFromHere, nightOfMonth, tonight, windowTonight, type Rule, type Site, type SkyWindow } from '../sky'
+import { goodMonths, neverFromHere, nightArc, nightOfMonth, tonight, windowTonight, type NightArc, type Rule, type Site, type SkyWindow } from '../sky'
 import { entryMoon, moonNight, type MoonNight } from './moonTonight'
 
 /** The Catalogues page's use of the sky module (#444, SPEC § 5.6): the owner's site and rule from
@@ -56,6 +56,20 @@ export function tonightOf(entries: CatalogueEntry[], { site, rule }: SkySettings
     if (found !== null) up.set(e.designation, found)
   }
   return up
+}
+
+/** The whole night's arc (#509) of each entry that qualifies tonight: where its window falls
+ *  between dusk and dawn, the part already gone included, and when it crosses the meridian. */
+export function arcsOf(entries: CatalogueEntry[], { site, rule }: SkySettings, now: Date, upTonight: Map<string, SkyWindow>): Map<string, NightArc> {
+  const arcs = new Map<string, NightArc>()
+  const night = tonight(site, now)
+  if (night === null) return arcs
+  for (const e of entries) {
+    if (!upTonight.has(e.designation)) continue
+    const arc = nightArc(e.ra, e.dec, site, rule.minAltitude, night)
+    if (arc !== null) arcs.set(e.designation, arc)
+  }
+  return arcs
 }
 
 /** Tonight's Moon at the site (#458), and the entries it marks: each one of `upTonight` that

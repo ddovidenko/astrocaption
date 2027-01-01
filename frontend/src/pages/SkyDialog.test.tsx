@@ -59,7 +59,12 @@ describe('SkyDialog (#444)', () => {
     expect(chart.querySelector('rect.window-band')).toBeTruthy()
     expect(dialog.querySelector('.sky-now')!.textContent).toMatch(/^Now: alt 3[23]°, az 15[01]° \(SSE\)$/)
     expect(dialog.querySelector('.sky-window')!.textContent).toMatch(/^now–.+ · peak 37°$/)
-    expect(dialog.querySelector('.sky-path')!.textContent).toMatch(/^SSE → S → (SSW|SW|WSW)$/)
+    expect(dialog.querySelector('.sky-compass')!.textContent).toMatch(/^SSE → S → (SSW|SW|WSW)$/)
+    // The meridian crossing (#509): in words after the path, and as a line on the chart.
+    expect(dialog.querySelector('.sky-path')!.textContent).toMatch(/^SSE → S → \S+ · (crosses|crossed) the meridian at \d+:\d\d( [AP]M)?$/)
+    expect(chart.querySelector('line.meridian-line')).toBeTruthy()
+    expect(chart.querySelector('text.meridian-label')!.textContent).toBe('Meridian')
+    expect(chart.querySelector('path.curve-window')!.getAttribute('d')).toBe(chart.querySelector('path.curve')!.getAttribute('d'))
     expect(text()).toContain('Best November to February')
     expect(text()).not.toContain('Does not qualify')
   })

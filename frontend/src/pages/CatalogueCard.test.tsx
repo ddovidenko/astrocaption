@@ -112,14 +112,41 @@ describe('CatalogueCard', () => {
       expect(screen.queryAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(href === null ? [] : [href])
     })
 
+    it('with the night\'s arc (#509) the card draws it beside the path and says it in words; without, the lines alone', () => {
+      const arc = {
+        night: { start: new Date('2026-12-27T17:30:00Z'), end: new Date('2026-12-28T05:30:00Z') },
+        start: up.tonight!.start,
+        end: up.tonight!.end,
+        transit: new Date('2026-12-27T23:15:00Z'),
+        curve: [up.tonight!.start, new Date('2026-12-27T23:15:00Z'), up.tonight!.end].map((at, i) => ({ at: at.getTime(), altitude: i === 1 ? 47 : 30 })),
+      }
+      expect(show(m2, up).container.querySelector('.sky-arc')).toBeNull()
+      cleanup()
+      show(m2, { ...up, arc })
+      const drawn = screen.getByRole('img', { name: /^Tonight, dusk to dawn: up .+ · peak 47°, (crosses|crossed) the meridian at \S+/ })
+      expect(drawn.classList.contains('sky-arc')).toBe(true)
+      expect(drawn.querySelector('title')!.textContent).toBe(drawn.getAttribute('aria-label'))
+      expect(drawn.querySelector('.arc-tick')).not.toBeNull()
+      // With the lines, not in place of them.
+      expect(drawn.closest('.sky-tonight')!.querySelector('.sky-window')).not.toBeNull()
+      // Beside the compass path, which comes first: the arc adds no line to the card.
+      expect(drawn.previousElementSibling!.className).toBe('detail sky-path')
+      cleanup()
+      // Not a card that does not qualify, whatever it is handed.
+      expect(show(m2, { ...up, tonight: null, arc }).container.querySelector('.sky-arc')).toBeNull()
+    })
+
     it('the months open the sky block, straight after the block of lines every card has, so they sit at one height across a row (#455, #453)', () => {
       /** The caption's two blocks, each as the classes of what it holds. */
       const blocks = (container: HTMLElement) =>
         [...container.querySelectorAll('figcaption > *')].map((block) => [block.className, [...block.children].map((el) => el.className)])
       expect(blocks(show(m2, up).container)).toEqual([
         ['card-text', ['designation', 'detail', 'detail']],
-        ['card-sky', ['sky-months', 'detail sky-window', 'detail sky-path']],
+        ['card-sky', ['sky-months', 'sky-tonight']],
       ])
+      // Tonight's two lines stay together, in their order, inside what follows the strip (#509).
+      expect([...document.querySelectorAll('.sky-tonight > *')].map((el) => el.className)).toEqual(['detail sky-window', 'sky-path-row'])
+      expect(document.querySelector('.sky-path-row')!.firstElementChild!.className).toBe('detail sky-path')
       cleanup()
       // The same place on a card that does not qualify, and for the line that stands in for the strip.
       expect(blocks(show(m2, { ...up, tonight: null }).container)).toEqual([

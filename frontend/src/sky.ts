@@ -365,6 +365,56 @@ export function longestWindow(ra: number, dec: number, site: Site, minAltitude: 
   }
 }
 
+/** Degrees the sky turns in a millisecond. */
+const SIDEREAL_RATE = 360.98564736629 / DAY
+
+/** The first instant in [from, to] at which a J2000 position crosses the meridian at its
+ *  highest (its upper transit, hour angle zero), to the second; null when it does not in
+ *  that span, or the span is backwards or not a number. */
+export function transitIn(ra: number, dec: number, site: Site, from: Date, to: Date): Date | null {
+  const first = from.getTime()
+  const last = to.getTime()
+  if (!(last >= first)) return null
+  const now = precess(ra, dec, from)
+  /** West of the meridian is positive: −180…180. */
+  const hourAngle = (ms: number) => {
+    const folded = turn(siderealTime(ms) + site.longitude - now.ra)
+    return folded > 180 ? folded - 360 : folded
+  }
+  // The sky turns at an all but constant rate: one step to the crossing, and one to correct it.
+  let at = first + turn(-hourAngle(first)) / SIDEREAL_RATE
+  at -= hourAngle(at) / SIDEREAL_RATE
+  return at >= first && at <= last ? new Date(Math.round(at)) : null
+}
+
+/** One object over the whole of a night (#509), for the card's small arc: the longest stretch
+ *  it spends at or above the minimum altitude, counted from dusk and not from now; its
+ *  altitude along that stretch, ends included; and when in it the object crosses the meridian,
+ *  if it does. */
+export interface NightArc {
+  night: Night
+  start: Date
+  end: Date
+  transit: Date | null
+  curve: { at: number; altitude: number }[]
+}
+
+/** How many steps the arc's curve is sampled in. */
+const ARC_STEPS = 16
+
+/** The arc of a J2000 position over `night`; null when it is never at the minimum altitude in it. */
+export function nightArc(ra: number, dec: number, site: Site, minAltitude: number, night: Night): NightArc | null {
+  const found = longestWindow(ra, dec, site, minAltitude, night.start, night.end)
+  if (found === null) return null
+  const now = precess(ra, dec, night.start)
+  const [start, end] = [found.start.getTime(), found.end.getTime()]
+  const curve = Array.from({ length: ARC_STEPS + 1 }, (_, i) => {
+    const at = start + ((end - start) * i) / ARC_STEPS
+    return { at, altitude: horizontal(now.ra, now.dec, site, new Date(at)).altitude }
+  })
+  return { night, start: found.start, end: found.end, transit: transitIn(ra, dec, site, found.start, found.end), curve }
+}
+
 /** What is left of `night` at `now`: all of it before it begins, from now on once it has. */
 const restOf = (night: Night, now: Date) => new Date(Math.max(night.start.getTime(), now.getTime()))
 /** Whether a stretch lasts at least the rule's minimum time. */

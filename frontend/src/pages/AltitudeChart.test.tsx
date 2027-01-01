@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { longestWindow, nightCurve, tonight, type Night, type SkyWindow } from '../sky'
 import AltitudeChart from './AltitudeChart'
-import { hourLabels, NARROW_LABEL, WIDE_LABEL } from './chartHours'
+import { hourLabels, NARROW_LABEL, PICTURE, WIDE_LABEL } from './chartHours'
 import { clockTime } from './skyFormat'
 
 afterEach(cleanup)
@@ -234,5 +234,39 @@ describe('AltitudeChart (#444)', () => {
       const d = moonPath(show())!
       expect(d.match(/M/g)).toHaveLength(1)
     })
+  })
+})
+
+describe('AltitudeChart: the meridian and the window\'s curve (#509)', () => {
+  const at = (h: number) => new Date(Date.UTC(2026, 11, 27, 18 + h))
+  const points = Array.from({ length: 13 }, (_, h) => ({ at: at(h), altitude: 70 - 10 * Math.abs(h - 6), sun: -30, moon: -10 }))
+  const window = { start: at(2), end: at(10), peak: 70, path: ['E', 'S', 'W'] }
+  const draw = (extra: Partial<Parameters<typeof AltitudeChart>[0]>) =>
+    render(<AltitudeChart points={points as never} minAltitude={30} window={window as never} now={at(1)} nowAltitude={20} label="x" {...extra} />).container
+
+  it('draws a line with its word where the object crosses the meridian, and none without a crossing', () => {
+    expect(draw({}).querySelector('.meridian-line, .meridian-label')).toBeNull()
+    cleanup()
+    const chart = draw({ transit: at(6) })
+    const line = chart.querySelector('line.meridian-line')!
+    // Half-way along the plot.
+    expect(Number(line.getAttribute('x1'))).toBeCloseTo((PICTURE.left + PICTURE.right) / 2, 0)
+    expect(chart.querySelector('text.meridian-label')!.getAttribute('text-anchor')).toBe('start')
+    cleanup()
+    // Near the right edge the word goes to the left of the line; off the chart there is no line.
+    expect(draw({ transit: at(12) }).querySelector('text.meridian-label')!.getAttribute('text-anchor')).toBe('end')
+    cleanup()
+    expect(draw({ transit: at(20) }).querySelector('.meridian-line')).toBeNull()
+  })
+
+  it('draws the curve again in the accent inside the window, cut to it; with no window, once', () => {
+    const chart = draw({})
+    const bright = chart.querySelector('path.curve-window')!
+    const clip = chart.querySelector('clipPath')!
+    expect(bright.getAttribute('clip-path')).toBe(`url(#${clip.id})`)
+    const [band, cut] = [chart.querySelector('rect.window-band')!, clip.querySelector('rect')!]
+    expect([cut.getAttribute('x'), cut.getAttribute('width')]).toEqual([band.getAttribute('x'), band.getAttribute('width')])
+    cleanup()
+    expect(draw({ window: null }).querySelector('.curve-window, clipPath')).toBeNull()
   })
 })
