@@ -9,7 +9,8 @@ const SPEED_WINDOW_MS = 100
 /** A swipe down closes a dialog that is a sheet (#509), as it does the photo's overview: the
  *  sheet follows one finger that came down while it was scrolled to its top, and on lifting
  *  either leaves (far enough, or fast enough: `lands`) or settles back. Anything else is the
- *  browser's: a sideways move, a move up (the sheet's own scrolling), a second finger, and
+ *  browser's: a sideways move, a move up (the sheet's own scrolling), a second finger (which
+ *  also calls off a swipe under way), and
  *  every touch where the dialog is not a sheet. The page behind is not pulled along. */
 export function useSheetSwipe(sheet: RefObject<HTMLElement | null>, onClose: () => void) {
   const close = useRef(onClose)
@@ -36,8 +37,13 @@ export function useSheetSwipe(sheet: RefObject<HTMLElement | null>, onClose: () 
       dragging = false
       trail = []
     }
-    const onStart = (e: TouchEvent) => {
+    /** The swipe is off: the sheet goes back to where it was. A second finger does this. */
+    const cancel = () => {
+      if (dragging) settle('')
       drop()
+    }
+    const onStart = (e: TouchEvent) => {
+      cancel()
       if (leaving !== undefined || e.touches.length !== 1 || el.scrollTop > 0) return
       const finger = e.touches[0]
       if (!finger || !window.matchMedia?.(DIALOG_SHEET).matches) return
@@ -46,7 +52,7 @@ export function useSheetSwipe(sheet: RefObject<HTMLElement | null>, onClose: () 
     const onMove = (e: TouchEvent) => {
       if (!from) return
       const finger = e.touches[0]
-      if (!finger || e.touches.length !== 1) return onEnd()
+      if (!finger || e.touches.length !== 1) return cancel()
       const dx = finger.clientX - from.x
       const dy = finger.clientY - from.y
       if (!dragging) {

@@ -1124,7 +1124,7 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
 /* A phone held upright: a sheet at the foot of the window, under the thumb. */
 @media (max-width: 640px) and (orientation: portrait) {
   .sky-backdrop { place-items: end stretch; padding: 0; }
-  .sky-dialog { max-width: none; max-height: 92dvh; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  .sky-dialog { max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 16px 16px 0 0; border-bottom: 0; padding: 0.5rem 1rem calc(1rem + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
   /* The grip: the sheet closes on a swipe down (sheetSwipe.ts), and this is what says so. */
   .sky-dialog::before { content: ''; display: block; width: 2.5rem; height: 4px; margin: 0 auto 0.6rem; border-radius: 2px; background: var(--border-strong); }
   /* The pill goes under the name, which keeps the row to itself. */
@@ -1180,7 +1180,9 @@ a.catalogue-entry:focus-visible { border-radius: 12px; }
   .sky-dialog .sky-now { grid-row: 2; }
   .sky-dialog .sky-path { grid-row: 3; }
   .sky-dialog .sky-best { grid-row: 4; }
-  .sky-dialog p:is(.sky-window, .sky-reason) { grid-column: 1; grid-row: 5; margin-top: 0.5rem; }
+  .sky-dialog .sky-tile p:is(.sky-window, .sky-reason) { grid-column: 1; grid-row: 5; margin-top: 0.5rem; }
+  /* The first line beside the chart starts level with it. */
+  .sky-dialog .sky-foot .sky-now { margin-top: 0; }
   .sky-dialog p.sky-moon { grid-column: 1; grid-row: 6; }
   .sky-dialog .actions { grid-row: 5 / span 2; align-self: end; }
 }

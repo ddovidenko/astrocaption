@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { CatalogueEntry } from '../api'
 import { horizontal, nightArc, nightCurve, precess, tonight, verdictTonight } from '../sky'
 import AltitudeChart from './AltitudeChart'
-import { detailLines } from './catalogueFormat'
 import ObjectChart from './ObjectChart'
 import type { SkySettings } from './catalogueSky'
 import { entryMoon, moonNight } from './moonTonight'
@@ -18,7 +17,7 @@ export const SKY_DIALOG_TICK_MS = 60_000
  *  its good months in words. For a site on a clock that is not the reader's (#451) the chart's
  *  hours are the site's and the window is given on both clocks. Laid out (#509) as a head
  *  (the entry's picture or its star chart, its name and what it is), three tiles (the imaging
- *  window, the meridian crossing, the Moon), the chart, and a foot of the short lines beside
+ *  window, the meridian crossing, or the window's peak where it does not cross in it, the Moon), the chart, and a foot of the short lines beside
  *  Close; a phone held upright has it as a sheet at the foot of the window, which a swipe down
  *  closes (`useSheetSwipe`), one held sideways
  *  as lines beside the chart. Everything shown is worked out from one reading of the clock,
@@ -154,7 +153,13 @@ export default function SkyDialog({
   )
   // The Moon's line begins with its name, which its tile's label already says.
   const moonWord = moonSays?.startsWith('Moon ') ? 'Moon ' : ''
-  const about = [detailLines(entry)[0], entry.magnitude === null ? null : `mag\u00a0${entry.magnitude.toFixed(1)}`].filter(Boolean).join(' · ')
+  const about = [
+    entry.type,
+    entry.constellation,
+    entry.magnitude === null ? null : `mag\u00a0${entry.magnitude.toFixed(1)}${entry.magnitude_band === 'B' ? '\u00a0(B)' : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div
@@ -190,9 +195,9 @@ export default function SkyDialog({
           </div>{' '}
           {verdict.window && (
             <div className="sky-tile sky-tile-transit">
-              <span className="sky-tile-label">Meridian</span> <p className="sky-transit">{transitSays ?? 'No crossing'}</p>{' '}
+              <span className="sky-tile-label">Meridian</span> <p className="sky-transit">{transitSays ?? `Peak ${verdict.window.peak}°`}</p>{' '}
               <p className="sky-tile-sub">
-                {transit === null ? 'Does not cross while it is up' : transit.getTime() < now.getTime() ? 'Crossed the meridian' : 'Crosses the meridian'}
+                {transit === null ? 'No crossing in tonight’s window' : transit.getTime() < now.getTime() ? 'Crossed the meridian' : 'Crosses the meridian'}
               </p>
             </div>
           )}{' '}

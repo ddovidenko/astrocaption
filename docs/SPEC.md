@@ -957,7 +957,7 @@ photographed and which are still missing.
   both clocks for a site on another one, and how long is left of it, `4h 19m above 30°`; or
   the reason there is none), **Meridian** beside a window (`37° at 4:36 PM` on the site's
   clock with its letters and `Crosses the meridian`, `Crossed the meridian` once it has;
-  `No crossing` and `Does not cross while it is up`; the true crossing, never "flip") and
+  the window's peak, `Peak 52°`, and `No crossing in tonight’s window` where it does not cross in it; the true crossing, never "flip") and
   **Moon** (its line, which reports and does not judge). The chart also fills faintly under
   the entry's curve inside the window and under the Moon's, and marks the window's ends and
   the crossing with dots and, at its own size, their times. The foot has the now line, the

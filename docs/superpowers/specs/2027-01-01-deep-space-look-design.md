@@ -189,7 +189,7 @@ floor does not move. Other hard-coded greys move to the tokens where they mean t
     of the short lines (now, compass path, best months) beside Close.
     - Tiles: **Imaging window** (the times, on both clocks for a site on another one, and
       "3h 13m above 30°"; with no window, the reason), **Meridian** ("37° at 4:36 PM" and
-      "Crosses the meridian", "Crossed" once past, or "No crossing"; only beside a window),
+      "Crosses the meridian", "Crossed" once past, or the window's peak and "No crossing in tonight’s window"; only beside a window),
       **Moon** (lit, distance, rise or set). The Moon tile reports and does not judge (#458):
       no "Low interference".
     - Chart: a faint fill under the curve inside the window and under the Moon's; dots at the

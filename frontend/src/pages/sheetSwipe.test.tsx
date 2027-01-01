@@ -104,6 +104,49 @@ describe('useSheetSwipe (#509)', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('is called off by a second finger, on the sheet or beside it, and the sheet goes back', () => {
+    const { onClose, sheet } = open()
+    const two = { touches: [{ clientX: 100, clientY: 500 }, { clientX: 50, clientY: 50 }] }
+    fireEvent.touchStart(sheet, at(100, 100))
+    fireEvent.touchMove(sheet, at(100, 500))
+    expect(sheet.style.transform).toBe('translateY(400px)')
+    fireEvent.touchStart(sheet, two) // on the sheet
+    expect(sheet.style.transform).toBe('')
+    fireEvent.touchEnd(sheet, { touches: [] })
+    fireEvent.touchStart(sheet, at(100, 100))
+    fireEvent.touchMove(sheet, at(100, 500))
+    fireEvent.touchMove(sheet, two) // beside it: the sheet hears of it only in the move
+    expect(sheet.style.transform).toBe('')
+    fireEvent.touchEnd(sheet, { touches: [] })
+    vi.advanceTimersByTime(SETTLE_MS)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('has no speed for a finger that rested before lifting', () => {
+    const { onClose, sheet } = open()
+    const send = (type: string, init: object, time: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.assign(event, init)
+      Object.defineProperty(event, 'timeStamp', { value: time })
+      return fireEvent(sheet, event)
+    }
+    send('touchstart', at(100, 100), 0)
+    send('touchmove', at(100, 130), 20)
+    send('touchmove', at(100, 160), 40) // fast, and past FLICK_MIN, but short of a quarter
+    send('touchend', { touches: [] }, 340)
+    vi.advanceTimersByTime(SETTLE_MS)
+    expect(sheet.style.transform).toBe('')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('does not close a dialog that went away while the sheet was leaving', () => {
+    const { onClose, sheet } = open()
+    swipe(sheet, [[100, 300], [100, 500]])
+    cleanup()
+    vi.advanceTimersByTime(SETTLE_MS)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('leaves at once for a reader who asked for less motion', () => {
     const { onClose, sheet } = open()
     matches['(prefers-reduced-motion: reduce)'] = true

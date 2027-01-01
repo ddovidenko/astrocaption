@@ -298,5 +298,12 @@ describe('AltitudeChart: the meridian and the window\'s curve (#509)', () => {
     expect([...draw({ now: at(3), transit: at(6) }).querySelectorAll('.chart-note')]).toHaveLength(2)
     cleanup()
     expect(draw({ window: null }).querySelector('.mark')).toBeNull()
+    cleanup()
+    // A crossing close to an end of the window: that end keeps its dot and leaves its time out,
+    // which the crossing's note would lie over.
+    const close = draw({ transit: at(2.5) })
+    expect(close.querySelectorAll('circle.mark-dot')).toHaveLength(3)
+    expect([...close.querySelectorAll('.chart-note')].map((el) => el.textContent)).toHaveLength(2)
+    expect(close.querySelector('.mark-start .chart-note')).toBeNull()
   })
 })

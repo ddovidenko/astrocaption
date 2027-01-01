@@ -400,4 +400,19 @@ describe('SkyDialog (#444)', () => {
       expect(screen.getByRole('img').getAttribute('aria-label')).toBe(`Altitude of M 42 tonight. ${clockTime(w.start)}–${clockTime(w.end)} · peak ${w.peak}°. ${moonSentence()}`)
     })
   })
+
+  it('gives the window\'s peak for an object that crossed before dusk, and says a crossing that is behind is', () => {
+    // Up at dusk and setting: it crossed the meridian in daylight, and does not again tonight.
+    const setting = { ...orion, ra: 315, dec: 45, magnitude: 12.3, magnitude_band: 'B' as const }
+    const { dialog } = open(setting, zurich, new Date('2026-12-27T18:00:00Z'))
+    expect(dialog.querySelector('.sky-transit')!.textContent).toMatch(/^Peak \d+°$/)
+    expect(dialog.querySelector('.sky-tile-transit .sky-tile-sub')!.textContent).toBe('No crossing in tonight’s window')
+    expect(dialog.querySelector('.meridian-line')).toBeNull()
+    // The head's magnitude is marked as the card's is.
+    expect(dialog.querySelector('.sky-about')!.textContent).toMatch(/mag\u00a012\.3\u00a0\(B\)$/)
+    cleanup()
+    // Later the same night the crossing is behind, and the window is not yet.
+    const late = open(orion, zurich, new Date('2026-12-27T23:00:00Z')).dialog
+    expect(late.querySelector('.sky-tile-transit .sky-tile-sub')!.textContent).toBe('Crossed the meridian')
+  })
 })
