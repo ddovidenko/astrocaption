@@ -1269,7 +1269,18 @@ ai_overviews (one row per image, #385, schema 12; deleted with its image)
   labels_key, markdown, blocks_json, sources_json, model, web_search, written_at
                       (the text visitors read; all NULL until one was written. A job that waits
                        or fails leaves them alone, so it never takes a readable text away)
+
+deleted_files (one row per deleted photo whose files are not yet seen to be gone, #524, schema 14)
+  image_id
 ```
+
+**Deleting a photo's files (#524).** A delete, single or bulk, removes the row and writes the
+id to `deleted_files` in one transaction, then removes the photo's two folders
+(`uploads/<id>`, `renders/<id>`) and, once neither is on disk, takes the id out again. A
+restart in between, or a file that will not go, leaves the id there, and the next start
+removes those folders before anything is served and logs how many. Only ids a delete
+recorded are ever removed: a folder that merely has no row (a database restored from an
+older backup) is left alone.
 
 A `collection_entries` row with `labelled = 1` means the image has an enabled label on an object that carries the
 designation (short or long form: `M 42`, `Messier 42`), or on an object at the same spot. Two
@@ -1842,7 +1853,8 @@ Owner (cookie session):
   exists is left out; `matched` is how many exist and `published` how many of those are
   published. `dry_run` deletes nothing and needs no `expect`; a write must carry it (422
   without), and one whose numbers differ from it is 409 and deletes nothing. The rows go in one transaction; a photo whose files then fail to go
-  is logged and does not fail the request.
+  is logged and does not fail the request, and its files are tried again at the next start
+  (`deleted_files`, § 7).
 - `POST /images/tags` {equipment_id?, site_id?, trim_titles, dry_run} with the list's own
   query parameters (`q`, `status`, `published`, `gallery`, `kind`, `since`, `until`, `entry`;
   the page size and the cursor are not part of what matches) and optionally `expect`

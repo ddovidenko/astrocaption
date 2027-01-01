@@ -365,7 +365,11 @@ docker compose pull && docker compose up -d
 
 Back up `./data` first: the database schema is migrated forward on start, and an older image
 refuses to start on a database written by a newer one. The version that lets a photo carry a
-telescope and a site (#510) moves it to schema 13: two empty columns, nothing existing changed. Pin `image:` to `X.Y` if you would rather
+telescope and a site (#510) moves it to schema 13: two empty columns, nothing existing changed.
+The one after it moves it to schema 14: one new, empty table, in which a delete notes that a
+photo's files are still to go, so that a restart in the middle of a delete no longer leaves
+folders behind in `data/uploads` and `data/renders` (the next start removes them, and only
+them: a folder the app has no record of deleting is never touched). Pin `image:` to `X.Y` if you would rather
 take patches only, or to `X.Y.Z` and upgrade by editing the tag, which is what a server you look
 after once a month wants.
 

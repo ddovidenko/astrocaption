@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import re
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -236,3 +237,28 @@ def _log_rm_error(_func: object, path: str, exc: BaseException) -> None:
 def delete_image_files(settings: Settings, image_id: str) -> None:
     shutil.rmtree(image_dir(settings, image_id), onexc=_log_rm_error)
     shutil.rmtree(render_dir(settings, image_id), onexc=_log_rm_error)
+
+
+def image_files_gone(settings: Settings, image_id: str) -> bool:
+    """Whether nothing of the photo is left on disk. Removing a folder logs what will not
+    go and carries on without raising, so what is still there afterwards is what tells."""
+    return not (image_dir(settings, image_id).exists() or render_dir(settings, image_id).exists())
+
+
+def remove_deleted_files(settings: Settings, ids: Iterable[str]) -> list[str]:
+    """Finish the deletes a restart cut short (#524): remove the folders of the deleted
+    photos ``ids`` names, and answer the ones that are now gone. ``ids`` are the database's
+    own record of what was deleted; one that is not a plain folder name is left alone all
+    the same, since whatever it names is removed with everything in it."""
+    gone: list[str] = []
+    for image_id in ids:
+        if not image_id or image_id in (".", "..") or Path(image_id).name != image_id:
+            log.error("delete: a recorded id is not a folder name; nothing was removed for it")
+            continue
+        try:
+            delete_image_files(settings, image_id)
+        except OSError:
+            log.exception("delete: removing one deleted photo's files failed")
+        if image_files_gone(settings, image_id):
+            gone.append(image_id)
+    return gone

@@ -105,6 +105,9 @@ class BulkDeleted:
         return (self.matched, self.published)
 
 
+_FILES_TO_GO = "INSERT OR IGNORE INTO deleted_files (image_id) VALUES (?)"
+
+
 class CountsMoved(Exception):
     """A bulk write found other numbers, or other photos, than the ones it was to hold to."""
 
@@ -321,7 +324,7 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     return conds, values
 
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # What each Claude response cost (#385), one row per response: the month's budget is held to
 # the sum. `at` is UTC as `utcnow_iso` writes it, so strings compare as times. `image_id` is
@@ -372,6 +375,15 @@ _OVERVIEW_LIGHT = (
     "image_id, state, queued_at, not_before, attempts, failure, job_key, labels_key, model,"
     " web_search, written_at"
 )
+
+
+# The photos whose row is gone and whose files may still be on disk (#524). A delete writes
+# the id here in the transaction that removes the row, and takes it out once the folders are
+# gone; what a restart in between leaves is removed at the next start. Only ever ids the
+# owner deleted: a folder that merely has no row (a restored database) is never touched.
+_DELETED_FILES_TABLE = """CREATE TABLE IF NOT EXISTS deleted_files (
+    image_id TEXT PRIMARY KEY
+)"""
 
 
 def _migrate_12_exported_labels(conn: sqlite3.Connection) -> None:
@@ -600,6 +612,8 @@ MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = 
     12: (_migrate_12_exported_labels, _AI_OVERVIEWS_TABLE, _AI_OVERVIEWS_INDEX),
     # 13: the telescope and the site of each photo (#510), ids of the config's two lists.
     13: (_migrate_13_tags,),
+    # 14: deleted photos whose files are still to go (#524), so a restart finishes the job.
+    14: (_DELETED_FILES_TABLE,),
 }
 
 SCHEMA = """
@@ -655,6 +669,7 @@ CREATE TABLE IF NOT EXISTS annotations (
 """
 SCHEMA += f"\n{_AI_USAGE_TABLE};\n{_AI_USAGE_INDEX};\n"
 SCHEMA += f"\n{_AI_OVERVIEWS_TABLE};\n{_AI_OVERVIEWS_INDEX};\n"
+SCHEMA += f"\n{_DELETED_FILES_TABLE};\n"
 SCHEMA += f"\n{_COLLECTION_ENTRIES_TABLE};\n{_COLLECTION_ENTRIES_INDEX};\n"
 
 # ImageRecord fields stored as JSON text under a different column name. Every other field
@@ -1199,6 +1214,7 @@ class Database:
                 conn.execute(
                     f"DELETE FROM images WHERE id IN ({', '.join('?' * len(present))})", present
                 )
+                conn.executemany(_FILES_TO_GO, [(image_id,) for image_id in present])
         return replace(found, deleted_ids=tuple(present))
 
     def publish_matching(
@@ -1329,9 +1345,29 @@ class Database:
         return True
 
     def delete_image(self, image_id: str) -> bool:
-        with self.connect() as conn:
+        """Delete the photo's row, and note in the same transaction that its files are
+        still to go (`files_removed` takes the note away)."""
+        with self.connect() as conn, _transaction(conn, immediate=True):
             cur = conn.execute("DELETE FROM images WHERE id = ?", (image_id,))
+            if cur.rowcount > 0:
+                conn.execute(_FILES_TO_GO, (image_id,))
             return cur.rowcount > 0
+
+    def files_to_remove(self) -> list[str]:
+        """The deleted photos whose files were not seen to go (#524): the delete was cut
+        short by a restart, or a file would not be removed."""
+        with self.connect() as conn:
+            rows = conn.execute("SELECT image_id FROM deleted_files ORDER BY rowid").fetchall()
+        return [r["image_id"] for r in rows]
+
+    def files_removed(self, ids: Collection[str]) -> None:
+        """These deleted photos' folders are gone from the disk."""
+        if not ids:
+            return
+        with self.connect() as conn:
+            conn.executemany(
+                "DELETE FROM deleted_files WHERE image_id = ?", [(image_id,) for image_id in ids]
+            )
 
     # -- AI usage (#385) ---------------------------------------------------------
 
