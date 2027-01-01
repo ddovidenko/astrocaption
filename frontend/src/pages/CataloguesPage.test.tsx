@@ -79,7 +79,7 @@ describe('CataloguesPage', () => {
     expect(api.catalogue).toHaveBeenCalledWith('messier', true)
     expect(within('Catalogues')).toHaveLength(4)
     expect(tile('Messier').getAttribute('aria-current')).toBe('page')
-    expect(tile('Messier').textContent).toBe('Messier 50% 1 of 2')
+    expect(tile('Messier').textContent).toBe('Messier 50% complete 1 of 2')
     expect((tile('Messier').querySelector('.bar > span') as HTMLElement).style.width).toBe('50%')
     expect(tile('Caldwell').getAttribute('aria-current')).toBeNull()
     expect(tile('Caldwell').getAttribute('href')).toBe('/catalogues/caldwell')
