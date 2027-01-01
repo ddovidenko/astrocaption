@@ -4,9 +4,14 @@ folders are seen to be gone. Nothing else on disk is ever touched."""
 
 from __future__ import annotations
 
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
 import pytest
 
-from app import storage
+from app import storage, tiles
 from app.api import images as images_api
 from app.config import Settings
 from app.db import SCHEMA_VERSION, Database
@@ -96,7 +101,104 @@ def test_a_refused_delete_notes_nothing(settings: Settings, db: Database) -> Non
     assert db.files_to_remove() == [] and image_dir(settings, "a").is_dir()
 
 
-@pytest.mark.parametrize("bad", ["", ".", "..", "../uploads", "a/b", "/etc"])
+def test_a_photo_deleted_during_its_cut_is_cleared_after_a_stop_in_between(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cut that was running when the photo was deleted writes its render folder back.
+    The tile worker removes that once the cut is over, but not when the app is stopped
+    first: the note must still be there for the next start."""
+    publish_exported(settings, db, "x")
+    started, go = threading.Event(), threading.Event()
+    real = tiles.open_for_tiles
+
+    def held(path: Path) -> Any:
+        opened = real(path)
+        started.set()
+        go.wait(10)
+        return opened
+
+    monkeypatch.setattr("app.tile_worker.open_for_tiles", held)
+    with make_client(settings, lambda: None) as client:
+        login(client)
+        assert started.wait(10)
+        assert client.delete("/api/images/x").status_code == 204
+        assert db.files_to_remove() == ["x"] and not render_dir(settings, "x").exists()
+        threading.Timer(0.3, go.set).start()  # the app stops while the cut carries on
+    monkeypatch.undo()
+    deadline = time.monotonic() + 10
+    while not render_dir(settings, "x").exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert render_dir(settings, "x").exists()  # what the cut wrote back
+    with make_client(settings, lambda: None):  # the next start
+        pass
+    assert not render_dir(settings, "x").exists() and db.files_to_remove() == []
+
+
+def test_a_note_for_a_photo_that_has_a_row_removes_nothing(
+    settings: Settings, db: Database
+) -> None:
+    seed_image(settings, db, "alive", width=60)
+    with db.connect() as conn:  # only a hand-edited database holds both
+        conn.execute("INSERT INTO deleted_files (image_id) VALUES ('alive')")
+    assert db.files_to_remove() == []
+    with make_client(settings, lambda: None):
+        pass
+    assert image_dir(settings, "alive").is_dir()
+
+
+def test_a_folder_that_cannot_be_looked_at_is_not_gone(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``Path.exists`` answers False for any error, "permission denied" among them: a
+    parent folder that lost its search permission would read as every photo's files gone."""
+    seed_image(settings, db, "a", width=60)
+    assert storage.image_files_gone(settings, "never-there")
+
+    def denied(path: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("os.lstat", denied)
+    assert not storage.image_files_gone(settings, "a")
+    assert not storage.image_files_gone(settings, "never-there")
+
+
+def test_a_start_whose_clean_up_fails_still_starts(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_image(settings, db, "a", width=60)
+    assert db.delete_image("a")
+
+    def broken(self: Database) -> list[str]:
+        raise RuntimeError("the database is unhappy")
+
+    monkeypatch.setattr(Database, "files_to_remove", broken)
+    with make_client(settings, lambda: None) as client:
+        assert client.get("/api/health").status_code == 200
+    monkeypatch.undo()
+    assert db.files_to_remove() == ["a"]  # still recorded, for the next start
+
+
+def test_a_note_that_will_not_clear_does_not_fail_the_delete(
+    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_image(settings, db, "a", width=60)
+
+    def broken(self: Database, ids: object) -> None:
+        raise RuntimeError("the database is unhappy")
+
+    with make_client(settings, lambda: None) as client:
+        login(client)
+        monkeypatch.setattr(Database, "files_removed", broken)
+        done = client.delete("/api/images/a")
+        assert done.status_code == 204 and "unhappy" not in done.text
+        monkeypatch.undo()
+    assert not image_dir(settings, "a").exists() and db.files_to_remove() == ["a"]
+    with make_client(settings, lambda: None):  # nothing on disk: the note goes
+        pass
+    assert db.files_to_remove() == []
+
+
+@pytest.mark.parametrize("bad", ["", ".", "..", "../uploads", "a/b", "/etc", "a\x00b"])
 def test_an_id_that_is_not_a_folder_name_removes_nothing(settings: Settings, bad: str) -> None:
     settings.ensure_dirs()
     keep = image_dir(settings, "keep")

@@ -708,12 +708,23 @@ async def _remove_files(
     try:
         tile_worker.forget(image_id)
         await asyncio.to_thread(delete_image_files, settings, image_id)
-        if image_files_gone(settings, image_id):
-            await asyncio.to_thread(db.files_removed, [image_id])
-            return True
+        if not image_files_gone(settings, image_id):
+            return False
     except Exception:
         log.exception("delete: removing one photo's files failed")
-    return False
+        return False
+    # A cut or an export that began before the row went may still write the photo's render
+    # folder back (the tile worker removes what its own cut wrote, unless the app stops
+    # first). While one holds the lock the note stays: the next start removes whatever is
+    # there then, and nothing if nothing is. No new one can begin for a photo without a row.
+    if tile_worker.lock.locked():
+        return True
+    try:
+        await asyncio.to_thread(db.files_removed, [image_id])
+    except Exception:
+        # The files are gone; the next start finds nothing on disk and clears the note.
+        log.exception("delete: the files went, but the note that they were to go stays")
+    return True
 
 
 @router.post("/delete")
@@ -882,7 +893,8 @@ async def delete_image(
 ) -> None:
     if not db.delete_image(image_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Image not found.")
-    await _remove_files(settings, db, tile_worker, image_id)
+    if not await _remove_files(settings, db, tile_worker, image_id):
+        log.warning("delete: a deleted photo left files behind; the next start tries again")
 
 
 PUBLISH_NEEDS_EXPORT = "Export the image before publishing it."

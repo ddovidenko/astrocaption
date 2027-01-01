@@ -1357,7 +1357,12 @@ class Database:
         """The deleted photos whose files were not seen to go (#524): the delete was cut
         short by a restart, or a file would not be removed."""
         with self.connect() as conn:
-            rows = conn.execute("SELECT image_id FROM deleted_files ORDER BY rowid").fetchall()
+            # Never a photo that has a row: the note and the row's delete are one
+            # transaction, so only a hand-edited database could hold both.
+            rows = conn.execute(
+                "SELECT image_id FROM deleted_files"
+                " WHERE image_id NOT IN (SELECT id FROM images) ORDER BY rowid"
+            ).fetchall()
         return [r["image_id"] for r in rows]
 
     def files_removed(self, ids: Collection[str]) -> None:

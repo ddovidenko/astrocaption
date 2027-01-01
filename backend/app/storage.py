@@ -14,6 +14,7 @@ data/renders/<id>/tiles/<set>/           zoom tiles of a published image (tiles.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
 from collections.abc import Iterable
@@ -242,7 +243,20 @@ def delete_image_files(settings: Settings, image_id: str) -> None:
 def image_files_gone(settings: Settings, image_id: str) -> bool:
     """Whether nothing of the photo is left on disk. Removing a folder logs what will not
     go and carries on without raising, so what is still there afterwards is what tells."""
-    return not (image_dir(settings, image_id).exists() or render_dir(settings, image_id).exists())
+    return _absent(image_dir(settings, image_id)) and _absent(render_dir(settings, image_id))
+
+
+def _absent(path: Path) -> bool:
+    """Gone only when the disk says there is no such thing. A folder that cannot be looked
+    at (its parent lost its search permission, a stale mount) is not gone: ``Path.exists``
+    would say it was."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def remove_deleted_files(settings: Settings, ids: Iterable[str]) -> list[str]:
@@ -257,8 +271,8 @@ def remove_deleted_files(settings: Settings, ids: Iterable[str]) -> list[str]:
             continue
         try:
             delete_image_files(settings, image_id)
-        except OSError:
+            if image_files_gone(settings, image_id):
+                gone.append(image_id)
+        except Exception:  # one id's trouble (a name the disk refuses) is not the others'
             log.exception("delete: removing one deleted photo's files failed")
-        if image_files_gone(settings, image_id):
-            gone.append(image_id)
     return gone

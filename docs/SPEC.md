@@ -1278,7 +1278,10 @@ deleted_files (one row per deleted photo whose files are not yet seen to be gone
 id to `deleted_files` in one transaction, then removes the photo's two folders
 (`uploads/<id>`, `renders/<id>`) and, once neither is on disk, takes the id out again. A
 restart in between, or a file that will not go, leaves the id there, and the next start
-removes those folders before anything is served and logs how many. Only ids a delete
+removes those folders before anything is served and logs how many. The id also stays while
+a tile cut or an export holds the render lock at that moment, since one that began before
+the delete can write the render folder back; the next start then removes whatever is there.
+A failure in that start-up step is logged and does not stop the app from starting. Only ids a delete
 recorded are ever removed: a folder that merely has no row (a database restored from an
 older backup) is left alone.
 
