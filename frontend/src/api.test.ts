@@ -484,8 +484,24 @@ describe('the owner asks for an overview (#385)', () => {
     expect(JSON.parse(String(init.body))).toEqual({ site_id: null, trim_titles: true, dry_run: true })
   })
 
+  it('a bulk answer without numbers is an error, not a count (#524)', async () => {
+    // An empty or null body under a 200 (a proxy's doing) would leave a confirm with nothing
+    // in it; for a write it does not say whether anything was changed.
+    for (const body of ['', 'null', '{}', '{"matched":null}']) {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })))
+      const said = 'The server answered without any numbers.'
+      await expect(api.deleteFor(['a'], { dry_run: true })).rejects.toThrow(said)
+      await expect(api.setPublishedFor({ ids: ['a'] }, { published: true, dry_run: true })).rejects.toThrow(said)
+      await expect(api.setTagsFor({ ids: ['a'] }, { trim_titles: false, dry_run: true })).rejects.toThrow(said)
+      const all = api.setTagsForAll({}, { trim_titles: false, dry_run: true })
+      await expect(all).rejects.toThrow(said)
+      // The app's own sentence, so a page may print it as it is.
+      expect(describeError(await all.catch((e: unknown) => e))).toBe(said)
+    }
+  })
+
   it('setTagsFor and setPublishedFor name photos by id in the body, or by the filters in the query', async () => {
-    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
+    const fetchMock = vi.fn(async () => new Response('{"matched":0}', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     const sent = (n: number) => {
       const [url, init] = fetchMock.mock.calls[n] as unknown as [string, RequestInit]
@@ -495,7 +511,7 @@ describe('the owner asks for an overview (#385)', () => {
     expect(sent(0)).toEqual(['/api/images/tags', { ids: ['a', 'b'], equipment_id: 's30', trim_titles: false, dry_run: true }, 'POST'])
     await api.setPublishedFor({ ids: ['a'] }, { published: true, dry_run: true })
     expect(sent(1)).toEqual(['/api/images/published', { ids: ['a'], published: true, dry_run: true }, 'POST'])
-    const expect5 = { matched: 2, changed: 1, unsolved: 0, unexported: 1, already: 0 }
+    const expect5 = { matched: 2, changed: 1, unsolved: 0, unexported: 1, already: 0, seen: 'mark' }
     await api.setPublishedFor({ page: { q: 'veil', limit: 24, before: 'x' } }, { published: false, dry_run: false, expect: expect5 })
     expect(sent(2)).toEqual(['/api/images/published?q=veil', { published: false, dry_run: false, expect: expect5 }, 'POST'])
   })

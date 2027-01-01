@@ -13,6 +13,7 @@ from app.config import Settings
 from app.db import Database
 from app.models import SolveStatus
 from tests.conftest import login, make_client, publish_exported, seed_image
+from tests.conftest import numbers as _numbers
 
 URL = "/api/images/published"
 MOVED = "The photos have changed since they were counted. Check the numbers again."
@@ -91,12 +92,12 @@ def test_publish_by_ids_counts_first_then_publishes_what_it_can(
         "skipped": {"unsolved": 1, "unexported": 1, "already": 1},
     }
     counted = client.post(URL, json={"published": True, "ids": ids, "dry_run": True})
-    assert (counted.status_code, counted.json()) == (200, {**numbers, "applied": False})
+    assert (counted.status_code, _numbers(counted.json())) == (200, {**numbers, "applied": False})
     assert _state(db) == was and seen == {"enqueue": [], "forget": [], "overview": []}
 
     expect = {"matched": 4, "changed": 1, "unsolved": 1, "unexported": 1, "already": 1}
     done = client.post(URL, json={"published": True, "ids": ids, "expect": expect})
-    assert (done.status_code, done.json()) == (200, {**numbers, "applied": True})
+    assert (done.status_code, _numbers(done.json())) == (200, {**numbers, "applied": True})
     now = _state(db)
     assert now["ready"][0] is True and now["ready"][1] > was["ready"][1]
     assert {k: now[k] for k in ("no-export", "failed", "live")} == {
@@ -113,7 +114,7 @@ def test_unpublish_by_the_lists_filter_reaches_every_published_photo(
     _exported(settings, db, "live-2", published=True)
     seen = _calls(client, monkeypatch)
     done = client.post(URL, json={"published": False}, params={"published": "true"})
-    assert done.json() == {
+    assert _numbers(done.json()) == {
         "matched": 2,
         "changed": 2,
         "skipped": {"unsolved": 0, "unexported": 0, "already": 0},
@@ -141,6 +142,39 @@ def test_a_write_whose_numbers_moved_changes_nothing(
     assert db.delete_image("failed")
     gone = client.post(URL, json={"published": True, "ids": ids, "dry_run": True}).json()
     assert (gone["matched"], gone["skipped"]["unsolved"]) == (3, 0)
+
+
+def test_the_same_numbers_over_other_photos_change_nothing(
+    client: TestClient, settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """By the list's filter: one photo left it and another entered it since the count, so
+    the numbers agree and the photos do not. The dry run's mark tells (#524)."""
+    _exported(settings, db, "a", published=False)
+    _exported(settings, db, "b", published=False)
+    seen = _calls(client, monkeypatch)
+    params = {"published": "false"}
+    counted = client.post(URL, json={"published": True, "dry_run": True}, params=params).json()
+    assert (counted["matched"], counted["changed"]) == (2, 2)
+    expect = {
+        "matched": 2,
+        "changed": 2,
+        "unsolved": 0,
+        "unexported": 0,
+        "already": 0,
+        "seen": counted["seen"],
+    }
+    db.update_image("a", {"published": True})  # left the filter
+    _exported(settings, db, "c", published=False)  # entered it
+    was = _state(db)
+    again = client.post(URL, json={"published": True, "dry_run": True}, params=params).json()
+    assert _numbers(again) == _numbers(counted) and again["seen"] != counted["seen"]
+    late = client.post(URL, json={"published": True, "expect": expect}, params=params)
+    assert (late.status_code, late.json()["detail"]) == (409, MOVED)
+    assert _state(db) == was and seen["enqueue"] == []
+    # A page loaded before there was a mark sends the numbers alone, and is held to them.
+    del expect["seen"]
+    old = client.post(URL, json={"published": True, "expect": expect}, params=params)
+    assert old.status_code == 200 and sorted(seen["enqueue"]) == ["b", "c"]
 
 
 def test_refusals(client: TestClient, settings: Settings, db: Database) -> None:

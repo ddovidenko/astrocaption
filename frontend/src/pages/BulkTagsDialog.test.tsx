@@ -19,7 +19,7 @@ const sites = [
   { id: 'cherry-springs', name: 'Cherry Springs Park, PA' },
 ] as ObserverSite[]
 
-const counts = (matched: number, changed = 0, trimmed = 0, applied = false): BulkTagsOut => ({ matched, changed, trimmed, applied })
+const counts = (matched: number, changed = 0, trimmed = 0, applied = false): BulkTagsOut => ({ matched, changed, trimmed, applied, seen: 'mark' })
 const set = vi.mocked(api.setTagsForAll)
 
 function open(props: Partial<Parameters<typeof BulkTagsDialog>[0]> = {}) {
@@ -133,7 +133,7 @@ describe('BulkTagsDialog (#510)', () => {
     fireEvent.click(confirm())
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(done))
     // Held to the numbers that were on the page.
-    expect(lastBody()).toEqual({ equipment_id: 's50', trim_titles: false, dry_run: false, expect: { matched: 30, changed: 25, trimmed: 0 } })
+    expect(lastBody()).toEqual({ equipment_id: 's50', trim_titles: false, dry_run: false, expect: { matched: 30, changed: 25, trimmed: 0, seen: 'mark' } })
   })
 
   it('a refusal stays in the dialog, in the server’s words', async () => {
@@ -284,7 +284,7 @@ describe('bulkSummary', () => {
     await waitFor(() => expect(view.onDone).toHaveBeenCalledWith(counts(2, 2, 0, true)))
     expect(byId).toHaveBeenLastCalledWith(
       { ids: ['a', 'b'] },
-      { equipment_id: 's50', trim_titles: false, dry_run: false, expect: { matched: 2, changed: 2, trimmed: 0 } },
+      { equipment_id: 's50', trim_titles: false, dry_run: false, expect: { matched: 2, changed: 2, trimmed: 0, seen: 'mark' } },
     )
     cleanup()
     byId.mockResolvedValue(counts(1))

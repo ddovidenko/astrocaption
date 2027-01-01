@@ -15,7 +15,7 @@ from app import tile_worker
 from app.config import Settings
 from app.db import Database
 from app.models import SolveStatus
-from tests.conftest import login, make_client, make_settings, seed_image
+from tests.conftest import login, make_client, make_settings, numbers, seed_image
 from tests.test_api import _backdate
 from tests.test_tags import HOME, PARK, S30, S50, UNKNOWN_SITE, UNKNOWN_TELESCOPE
 
@@ -75,7 +75,7 @@ def _rows(db: Database) -> dict[str, tuple[Any, ...]]:
 def _post(client: TestClient, body: dict[str, Any], **params: str) -> Any:
     resp = client.post(URL, json=body, params=params)
     assert resp.status_code == 200, resp.text
-    return resp.json()
+    return numbers(resp.json())
 
 
 def test_dry_run_counts_and_writes_nothing(
@@ -307,6 +307,31 @@ def test_a_failed_write_changes_no_row(
     with pytest.raises(sqlite3.OperationalError):  # in service: a bare 500, no text of it
         client.post(URL, json={"equipment_id": "s50"})
     assert calls == 3 and _rows(db) == was
+
+
+def test_the_same_numbers_over_other_photos_write_nothing(
+    client: TestClient, geared: Settings, db: Database
+) -> None:
+    """One photo deleted and another uploaded since the count: two match as before, and
+    they are not the two the owner was shown. The dry run's mark tells (#524)."""
+    first, _second = _seed(geared, db, 2)
+    counted = client.post(URL, json={"equipment_id": "s50", "dry_run": True}).json()
+    expect = {k: counted[k] for k in ("matched", "changed", "trimmed", "seen")}
+    assert db.delete_image(first)
+    seed_image(geared, db, "newcomer", width=60)
+    was = _rows(db)
+    late = client.post(URL, json={"equipment_id": "s50", "expect": expect})
+    assert (late.status_code, late.json()["detail"]) == (
+        409,
+        "The photos have changed since they were counted. Check the numbers again.",
+    )
+    assert _rows(db) == was
+    # The same photos with another outcome: one of them has the telescope already.
+    fresh = client.post(URL, json={"equipment_id": "s50", "dry_run": True}).json()
+    db.update_image("newcomer", {"equipment_id": "s50"})
+    db.update_image(_second, {"site_id": None})
+    moved = client.post(URL, json={"equipment_id": "s50", "dry_run": True}).json()
+    assert moved["seen"] != fresh["seen"]
 
 
 def test_an_apply_whose_numbers_moved_since_the_count_writes_nothing(

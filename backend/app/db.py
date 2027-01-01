@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from typing import Literal, NamedTuple, get_args
+from typing import Literal, NamedTuple, Protocol, get_args
 
 from pydantic import BaseModel, ValidationError
 
@@ -64,6 +64,12 @@ class BulkTags:
     matched: int
     changed: int
     trimmed: int
+    #: Which photos, and what becomes of each (`_seen`).
+    seen: str = ""
+
+    @property
+    def counts(self) -> tuple[int, int, int]:
+        return (self.matched, self.changed, self.trimmed)
 
 
 @dataclass(frozen=True)
@@ -77,6 +83,7 @@ class BulkPublished:
     unexported: int = 0
     already: int = 0
     changed_ids: tuple[str, ...] = ()
+    seen: str = ""
 
     @property
     def counts(self) -> tuple[int, int, int, int, int]:
@@ -91,6 +98,7 @@ class BulkDeleted:
     matched: int
     published: int
     deleted_ids: tuple[str, ...] = ()
+    seen: str = ""
 
     @property
     def counts(self) -> tuple[int, int]:
@@ -98,7 +106,31 @@ class BulkDeleted:
 
 
 class CountsMoved(Exception):
-    """`Database.tag_matching` found other numbers than the ones it was to hold to."""
+    """A bulk write found other numbers, or other photos, than the ones it was to hold to."""
+
+
+class _Counted(Protocol):
+    @property
+    def seen(self) -> str: ...
+
+    @property
+    def counts(self) -> tuple[int, ...]: ...
+
+
+def _seen(lines: Iterable[str]) -> str:
+    """A mark of which photos a bulk count found and what the write would do to each (#524).
+    Two counts with the same numbers over different photos (one left the filter while
+    another entered it) differ in it, and so does the same photo with another outcome."""
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()[:32]
+
+
+def _moved(expect: _Counted | None, found: _Counted) -> bool:
+    """Whether a write is to be refused: its numbers are not the ones it was confirmed with,
+    or they are and the photos behind them are not. An ``expect`` without the mark (a page
+    loaded before there was one) is held to the numbers alone."""
+    if expect is None:
+        return False
+    return expect.counts != found.counts or (expect.seen != "" and expect.seen != found.seen)
 
 
 class UnknownCursor(LookupError):
@@ -1078,8 +1110,9 @@ class Database:
         names by id: a stored id it does not hold counts as none when the title is judged.
         Like a rename, a row is written only when something about it changes, and without
         the ``updated_at`` stamp while its solve is queued or running. All rows or none: one
-        transaction. A dry run counts and writes nothing. With ``expect`` (the numbers a dry
-        run gave), a write whose own numbers differ raises `CountsMoved` and writes nothing."""
+        transaction. A dry run counts and writes nothing. With ``expect`` (what a dry
+        run gave), a write whose own numbers or photos differ raises `CountsMoved` and writes
+        nothing (`_moved`)."""
         unknown = set(changes) - {"equipment_id", "site_id"}
         if unknown:
             raise ValueError(f"not tag columns: {sorted(unknown)}")
@@ -1094,6 +1127,7 @@ class Database:
         telescopes, sites = names
         matched = changed = shortened = 0
         writes: list[tuple[str, dict[str, object], bool]] = []
+        marks: list[str] = []
         # The write lock first, for a write: the rows are read and written as one moment.
         with self.connect() as conn, _transaction(conn, immediate=not dry_run):
             for row in conn.execute(select, [*values, *id_values]).fetchall():
@@ -1120,11 +1154,12 @@ class Database:
                     if title != row["title"]:
                         fields["title"] = title
                         shortened += 1
+                marks.append(f"{row['id']} {json.dumps(fields, sort_keys=True)}")
                 if fields:
                     writes.append((row["id"], fields, row["solve_status"] not in _BUSY_STATUSES))
-            found = BulkTags(matched=matched, changed=changed, trimmed=shortened)
+            found = BulkTags(matched=matched, changed=changed, trimmed=shortened, seen=_seen(marks))
             if not dry_run:
-                if expect is not None and expect != found:
+                if _moved(expect, found):
                     raise CountsMoved  # rolls back; nothing was written yet
                 for image_id, fields, stamp in writes:
                     sql, params = _image_update(image_id, fields, stamp=stamp)
@@ -1150,10 +1185,14 @@ class Database:
                 if chosen
                 else []
             )
-            found = BulkDeleted(matched=len(rows), published=sum(1 for r in rows if r["published"]))
+            found = BulkDeleted(
+                matched=len(rows),
+                published=sum(1 for r in rows if r["published"]),
+                seen=_seen(f"{r['id']} {int(r['published'])}" for r in rows),
+            )
             if dry_run:
                 return found
-            if expect is not None and expect.counts != found.counts:
+            if _moved(expect, found):
                 raise CountsMoved  # rolls back; nothing was deleted yet
             present = [r["id"] for r in rows]
             if present:
@@ -1184,27 +1223,32 @@ class Database:
         counts = {"unsolved": 0, "unexported": 0, "already": 0}
         matched = 0
         change: list[str] = []
+        marks: list[str] = []
         with self.connect() as conn, _transaction(conn, immediate=not dry_run):
             for row in conn.execute(select, [*values, *id_values]).fetchall():
                 rec = _row_to_image(row)
                 matched += 1
                 if rec.published == published:
                     counts["already"] += 1
+                    marks.append(f"{rec.id} already")
                     continue
                 reason = why_not(rec) if published else None
                 if reason is not None:
                     counts[reason] += 1
+                    marks.append(f"{rec.id} {reason}")
                     continue
                 change.append(rec.id)
+                marks.append(f"{rec.id} change")
             found = BulkPublished(
                 matched=matched,
                 changed=len(change),
                 unsolved=counts["unsolved"],
                 unexported=counts["unexported"],
                 already=counts["already"],
+                seen=_seen(marks),
             )
             if not dry_run:
-                if expect is not None and expect.counts != found.counts:
+                if _moved(expect, found):
                     raise CountsMoved  # rolls back; nothing was written yet
                 for image_id in change:
                     sql, params = _image_update(image_id, {"published": published}, stamp=True)

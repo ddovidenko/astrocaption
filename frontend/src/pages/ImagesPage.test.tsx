@@ -986,8 +986,8 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     equipment: [{ id: 's50', name: 'S50 Pro', description: '' }],
     equipment_default: 's50',
   }
-  const counted = (matched: number, changed = 0, trimmed = 0, applied = false) => ({ matched, changed, trimmed, applied })
-  const published = (matched: number, changed: number, applied = false) => ({ matched, changed, skipped: { unsolved: 0, unexported: 0, already: 0 }, applied })
+  const counted = (matched: number, changed = 0, trimmed = 0, applied = false) => ({ matched, changed, trimmed, applied, seen: 'mark' })
+  const published = (matched: number, changed: number, applied = false) => ({ matched, changed, skipped: { unsolved: 0, unexported: 0, already: 0 }, applied, seen: 'mark' })
   const bar = () => screen.queryByRole('region', { name: 'Selected photos' })
   const said = () => within(bar()!).getByRole('status').textContent
   const tick_ = (id: string) => fireEvent.click(screen.getByRole('checkbox', { name: `Select ${id}` }))
@@ -1240,17 +1240,17 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     tick_('a')
     tick_('c')
     await tick(0)
-    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 2, published: 0, applied: false })
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 2, published: 0, applied: false, seen: 'mark' })
     fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
     await tick(0)
     expect(api.deleteFor).toHaveBeenCalledWith(['a', 'c'], { dry_run: true })
     const lists = vi.mocked(api.listImages).mock.calls.length
-    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 2, published: 0, applied: true })
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 2, published: 0, applied: true, seen: 'mark' })
     vi.mocked(api.listImages).mockResolvedValue({ items: [image('b')], next: null })
     fireEvent.click(screen.getByRole('button', { name: 'Delete 2 photos' }))
     await tick(0)
     await tick(0)
-    expect(api.deleteFor).toHaveBeenLastCalledWith(['a', 'c'], { dry_run: false, expect: { matched: 2, published: 0 } })
+    expect(api.deleteFor).toHaveBeenLastCalledWith(['a', 'c'], { dry_run: false, expect: { matched: 2, published: 0, seen: 'mark' } })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(vi.mocked(api.listImages).mock.calls.length).toBeGreaterThan(lists)
     expect(screen.getByText('2 photos deleted.')).toBeTruthy()
@@ -1288,13 +1288,13 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     await tick(0)
     await tick(0)
     expect(said()).toBe('2 selected, 1 not shown')
-    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 1, published: 0, applied: false })
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 1, published: 0, applied: false, seen: 'mark' })
     fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
     await tick(0)
     expect(api.deleteFor).toHaveBeenCalledWith(['b'], { dry_run: true })
     expect(screen.getByText('1 selected photo is not shown here and is left alone.')).toBeTruthy()
     // Left alone means left selected, too: only what was deleted is let go of.
-    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 1, published: 0, applied: true })
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 1, published: 0, applied: true, seen: 'mark' })
     vi.mocked(api.listImages).mockResolvedValue({ items: [image('new'), image('c'), ...filler(0), image('f21')], next: 'f21' })
     fireEvent.click(screen.getByRole('button', { name: 'Delete 1 photo' }))
     await tick(0)
@@ -1315,9 +1315,9 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     await tick(0)
     // The delete goes through, but its answer is lost; the recount then finds neither photo.
     vi.mocked(api.deleteFor)
-      .mockResolvedValueOnce({ matched: 2, published: 0, applied: false })
+      .mockResolvedValueOnce({ matched: 2, published: 0, applied: false, seen: 'mark' })
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValue({ matched: 0, published: 0, applied: false })
+      .mockResolvedValue({ matched: 0, published: 0, applied: false, seen: 'mark' })
     vi.mocked(api.listImages).mockResolvedValue({ items: [...filler, image('g1'), image('g2')], next: 'g2' })
     fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
     await tick(0)
@@ -1327,6 +1327,48 @@ describe('ImagesPage: select photos and act on them (#513)', () => {
     expect(screen.getByText('These photos no longer exist.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(bar()).toBeNull()
+    // The bar the dialog would hand the focus back to is gone: the first card has it (#524).
+    await tick(0)
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Select f0' }))
+  })
+
+  it('a dialog closed over an empty list leaves the focus on the list, not on the page', async () => {
+    await listed('/', [image('a')])
+    tick_('a')
+    await tick(0)
+    vi.mocked(api.deleteFor).mockResolvedValue({ matched: 0, published: 0, applied: false, seen: 'x' })
+    vi.mocked(api.listImages).mockResolvedValue({ items: [], next: null })
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Delete…' }))
+    await tick(0)
+    await tick(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await tick(0)
+    expect(bar()).toBeNull()
+    expect(document.activeElement?.className).toBe('images')
+  })
+
+  it('the bar takes the number a dialog counted for all that match', async () => {
+    await listed('/?published=true')
+    tick_('a')
+    await tick(0)
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Select all 30 that match' }))
+    expect(said()).toBe('All 30 that match are selected')
+    // One more was published since the bar counted.
+    vi.mocked(api.setPublishedFor).mockResolvedValue(published(31, 31))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Unpublish' }))
+    await tick(0)
+    expect(screen.getByText('Unpublish 31 photos? Visitors will no longer see them.')).toBeTruthy()
+    expect(said()).toBe('All 31 that match are selected')
+    // A dialog about ticked photos counts those, which is not what matches: the bar keeps
+    // its own count (30 again, read afresh with the new selection).
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Clear' }))
+    tick_('a')
+    await tick(0)
+    vi.mocked(api.setPublishedFor).mockResolvedValue(published(1, 1))
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Unpublish' }))
+    await tick(0)
+    expect(within(bar()!).getByRole('button', { name: 'Select all 30 that match' })).toBeTruthy()
   })
 
   it('says what a bulk write did under the search the page is on when it lands', async () => {

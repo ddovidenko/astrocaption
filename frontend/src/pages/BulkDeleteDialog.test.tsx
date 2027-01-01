@@ -10,7 +10,7 @@ vi.mock('../api', async (importOriginal) => {
 })
 
 const del = vi.mocked(api.deleteFor)
-const found = (matched: number, published = 0, applied = false): BulkDeleteOut => ({ matched, published, applied })
+const found = (matched: number, published = 0, applied = false): BulkDeleteOut => ({ matched, published, applied, seen: 'mark' })
 
 function open(ids = ['a', 'b', 'c'], leftOut = 0) {
   const on = { onClose: vi.fn(), onDone: vi.fn(), onFailed: vi.fn(), onGone: vi.fn() }
@@ -40,7 +40,7 @@ describe('BulkDeleteDialog (#513)', () => {
     const on = open()
     fireEvent.click(await screen.findByRole('button', { name: 'Delete 3 photos' }))
     await vi.waitFor(() => expect(on.onDone).toHaveBeenCalledWith(found(3, 2, true)))
-    expect(del).toHaveBeenLastCalledWith(['a', 'b', 'c'], { dry_run: false, expect: { matched: 3, published: 2 } })
+    expect(del).toHaveBeenLastCalledWith(['a', 'b', 'c'], { dry_run: false, expect: { matched: 3, published: 2, seen: 'mark' } })
   })
 
   it('says what is left alone because it is not on the page', async () => {

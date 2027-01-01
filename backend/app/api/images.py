@@ -659,7 +659,12 @@ async def tag_matching_images(
     expect = (
         None
         if body.expect is None
-        else BulkTags(body.expect.matched, body.expect.changed, body.expect.trimmed)
+        else BulkTags(
+            body.expect.matched,
+            body.expect.changed,
+            body.expect.trimmed,
+            seen=body.expect.seen or "",
+        )
     )
     try:
         found = await asyncio.to_thread(
@@ -688,6 +693,7 @@ async def tag_matching_images(
         changed=found.changed,
         trimmed=found.trimmed,
         applied=not body.dry_run,
+        seen=found.seen,
     )
 
 
@@ -699,7 +705,7 @@ async def delete_images(
     what is remembered of its tiles, its files. By id only: this route has no "every photo
     the filters give", and the list's query parameters mean nothing to it."""
     e = body.expect
-    expect = None if e is None else BulkDeleted(e.matched, e.published)
+    expect = None if e is None else BulkDeleted(e.matched, e.published, seen=e.seen or "")
     try:
         found = await asyncio.to_thread(
             db.delete_many, body.ids, dry_run=body.dry_run, expect=expect
@@ -721,7 +727,12 @@ async def delete_images(
             if image_dir(settings, image_id).exists() or render_dir(settings, image_id).exists():
                 failed += 1
         log.info("delete: %d photos deleted; %d left files behind", found.matched, failed)
-    return BulkDeleteOut(matched=found.matched, published=found.published, applied=not body.dry_run)
+    return BulkDeleteOut(
+        matched=found.matched,
+        published=found.published,
+        applied=not body.dry_run,
+        seen=found.seen,
+    )
 
 
 @router.post("/published")
@@ -767,7 +778,9 @@ async def publish_matching_images(
     expect = (
         None
         if e is None
-        else BulkPublished(e.matched, e.changed, e.unsolved, e.unexported, e.already)
+        else BulkPublished(
+            e.matched, e.changed, e.unsolved, e.unexported, e.already, seen=e.seen or ""
+        )
     )
     try:
         found = await asyncio.to_thread(
@@ -815,6 +828,7 @@ async def publish_matching_images(
             unsolved=found.unsolved, unexported=found.unexported, already=found.already
         ),
         applied=not body.dry_run,
+        seen=found.seen,
     )
 
 

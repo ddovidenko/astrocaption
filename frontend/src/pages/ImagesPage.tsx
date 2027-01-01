@@ -87,6 +87,7 @@ export default function ImagesPage({
   // With the search it was about: beside another one it would read as being about that.
   const [bulkDone, setBulkDone] = useState<{ text: string; about: string } | null>(null)
   const bulkDoneRef = useRef<HTMLSpanElement>(null)
+  const listRef = useRef<HTMLElement>(null)
   // Why the AI overview queue stands still for every photo (no credits, a refused key), in
   // the server's words; null when it does not (#385).
   const [aiNotice, setAiNotice] = useState<string | null>(null)
@@ -364,6 +365,29 @@ export default function ImagesPage({
   useEffect(() => {
     if (bulkSaid !== null && !selecting && document.activeElement === document.body) bulkDoneRef.current?.focus()
   }, [bulkSaid, selecting])
+  // A dialog that closes over a bar that is gone (every ticked photo was deleted, here or
+  // in another tab) has no button to give the focus back to, and the focus would be left on
+  // the page itself (#524). It goes to the line that says what was done, else to the first
+  // card's tick box, else to the list. Runs after the dialog's own hand-back.
+  const dialogWasOpen = useRef(false)
+  const dialogOpen = bulkOpen !== null
+  useEffect(() => {
+    if (dialogOpen) {
+      dialogWasOpen.current = true
+      return
+    }
+    if (!dialogWasOpen.current) return
+    dialogWasOpen.current = false
+    if (document.activeElement !== document.body) return
+    const home = bulkDoneRef.current ?? listRef.current?.querySelector<HTMLElement>('input[type="checkbox"]') ?? listRef.current
+    home?.focus()
+  }, [dialogOpen])
+  // What a dialog counted for all that match is what the bar says too (#524): the bar
+  // counted when the list was read, and the list may have moved since.
+  const dialogCounted =
+    bulkOpen !== null && bulkOpen.kind !== 'delete' && 'page' in bulkOpen.target
+      ? ((about: string) => (n: number) => setMatching({ about, n }))(JSON.stringify(bulkOpen.target.page))
+      : undefined
   // Done: what it did is said, the photos are let go of, and the list is read again.
   // Under the search the page is on when the write lands, which the browser's Back may have
   // changed while it ran: what was done is said all the same.
@@ -472,6 +496,7 @@ export default function ImagesPage({
           ids={'ids' in bulkOpen.target ? bulkOpen.target.ids : undefined}
           onClose={() => setBulkOpen(null)}
           onFailed={() => void refresh()}
+          onCounted={dialogCounted}
           onDone={(result) => bulkFinished(bulkSummary(result))}
         />
       )}
@@ -502,11 +527,12 @@ export default function ImagesPage({
           publish={bulkOpen.kind === 'publish'}
           onClose={() => setBulkOpen(null)}
           onFailed={() => void refresh()}
+          onCounted={dialogCounted}
           onDone={(result) => bulkFinished(publishSummary(result, bulkOpen.kind === 'publish'))}
         />
       )}
       {error && <p className="error">{error}</p>}
-      <section className="images">
+      <section ref={listRef} className="images" tabIndex={-1}>
         {images.length === 0 && !error && (
           <p className="meta">{isFiltered(query) ? 'No images match.' : 'No images yet. Upload a finished JPG to start.'}</p>
         )}

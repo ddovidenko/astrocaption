@@ -15,7 +15,7 @@ from app.config import Settings
 from app.db import Database
 from app.models import SolveStatus
 from app.storage import image_dir, render_dir
-from tests.conftest import login, make_client, publish_exported, seed_image
+from tests.conftest import login, make_client, numbers, publish_exported, seed_image
 
 URL = "/api/images/delete"
 MOVED = "The photos have changed since they were counted. Check the numbers again."
@@ -66,7 +66,7 @@ def test_counts_first_then_deletes_exactly_those_photos_and_their_files(
     forgotten = _forgotten(client, monkeypatch)
     chosen = ["live-1", "failed", "solving", "no-such-photo"]
     counted = client.post(URL, json={"ids": chosen, "dry_run": True})
-    assert (counted.status_code, counted.json()) == (
+    assert (counted.status_code, numbers(counted.json())) == (
         200,
         {"matched": 3, "published": 1, "applied": False},
     )
@@ -74,7 +74,7 @@ def test_counts_first_then_deletes_exactly_those_photos_and_their_files(
     assert image_dir(settings, "live-1").is_dir()
 
     done = client.post(URL, json={"ids": chosen, "expect": {"matched": 3, "published": 1}})
-    assert (done.status_code, done.json()) == (
+    assert (done.status_code, numbers(done.json())) == (
         200,
         {"matched": 3, "published": 1, "applied": True},
     )
@@ -84,6 +84,27 @@ def test_counts_first_then_deletes_exactly_those_photos_and_their_files(
         assert not image_dir(settings, gone).exists() and not render_dir(settings, gone).exists()
     assert image_dir(settings, "live-2").is_dir() and render_dir(settings, "live-2").is_dir()
     assert "live" not in done.text and str(settings.data_dir) not in done.text
+
+
+def test_the_same_numbers_over_other_photos_delete_nothing(
+    client: TestClient, settings: Settings, db: Database
+) -> None:
+    """One photo unpublished and another published since the count: the numbers agree and
+    the photos behind them do not, which the dry run's mark tells (#524)."""
+    ids = _photos(settings, db)
+    counted = client.post(URL, json={"ids": ids, "dry_run": True}).json()
+    expect = {k: counted[k] for k in ("matched", "published", "seen")}
+    db.update_image("live-2", {"published": False})
+    db.update_image("failed", {"published": True})
+    assert numbers(client.post(URL, json={"ids": ids, "dry_run": True}).json()) == numbers(counted)
+    late = client.post(URL, json={"ids": ids, "expect": expect})
+    assert (late.status_code, late.json()["detail"]) == (409, MOVED)
+    assert len(_ids(db)) == 4 and image_dir(settings, "failed").is_dir()
+    # Put back as they were counted, the same mark lets the delete through.
+    db.update_image("live-2", {"published": True})
+    db.update_image("failed", {"published": False})
+    assert client.post(URL, json={"ids": ids, "expect": expect}).status_code == 200
+    assert _ids(db) == set()
 
 
 def test_a_write_whose_numbers_moved_deletes_nothing(
@@ -126,7 +147,7 @@ def test_only_a_list_of_ids_names_what_goes(
         json={"ids": ["failed"], "expect": {"matched": 1, "published": 0}},
         params={"published": "true", "q": "live"},
     )
-    assert done.json() == {"matched": 1, "published": 0, "applied": True}
+    assert numbers(done.json()) == {"matched": 1, "published": 0, "applied": True}
     assert _ids(db) == {"live-1", "live-2", "solving"}
 
 

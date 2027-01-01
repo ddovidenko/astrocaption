@@ -17,6 +17,7 @@ export default function BulkPublishDialog({
   onClose,
   onDone,
   onFailed,
+  onCounted,
 }: {
   /** The selection: ids, or the list's filters for all that match. */
   target: BulkTargetArg
@@ -26,6 +27,8 @@ export default function BulkPublishDialog({
   onDone: (result: BulkPublishOut) => void
   /** A write was refused or went unanswered: the page re-reads its list. */
   onFailed?: () => void
+  /** A count came back: how many photos it is about, for the page's own wording (#524). */
+  onCounted?: (matched: number) => void
 }) {
   const headingId = useId()
   const statusId = useId()
@@ -40,6 +43,12 @@ export default function BulkPublishDialog({
   const [applying, setApplying] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useModalKeys(boxRef, closeRef, onClose, applying)
+  // The latest `onCounted`: the count is not asked again because the page handed over a
+  // new function.
+  const told = useRef(onCounted)
+  useEffect(() => {
+    told.current = onCounted
+  }, [onCounted])
 
   // The question as one string: which photos, which way, which round. The numbers on the
   // page are for the question they answered; under another one they are being counted.
@@ -55,6 +64,7 @@ export default function BulkPublishDialog({
         setFound(answer)
         setCountError(null)
         setAnswered(asked)
+        told.current?.(answer.matched)
       })
       .catch((err: unknown) => {
         if (mine !== seq.current) return
@@ -74,9 +84,9 @@ export default function BulkPublishDialog({
     if (!ready || found === null) return
     setApplying(true)
     setError(null)
-    const { matched, changed, skipped } = found
+    const { matched, changed, skipped, seen } = found
     try {
-      onDone(await api.setPublishedFor(target, { published: publish, dry_run: false, expect: { matched, changed, ...skipped } }))
+      onDone(await api.setPublishedFor(target, { published: publish, dry_run: false, expect: { matched, changed, ...skipped, seen } }))
     } catch (err) {
       const said = pageError(err)
       // No answer, or a server error, does not say whether the write went through.

@@ -65,6 +65,7 @@ button:disabled, button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 a.button { text-decoration: none; display: inline-block; font-family: inherit; font-size: 0.85rem; line-height: 1.15; }
 .error { color: var(--danger); }
 .images { display: grid; gap: 1rem; }
+.images:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; min-width: 0; }
 /* Titles default to the filename stem, which can be one long unbroken word (#175): wrap it
    anywhere rather than let it set the column width. The gallery caption does the same below. */
