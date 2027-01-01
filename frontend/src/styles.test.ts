@@ -10,6 +10,7 @@ const TOKENS: Record<string, string> = {
   '--panel': '#141A2E',
   '--panel-glass': 'rgba(20, 26, 46, 0.85)',
   '--border': '#2A3554',
+  '--border-strong': '#3A4870',
   '--text': '#F4F7FC',
   '--muted': '#9AA7BD',
   '--accent': '#F5B83D',
@@ -49,7 +50,7 @@ describe('the palette', () => {
     expect(css.replace(rootBlock, '')).not.toMatch(/245,\s*184,\s*61/)
   })
 
-  it('uses nothing newer than the browsers INSTALL.md promises', () => {
+  it('computes no colour in CSS, which the browsers INSTALL.md promises could not', () => {
     expect(css).not.toMatch(/color-mix\(|rgb\(from /)
   })
 
