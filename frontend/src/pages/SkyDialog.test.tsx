@@ -59,9 +59,25 @@ describe('SkyDialog (#444)', () => {
     expect(chart.querySelector('rect.window-band')).toBeTruthy()
     expect(dialog.querySelector('.sky-now')!.textContent).toMatch(/^Now: alt 3[23]°, az 15[01]° \(SSE\)$/)
     expect(dialog.querySelector('.sky-window')!.textContent).toMatch(/^now–.+ · peak 37°$/)
-    expect(dialog.querySelector('.sky-compass')!.textContent).toMatch(/^SSE → S → (SSW|SW|WSW)$/)
-    // The meridian crossing (#509): in words after the path, and as a line on the chart.
-    expect(dialog.querySelector('.sky-path')!.textContent).toMatch(/^SSE → S → \S+ · (crosses|crossed) the meridian at \d+:\d\d( [AP]M)?$/)
+    expect(dialog.querySelector('.sky-path')!.textContent).toMatch(/^SSE → S → (SSW|SW|WSW)$/)
+    // The meridian crossing (#509): a tile of its own, how high and when, and a line on the chart.
+    expect(dialog.querySelector('.sky-transit')!.textContent).toMatch(/^37° at \d+:\d\d( [AP]M)?$/)
+    expect(dialog.querySelector('.sky-tile-transit .sky-tile-sub')!.textContent).toBe('Crosses the meridian')
+    // The window's tile says how long is left of it.
+    expect(dialog.querySelector('.sky-length')!.textContent).toMatch(/^(\d+h )?\d+m above 30°$/)
+    // The head: what the entry is, and that it qualifies.
+    expect(dialog.querySelector('.sky-about')!.textContent).toBe('Supernova remnant · Tau · mag\u00a08.4')
+    expect(dialog.querySelector('.sky-pill')!.textContent).toBe('Visible tonight')
+    expect(dialog.querySelector('.sky-thumb img')!.getAttribute('src')).toBe('/api/images/img-1/files/thumb')
+    expect([...dialog.querySelectorAll('.sky-tile-label')].map((el) => el.textContent)).toEqual(['Imaging window', 'Meridian', 'Moon'])
+    // The peak and the Moon's name are pieces of their own: the tiles leave them out, the
+    // sideways phone shows them, and a text reading has the whole line either way.
+    expect(dialog.querySelector('.sky-window .sky-peak')!.textContent).toBe(' · peak 37°')
+    expect(dialog.querySelector('.sky-moon .sky-moon-word')!.textContent).toBe('Moon ')
+    // The window's ends and the crossing are dots on the chart; a window under way has no
+    // time written at its start.
+    expect(chart.querySelectorAll('circle.mark-dot')).toHaveLength(3)
+    expect([...chart.querySelectorAll('.chart-note')].map((el) => el.textContent)).toEqual([expect.stringMatching(/^\d+:\d\d/), expect.stringMatching(/^37° · \d+:\d\d/)])
     expect(chart.querySelector('line.meridian-line')).toBeTruthy()
     expect(chart.querySelector('text.meridian-label')!.textContent).toBe('Meridian')
     expect(chart.querySelector('path.curve-window')!.getAttribute('d')).toBe(chart.querySelector('path.curve')!.getAttribute('d'))
@@ -73,6 +89,12 @@ describe('SkyDialog (#444)', () => {
     const { dialog } = open(m14) // a summer object: it rises towards dawn, never to 30°
     expect(text()).toContain('Does not qualify tonight: it stays below 30°.')
     expect(dialog.querySelector('.sky-window, .sky-path')).toBeNull()
+    // The window's tile gives the reason; there is no crossing to name and no pill (#509).
+    expect(dialog.querySelector('.sky-tile .sky-reason')!.textContent).toBe('Does not qualify tonight: it stays below 30°.')
+    expect(dialog.querySelector('.sky-tile-transit, .sky-pill, .sky-length')).toBeNull()
+    // A gap has its star chart for a picture, and nothing a screen reader takes for an image.
+    expect(dialog.querySelector('.sky-thumb svg.object-chart')).toBeTruthy()
+    expect(dialog.querySelector('.sky-thumb')!.getAttribute('aria-hidden')).toBe('true')
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe(`Altitude of M 14 tonight. Does not qualify tonight: it stays below 30°. ${moonSentence()}`)
     expect(screen.getByRole('img').querySelector('rect.window-band')).toBeNull()
   })
@@ -83,6 +105,8 @@ describe('SkyDialog (#444)', () => {
     expect(text()).toContain('Does not qualify tonight: the sky does not get dark.')
     expect(screen.queryByRole('img')).toBeNull()
     expect(dialog.querySelector('.sky-now')).toBeTruthy() // where it is now is still a fact
+    // One tile, the reason: no crossing and no Moon without a night.
+    expect([...dialog.querySelectorAll('.sky-tile-label')].map((el) => el.textContent)).toEqual(['Imaging window'])
   })
 
   it('follows the clock each minute', () => {
@@ -284,7 +308,7 @@ describe('SkyDialog (#444)', () => {
       const settings = at('Africa/Windhoek')
       const crossing = nightArc(orion.ra, orion.dec, settings.site, settings.rule.minAltitude, tonight(settings.site, BEFORE)!, w).transit!
       expect(clockTime(crossing, windhoek)).not.toBe(clockTime(crossing))
-      expect(document.querySelector('.sky-meridian')!.textContent).toBe(` · crosses the meridian at ${clockTime(crossing, windhoek)} CAT`)
+      expect(document.querySelector('.sky-transit')!.textContent).toMatch(new RegExp(`^\\d+° at ${clockTime(crossing, windhoek)} CAT$`))
     })
 
     it('says "now" on both for a window under way', () => {

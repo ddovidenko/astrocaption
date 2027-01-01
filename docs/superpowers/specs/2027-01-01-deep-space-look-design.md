@@ -183,6 +183,26 @@ floor does not move. Other hard-coded greys move to the tokens where they mean t
     the path's line ends "· crosses the meridian at 22:55" ("crossed" once past). The minimum
     is a quiet dashed line with its value, no longer green, and the sky's bands use the
     palette. The chart's spoken name is unchanged: the crossing is read from the line under it.
+  - **Chart dialog, second pass** (a PR of its own, from the owner's second mock-up, approved
+    2027-01-01): a head (the entry's photo or its star chart as a thumbnail, name, "type ·
+    constellation · magnitude", a "Visible tonight" pill), three tiles, the chart, and a foot
+    of the short lines (now, compass path, best months) beside Close.
+    - Tiles: **Imaging window** (the times, on both clocks for a site on another one, and
+      "3h 13m above 30°"; with no window, the reason), **Meridian** ("37° at 4:36 PM" and
+      "Crosses the meridian", "Crossed" once past, or "No crossing"; only beside a window),
+      **Moon** (lit, distance, rise or set). The Moon tile reports and does not judge (#458):
+      no "Low interference".
+    - Chart: a faint fill under the curve inside the window and under the Moon's; dots at the
+      window's ends and at the crossing, with their times written beside them where the chart
+      is at its own size (left out where its type is enlarged for a small window).
+    - A phone held upright has the dialog as a sheet at the foot of the window (a grip at its
+      top; a swipe down closes it, as it does the photo's overview), tiles two
+      across. One held sideways keeps the two-pane layout of #457 and #498: there the tiles
+      and the foot are taken apart into the lines they hold, and the crossing's tile is read
+      by a screen reader but not shown.
+    - My calls: no second close button in the head (one thing to focus, as today); no
+      labels for the sky's bands, the now point or the Moon's rise on the chart (the tiles and
+      the foot say them); the transit tile is headed "Meridian", the word the chart uses.
 - **Sky maths:** the card is given the night's start and end, the object's window over the
   whole night (not only what is left), and `transit: Date | null`, the upper crossing of the
   meridian inside that whole-night window. `SkyWindow` as the card's text uses it is unchanged. The crossing is not a new

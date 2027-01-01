@@ -945,12 +945,28 @@ photographed and which are still missing.
   window gives the chart, less any whose label would run off the picture or over the one
   before it, an hour the clock has twice written once; #457), and a line
   at now (in the Moon's cyan) with a dot at the entry's altitude, the one the line below prints, while it is up; then `Now: alt 38°, az 131° (SE)`, or `Now: below the horizon`; then the card's
-  window and path lines (the path's ends `· crosses the meridian at 22:55`, `crossed` once it has, on the site's clock with its letters; #509), or why there is none: `Does not qualify tonight: it stays below
+  window and path lines, or why there is none: `Does not qualify tonight: it stays below
   30°.`, `… above 30° for less than 30 min.` (it gets there, not for long enough), `… the rest
   of the night has less than 30 min above 30°.` (the whole night would have done; in what is left it is up there
   now or again later, but no longer for long enough), `… its time above 30° has passed.` (it
   will not be up there again tonight), `… the sky does not get dark.`; then the good months in the strip's words. With no dark stretch the
-  chart's place says `The sky does not get dark tonight.` The chart is one image to a screen
+  chart's place says `The sky does not get dark tonight.` The dialog is laid out (#509) as a
+  head, tiles, the chart and a foot. The head has the entry's newest photo as a thumbnail
+  (its star chart for a gap), the name, `Supernova remnant · Tau · mag 8.4`, and a `Visible
+  tonight` pill when it qualifies. The tiles are **Imaging window** (the window's times, on
+  both clocks for a site on another one, and how long is left of it, `4h 19m above 30°`; or
+  the reason there is none), **Meridian** beside a window (`37° at 4:36 PM` on the site's
+  clock with its letters and `Crosses the meridian`, `Crossed the meridian` once it has;
+  `No crossing` and `Does not cross while it is up`; the true crossing, never "flip") and
+  **Moon** (its line, which reports and does not judge). The chart also fills faintly under
+  the entry's curve inside the window and under the Moon's, and marks the window's ends and
+  the crossing with dots and, at its own size, their times. The foot has the now line, the
+  path and the good months beside Close. A phone held upright (to 640 px wide) has the
+  dialog as a sheet at the foot of the window, with a grip at its top: a swipe down on it,
+  while it is scrolled to its top, closes it (far enough or fast enough; a shorter one settles
+  back); on one held sideways the tiles and the foot
+  are the plain lines beside and under the chart that they were, and the crossing's tile is
+  read by a screen reader but not shown. The chart is one image to a screen
   reader, named `Altitude of M 42 tonight.` and the window or reason line. The dialog reads
   the clock on opening, each minute while the tab is in view and on coming back to it, and
   after dawn draws the next night. In a short, wide window (a phone on its side: landscape, at
