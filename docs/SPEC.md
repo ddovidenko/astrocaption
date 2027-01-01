@@ -286,6 +286,9 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
 ### 5.5 Publish
 
 - Each image has `published: bool`. Default false. Publish and Unpublish live on the image card.
+  An exported image's card is led by its annotated preview (#509): beside the card's text in a
+  wide window, over it to 760 px; a card with no export has no picture. The gallery's cards are
+  panels with the picture to their edges and the title and day under it.
 - Publishing needs an export: `PUT /images/{id}/published {published: true}` is refused (409,
   `Export the image before publishing it.`) unless the image is solved and `annotated.jpg` exists.
   Unpublishing always works. A published image stays published across re-exports and re-solves,

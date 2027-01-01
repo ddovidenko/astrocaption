@@ -88,7 +88,12 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
 .error { color: var(--danger); }
 .images { display: grid; gap: 1rem; }
 .images:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; min-width: 0; }
+/* A card with a picture (#509): the annotated preview leads it, beside the text in a wide
+   window and over it in a narrow one. */
+.card.pictured { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem 1.25rem; align-items: start; }
+.card-picture { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); background: #000; }
+@media (max-width: 760px) { .card.pictured { grid-template-columns: minmax(0, 1fr); } }
 /* Titles default to the filename stem, which can be one long unbroken word (#175): wrap it
    anywhere rather than let it set the column width. The gallery caption does the same below. */
 .card h3 { overflow-wrap: anywhere; }
@@ -96,7 +101,7 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
    the accent. The tick box leads the title. */
 .card.selectable { cursor: pointer; }
 .card.selectable:hover { border-color: var(--border-strong); }
-.card.selected, .card.selected:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #18202e; }
+.card.selected, .card.selected:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: linear-gradient(var(--accent-06), var(--accent-06)), var(--panel); }
 .card-head { display: flex; align-items: flex-start; gap: 0.6rem; min-width: 0; margin-bottom: 0.15rem; }
 .card-head > h3, .card-head > .rename { flex: 1; min-width: 0; }
 .card-tick { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.15rem 0 0; accent-color: var(--accent); cursor: pointer; }
@@ -133,11 +138,11 @@ form.upload .upload-tags { flex: 1 1 100%; }
 /* The two nova links wrap as one unit, never one per line. */
 .nova-links { display: inline-flex; gap: 0.75rem; white-space: nowrap; }
 .badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
-.badge.pending, .badge.solving { background: #2b3550; color: #cfd8ff; }
+.badge.pending, .badge.solving { background: var(--cyan-12); color: var(--cyan); }
 .badge.solved { background: rgba(95, 211, 154, 0.15); color: var(--ok); }
 .badge.failed { background: rgba(255, 107, 107, 0.15); color: var(--danger); }
 .badge.stale { background: var(--accent-18); color: var(--accent); }
-.badge.published { background: rgba(120, 170, 255, 0.15); color: #9cc2ff; }
+.badge.published { background: transparent; color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan-35); }
 .export-state.stale { color: var(--accent); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
 .hints { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--muted); font-size: 0.9rem; }
@@ -149,7 +154,6 @@ form.upload .upload-tags { flex: 1 1 100%; }
 .upload-progress { display: block; flex: 1; height: 0.5rem; accent-color: var(--accent); }
 .confirm { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--danger); min-width: 0; overflow-wrap: anywhere; }
 .downloads { margin-top: 1rem; }
-.downloads img { width: 100%; height: auto; border-radius: 4px; border: 1px solid var(--border); }
 a { color: var(--accent); }
 /* Config page: one reading column, a steady vertical rhythm, and the label preview as the one loud element. */
 form.config { display: grid; gap: 1.5rem; max-width: 680px; margin: 0 auto; width: 100%; }
@@ -611,6 +615,14 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .show-more { display: flex; justify-content: center; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin: 0.25rem 0 0; }
 .show-more a[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 @media (max-width: 640px) { .gallery { grid-template-columns: 1fr; } }
+/* The gallery's cards in the deep-space look (#509): one panel, the picture to its edges and
+   the words under it, as a catalogue card is. */
+.gallery .gallery-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.gallery .gallery-card:hover { border-color: var(--border-strong); }
+/* A link's focus ring rounds its corners to 2 px (#351): a card keeps its own. */
+.gallery a.gallery-card:focus-visible { border-radius: 12px; }
+.gallery .gallery-frame { border-radius: 0; }
+.gallery .gallery-picture figcaption { padding: 0.7rem 0.85rem 0.85rem; color: var(--text); }
 
 /* Gallery viewer (§ 5.5): one published picture filling the window. The site header is put away
    on this route and the page itself never scrolls; "← Gallery" in the bar is the way out. */
