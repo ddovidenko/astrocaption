@@ -209,6 +209,9 @@ test.describe('phone width', () => {
       const phoneCard = page.locator('article.card', { hasText: 'Orion' })
       // With the groups collapsed there is room for the card's upload day again.
       await expect(phoneCard.locator('.upload-day')).toBeVisible()
+      // The card's picture leads it on a phone (#509), so its buttons are a scroll down: what
+      // is checked is that none is cut off at the side.
+      await phoneCard.getByRole('button', { name: 'Delete' }).scrollIntoViewIfNeeded()
       await expect(phoneCard.getByRole('button', { name: 'Delete' })).toBeInViewport({ ratio: 1 })
       await phoneCard.getByRole('button', { name: 'Delete' }).click()
       await expect(phoneCard.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 })

@@ -956,7 +956,7 @@ export function ImageCard({
       : null
   return (
     <article
-      className={['card', onSelect && 'selectable', selected && 'selected'].filter(Boolean).join(' ')}
+      className={['card', onSelect && 'selectable', selected && 'selected', exported && 'pictured'].filter(Boolean).join(' ')}
       onMouseDown={
         onSelect &&
         ((e) => {
@@ -979,6 +979,12 @@ export function ImageCard({
         })
       }
     >
+      {exported && (
+        // Not a link (#513): the picture is the card's largest part, and a click on it ticks
+        // the card. The export is a link among the downloads. It leads the card (#509): beside
+        // the text in a wide window, over it in a narrow one.
+        <img className="card-picture" src={exported.preview} alt={`${image.title} annotated`} loading="lazy" />
+      )}
       <div>
         <div className="card-head">
           {onSelect && (
@@ -1275,11 +1281,6 @@ export function ImageCard({
               </>
             )}
           </p>
-          {exported && (
-            // Not a link (#513): the picture is the card's largest part, and a click on it
-            // ticks the card. The export is the link in the line above.
-            <img src={exported.preview} alt={`${image.title} annotated`} loading="lazy" />
-          )}
         </div>
       </div>
     </article>

@@ -622,4 +622,23 @@ describe('ticking a card (#513)', () => {
     expect(screen.queryByRole('checkbox', { name: 'Select Orion' })).toBeNull()
     expect(screen.getByAltText('Orion annotated').closest('a')).toBeNull()
   })
+
+  it('leads an exported card with its annotated preview, and has no picture before an export (#509)', () => {
+    const view = render(
+      <MemoryRouter>
+        <ImageCard image={image(exported)} onChange={async () => {}} staleAfterSeconds={null} now={0} />
+      </MemoryRouter>,
+    )
+    const card = view.container.querySelector('article.card')!
+    expect(card.classList.contains('pictured')).toBe(true)
+    expect(card.firstElementChild).toBe(screen.getByRole('img', { name: 'Orion annotated' }))
+    cleanup()
+    const plain = render(
+      <MemoryRouter>
+        <ImageCard image={image()} onChange={async () => {}} staleAfterSeconds={null} now={0} />
+      </MemoryRouter>,
+    )
+    expect(plain.container.querySelector('article.card')!.classList.contains('pictured')).toBe(false)
+    expect(plain.container.querySelector('img')).toBeNull()
+  })
 })
