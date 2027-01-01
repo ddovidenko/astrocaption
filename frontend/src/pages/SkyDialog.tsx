@@ -17,10 +17,10 @@ export const SKY_DIALOG_TICK_MS = 60_000
  *  its good months in words. For a site on a clock that is not the reader's (#451) the chart's
  *  hours are the site's and the window is given on both clocks. Laid out (#509) as a head
  *  (the entry's picture or its star chart, its name and what it is), three tiles (the imaging
- *  window, the meridian crossing, or the window's peak where it does not cross in it, the Moon), the chart, and a foot of the short lines beside
- *  Close; a phone held upright has it as a sheet at the foot of the window, which a swipe down
- *  closes (`useSheetSwipe`), one held sideways
- *  as lines beside the chart. Everything shown is worked out from one reading of the clock,
+ *  window; the meridian crossing, or the window's peak where it does not cross in it; the
+ *  Moon), the chart, and a foot of the short lines beside Close; a phone held upright has it
+ *  as a sheet at the foot of the window, which a swipe down closes (`useSheetSwipe`), one held
+ *  sideways as lines beside the chart. Everything shown is worked out from one reading of the clock,
  *  taken on opening, each minute while the tab is in view, and on coming back to it; after dawn
  *  the night drawn is the next one.
  *

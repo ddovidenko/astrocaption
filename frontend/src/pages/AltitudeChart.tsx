@@ -127,8 +127,13 @@ export default function AltitudeChart({
     marks.push({ key: 'peak', cx: meridianX, cy, note: `${Math.round(altitude)}° · ${time(transitMs)}`, anchor: 'middle', dx: fixed(Math.min(Math.max(meridianX, LEFT + 50), RIGHT - 50) - meridianX), dy: cy - 11 < TOP + 10 ? 20 : -11 })
   }
   // An end of the window that the crossing is close to leaves its time to the crossing's
-  // note, which would lie over it.
-  if (meridianX !== null) for (const mark of marks) if (mark.key !== 'peak' && Math.abs(mark.cx - meridianX) < 75) mark.note = null
+  // note, which would lie over it: from further off where the end's own note runs towards
+  // the crossing (an end near the plot's edge) than where it runs away from it.
+  if (meridianX !== null)
+    for (const mark of marks) {
+      const towards = (mark.anchor === 'start') === (mark.cx < meridianX)
+      if (mark.key !== 'peak' && Math.abs(mark.cx - meridianX) < (towards ? 100 : 35)) mark.note = null
+    }
   // The word goes on the side of the line that has room for it.
   const meridianLeft = meridianX !== null && meridianX > RIGHT - 70
 

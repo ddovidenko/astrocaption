@@ -305,5 +305,8 @@ describe('AltitudeChart: the meridian and the window\'s curve (#509)', () => {
     expect(close.querySelectorAll('circle.mark-dot')).toHaveLength(3)
     expect([...close.querySelectorAll('.chart-note')].map((el) => el.textContent)).toHaveLength(2)
     expect(close.querySelector('.mark-start .chart-note')).toBeNull()
+    cleanup()
+    // A little further off, that end's time runs away from the crossing and is kept.
+    expect(draw({ transit: at(3.5) }).querySelectorAll('.chart-note')).toHaveLength(3)
   })
 })
