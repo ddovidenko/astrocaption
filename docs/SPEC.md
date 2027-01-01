@@ -195,14 +195,20 @@ before, without that one. A change of search or filter clears the selection; "Sh
 keeps it; a ticked photo that a re-read of the whole list no longer returns leaves it (while
 more of the list is still to be shown, a card pushed off the loaded page stays ticked, and
 the count says so: "3 selected, 1 not shown"). A card deleted with its own button is
-unticked at once. More than
+unticked at once. A dialog opened for all that match counts again, and the bar takes its
+number (#524): the two never name different totals. An answer to a count that carries no
+numbers (an empty body under a 200) is a failed count: the dialog says "The photos could not
+be counted. The server answered without any numbers." and offers **Count again**. When a
+dialog closes and the bar that opened it is gone (every ticked photo was deleted, here or in
+another tab), the focus goes to the line that says what was done, else to the first card's
+tick box, else to the list. More than
 500 ticked cards switch the actions off with "That is more than 500 photos. Use “Select all
 that match” or tick fewer."
 **Publish** and **Unpublish** each open a confirm that counts first (`POST
 /images/published`, § 8): "Publish 4 photos? 2 will be skipped: 1 is not solved, 1 has no
 export yet.", "Unpublish 5 photos? Visitors will no longer see them.", or, when nothing
 would change, a sentence that says so and only Close. The write is held to those numbers
-as the tag dialog's is, and each photo that changes gets what its own Publish button would
+and to the photos behind them (`seen`, § 8) as the tag dialog's is, and each photo that changes gets what its own Publish button would
 do (its tiles, its AI overview). Afterwards the selection is cleared, the list is re-read
 and a line above it says what was done ("4 photos published. 2 were skipped: …").
 **Delete…** works on photos ticked by hand only. With all that match selected it is
@@ -1813,18 +1819,24 @@ Owner (cookie session):
   the feature is off or the image is not published, else `{state: none|queued|writing|ready|failed,
   failure, waiting}`, both sentences or null.
 - `POST /images/published` {published, ids?, dry_run, expect?: {matched, changed, unsolved,
-  unexported, already}} with the list's own filter parameters when `ids` is left out →
-  `{matched, changed, skipped: {unsolved, unexported, already}, applied}` (#513). Publishes
+  unexported, already, seen?}} with the list's own filter parameters when `ids` is left out →
+  `{matched, changed, skipped: {unsolved, unexported, already}, applied, seen}` (#513). Publishes
   or unpublishes the photos `ids` names (1 to 500, unique; one that no longer exists is left
   out) or every photo the filters give; `ids` beside a filter parameter is 422. A photo
   already in the wanted state is counted `already`; one to publish that is not solved or has
   no export on disk is counted and left. `dry_run` writes nothing; a write whose numbers
   differ from `expect` is 409 and changes nothing. Each changed photo gets what `PUT
   /images/{id}/published` does for it.
+- `seen` (#524), in the answer of all three bulk routes (`/images/published`, `/images/tags`,
+  `/images/delete`): an opaque mark of which photos were counted and what the write would
+  do to each. Sent back inside `expect`, it holds the write to those photos as well as to
+  the numbers: when one photo left the match and another entered it in between, the numbers
+  agree, the mark does not, and the write is 409. An `expect` without it (a page loaded
+  before the upgrade) is held to the numbers alone.
 - `POST /images/tags` also takes `ids` in place of the filter parameters, under the same
   rules (#513).
-- `POST /images/delete` {ids, dry_run, expect: {matched, published}} → `{matched,
-  published, applied}` (#513): deletes the photos `ids` names (1 to 500, unique, required)
+- `POST /images/delete` {ids, dry_run, expect: {matched, published, seen?}} → `{matched,
+  published, applied, seen}` (#513): deletes the photos `ids` names (1 to 500, unique, required)
   as `DELETE /images/{id}` does each. By id only: there is no filter form, a body without
   `ids` is 422, and the list's query parameters mean nothing to it. An id that no longer
   exists is left out; `matched` is how many exist and `published` how many of those are

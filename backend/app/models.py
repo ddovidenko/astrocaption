@@ -1229,6 +1229,10 @@ class BulkCounts(BaseModel):
     matched: Annotated[StrictInt, Field(ge=0)]
     changed: Annotated[StrictInt, Field(ge=0)]
     trimmed: Annotated[StrictInt, Field(ge=0)]
+    #: The dry run's mark of which photos it counted (#524), sent back with its numbers: a
+    #: write that finds the same numbers over other photos is refused too. Left out by a
+    #: page loaded before there was one, which is held to the numbers alone.
+    seen: Annotated[StrictStr, StringConstraints(min_length=1, max_length=64)] | None = None
 
 
 #: The most photos one request may name by id (#513): a guard on the request's size. More
@@ -1270,9 +1274,8 @@ class BulkTagsRequest(TagsRequest, BulkTarget):
 
     trim_titles: bool = False
     dry_run: bool = False
-    #: The numbers the owner was shown. A write whose own numbers differ is refused (409) and
-    #: changes nothing: there is no undo. Numbers, not which photos: a photo that left the
-    #: filter while another entered it is not noticed.
+    #: What the owner was shown. A write whose own numbers differ, or that finds them over
+    #: other photos (``seen``), is refused (409) and changes nothing: there is no undo.
     expect: BulkCounts | None = None
 
 
@@ -1283,6 +1286,10 @@ class BulkDeleteCounts(BaseModel):
 
     matched: Annotated[StrictInt, Field(ge=0)]
     published: Annotated[StrictInt, Field(ge=0)]
+    #: The dry run's mark of which photos it counted (#524), sent back with its numbers: a
+    #: write that finds the same numbers over other photos is refused too. Left out by a
+    #: page loaded before there was one, which is held to the numbers alone.
+    seen: Annotated[StrictStr, StringConstraints(min_length=1, max_length=64)] | None = None
 
 
 class BulkDeleteRequest(BaseModel):
@@ -1322,6 +1329,9 @@ class BulkDeleteOut(BaseModel):
     matched: int
     published: int
     applied: bool
+    #: Which photos these numbers count and what becomes of each, as an opaque mark (#524):
+    #: sent back in ``expect`` with the write.
+    seen: str
 
 
 class BulkPublishCounts(BaseModel):
@@ -1334,6 +1344,10 @@ class BulkPublishCounts(BaseModel):
     unsolved: Annotated[StrictInt, Field(ge=0)]
     unexported: Annotated[StrictInt, Field(ge=0)]
     already: Annotated[StrictInt, Field(ge=0)]
+    #: The dry run's mark of which photos it counted (#524), sent back with its numbers: a
+    #: write that finds the same numbers over other photos is refused too. Left out by a
+    #: page loaded before there was one, which is held to the numbers alone.
+    seen: Annotated[StrictStr, StringConstraints(min_length=1, max_length=64)] | None = None
 
 
 class BulkPublishRequest(BulkTarget):
@@ -1362,6 +1376,9 @@ class BulkPublishOut(BaseModel):
     changed: int
     skipped: PublishSkipped
     applied: bool
+    #: Which photos these numbers count and what becomes of each, as an opaque mark (#524):
+    #: sent back in ``expect`` with the write.
+    seen: str
 
 
 class BulkTagsOut(BaseModel):
@@ -1372,6 +1389,9 @@ class BulkTagsOut(BaseModel):
     changed: int
     trimmed: int
     applied: bool
+    #: Which photos these numbers count and what becomes of each, as an opaque mark (#524):
+    #: sent back in ``expect`` with the write.
+    seen: str
 
 
 class UploadSessionOut(BaseModel):

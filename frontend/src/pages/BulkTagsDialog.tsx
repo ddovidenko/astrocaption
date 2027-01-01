@@ -33,6 +33,7 @@ export default function BulkTagsDialog({
   onClose,
   onDone,
   onFailed,
+  onCounted,
 }: {
   equipment: readonly Equipment[]
   sites: readonly ObserverSite[]
@@ -50,6 +51,8 @@ export default function BulkTagsDialog({
   /** A write was refused or went unanswered: the page re-reads its list, which may have
    *  changed all the same. */
   onFailed?: () => void
+  /** A count came back: how many photos it is about, for the page's own wording (#524). */
+  onCounted?: (matched: number) => void
 }) {
   const headingId = useId()
   const statusId = useId()
@@ -76,6 +79,12 @@ export default function BulkTagsDialog({
   const [round, setRound] = useState(0)
 
   useModalKeys(boxRef, cancelRef, onClose, applying)
+  // The latest `onCounted`: the count is not asked again because the page handed over a
+  // new function.
+  const told = useRef(onCounted)
+  useEffect(() => {
+    told.current = onCounted
+  }, [onCounted])
 
   const change: Partial<ImageTags> = {}
   if (scope !== LEAVE) change.equipment_id = scope || null
@@ -100,6 +109,7 @@ export default function BulkTagsDialog({
           setMatched(answer.matched)
           setCountError(null)
           setAnswered(asked)
+          told.current?.(answer.matched)
         })
         .catch((err: unknown) => {
           if (mine !== seq.current) return
@@ -128,10 +138,10 @@ export default function BulkTagsDialog({
     if (!ready || found === null) return
     setApplying(true)
     setError(null)
-    const { matched: all, changed, trimmed } = found
+    const { matched: all, changed, trimmed, seen } = found
     try {
       // Held to the numbers on the page: there is no undo, so nothing else is written.
-      onDone(await send(ids ?? page, { ...change, trim_titles: trim, dry_run: false, expect: { matched: all, changed, trimmed } }))
+      onDone(await send(ids ?? page, { ...change, trim_titles: trim, dry_run: false, expect: { matched: all, changed, trimmed, seen } }))
     } catch (err) {
       // Null: the session is gone and the shell is on its way to the sign-in page.
       const said = pageError(err)

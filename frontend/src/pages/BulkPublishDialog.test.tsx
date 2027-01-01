@@ -15,6 +15,7 @@ const found = (matched: number, changed: number, unsolved = 0, unexported = 0, a
   changed,
   skipped: { unsolved, unexported, already },
   applied,
+  seen: 'mark',
 })
 
 function open(publish = true, target: Parameters<typeof BulkPublishDialog>[0]['target'] = { ids: ['a', 'b', 'c'] }) {
@@ -45,7 +46,7 @@ describe('BulkPublishDialog (#513)', () => {
     await vi.waitFor(() => expect(on.onDone).toHaveBeenCalledWith(found(6, 4, 1, 1, 0, true)))
     expect(set).toHaveBeenLastCalledWith(
       { ids: ['a', 'b', 'c'] },
-      { published: true, dry_run: false, expect: { matched: 6, changed: 4, unsolved: 1, unexported: 1, already: 0 } },
+      { published: true, dry_run: false, expect: { matched: 6, changed: 4, unsolved: 1, unexported: 1, already: 0, seen: 'mark' } },
     )
   })
 

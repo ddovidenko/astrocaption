@@ -236,6 +236,14 @@ def wait_for_status(
         time.sleep(0.02)
 
 
+def numbers(answer: dict[str, Any]) -> dict[str, Any]:
+    """A bulk route's answer without ``seen``, its mark of which photos it counted (#524):
+    there, and not a thing a test can spell out."""
+    seen = answer["seen"]
+    assert isinstance(seen, str) and len(seen) == 32
+    return {k: v for k, v in answer.items() if k != "seen"}
+
+
 def seed_image(
     settings: Settings, db: Database, image_id: str = "img-1", width: int = 3000
 ) -> ImageRecord:

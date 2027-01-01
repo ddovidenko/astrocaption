@@ -7,6 +7,7 @@ const found = (matched: number, changed: number, unsolved = 0, unexported = 0, a
   changed,
   skipped: { unsolved, unexported, already },
   applied: false,
+  seen: 'mark',
 })
 
 describe('publishQuestion', () => {

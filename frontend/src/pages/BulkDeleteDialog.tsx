@@ -99,7 +99,7 @@ export default function BulkDeleteDialog({
     setApplying(true)
     setError(null)
     try {
-      onDone(await api.deleteFor([...ids], { dry_run: false, expect: { matched: found.matched, published: found.published } }))
+      onDone(await api.deleteFor([...ids], { dry_run: false, expect: { matched: found.matched, published: found.published, seen: found.seen } }))
     } catch (err) {
       const said = pageError(err)
       // No answer, or a server error, does not say whether the photos went.

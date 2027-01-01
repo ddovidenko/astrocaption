@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deleteQuestion, deleteSummary } from './bulkDelete'
 
-const found = (matched: number, published = 0, applied = false) => ({ matched, published, applied })
+const found = (matched: number, published = 0, applied = false) => ({ matched, published, applied, seen: 'mark' })
 
 describe('deleteQuestion', () => {
   it('asks, and says there is no undo', () => {

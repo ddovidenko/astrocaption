@@ -50,6 +50,9 @@ export interface BulkTagsOut {
   changed: number
   trimmed: number
   applied: boolean
+  /** Which photos these numbers count, as the server's own mark (#524): sent back with
+   *  them, so a write that finds the same numbers over other photos is refused too. */
+  seen: string
 }
 
 /** A key left out is left as each photo has it; null is none. */
@@ -58,7 +61,7 @@ export type BulkTagsChange = Partial<ImageTags> & {
   dry_run: boolean
   /** The numbers the owner was shown: a write that finds others is refused (409) and
    *  changes nothing. */
-  expect?: Pick<BulkTagsOut, 'matched' | 'changed' | 'trimmed'>
+  expect?: Pick<BulkTagsOut, 'matched' | 'changed' | 'trimmed' | 'seen'>
 }
 
 /** Which photos a bulk request is about (#513): the ones named by id, or every photo the
@@ -75,6 +78,9 @@ export interface BulkPublishOut {
   changed: number
   skipped: { unsolved: number; unexported: number; already: number }
   applied: boolean
+  /** Which photos these numbers count, as the server's own mark (#524): sent back with
+   *  them, so a write that finds the same numbers over other photos is refused too. */
+  seen: string
 }
 
 /** What `POST /api/images/delete` found (#513): how many of the named photos exist (and were
@@ -83,6 +89,9 @@ export interface BulkDeleteOut {
   matched: number
   published: number
   applied: boolean
+  /** Which photos these numbers count, as the server's own mark (#524): sent back with
+   *  them, so a write that finds the same numbers over other photos is refused too. */
+  seen: string
 }
 
 export interface BulkPublishCounts {
@@ -91,6 +100,7 @@ export interface BulkPublishCounts {
   unsolved: number
   unexported: number
   already: number
+  seen: string
 }
 
 export interface BulkPublishChange {
@@ -914,9 +924,23 @@ function retryable(err: unknown): boolean {
 
 /** A bulk request: ids go in the body, the list's filters in the query (never its cursor or
  *  page size), and never both. */
-function bulk<T>(path: string, target: BulkTargetArg, change: object): Promise<T> {
-  if ('ids' in target) return request<T>(path, json('POST', { ids: target.ids, ...change }))
-  return request<T>(paged(path, { ...target.page, limit: undefined, before: undefined }), json('POST', change))
+function bulk<T extends { matched: number }>(path: string, target: BulkTargetArg, change: object): Promise<T> {
+  if ('ids' in target) return counted(request<T>(path, json('POST', { ids: target.ids, ...change })))
+  return counted(request<T>(paged(path, { ...target.page, limit: undefined, before: undefined }), json('POST', change)))
+}
+
+/** What a bulk route's answer says when it is a 200 with nothing in it. */
+export const NO_NUMBERS = 'The server answered without any numbers.'
+
+/** A bulk route's answer, or an error when it carries no numbers (#524): an empty or `null`
+ *  body under a 200 (a proxy's doing) is no count to put a question with, and no word on
+ *  whether a write went through. */
+async function counted<T extends { matched: number }>(answer: Promise<T>): Promise<T> {
+  const got: unknown = await answer
+  if (typeof got !== 'object' || got === null || typeof (got as { matched?: unknown }).matched !== 'number') {
+    throw new Error(NO_NUMBERS)
+  }
+  return got as T
 }
 
 export const api = {
@@ -1019,19 +1043,15 @@ export const api = {
   setTags: (id: string, tags: Partial<ImageTags>) => request<ImageOut>(`/api/images/${id}/tags`, json('PUT', tags)),
   /** The same for every photo the list's search and filters give, not only the loaded cards
    *  (#510); the page's size and cursor are not part of what matches. */
-  setTagsForAll: (page: PageQuery, change: BulkTagsChange) =>
-    request<BulkTagsOut>(
-      paged('/api/images/tags', { ...page, limit: undefined, before: undefined }),
-      json('POST', change),
-    ),
+  setTagsForAll: (page: PageQuery, change: BulkTagsChange) => bulk<BulkTagsOut>('/api/images/tags', { page }, change),
   /** The same for the photos a selection names (#513). */
   setTagsFor: (target: BulkTargetArg, change: BulkTagsChange) => bulk<BulkTagsOut>('/api/images/tags', target, change),
   /** Publish or unpublish them; what cannot be published is skipped and counted. */
   setPublishedFor: (target: BulkTargetArg, change: BulkPublishChange) =>
     bulk<BulkPublishOut>('/api/images/published', target, change),
   /** Delete the photos named by id (#513): by id only, there is no "all that match" here. */
-  deleteFor: (ids: string[], change: { dry_run: boolean; expect?: Pick<BulkDeleteOut, 'matched' | 'published'> }) =>
-    request<BulkDeleteOut>('/api/images/delete', json('POST', { ids, ...change })),
+  deleteFor: (ids: string[], change: { dry_run: boolean; expect?: Pick<BulkDeleteOut, 'matched' | 'published' | 'seen'> }) =>
+    bulk<BulkDeleteOut>('/api/images/delete', { ids }, change),
   // Public: no session. A 404 means unpublished, unknown, or the gallery is switched off.
   gallery: (page: PageQuery = {}) =>
     request<Page<GalleryItem>>(paged('/api/gallery', page), undefined, { sessionAware: false }),
