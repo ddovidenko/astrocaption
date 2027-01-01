@@ -18,6 +18,10 @@
   --accent-35: rgba(245, 184, 61, 0.35);
   /* One cyan for the Moon and for what is inactive or secondary. */
   --cyan: #6EC8F0;
+  --cyan-12: rgba(110, 200, 240, 0.12);
+  --cyan-35: rgba(110, 200, 240, 0.35);
+  /* A cell or a well inside a panel: a month that is not lit, a gauge's track. */
+  --well: #1B2440;
   --danger: #ff6b6b;
   --ok: #5fd39a;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -829,44 +833,77 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .viewer-note { bottom: calc(1rem + 56px); width: max-content; max-width: calc(100% - 2rem); white-space: normal; text-align: center; }
 }
 
-/* The Catalogues section (§ 5.6). The picker: one tile per catalogue, each with its own progress. */
-.catalogues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
-.catalogue { display: grid; gap: 0.5rem; align-content: start; background: var(--panel); color: var(--text); text-decoration: none; border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 0.9rem; min-width: 0; }
+/* The Catalogues section (§ 5.6). The picker: one tile per catalogue, each with its own progress.
+   Glass cards (#509): the name and a "N% complete" badge, a gauge, the count on its own line.
+   The catalogue that is open is the accent's; the others are the one cyan, so which is open
+   is told by more than a border. The blur is decoration: the fill reads without it. */
+.catalogues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.85rem; }
+.catalogue { --ink: var(--cyan); --ink-tint: var(--cyan-12); --ink-line: var(--cyan-35); display: grid; gap: 0.6rem; align-content: start; background: var(--panel-glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--text); text-decoration: none; border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem 1rem; min-width: 0; }
 .catalogue:hover { border-color: var(--border-strong); }
-.catalogue[aria-current='page'] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-12), 0 0 18px var(--accent-12); }
-.catalogue-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
-.catalogue-name { font-weight: 600; overflow-wrap: anywhere; }
-.catalogue-pct { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
+.catalogue[aria-current='page'] { --ink: var(--accent); --ink-tint: var(--accent-12); --ink-line: var(--accent-35); border-color: var(--accent); background: linear-gradient(160deg, var(--accent-12), transparent 55%), var(--panel-glass); box-shadow: 0 0 0 3px var(--accent-12), 0 0 24px var(--accent-12); }
+.catalogue-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.5rem; }
+.catalogue-name { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; }
+.catalogue-pct { font-variant-numeric: tabular-nums; font-size: 0.78rem; font-weight: 600; white-space: nowrap; padding: 0.1rem 0.55rem; border-radius: 999px; color: var(--ink); background: var(--ink-tint); border: 1px solid var(--ink-line); }
 .catalogue-count { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.catalogue .bar { display: block; height: 0.35rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
-.catalogue .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
-.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; }
-.section-head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
-.section-head h2 .count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.catalogue .bar { display: block; height: 0.4rem; border-radius: 999px; background: var(--bg); box-shadow: 0 0 10px var(--ink-line); overflow: hidden; }
+.catalogue .bar > span { display: block; height: 100%; min-width: 0.4rem; background: var(--ink); border-radius: 999px; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--border); }
+.section-head h2 { margin: 0; font-size: 1.4rem; font-weight: 700; letter-spacing: -0.01em; }
+.section-head h2 .count { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* All / Photographed / Missing: one of them is on, so they are one pill-shaped control (#509).
+   Tonight narrows whichever it is, and stays a pill of its own beside them, with a crescent. */
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); }
+.segmented .chip { border-color: transparent; color: var(--text); font-weight: 600; }
+.segmented .chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.section-head .chips { align-items: center; gap: 0.5rem; }
+.tonight-chip { display: inline-flex; align-items: center; gap: 0.4rem; min-height: calc(2rem + 8px); font-weight: 600; color: var(--text); }
+.tonight-chip::before { content: ''; flex: none; width: 0.75em; height: 0.75em; border-radius: 50%; box-shadow: inset -0.24em -0.04em 0 0 currentColor; transform: rotate(-20deg); }
 .section-head .chips { margin-left: auto; }
-/* Which site the page plans for (#451): a line of its own under the heading, the picker
-   first and, for a site on a clock that is not the reader's, a sentence saying whose times
-   these are. On a narrow window the sentence goes under the picker. */
-.planning { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; margin: 0.6rem 0 0; color: var(--muted); font-size: 0.9rem; }
-.planning label { display: inline-flex; align-items: center; gap: 0.5rem; }
-.planning select { width: auto; max-width: 100%; color: var(--text); }
+/* Where the page plans for and tonight's Moon, in one banner (#509): the site's zone (the
+   picker and, for a site on a clock that is not the reader's, whose times these are, #451) and
+   the Moon's (#458), a hairline between them. A zone is there only when it has something to
+   say, and takes the whole banner when it is alone; on a narrow window one goes under the other. */
+.planning-banner { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+/* Side by side, the site's zone is as wide as what it says and the Moon's takes the rest, so
+   neither is half a banner of empty panel; one under the other, each fills its row. */
+.planning-banner > p { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0.65rem 1rem; background: var(--panel); align-content: center; }
+.planning-banner > .moon-line { flex: 999 1 18rem; }
+.planning-banner:empty { display: none; }
+.planning { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; color: var(--muted); font-size: 0.9rem; }
+.planning label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.planning-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.planning-pin { flex: none; color: var(--accent); }
+.planning select { width: auto; max-width: 100%; color: var(--text); font-weight: 600; }
 /* The grid: every entry in catalogue order, in the gallery card's box and caption (rules shared above). */
-.catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; }
-.catalogue-entry { margin: 0; }
+/* A card (#509): one panel, the picture on top and the text under it. */
+.catalogue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.1rem; }
+.catalogue-entry { margin: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+a.catalogue-entry:hover { border-color: var(--border-strong); }
 .catalogue-entry figure { margin: 0; }
-.catalogue-frame { aspect-ratio: 3 / 2; }
+.catalogue-frame { aspect-ratio: 3 / 2; border-radius: 0; border-bottom: 1px solid var(--border); }
+.catalogue-entry figcaption { padding: 0.7rem 0.85rem 0.85rem; }
+.catalogue-entry figcaption .designation { font-weight: 700; }
+/* The designation over the picture, photo or chart. For the eye: the caption says it. */
+.catalogue-frame .ghost { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #fff; font-size: 1.7rem; font-weight: 700; letter-spacing: 0.02em; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8), 0 0 3px rgba(0, 0, 0, 0.6); }
 .catalogue-frame .photos { position: absolute; right: 0.4rem; bottom: 0.4rem; background: rgba(0, 0, 0, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 600; }
 .catalogue-entry figcaption .common { font-weight: 400; }
 .catalogue-entry figcaption .detail { display: block; color: var(--muted); font-weight: 400; font-size: 0.85rem; margin-top: 0.15rem; }
 .catalogue-entry figcaption .detail + .detail { font-variant-numeric: tabular-nums; }
-/* A gap: the same box, empty, with the designation where the picture would be. */
-.catalogue-entry.gap .catalogue-frame { background: transparent; border: 1px dashed var(--border); display: grid; place-items: center; }
-.catalogue-entry.gap .ghost { color: #33415a; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.02em; }
+/* A gap: the same box with a star chart in the picture's place (ObjectChart: faint rings and
+   cross-hairs, and a drawing of the kind of object), the designation over it. */
+.catalogue-entry.gap .catalogue-frame { background: radial-gradient(circle at 50% 50%, #18213C, #0D1222 75%); }
+.catalogue-entry.gap .ghost { color: #C9D5EC; }
+.object-chart { position: absolute; inset: 0; width: 100%; height: 100%; }
+.object-chart .chart-grid { fill: none; stroke: #2C3A5E; stroke-width: 1; }
+.object-chart .chart-stars { fill: #A9BEE3; }
+.object-chart .chart-line { fill: none; stroke: #3E5488; stroke-width: 1; }
+.object-chart .chart-outline { fill: none; stroke: #5E79B3; stroke-width: 1.4; }
+.object-chart .chart-outline.dashed { stroke-dasharray: 4 5; }
+.object-chart .chart-dark { fill: #0A0E1A; stroke: #3E5488; stroke-width: 1; stroke-dasharray: 3 4; }
 .catalogue-entry.gap figcaption { color: var(--muted); }
 .catalogue-entry.gap figcaption .designation { color: var(--text); }
 /* A gap that is in one of the owner's images with its label off (#307): that picture, dimmed
    behind the dashed border, and a line saying why it does not count. */
-.catalogue-entry.gap.label-off .catalogue-frame { display: block; }
 .catalogue-entry.gap.label-off img { opacity: 0.35; }
 .catalogue-entry.gap.label-off:is(:hover, :focus-visible) img { opacity: 0.6; }
 .catalogue-frame .note { position: absolute; left: 0.4rem; bottom: 0.4rem; background: rgba(0, 0, 0, 0.7); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 600; color: var(--text); }
@@ -874,37 +911,41 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    in the accent and wears a pill top-left (the label-off note is bottom-left, the photo count
    bottom-right); its window and path are the accent's too. The twelve months never wrap: lit
    ones are filled and bold, so they are told apart without colour, and this month is outlined. */
-.catalogue-entry.up-tonight .catalogue-frame { box-shadow: 0 0 0 1px var(--accent); }
-.catalogue-entry.gap.up-tonight .catalogue-frame { border: 1px solid var(--accent); box-shadow: none; }
+.catalogue-entry.up-tonight, a.catalogue-entry.up-tonight:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-35), 0 0 22px var(--accent-12); }
 /* The pills over the picture's top-left corner: "Tonight", then the Moon's (#458). They stop
    short of the chart button in the other corner, and on a narrow card the second goes under
    the first. */
 .pills { position: absolute; left: 0.4rem; top: 0.4rem; right: 2.6rem; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.25rem; pointer-events: none; }
-.tonight-pill, .moon-pill { border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.tonight-pill, .moon-pill { border-radius: 999px; padding: 0.1rem 0.6rem; font-size: 0.78rem; font-weight: 700; white-space: nowrap; border: 1px solid transparent; }
 .tonight-pill { background: var(--accent); color: var(--accent-ink); }
-.moon-pill { background: var(--moon); color: var(--bg); }
+/* The Moon's is an outline on the picture, so the two are told apart by more than hue. */
+.moon-pill { background: rgba(10, 14, 26, 0.82); border-color: var(--moon); color: #9FDCF7; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* Tonight's Moon, said once under the heading (#458): where the planning line would be when
    there is none, and close under it when there is (the page's rows are 1.5rem apart). */
-.moon-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.75rem; margin: 0.6rem 0 0; color: var(--muted); font-size: 0.9rem; }
-.planning + .moon-line { margin-top: -1.1rem; }
+.moon-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.75rem; color: var(--muted); font-size: 0.9rem; }
 /* The line is a button that reads as text: pressed, it adds the days since the last new and
    full Moons. The drawn Moon is the size of the text beside it. */
 .moon-more { all: unset; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.35rem; cursor: pointer; border-radius: 4px; white-space: pre-wrap; }
 .moon-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .moon-more:hover .moon-ahead, .moon-more[aria-expanded='true'] .moon-ahead { color: var(--text); }
-.moon-now { display: flex; align-items: flex-start; gap: 0.45rem; min-width: 0; line-height: 1.3; }
-.moon-glyph { width: 1.3em; height: 1.3em; flex: none; }
-.moon-glyph-disc { fill: var(--panel); stroke: var(--muted); stroke-width: 1; }
-.moon-glyph-lit { fill: var(--moon); }
+.moon-now { display: flex; align-items: center; gap: 0.7rem; min-width: 0; line-height: 1.3; color: var(--text); font-weight: 500; }
+/* Larger than the text it belongs to, with the Moon's own glow (#509). */
+.moon-glyph { width: 2.1rem; height: 2.1rem; flex: none; filter: drop-shadow(0 0 6px var(--cyan-35)); }
+.moon-glyph-disc { fill: var(--well); stroke: var(--moon); stroke-width: 0.6; }
+.moon-glyph-lit { fill: #DCEBFA; }
 .moon-since { color: var(--moon); }
 .catalogue-entry figcaption .detail:is(.sky-window, .sky-path) { color: var(--accent); }
-.sky-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; margin-top: 0.4rem; }
+.sky-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: 0.5rem; }
 /* Tonight's lines follow the strip (#455), a little further from it than lines are from each other. */
 .catalogue-entry figcaption .sky-months + .detail { margin-top: 0.4rem; }
-.sky-months span { padding: 0.1rem 0; border-radius: 2px; background: var(--panel); color: var(--muted); font-size: 0.6rem; font-weight: 400; line-height: 1.3; text-align: center; }
-.sky-months .lit { background: #5a4a12; color: var(--accent); font-weight: 700; }
-.sky-months .now { outline: 1px solid var(--text); outline-offset: -1px; }
+/* Blocks (#509): a lit month is the accent with dark letters, the others a muted well. */
+.sky-months span { padding: 0.15rem 0; border-radius: 4px; background: var(--well); color: var(--muted); font-size: 0.66rem; font-weight: 600; line-height: 1.3; text-align: center; }
+.sky-months .lit { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.sky-months .now { outline: 1.5px solid var(--text); outline-offset: 0; }
+/* "Never above N° from here" as a warning badge (#509): the same words, with a mark. */
+.catalogue-entry figcaption .detail.sky-never { display: flex; align-items: center; gap: 0.4rem; width: fit-content; max-width: 100%; margin-top: 0.5rem; padding: 0.15rem 0.6rem; border-radius: 6px; background: var(--accent-12); border: 1px solid var(--accent-35); color: var(--accent); font-size: 0.8rem; font-weight: 500; }
+.sky-never svg { flex: none; }
 /* The card's neighbour in its grid cell (#444): a round button over the picture's top-right
    corner that opens the altitude chart. Beside the card, not in it: the card is a link. On a
    touch-width window its target grows to 44 px without the disc growing. */
@@ -922,7 +963,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
   .catalogue-cell > .catalogue-entry > figure { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; }
   .catalogue-cell figcaption { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 2; row-gap: 0; }
 }
-.sky-chart-button { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(0, 0, 0, 0.7); color: var(--text); }
+.sky-chart-button { position: absolute; top: 0.45rem; right: 0.45rem; z-index: 1; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 1px solid var(--border-strong); background: rgba(10, 14, 26, 0.82); color: var(--text); }
 .sky-chart-button:is(:hover, :focus-visible) { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 640px) {
   .sky-chart-button::after { content: ''; position: absolute; inset: -6px; }
@@ -1062,5 +1103,16 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 @media (max-width: 640px) {
   .catalogues { grid-template-columns: 1fr 1fr; }
   .catalogue-grid { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  /* Two cards across a phone are about 165 px each (#509): the text gets the width back from
+     the padding, the twelve months get smaller letters at a lighter weight so that they do not
+     run into each other, and the pills and the number over the picture are smaller, the
+     number a little lower so that a second pill does not sit on it. */
+  .catalogue-entry figcaption { padding: 0.55rem 0.55rem 0.65rem; }
+  .sky-months { gap: 2px; }
+  .sky-months span, .sky-months .lit { font-size: 0.56rem; font-weight: 600; border-radius: 3px; padding: 0.2rem 0; letter-spacing: 0; }
+  .pills { left: 0.3rem; top: 0.3rem; right: 2.4rem; gap: 0.2rem; }
+  .tonight-pill, .moon-pill { font-size: 0.68rem; padding: 0.05rem 0.4rem; }
+  .catalogue-frame .ghost { font-size: 1.35rem; padding-top: 1.1rem; }
+  .catalogue-entry figcaption .detail.sky-never { font-size: 0.72rem; padding: 0.15rem 0.4rem; gap: 0.3rem; }
   .section-head .chips { margin-left: 0; }
 }

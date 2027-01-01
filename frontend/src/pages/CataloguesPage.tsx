@@ -301,7 +301,7 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
                 {t.total !== null && (
                   <>
                     {' '}
-                    <span className="catalogue-pct">{percent(t.photographed, t.total)}%</span>
+                    <span className="catalogue-pct">{percent(t.photographed, t.total)}% complete</span>
                   </>
                 )}
               </span>{' '}
@@ -325,75 +325,89 @@ export default function CataloguesPage({ health }: { health: HealthOut }) {
             </h2>
             {chips && (
               <div className="chips" role="group" aria-label="Show">
-                {(Object.entries(SHOW_LABELS) as [Show, string][]).map(([value, text]) => (
-                  <Chip key={value} ref={show === value ? shownChip : undefined} pressed={show === value} onClick={() => choose(value)}>
-                    {text}
-                  </Chip>
-                ))}
+                {/* One of the three is on, so they are drawn as one control (#509); Tonight
+                    narrows whichever it is, so it stays a pill of its own beside them. */}
+                <span className="segmented">
+                  {(Object.entries(SHOW_LABELS) as [Show, string][]).map(([value, text]) => (
+                    <Chip key={value} ref={show === value ? shownChip : undefined} pressed={show === value} onClick={() => choose(value)}>
+                      {text}
+                    </Chip>
+                  ))}
+                </span>
                 {upTonight !== null && (
-                  <Chip ref={tonightChip} pressed={onlyTonight} onClick={toggleTonight}>
+                  <Chip ref={tonightChip} className="tonight-chip" pressed={onlyTonight} onClick={toggleTonight}>
                     Tonight
                   </Chip>
                 )}
               </div>
             )}
           </div>
-          {/* The picker, for more than one site; and whose clock the times are on, when it is
-              not simply the reader's, which one site can need said as much as several. */}
-          {settings !== null && (sites.length > 1 || clock.note !== null) && (
-            <p className="planning">
-              {sites.length > 1 && (
-                <label>
-                  <span className="planning-label">Planning for</span>{' '}
-                  <select ref={sitePicker} value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
-                    {sites.map((site) => (
-                      <option key={site.id} value={site.id}>
-                        {site.name}
-                      </option>
-                    ))}
-                  </select>{' '}
-                </label>
-              )}
-              {/* Always in the line, empty or not: a screen reader announces words put into a
-                  region it already knows, not a region that arrives full. */}
-              <span className="planning-note" aria-live="polite">
-                {clock.note}
-              </span>
-            </p>
-          )}
-          {moon !== null && settings !== null && phases !== null && (
-            // Announced when it changes (#501): another site is another Moon line, as it is
-            // another clock sentence above. Only the words that changed are read.
-            <p className="moon-line" aria-live="polite">
-              {/* The line is a button: pressed, it adds how long since the last new and full
-                  Moons (a mouse also has them on hover). The drawn Moon is for the eye; the
-                  words say the same. */}
-              <button
-                type="button"
-                className="moon-more"
-                aria-expanded={sinceShown}
-                // For a mouse, on hover; not while the same words are on the page.
-                title={sinceShown ? undefined : moonSince(phases, moon.night.at, now)}
-                onClick={() => setSinceShown((shown) => !shown)}
-              >
-                {/* The drawn Moon and the words it belongs to stay together: on a narrow
-                    window the words wrap beside it, and it is never left on a line alone. The
-                    dot ends the first part, so that a part that wraps onto the next line does
-                    not begin with one. */}
-                <span className="moon-now">
-                  <MoonGlyph lit={moon.night.lit} waxing={phases.waxing} south={settings.site.latitude < 0} />
-                  <span>{moonLine(moon.night, clock, moonPhaseWord(phases, moon.night.at))} · </span>
+          {/* Where the page plans for and tonight's Moon, in one banner (#509): each zone is
+              there only when it has something to say, and with neither there is no banner. */}
+          {settings !== null && (sites.length > 1 || clock.note !== null || (moon !== null && phases !== null)) && (
+            <div className="planning-banner">
+            {/* The picker, for more than one site; and whose clock the times are on, when it is
+                not simply the reader's, which one site can need said as much as several. */}
+            {settings !== null && (sites.length > 1 || clock.note !== null) && (
+              <p className="planning">
+                {sites.length > 1 && (
+                  <label>
+                    <span className="planning-label">Planning for</span>{' '}
+                    <svg className="planning-pin" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                      <circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" strokeWidth="2" />
+                    </svg>
+                    <select ref={sitePicker} value={settings.siteId} onChange={(e) => planFor(e.target.value)}>
+                      {sites.map((site) => (
+                        <option key={site.id} value={site.id}>
+                          {site.name}
+                        </option>
+                      ))}
+                    </select>{' '}
+                  </label>
+                )}
+                {/* Always in the line, empty or not: a screen reader announces words put into a
+                    region it already knows, not a region that arrives full. */}
+                <span className="planning-note" aria-live="polite">
+                  {clock.note}
                 </span>
-                <span className="moon-ahead">{moonAhead(phases, moon.night.at)}</span>
-              </button>
-              {/* A space the eye never sees (#448): read as text, the two do not run together. */}
-              {sinceShown && (
-                <>
-                  {' '}
-                  <span className="moon-since">{moonSince(phases, moon.night.at, now)}</span>
-                </>
-              )}
-            </p>
+              </p>
+            )}
+            {moon !== null && settings !== null && phases !== null && (
+              // Announced when it changes (#501): another site is another Moon line, as it is
+              // another clock sentence above. Only the words that changed are read.
+              <p className="moon-line" aria-live="polite">
+                {/* The line is a button: pressed, it adds how long since the last new and full
+                    Moons (a mouse also has them on hover). The drawn Moon is for the eye; the
+                    words say the same. */}
+                <button
+                  type="button"
+                  className="moon-more"
+                  aria-expanded={sinceShown}
+                  // For a mouse, on hover; not while the same words are on the page.
+                  title={sinceShown ? undefined : moonSince(phases, moon.night.at, now)}
+                  onClick={() => setSinceShown((shown) => !shown)}
+                >
+                  {/* The drawn Moon and the words it belongs to stay together: on a narrow
+                      window the words wrap beside it, and it is never left on a line alone. The
+                      dot ends the first part, so that a part that wraps onto the next line does
+                      not begin with one. */}
+                  <span className="moon-now">
+                    <MoonGlyph lit={moon.night.lit} waxing={phases.waxing} south={settings.site.latitude < 0} />
+                    <span>{moonLine(moon.night, clock, moonPhaseWord(phases, moon.night.at))} · </span>
+                  </span>
+                  <span className="moon-ahead">{moonAhead(phases, moon.night.at)}</span>
+                </button>
+                {/* A space the eye never sees (#448): read as text, the two do not run together. */}
+                {sinceShown && (
+                  <>
+                    {' '}
+                    <span className="moon-since">{moonSince(phases, moon.night.at, now)}</span>
+                  </>
+                )}
+              </p>
+            )}
+            </div>
           )}
           {owner && config === 'failed' && (askedTonight || siteParam !== null) && (
             <p className="meta" aria-live="polite" aria-atomic="true">

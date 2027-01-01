@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { CatalogueEntry } from '../api'
 import type { SkyWindow } from '../sky'
 import { detailLines } from './catalogueFormat'
+import ObjectChart from './ObjectChart'
 import { zoneLabelAt, type SiteClock } from './siteClock'
 import { MONTH_LETTERS, monthsLabel, neverLine, pathLine, windowLine } from './skyFormat'
 
@@ -42,7 +43,8 @@ function MonthStrip({ months, thisMonth }: { months: boolean[]; thisMonth: numbe
 
 /** One entry of a catalogue (SPEC § 5.6). Photographed: the newest picture that has it, a
  *  count when there are several, the whole card a link to `to` (the list filtered to this
- *  entry). A gap: the same box, empty, with the designation where the picture would be and no
+ *  entry), its designation drawn over the picture. A gap: the same box with a star chart and a
+ *  drawing of the kind of object in the picture's place (#509), the designation over it, and no
  *  link. A gap whose object is in one of the owner's images with its label off (#307) shows that
  *  picture dimmed, says so, and links to the image's editor, where the label is switched on.
  *  All carry the same three lines of text.
@@ -99,7 +101,13 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
           {sky.months === null ? (
             <>
               {' '}
-              <span className="detail sky-never">{neverLine(sky.minAltitude)}</span>
+              <span className="detail sky-never">
+                {/* A warning mark for the eye; the words are the line's, whole (#509). */}
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                  <path d="M12 4l9 16H3zM12 10v5M12 17.5v.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+                </svg>
+                {neverLine(sky.minAltitude)}
+              </span>
             </>
           ) : (
             <MonthStrip months={sky.months} thisMonth={sky.thisMonth ?? sky.now.getMonth()} />
@@ -134,6 +142,7 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
       <figure className={`catalogue-entry gap${upTonight}`}>
         <div className="catalogue-frame">
           {pill}
+          <ObjectChart type={entry.type} />
           <span className="ghost" aria-hidden="true">
             {entry.designation}
           </span>
@@ -148,6 +157,11 @@ export default function CatalogueCard({ entry, to, sky }: { entry: CatalogueEntr
         <div className="catalogue-frame">
           {pill}
           <img src={entry.image.thumb_url} alt={entry.image.title} loading="lazy" />
+          {/* The number over the photo too (#509), so a row reads as a catalogue. For the eye:
+              the caption says it. */}
+          <span className="ghost" aria-hidden="true">
+            {entry.designation}
+          </span>
           {entry.photos > 1 && <span className="photos">{entry.photos} photos</span>}
         </div>
         {caption}

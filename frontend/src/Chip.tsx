@@ -6,17 +6,20 @@ export default function Chip({
   pressed,
   onClick,
   title,
+  className,
   children,
   ref,
 }: {
   pressed: boolean
   onClick: () => void
   title?: string
+  /** A class beside `chip`, for a chip that is drawn its own way. */
+  className?: string
   children: string
   ref?: Ref<HTMLButtonElement>
 }) {
   return (
-    <button ref={ref} type="button" className="chip" aria-pressed={pressed} title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
+    <button ref={ref} type="button" className={className ? `chip ${className}` : 'chip'} aria-pressed={pressed} title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
       {children}
     </button>
   )

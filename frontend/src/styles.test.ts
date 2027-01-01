@@ -16,6 +16,9 @@ const TOKENS: Record<string, string> = {
   '--accent': '#F5B83D',
   '--accent-ink': '#1A1204',
   '--cyan': '#6EC8F0',
+  '--cyan-12': 'rgba(110, 200, 240, 0.12)',
+  '--cyan-35': 'rgba(110, 200, 240, 0.35)',
+  '--well': '#1B2440',
   '--moon': 'var(--cyan)',
   '--accent-06': 'rgba(245, 184, 61, 0.06)',
   '--accent-12': 'rgba(245, 184, 61, 0.12)',
@@ -64,6 +67,7 @@ describe('the palette', () => {
     ['--cyan', '--panel'],
     ['--accent-ink', '--accent'],
     ['--bg', '--cyan'],
+    ['--muted', '--well'],
   ])('%s reads on %s', (text, ground) => {
     expect(contrast(TOKENS[text] ?? '', TOKENS[ground] ?? '')).toBeGreaterThanOrEqual(4.5)
   })
