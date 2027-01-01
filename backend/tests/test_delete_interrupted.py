@@ -4,20 +4,28 @@ folders are seen to be gone. Nothing else on disk is ever touched."""
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import storage, tiles
 from app.api import images as images_api
 from app.config import Settings
 from app.db import SCHEMA_VERSION, Database
 from app.storage import image_dir, remove_deleted_files, render_dir
-from tests.conftest import login, make_client, publish_exported, seed_image
+from tests.conftest import (
+    login,
+    make_client,
+    publish_exported,
+    seed_image,
+    upload,
+    wait_for_status,
+)
 
 URL = "/api/images/delete"
 
@@ -147,23 +155,37 @@ def test_a_photo_deleted_during_its_cut_is_cleared_after_a_stop_in_between(
 
 
 def test_an_export_that_waited_while_its_photo_was_deleted_renders_nothing(
-    settings: Settings, db: Database, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, settings: Settings, sample_jpeg: Path
 ) -> None:
-    """The export read the photo, then waited for the lock; the delete came in between."""
-    rec = publish_exported(settings, db, "x")
+    """The export read the photo, then waited for the lock; the delete came in between,
+    which is only seen by reading the row again once the lock is held."""
+    image_id = upload(client, sample_jpeg)["id"]
+    assert wait_for_status(client, image_id, {"solved", "failed"})["solve_status"] == "solved"
+    assert client.post(f"/api/images/{image_id}/export", json={}).status_code == 200
+    db = Database(settings.db_path)
 
-    def then_deleted(db: Database, image_id: str) -> Any:
-        # The layout is a stand-in: the route must answer before it is ever looked at.
-        assert db.delete_image(image_id)
-        storage.delete_image_files(settings, image_id)
-        return rec, SimpleNamespace(content_hash="h")
+    class DeletedWhileWaiting:
+        """The app's lock, with the photo deleted by the time anyone holds it."""
 
-    monkeypatch.setattr(images_api, "_editable_layout", then_deleted)
-    with make_client(settings, lambda: None) as client:
-        login(client)
-        late = client.post("/api/images/x/export")
-        assert (late.status_code, late.json()["detail"]) == (404, "Image not found.")
-    assert not render_dir(settings, "x").exists()
+        def __init__(self, lock: asyncio.Lock) -> None:
+            self.lock = lock
+
+        def locked(self) -> bool:
+            return self.lock.locked()
+
+        async def __aenter__(self) -> None:
+            await self.lock.acquire()
+            if db.delete_image(image_id):
+                storage.delete_image_files(settings, image_id)
+
+        async def __aexit__(self, *exc: object) -> None:
+            self.lock.release()
+
+    worker: Any = client.app.state.tile_worker  # type: ignore[attr-defined]
+    worker.lock = DeletedWhileWaiting(worker.lock)
+    late = client.post(f"/api/images/{image_id}/export", json={})
+    assert (late.status_code, late.json()["detail"]) == (404, "Image not found.")
+    assert not render_dir(settings, image_id).exists()
 
 
 def test_a_note_for_a_photo_that_has_a_row_removes_nothing(
