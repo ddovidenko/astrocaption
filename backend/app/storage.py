@@ -14,8 +14,10 @@ data/renders/<id>/tiles/<set>/           zoom tiles of a published image (tiles.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -236,3 +238,41 @@ def _log_rm_error(_func: object, path: str, exc: BaseException) -> None:
 def delete_image_files(settings: Settings, image_id: str) -> None:
     shutil.rmtree(image_dir(settings, image_id), onexc=_log_rm_error)
     shutil.rmtree(render_dir(settings, image_id), onexc=_log_rm_error)
+
+
+def image_files_gone(settings: Settings, image_id: str) -> bool:
+    """Whether nothing of the photo is left on disk. Removing a folder logs what will not
+    go and carries on without raising, so what is still there afterwards is what tells."""
+    return _absent(image_dir(settings, image_id)) and _absent(render_dir(settings, image_id))
+
+
+def _absent(path: Path) -> bool:
+    """Gone only when the disk says there is no such thing. A folder that cannot be looked
+    at (its parent lost its search permission, a stale mount) is not gone: ``Path.exists``
+    would say it was."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def remove_deleted_files(settings: Settings, ids: Iterable[str]) -> list[str]:
+    """Finish the deletes a restart cut short (#524): remove the folders of the deleted
+    photos ``ids`` names, and answer the ones that are now gone. ``ids`` are the database's
+    own record of what was deleted; one that is not a plain folder name is left alone all
+    the same, since whatever it names is removed with everything in it."""
+    gone: list[str] = []
+    for image_id in ids:
+        if not image_id or image_id in (".", "..") or Path(image_id).name != image_id:
+            log.error("delete: a recorded id is not a folder name; nothing was removed for it")
+            continue
+        try:
+            delete_image_files(settings, image_id)
+            if image_files_gone(settings, image_id):
+                gone.append(image_id)
+        except Exception:  # one id's trouble (a name the disk refuses) is not the others'
+            log.exception("delete: removing one deleted photo's files failed")
+    return gone

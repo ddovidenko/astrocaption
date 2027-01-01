@@ -33,6 +33,7 @@ from .fonts import FontNotFoundError, layout_engine_available
 from .models import validation_message
 from .solver import Solver
 from .solver.nova import NovaSolver
+from .storage import remove_deleted_files
 from .tile_worker import TileWorker
 from .worker import SolveWorker
 
@@ -106,6 +107,24 @@ def create_app(
         uploads.clear_partial_uploads(cfg)
         _headless_setup(source, setup_password)
         db.init()
+        # A delete that a restart cut short left files without a row (#524): they go now,
+        # before anything is served. Only what the database recorded as deleted.
+        # Housekeeping: its failure is logged and the app starts all the same; what it did
+        # not finish is still recorded for the next start.
+        try:
+            leftover = await asyncio.to_thread(db.files_to_remove)
+            if leftover:
+                gone = await asyncio.to_thread(remove_deleted_files, cfg, leftover)
+                await asyncio.to_thread(db.files_removed, gone)
+                left = len(leftover) - len(gone)
+                log.log(
+                    logging.WARNING if left else logging.INFO,
+                    "delete: cleared up after %d deleted photo(s); %d still have files on disk",
+                    len(gone),
+                    left,
+                )
+        except Exception:
+            log.exception("delete: the files of interrupted deletes could not be removed")
         # The stored object kinds follow this build's names table (#189): the editor's chips
         # and the kind filter read them, so a release with a new table re-checks them here.
         moved = await asyncio.to_thread(db.reclassify_objects)

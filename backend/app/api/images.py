@@ -77,6 +77,7 @@ from ..storage import (
     export_exists,
     format_of,
     image_dir,
+    image_files_gone,
     make_derivatives,
     normalised_extension,
     probe_image,
@@ -697,6 +698,36 @@ async def tag_matching_images(
     )
 
 
+async def _remove_files(
+    settings: Settings, db: Database, tile_worker: TileWorker, image_id: str
+) -> bool:
+    """Remove a deleted photo's files; False when some are still on disk. The delete noted
+    in the database that they were to go (#524): the note is taken away only once they are
+    seen to be gone, so what a restart or a stubborn file leaves here is removed at the
+    next start. Never raises: the row is gone, and the answer must not say otherwise."""
+    try:
+        tile_worker.forget(image_id)
+        await asyncio.to_thread(delete_image_files, settings, image_id)
+        if not image_files_gone(settings, image_id):
+            return False
+    except Exception:
+        log.exception("delete: removing one photo's files failed")
+        return False
+    # A cut or an export that began before the row went may still write the photo's render
+    # folder back (the tile worker removes what its own cut wrote, unless the app stops
+    # first). While one holds the lock the note stays: the next start removes whatever is
+    # there then, and nothing if nothing is. None begins for a photo without a row: a cut
+    # and an export each read the row again once they hold the lock.
+    if tile_worker.lock.locked():
+        return True
+    try:
+        await asyncio.to_thread(db.files_removed, [image_id])
+    except Exception:
+        # The files are gone; the next start finds nothing on disk and clears the note.
+        log.exception("delete: the files went, but the note that they were to go stays")
+    return True
+
+
 @router.post("/delete")
 async def delete_images(
     body: BulkDeleteRequest, settings: SettingsDep, db: DbDep, tile_worker: TileWorkerDep
@@ -717,15 +748,7 @@ async def delete_images(
         # on disk, nor turn the answer into an error that would say nothing was deleted.
         failed = 0
         for image_id in found.deleted_ids:
-            try:
-                tile_worker.forget(image_id)
-                await asyncio.to_thread(delete_image_files, settings, image_id)
-            except Exception:
-                log.exception("delete: removing one photo's files failed")
-            # Removing a folder logs what will not go and carries on, without raising: what
-            # is still on disk afterwards is what tells.
-            if image_dir(settings, image_id).exists() or render_dir(settings, image_id).exists():
-                failed += 1
+            failed += not await _remove_files(settings, db, tile_worker, image_id)
         log.info("delete: %d photos deleted; %d left files behind", found.matched, failed)
     return BulkDeleteOut(
         matched=found.matched,
@@ -871,8 +894,8 @@ async def delete_image(
 ) -> None:
     if not db.delete_image(image_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Image not found.")
-    tile_worker.forget(image_id)
-    await asyncio.to_thread(delete_image_files, settings, image_id)
+    if not await _remove_files(settings, db, tile_worker, image_id):
+        log.warning("delete: a deleted photo left files behind; the next start tries again")
 
 
 PUBLISH_NEEDS_EXPORT = "Export the image before publishing it."
@@ -1238,6 +1261,9 @@ async def export_image(
     # One whole picture in memory at a time: waits for a tile cut in progress (#303).
     try:
         async with tile_worker.lock:
+            # Deleted while this waited for the lock (#524): nothing is rendered, so the
+            # photo's render folder is not made again behind the delete.
+            _get_or_404(db, image_id)
             width, height, size, encoding = await asyncio.to_thread(
                 _render_export, settings, rec, objects, ann, req.quality, req.scale
             )

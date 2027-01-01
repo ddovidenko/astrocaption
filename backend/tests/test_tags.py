@@ -79,7 +79,7 @@ def test_migration_13_adds_the_tag_columns_empty(settings: Settings) -> None:
         conn.execute("PRAGMA user_version = 12")
     db.init()
     with db.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 13
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         row = conn.execute("SELECT equipment_id, site_id FROM images").fetchone()
     assert tuple(row) == (None, None)
     stored = db.get_image(rec.id)
@@ -93,7 +93,7 @@ def test_migration_13_is_safe_on_a_rewound_database(settings: Settings) -> None:
         conn.execute("PRAGMA user_version = 12")
     db.init()
     with db.connect() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
 
 def test_the_record_round_trips_its_tags(settings: Settings) -> None:
