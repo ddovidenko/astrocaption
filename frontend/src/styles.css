@@ -1,16 +1,28 @@
 :root {
   color-scheme: dark;
-  --bg: #0b0f17;
-  --panel: #141b27;
-  --border: #253044;
-  --text: #e6ebf3;
-  --muted: #8b97ab;
-  --accent: #ffd54a;
+  /* The deep-space palette (#509). The accent is named here and nowhere else: amber for what is
+     active, selected or up tonight. Its tints are written out, not computed in CSS, because
+     docs/INSTALL.md promises browsers too old to compute them. */
+  --bg: #0A0E1A;
+  --panel: #141A2E;
+  --panel-glass: rgba(20, 26, 46, 0.85);
+  --border: #2A3554;
+  --border-strong: #3A4870;
+  --text: #F4F7FC;
+  --muted: #9AA7BD;
+  --accent: #F5B83D;
+  --accent-ink: #1A1204;
+  --accent-06: rgba(245, 184, 61, 0.06);
+  --accent-12: rgba(245, 184, 61, 0.12);
+  --accent-18: rgba(245, 184, 61, 0.18);
+  --accent-35: rgba(245, 184, 61, 0.35);
+  /* One cyan for the Moon and for what is inactive or secondary. */
+  --cyan: #6EC8F0;
   --danger: #ff6b6b;
   --ok: #5fd39a;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  /* The Moon's pill, curve and line (#458): pale, apart from the accent that means Tonight. */
-  --moon: #cfd8e6;
+  /* The Moon's pill, curve and line (#458): apart from the accent that means Tonight. */
+  --moon: var(--cyan);
 }
 * { box-sizing: border-box; }
 /* Reserve the vertical scrollbar's width so a list that stops overflowing (an empty search)
@@ -26,19 +38,25 @@ body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; 
 .page-text { display: none; width: 100%; max-width: 680px; margin: 0 auto; padding: 1.5rem 1rem; box-sizing: border-box; line-height: 1.6; overflow-wrap: anywhere; }
 .page-text img { display: block; max-width: 100%; height: auto; }
 .page-text a { color: var(--accent); }
-header { display: flex; align-items: baseline; gap: 1rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); }
-header h1 { margin: 0; font-size: 1.25rem; }
+/* The header (#509): the logo and the title, then the sections. Its items sit on one centre
+   line, and the row's own padding is the links', so the current section's bar meets the
+   header's bottom edge. */
+header { display: flex; align-items: center; gap: 0.75rem; padding: 0 1.5rem; border-bottom: 1px solid var(--border); }
+/* The icon is white lines on a dark tile: lifted and ringed, so it reads on the dark header. */
+header .logo { flex: none; display: block; width: 32px; height: 32px; border-radius: 8px; filter: brightness(1.6) contrast(1.15); box-shadow: 0 0 0 1px var(--border-strong), 0 0 10px rgba(110, 200, 240, 0.25); }
+header h1 { margin: 0; padding: 0.9rem 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
 header h1 a { color: inherit; text-decoration: none; }
-header nav a { color: var(--muted); text-decoration: none; padding: 0.3rem 0.1rem; border-bottom: 2px solid transparent; }
+header nav a { align-self: stretch; display: flex; align-items: center; color: var(--muted); text-decoration: none; padding: 3px 0.6rem 0; border-bottom: 3px solid transparent; }
 header nav a:hover { color: var(--text); }
-header nav a.active { color: var(--text); border-bottom-color: var(--accent); }
-header .version { color: var(--muted); font-size: 0.85rem; text-decoration: none; }
+header nav a.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); background: linear-gradient(to top, var(--accent-12), transparent 70%); }
+/* Smaller than the title it follows in a centred row: set down to the title's baseline. */
+header .version { color: var(--muted); font-size: 0.85rem; text-decoration: none; margin-top: 0.2rem; }
 header .version:hover { text-decoration: underline; }
-header nav { margin-left: auto; display: flex; gap: 0.75rem; align-items: center; }
-/* Log out follows the links at the nav's own spacing (the header's gap is wider). */
-header .logout { margin-left: -0.25rem; align-self: center; }
+header nav { margin-left: auto; align-self: stretch; display: flex; gap: 0.25rem; align-items: center; }
+/* Log out follows the links: the header's gap after the last link's own padding. */
+header .logout { align-self: center; }
 main { width: 100%; max-width: 1100px; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem; }
-.notice { padding: 0.75rem 1rem; border: 1px solid var(--accent); border-radius: 6px; background: rgba(255, 213, 74, 0.08); }
+.notice { padding: 0.75rem 1rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-06); }
 .notice code { color: var(--accent); }
 .notice.error { border-color: var(--danger); background: rgba(255, 107, 107, 0.08); color: var(--text); }
 .notice.error code { color: var(--danger); }
@@ -55,7 +73,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 input:disabled, select:disabled { opacity: 0.55; }
 input[type='number'] { width: 7rem; }
-button, a.button { background: var(--accent); color: #111; border: 0; border-radius: 4px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
+button, a.button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 4px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
 button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
 button:disabled, button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
@@ -73,7 +91,7 @@ a.button { text-decoration: none; display: inline-block; font-family: inherit; f
 /* Ticking (#513): the whole card is the target, so it says so on hover; a ticked one wears
    the accent. The tick box leads the title. */
 .card.selectable { cursor: pointer; }
-.card.selectable:hover { border-color: #3a4a66; }
+.card.selectable:hover { border-color: var(--border-strong); }
 .card.selected, .card.selected:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #18202e; }
 .card-head { display: flex; align-items: flex-start; gap: 0.6rem; min-width: 0; margin-bottom: 0.15rem; }
 .card-head > h3, .card-head > .rename { flex: 1; min-width: 0; }
@@ -114,14 +132,14 @@ form.upload .upload-tags { flex: 1 1 100%; }
 .badge.pending, .badge.solving { background: #2b3550; color: #cfd8ff; }
 .badge.solved { background: rgba(95, 211, 154, 0.15); color: var(--ok); }
 .badge.failed { background: rgba(255, 107, 107, 0.15); color: var(--danger); }
-.badge.stale { background: rgba(255, 213, 74, 0.15); color: var(--accent); }
+.badge.stale { background: var(--accent-18); color: var(--accent); }
 .badge.published { background: rgba(120, 170, 255, 0.15); color: #9cc2ff; }
 .export-state.stale { color: var(--accent); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
 .hints { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--muted); font-size: 0.9rem; }
 .upload-status { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
 .drop-target { position: relative; }
-.drop-target.dragging { border: 1px dashed var(--accent); background: rgba(255, 213, 74, 0.06); }
+.drop-target.dragging { border: 1px dashed var(--accent); background: var(--accent-06); }
 .drop-hint { margin: 0.75rem 0 0; }
 .dragging .drop-hint { color: var(--accent); }
 .upload-progress { display: block; flex: 1; height: 0.5rem; accent-color: var(--accent); }
@@ -207,7 +225,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .site-list > li:first-child { border-top: 1px solid var(--border); }
 .site-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; padding: 0.55rem 0; }
 .site-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-.site-default { background: var(--accent); color: var(--bg); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.72rem; font-weight: 700; }
+.site-default { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.72rem; font-weight: 700; }
 .site-where { flex: 1 1 12rem; min-width: 0; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .site-line button { margin-left: auto; }
 .site-fields { display: grid; gap: 1.1rem; padding: 0.4rem 0 1.1rem; }
@@ -290,14 +308,25 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
   .field.half-input input { max-width: none; }
   .grid3 { grid-template-columns: 1fr 1fr; }
 }
+/* The header's two-row form starts wider than the phone rules below (#509): with the logo and
+   the owner's four links and Log out, one row needs about 750 px. */
+@media (max-width: 800px) {
+  /* The title's row carries its own space below, so a header with no links under it (first-run
+     setup, health not read yet) is not flush on its border. */
+  header { flex-wrap: wrap; gap: 0 0.6rem; padding: 0.6rem 1rem 0; }
+  header > :is(.logo, h1, .version, .logout) { margin-bottom: 0.45rem; }
+  /* A long title wraps beside the logo: without the cap a flex row would move it, whole, to a
+     line of its own first. */
+  header h1 { padding: 0; min-width: 0; max-width: calc(100% - 32px - 0.6rem); overflow-wrap: anywhere; }
+  header nav { flex-basis: 100%; margin-left: 0; flex-wrap: wrap; gap: 0 0.5rem; order: 2; }
+  header nav a { padding: 0.5rem 0.4rem calc(0.5rem - 3px); }
+  /* Log out stays on the title's row, at its right edge; the links get the row below (#317). */
+  header .logout { order: 1; margin-left: auto; }
+}
 /* Phones (#169): nothing may set a width the viewport cannot hold. The nav drops under the title,
    the side panel leaves a strip of canvas and a 16 px gutter remains. (The editor toolbar has its
    own compact form further down.) */
 @media (max-width: 640px) {
-  header { flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.75rem 1rem; }
-  header nav { flex-basis: 100%; margin-left: 0; flex-wrap: wrap; gap: 0.5rem 0.75rem; order: 2; }
-  /* Log out stays on the title's row, at its right edge; the links get the row below (#317). */
-  header .logout { order: 1; margin-left: auto; }
   main { padding: 1rem; }
   .editor-body { grid-template-columns: 1fr min(320px, calc(100vw - 3rem)); }
   /* The card: one-line title (the full one is the tooltip), smaller detail text, and the
@@ -426,13 +455,15 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .side-panel .grid3 { grid-template-columns: 1fr 1fr; }
 .side-panel .grid3 .span2 { grid-column: span 2; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.chip { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0.2rem 0.6rem; font-size: 0.8rem; font-weight: 500; }
+/* Pills with room for a finger (#509). Pressed is the accent's tint and brighter words, at the
+   same weight so a press never changes a chip's width. */
+.chip { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; min-height: 2rem; padding: 0.3rem 0.85rem; font-size: 0.8rem; font-weight: 500; }
 .chip:hover { color: var(--text); }
-.chip[aria-pressed='true'] { background: rgba(255, 213, 74, 0.12); border-color: var(--accent); color: var(--text); }
+.chip[aria-pressed='true'] { background: var(--accent-18); border-color: var(--accent); color: var(--text); }
 /* The filter bar (#229): one panel with a faint accent glow, the search box on top, the labelled
    groups under it, the two native date inputs joined into one segmented control, and a soft halo
    for focus and pressed chips in place of the hard outline. */
-.list-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; margin-bottom: 1.25rem; padding: 0.75rem 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 0 0 1px rgba(255, 213, 74, 0.05), 0 0 28px rgba(255, 213, 74, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.03); }
+.list-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; margin-bottom: 1.25rem; padding: 0.75rem 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 0 0 1px var(--accent-06), 0 0 28px var(--accent-06), inset 0 1px 0 rgba(255, 255, 255, 0.03); }
 /* The owner's words about the site (#448): the gallery panel's first line, quiet, the panel's
    full width, set off from the search box by a hairline. */
 .list-filters .site-description { margin: 0 0 0.1rem; padding-bottom: 0.7rem; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 0.92rem; line-height: 1.5; overflow-wrap: anywhere; text-wrap: pretty; }
@@ -442,18 +473,18 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .list-filters .filter-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem 1.5rem; min-width: 0; }
 .filter-group { display: inline-flex; align-items: center; gap: 0.55rem; min-width: 0; }
 .group-label { color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
-:is(.list-filters, .section-head) .chip { font-size: 0.8125rem; letter-spacing: 0.01em; padding: 0.25rem 0.7rem; }
+:is(.list-filters, .section-head) .chip { font-size: 0.8125rem; letter-spacing: 0.01em; }
 .list-filters .chip { transition: border-color 0.15s, box-shadow 0.15s, color 0.15s; }
-.list-filters .chip[aria-pressed='true'] { box-shadow: 0 0 0 3px rgba(255, 213, 74, 0.1), 0 0 12px rgba(255, 213, 74, 0.18); }
+.list-filters .chip[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--accent-12), 0 0 12px var(--accent-18); }
 .list-filters .date-range { display: inline-flex; align-items: stretch; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s; }
 .list-filters .date-range label { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0 0.25rem 0 0.75rem; color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; }
 .list-filters .date-range label + label { border-left: 1px solid var(--border); }
 .list-filters input[type='date'] { background: transparent; border: 0; border-radius: 0; padding: 0.3rem 0.4rem; color: var(--text); font-size: 0.85rem; color-scheme: dark; }
 .list-filters input[type='date']::-webkit-calendar-picker-indicator { opacity: 0.6; cursor: pointer; }
 .list-filters .clear { margin-left: auto; }
-.list-filters :is(input[type='search'], .chip, button):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 213, 74, 0.18); }
+.list-filters :is(input[type='search'], .chip, button):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-18); }
 .list-filters input[type='date']:focus-visible { outline: none; box-shadow: none; }
-.list-filters .date-range:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 213, 74, 0.18); }
+.list-filters .date-range:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-18); }
 /* A phone (#169, #229): the groups collapse behind a Filters button that counts what is set, so
    the first card's buttons stay above the fold; the search box stays. The words From/To make
    the joined date control too wide for 358 px, so they stay for screen readers only. */
@@ -461,7 +492,7 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
   .list-filters { padding: 0.6rem 0.7rem; }
   .list-filters .filters-toggle { display: inline-flex; align-items: center; gap: 0.45rem; flex: none; padding: 0.5rem 0.8rem; font-weight: 600; }
   .list-filters .filters-toggle[data-active='true'] { border-color: var(--accent); }
-  .list-filters .filters-toggle .count { background: var(--accent); color: #111; border-radius: 999px; min-width: 1.2rem; padding: 0 0.35rem; line-height: 1.2rem; font-size: 0.7rem; text-align: center; }
+  .list-filters .filters-toggle .count { background: var(--accent); color: var(--accent-ink); border-radius: 999px; min-width: 1.2rem; padding: 0 0.35rem; line-height: 1.2rem; font-size: 0.7rem; text-align: center; }
   .list-filters:not(.open) .filter-groups { display: none; }
   .list-filters .filter-groups { gap: 0.6rem 1rem; padding-top: 0.15rem; }
   /* Each group takes the row, its label above the chips; the joined date control spans it with
@@ -664,7 +695,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .viewer-switch { gap: 0.55rem; padding: 0 0.85rem 0 0.7rem; }
 .viewer-switch .track { flex: none; position: relative; width: 34px; height: 20px; border-radius: 999px; background: #2a3550; transition: background 0.15s; }
 .viewer-switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
-.viewer-switch[aria-pressed='true'] .track { background: rgba(255, 213, 74, 0.35); }
+.viewer-switch[aria-pressed='true'] .track { background: var(--accent-35); }
 .viewer-switch[aria-pressed='true'] .track::after { transform: translateX(14px); background: var(--accent); }
 .viewer-switch kbd { font: inherit; font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; }
 .viewer-download { gap: 0.45rem; padding: 0 0.9rem; }
@@ -699,7 +730,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .viewer { --overview-w: clamp(340px, 33vw, 480px); }
 .viewer-overview { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0 0.85rem; border: 1px solid var(--border); border-radius: 999px; background: rgba(5, 7, 11, 0.35); color: var(--text); font-weight: 400; font-size: 1rem; white-space: nowrap; }
 .viewer-overview:hover { border-color: var(--muted); }
-.viewer-overview[aria-expanded='true'] { border-color: var(--accent); background: rgba(255, 213, 74, 0.16); }
+.viewer-overview[aria-expanded='true'] { border-color: var(--accent); background: var(--accent-18); }
 .viewer-overview .short { display: none; }
 .viewer-overview kbd { font: inherit; font-size: 0.72rem; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; }
 /* Beside the picture where the bar still has room for its title next to it: a wide window,
@@ -801,8 +832,8 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 /* The Catalogues section (§ 5.6). The picker: one tile per catalogue, each with its own progress. */
 .catalogues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
 .catalogue { display: grid; gap: 0.5rem; align-content: start; background: var(--panel); color: var(--text); text-decoration: none; border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 0.9rem; min-width: 0; }
-.catalogue:hover { border-color: #3a4a66; }
-.catalogue[aria-current='page'] { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 213, 74, 0.1), 0 0 18px rgba(255, 213, 74, 0.1); }
+.catalogue:hover { border-color: var(--border-strong); }
+.catalogue[aria-current='page'] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-12), 0 0 18px var(--accent-12); }
 .catalogue-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .catalogue-name { font-weight: 600; overflow-wrap: anywhere; }
 .catalogue-pct { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); }
@@ -850,7 +881,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
    the first. */
 .pills { position: absolute; left: 0.4rem; top: 0.4rem; right: 2.6rem; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.25rem; pointer-events: none; }
 .tonight-pill, .moon-pill { border-radius: 999px; padding: 0.05rem 0.5rem; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
-.tonight-pill { background: var(--accent); color: var(--bg); }
+.tonight-pill { background: var(--accent); color: var(--accent-ink); }
 .moon-pill { background: var(--moon); color: var(--bg); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* Tonight's Moon, said once under the heading (#458): where the planning line would be when
@@ -904,7 +935,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .altitude-chart .sky-day { fill: #2b3a5c; }
 .altitude-chart .sky-twilight { fill: #1a2438; }
 .altitude-chart .sky-night { fill: var(--bg); }
-.altitude-chart .window-band { fill: rgba(255, 213, 74, 0.13); }
+.altitude-chart .window-band { fill: var(--accent-12); }
 .altitude-chart .grid-line { stroke: var(--border); stroke-width: 1; }
 .altitude-chart :is(.horizon, .hour-tick) { stroke: var(--muted); stroke-width: 1; }
 .altitude-chart text { fill: var(--muted); font-size: 11px; }
