@@ -17,8 +17,9 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from PIL import Image, JpegImagePlugin, UnidentifiedImageError
@@ -100,6 +101,52 @@ def format_of(path: Path) -> ImageFormat | None:
 def is_jpeg(img: Image.Image) -> bool:
     """True for JPEG and MPO (a JPEG with a multi-picture segment)."""
     return isinstance(img, JpegImagePlugin.JpegImageFile)
+
+
+#: EXIF: the pointer to the Exif sub-directory, and ``DateTimeOriginal`` inside it.
+_EXIF_IFD = 0x8769
+_EXIF_DATE_TIME_ORIGINAL = 0x9003
+
+
+def read_taken_on(path: Path) -> str:
+    """The day the file at `path` says it was taken (#535): the date of its EXIF
+    ``DateTimeOriginal`` as ``YYYY-MM-DD``, the camera's own clock with no time zone applied,
+    or ``""`` when it carries none or one that is no date. Reads the header alone, and only
+    this one tag: nothing else of the file's EXIF is looked at. An `OSError` (the file is
+    gone or cannot be read) is the caller's to handle."""
+    try:
+        with Image.open(path) as img:
+            raw = img.getexif().get_ifd(_EXIF_IFD).get(_EXIF_DATE_TIME_ORIGINAL)
+    except (UnidentifiedImageError, Image.DecompressionBombError, ValueError, SyntaxError):
+        return ""  # not an image Pillow reads, or EXIF it cannot parse
+    if not isinstance(raw, str):
+        return ""
+    try:
+        day = datetime.strptime(raw.strip()[:10], "%Y:%m:%d").date()
+    except ValueError:
+        return ""  # "0000:00:00", spaces: a camera that never had its clock set
+    return day.isoformat() if day.year >= 1990 else ""
+
+
+def fill_taken_on(
+    data_dir: Path,
+    unread: Iterable[tuple[str, str]],
+    store: Callable[[str, str], None],
+) -> int:
+    """Read the day taken of each ``(image id, original path under data_dir)`` in `unread`
+    and hand it to `store` (#535): the start-up pass for photos uploaded before the app read
+    it. Returns how many were stored. A file that cannot be opened is left unread, for the
+    next start."""
+    done = 0
+    for image_id, relative in unread:
+        try:
+            taken_on = read_taken_on(data_dir / relative)
+        except OSError:
+            log.warning("image %s: its original could not be read for the day taken", image_id)
+            continue
+        store(image_id, taken_on)
+        done += 1
+    return done
 
 
 def probe_image(path: Path) -> tuple[int, int, str]:

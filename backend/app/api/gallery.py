@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import re
 import stat
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from urllib.parse import quote
@@ -185,6 +186,7 @@ def gallery_item(
     overview: PublicOverview = "none",
     *,
     addresses: Addresses | None,
+    entries: Sequence[str] = (),
 ) -> GalleryItem:
     """``rec`` as a visitor gets it. ``addresses`` gives its page's address (#449); a caller
     that only wants one of its file addresses says None, in so many words: with a default, one
@@ -237,6 +239,8 @@ def gallery_item(
             width=rec.width,
             height=rec.height,
             created_at=rec.created_at,
+            taken_on=rec.taken_day,
+            entries=list(entries),
             exported_at=rec.exported_at,
             thumb_url=f"{base}/thumb",
             preview_url=f"{base}/preview?v={shown}",
@@ -255,6 +259,8 @@ def gallery_item(
         width=rec.width,
         height=rec.height,
         created_at=rec.created_at,
+        taken_on=rec.taken_day,
+        entries=list(entries),
         exported_at=rec.exported_at,
         thumb_url=f"{base}/thumb",
         preview_url=f"{base}/preview",
@@ -332,6 +338,8 @@ async def list_gallery(
     overviews = db.overviews_of([rec.id for rec in page.items]) if settings.ai_overview_on else {}
     signed_in = is_authenticated(request, settings)
     addresses = Addresses.load(db)
+    # Each item's catalogue entries, for its card's chips (#535): one read for the page.
+    entries = db.labelled_entries_of([rec.id for rec in page.items])
     items: list[GalleryItem] = []
     for rec in page.items:
         if not export_exists(settings, rec):
@@ -346,7 +354,14 @@ async def list_gallery(
             continue  # its stamped previews are moments away (#303); nothing to tell anyone
         state = public_state(overviews.get(rec.id), settings, signed_in=signed_in)
         items.append(
-            gallery_item(rec, zoom_of(settings, rec), settings, state, addresses=addresses)
+            gallery_item(
+                rec,
+                zoom_of(settings, rec),
+                settings,
+                state,
+                addresses=addresses,
+                entries=entries.get(rec.id, ()),
+            )
         )
     return Page(items=items, next=page.next)
 
@@ -366,7 +381,14 @@ async def get_gallery_item(
     rec = _visible(settings, db, found)
     row = db.overviews_of([rec.id]).get(rec.id) if settings.ai_overview_on else None
     state = public_state(row, settings, signed_in=is_authenticated(request, settings))
-    return gallery_item(rec, zoom_of(settings, rec), settings, state, addresses=addresses)
+    return gallery_item(
+        rec,
+        zoom_of(settings, rec),
+        settings,
+        state,
+        addresses=addresses,
+        entries=db.labelled_entries_of([rec.id]).get(rec.id, ()),
+    )
 
 
 @router.get("/{image_id}/overview")

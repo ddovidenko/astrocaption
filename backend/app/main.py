@@ -33,7 +33,7 @@ from .fonts import FontNotFoundError, layout_engine_available
 from .models import validation_message
 from .solver import Solver
 from .solver.nova import NovaSolver
-from .storage import remove_deleted_files
+from .storage import fill_taken_on, remove_deleted_files
 from .tile_worker import TileWorker
 from .worker import SolveWorker
 
@@ -125,6 +125,15 @@ def create_app(
                 )
         except Exception:
             log.exception("delete: the files of interrupted deletes could not be removed")
+        # Photos from before the app read the day taken (#535) get it now, once: the header
+        # of each original is read, nothing is written to it. Housekeeping, like the above.
+        try:
+            unread = await asyncio.to_thread(db.images_without_taken_on)
+            if unread:
+                read = await asyncio.to_thread(fill_taken_on, cfg.data_dir, unread, db.set_taken_on)
+                log.info("day taken: read from %d of %d photo(s)", read, len(unread))
+        except Exception:
+            log.exception("day taken: the start-up pass failed; it runs again at the next start")
         # The stored object kinds follow this build's names table (#189): the editor's chips
         # and the kind filter read them, so a release with a new table re-checks them here.
         moved = await asyncio.to_thread(db.reclassify_objects)

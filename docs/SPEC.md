@@ -318,13 +318,21 @@ Delete asks for confirmation in the page, not in a browser dialog; so does the e
   result says "Nothing matches." (owner: "No images match.") next to a Clear button. An upload
   clears the owner's search and chips, so the new (pending, unpublished) card is in view. The
   bar is one panel: the search box, then the labelled groups (Kind, and the owner's Status and
-  Visibility) and the Uploaded range, two native date inputs joined into one control. On a phone
+  Visibility) and the Date range, two native date inputs joined into one control. On a phone
   (≤ 640 px) the groups collapse behind a Filters button that counts what is set (the search box
   stays), so the first card's buttons stay above the fold; the collapse does not open by itself.
   Hovering with a mouse swaps the preview
   to the annotated preview. A click or a tap opens the viewer (below); a finger cannot hover, so on
-  a touch screen the list shows the plain pictures and the labels are the viewer's switch (#386). Every card, on both lists, names its upload
-  day (UTC, the day the From/To range selects on), and so does the viewer. Every grid card shares one 3:2 box (a portrait image is letterboxed
+  a touch screen the list shows the plain pictures and the labels are the viewer's switch (#386). Every card, on both lists, names a day, and so does the viewer: the day the photo was
+  taken when its file says (#535: the date of the uploaded file's EXIF `DateTimeOriginal`, the
+  camera's own clock, read once at upload and never anything else from the file's EXIF), as
+  "taken 18 Sep 2026", else the upload day (UTC), as "uploaded 21 Sep 2026". The Images card
+  names both when it has both. The From/To range selects on the day taken when there is one and
+  on the upload day otherwise; the order of both lists stays newest upload first. A gallery
+  card also names up to three of the catalogue entries labelled on the photo as chips (Messier
+  first, then Caldwell, Sharpless and Barnard, each by number; "+N" for the rest), each a link
+  to the gallery filtered to that entry, and shows the signed-in owner a pencil over the
+  picture's corner that opens the photo's editor. Every grid card shares one 3:2 box (a portrait image is letterboxed
   on black) and long titles wrap inside their card; only the viewer uses the image's own
   proportions.
 - **The viewer** (`/gallery/:id`, #303) shows one published image filling the window: the site
@@ -1558,8 +1566,8 @@ unpublished or not currently solved, its export files are missing, or the galler
   telescope's or site's name contains the text (#510), names only, never a description or
   coordinates; the public gallery does not. The cursor rule is unchanged, so `before` from a searched page
   continues that search. `kind` (galaxy|nebula|cluster|star|other) keeps images with at least
-  one stored object of that kind; `since` and `until` (`YYYY-MM-DD`) bound the upload day in
-  UTC, both inclusive, and an inverted range is simply empty. Any of these malformed is 422.
+  one stored object of that kind; `since` and `until` (`YYYY-MM-DD`) bound the day a card names (#535: the
+  day taken when the file says, else the upload day in UTC), both inclusive, and an inverted range is simply empty. Any of these malformed is 422.
   `entry` (`collection:designation`, for example `messier:M 42`, #302) keeps solved images
   whose catalogue index (§ 7) holds that entry: an image whose re-solve failed or is still
   running keeps its index rows but is not listed. The designation is matched like a catalogue

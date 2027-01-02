@@ -156,7 +156,7 @@ export default function ListFilters({
             </Chip>
           ))}
         </Group>
-        <Group label="Uploaded" range>
+        <Group label="Date" range>
           <label>
             <span className="date-word">From</span>
             <input ref={since} type="date" defaultValue={query.since ?? ''} onChange={(e) => later({ since: dayOf(e.target.value) })} />

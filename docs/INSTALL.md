@@ -369,7 +369,10 @@ telescope and a site (#510) moves it to schema 13: two empty columns, nothing ex
 The one after it moves it to schema 14: one new, empty table, in which a delete notes that a
 photo's files are still to go, so that a restart in the middle of a delete no longer leaves
 folders behind in `data/uploads` and `data/renders` (the next start removes them, and only
-them: a folder the app has no record of deleting is never touched). Pin `image:` to `X.Y` if you would rather
+them: a folder the app has no record of deleting is never touched). The one that shows the day
+a photo was taken (#535) moves it to schema 15: one new column, filled at the first start by
+reading the header of each original once (the files themselves are never written to); a photo
+whose file carries no date keeps showing its upload day. Pin `image:` to `X.Y` if you would rather
 take patches only, or to `X.Y.Z` and upgrade by editing the tag, which is what a server you look
 after once a month wants.
 

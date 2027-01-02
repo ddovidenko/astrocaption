@@ -603,7 +603,7 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 /* Gallery (SPEC § 5.5) */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
 .gallery .gallery-frame { aspect-ratio: 3 / 2; }
-.gallery-card, .catalogue-entry { display: block; color: inherit; text-decoration: none; min-width: 0; }
+.gallery-card, .gallery-link, .catalogue-entry { display: block; color: inherit; text-decoration: none; min-width: 0; }
 .gallery-picture { margin: 0; }
 .gallery-frame, .catalogue-frame { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
 :is(.gallery-frame, .catalogue-frame) img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -620,7 +620,19 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 .gallery .gallery-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .gallery .gallery-card:hover { border-color: var(--border-strong); }
 /* A link's focus ring rounds its corners to 2 px (#351): a card keeps its own. */
-.gallery a.gallery-card:focus-visible { border-radius: 12px; }
+.gallery a.gallery-link:focus-visible { border-radius: 12px 12px 0 0; outline-offset: -2px; }
+/* What a card says beyond its title (#535). The chips are links of their own under the
+   picture's link; the owner's pencil sits over the picture's corner. */
+.gallery .gallery-card { position: relative; display: flex; flex-direction: column; }
+.card-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; margin: auto 0 0; padding: 0 0.85rem 0.85rem; }
+.card-chip, .card-chip-more { display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0.15rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.78rem; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap; }
+a.card-chip { color: var(--cyan); border-color: var(--cyan-35); background: var(--cyan-12); }
+a.card-chip:hover { border-color: var(--cyan); color: var(--text); }
+a.card-chip:focus-visible { border-radius: 999px; }
+.card-chip-more { border-style: dashed; cursor: default; }
+.card-edit { position: absolute; top: 0.5rem; right: 0.5rem; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 999px; background: var(--panel-glass); border: 1px solid var(--border-strong); color: var(--text); }
+.card-edit:hover { border-color: var(--accent); color: var(--accent); }
+a.card-edit:focus-visible { border-radius: 999px; }
 .gallery .gallery-frame { border-radius: 0; }
 .gallery .gallery-picture figcaption { padding: 0.7rem 0.85rem 0.85rem; color: var(--text); }
 

@@ -115,6 +115,9 @@ export interface ImageOut {
   title: string
   original_name: string
   created_at: string
+  /** The day the photo was taken, `YYYY-MM-DD`, when its file says (#535); absent from an
+   *  older server. */
+  taken_on?: string | null
   updated_at: string
   width: number
   height: number
@@ -601,6 +604,12 @@ export interface GalleryItem {
   width: number
   height: number
   created_at: string
+  /** The day the photo was taken, `YYYY-MM-DD`, when its file says (#535): the day a card
+   *  names, and so the day From/To select on. Absent from an older server. */
+  taken_on?: string | null
+  /** The catalogue entries labelled on it (#535), each as the `entry` filter takes it
+   *  (`messier:M 42`), most notable first. Absent from an older server. */
+  entries?: string[]
   exported_at: string
   thumb_url: string
   preview_url: string

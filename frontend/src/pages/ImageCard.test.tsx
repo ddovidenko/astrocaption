@@ -69,11 +69,20 @@ function renderCard(img: ImageOut, onChange = vi.fn(async () => {}), staleAfterS
 }
 
 describe('ImageCard', () => {
-  it('names the upload day, the day the From/To filters select on', () => {
+  it('names the upload day, the day the From/To filters select on without a day taken', () => {
     renderCard(image())
     const when = screen.getByText('uploaded 22 Sep 2026')
     expect(when.tagName).toBe('TIME')
     expect(when.getAttribute('datetime')).toBe('2026-09-22T10:00:00Z')
+    expect(screen.queryByText(/^taken /)).toBeNull()
+  })
+
+  it('names the day the photo was taken too, when its file says (#535)', () => {
+    renderCard(image({ taken_on: '2026-09-18' }))
+    const when = screen.getByText('taken 18 Sep 2026')
+    expect(when.tagName).toBe('TIME')
+    expect(when.getAttribute('datetime')).toBe('2026-09-18')
+    expect(screen.getByText('uploaded 22 Sep 2026')).toBeTruthy()
   })
 })
 

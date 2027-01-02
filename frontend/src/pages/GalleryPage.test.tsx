@@ -106,7 +106,7 @@ describe('GalleryPage', () => {
       </MemoryRouter>,
     )
     await screen.findByRole('link', { name: /Orion/ })
-    expect(container.querySelector('figcaption')!.textContent).toBe('Orion 21 Sep 2026')
+    expect(container.querySelector('figcaption')!.textContent).toBe('Orion uploaded 21 Sep 2026')
   })
 
   it('links each image with the filter of the list, and not its cursor (#303)', async () => {
@@ -232,8 +232,39 @@ describe('GalleryPage', () => {
     )
     const caption = (await screen.findByText('Orion')).closest('figcaption')!
     const when = caption.querySelector('time')!
-    expect(when.textContent).toBe('21 Sep 2026')
+    expect(when.textContent).toBe('uploaded 21 Sep 2026')
     expect(when.getAttribute('datetime')).toBe('2026-09-21T18:00:00Z')
+  })
+
+  it('names the day a photo was taken when its file says (#535)', async () => {
+    vi.mocked(api.gallery).mockResolvedValue({ items: [{ ...item, taken_on: '2026-09-18' }], next: null })
+    render(
+      <MemoryRouter>
+        <GalleryPage health={health()} />
+      </MemoryRouter>,
+    )
+    const when = (await screen.findByText('Orion')).closest('figcaption')!.querySelector('time')!
+    expect(when.textContent).toBe('taken 18 Sep 2026')
+    expect(when.getAttribute('datetime')).toBe('2026-09-18')
+  })
+
+  it('offers the editor on a card to the signed-in owner alone (#535)', async () => {
+    vi.mocked(api.gallery).mockResolvedValue({ items: [item], next: null })
+    const { unmount } = render(
+      <MemoryRouter>
+        <GalleryPage health={health()} />
+      </MemoryRouter>,
+    )
+    await screen.findByText('Orion')
+    expect(screen.queryByRole('link', { name: 'Edit Orion' })).toBeNull()
+    unmount()
+    render(
+      <MemoryRouter>
+        <GalleryPage health={health({ authenticated: true })} />
+      </MemoryRouter>,
+    )
+    await screen.findByText('Orion')
+    expect(screen.getByRole('link', { name: 'Edit Orion' }).getAttribute('href')).toBe(`/images/${item.id}`)
   })
 
   it('says when nothing is published', async () => {

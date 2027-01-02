@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -283,6 +284,14 @@ def _search_condition(filter: ListFilter, needle: str) -> tuple[str, list[object
 _KIND_CONDITION = "EXISTS (SELECT 1 FROM objects o WHERE o.image_id = images.id AND o.kind = ?)"
 
 
+#: The catalogues in the order their entries are listed on a gallery card (#535).
+_COLLECTION_RANK: dict[str, int] = {key: i for i, key in enumerate(get_args(CollectionKey))}
+
+#: The day a card names (#535): the day the photo was taken when its file says, else the
+#: day of the upload (``created_at`` is an ISO stamp that starts with its UTC day).
+_SHOWN_DAY = "COALESCE(NULLIF(taken_on, ''), substr(created_at, 1, 10))"
+
+
 def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     """The WHERE fragments and their parameters for `filter`, in a fixed order. Not its id
     set: that one is `_ids_condition`, which a list applies after its cursor check."""
@@ -298,14 +307,13 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     if filter.kind is not None:
         conds.append(_KIND_CONDITION)
         values.append(filter.kind)
-    # created_at is an ISO stamp that starts with the day, so string compares against
-    # "YYYY-MM-DD" bound it, both ends inclusive. Ordering stays on rowid (#214), these only
-    # select.
+    # The day a card names (`_SHOWN_DAY`) is "YYYY-MM-DD", so string compares bound it, both
+    # ends inclusive. Ordering stays on rowid (#214), these only select.
     if filter.since is not None:
-        conds.append("created_at >= ?")
+        conds.append(f"{_SHOWN_DAY} >= ?")
         values.append(filter.since.isoformat())
     if filter.until is not None:
-        conds.append("substr(created_at, 1, 10) <= ?")
+        conds.append(f"{_SHOWN_DAY} <= ?")
         values.append(filter.until.isoformat())
     if filter.entry is not None:
         conds.append(
@@ -324,7 +332,7 @@ def _filter_conditions(filter: ListFilter) -> tuple[list[str], list[object]]:
     return conds, values
 
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 # What each Claude response cost (#385), one row per response: the month's budget is held to
 # the sum. `at` is UTC as `utcnow_iso` writes it, so strings compare as times. `image_id` is
@@ -401,6 +409,14 @@ def _migrate_13_tags(conn: sqlite3.Connection) -> None:
     for column in ("equipment_id", "site_id"):
         if column not in columns:
             conn.execute(f"ALTER TABLE images ADD COLUMN {column} TEXT")
+
+
+def _migrate_15_taken_on(conn: sqlite3.Connection) -> None:
+    """Add ``images.taken_on`` (#535) unless it is there (see ``_migrate_12_exported_labels``).
+    Every existing photo starts unread, NULL: the start-up pass reads each file once."""
+    columns = {r["name"] for r in conn.execute("PRAGMA table_info(images)")}
+    if "taken_on" not in columns:
+        conn.execute("ALTER TABLE images ADD COLUMN taken_on TEXT")
 
 
 # Statements that bring an existing database from version N-1 to N.
@@ -614,6 +630,8 @@ MIGRATIONS: dict[int, tuple[str | Callable[[sqlite3.Connection], None], ...]] = 
     13: (_migrate_13_tags,),
     # 14: deleted photos whose files are still to go (#524), so a restart finishes the job.
     14: (_DELETED_FILES_TABLE,),
+    # 15: the day each photo was taken, as its file says (#535).
+    15: (_migrate_15_taken_on,),
 }
 
 SCHEMA = """
@@ -643,7 +661,8 @@ CREATE TABLE IF NOT EXISTS images (
     objects_catalog    TEXT,
     exported_labels_json TEXT,
     equipment_id       TEXT,
-    site_id            TEXT
+    site_id            TEXT,
+    taken_on           TEXT
 );
 CREATE INDEX IF NOT EXISTS images_created_at ON images (created_at);
 
@@ -957,6 +976,55 @@ class Database:
         params = ", ".join(f":{c}" for c in IMAGE_COLUMNS)
         with self.connect() as conn:
             conn.execute(f"INSERT INTO images ({cols}) VALUES ({params})", values)
+
+    def images_without_taken_on(self) -> list[tuple[str, str]]:
+        """``(id, original_path)`` of every image whose file has not been read for the day it
+        was taken (#535), oldest first."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT id, original_path FROM images WHERE taken_on IS NULL ORDER BY rowid"
+            ).fetchall()
+        return [(str(r["id"]), str(r["original_path"])) for r in rows]
+
+    def set_taken_on(self, image_id: str, taken_on: str) -> None:
+        """Store what the start-up pass read from one image's file (#535): a day, or ``""``
+        for none. Only while the row is still unread, and never ``updated_at``: nothing the
+        owner made has changed."""
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE images SET taken_on = ? WHERE id = ? AND taken_on IS NULL",
+                (taken_on, image_id),
+            )
+
+    def labelled_entries_of(self, image_ids: Collection[str]) -> dict[str, list[str]]:
+        """The catalogue entries labelled on each of `image_ids` (#535), as the list's
+        ``entry`` filter takes one (``messier:M 42``): in the catalogues' own order, each by
+        number. One read for a page of the gallery; an image with none has no key."""
+        ids = list(image_ids)
+        if not ids:
+            return {}
+        marks = ", ".join("?" for _ in ids)
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT image_id, collection, designation FROM collection_entries"
+                f" WHERE labelled = 1 AND image_id IN ({marks})",
+                ids,
+            ).fetchall()
+        found: dict[str, list[tuple[int, int, str, str]]] = {}
+        for r in rows:
+            collection, designation = str(r["collection"]), str(r["designation"])
+            if collection not in _COLLECTION_RANK:
+                continue  # a catalogue this build no longer ships
+            number = re.search(r"\d+", designation)
+            found.setdefault(str(r["image_id"]), []).append(
+                (
+                    _COLLECTION_RANK[collection],
+                    int(number.group()) if number else 0,
+                    designation,
+                    f"{collection}:{designation}",
+                )
+            )
+        return {image_id: [e[3] for e in sorted(entries)] for image_id, entries in found.items()}
 
     def image_ids(self) -> list[str]:
         """Every image's id, published or not, oldest first: what a photo's short address is
