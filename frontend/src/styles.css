@@ -289,7 +289,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 /* In sheet mode the field is not the sheet's containing block: the sheet spans the host (the
    docked label bar's `.label-dock`). */
 .color-field-sheet { position: static; }
-.swatch { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.35rem 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-weight: 500; text-align: left; }
+.swatch { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.35rem 0.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-weight: 500; text-align: left; }
 .swatch-chip { width: 1.5rem; height: 1.5rem; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.15); flex: none; }
 .swatch-hex { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .swatch-note { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
@@ -304,7 +304,7 @@ main:has(.unsaved-bar.shown) { padding-bottom: 6rem; }
 .popover-up { top: auto; bottom: calc(100% + 0.4rem); }
 .popover-row { display: flex; gap: 0.5rem; align-items: center; }
 .popover-row button { white-space: nowrap; }
-.popover-row input { width: 6.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 0.35rem 0.5rem; font: inherit; font-variant-numeric: tabular-nums; }
+.popover-row input { width: 6.5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.5rem; font: inherit; font-variant-numeric: tabular-nums; }
 /* The colour three typed digits would become, at the end of the hex field (#274). */
 .hex-field { position: relative; display: inline-flex; width: fit-content; }
 .hex-pending { position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
@@ -636,7 +636,8 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 /* touch-action on the whole viewer, not the stage alone: a pinch or a double-tap that starts on
    the bar or the zoom pill would otherwise zoom the browser's page, and with every gesture on the
    stage taken by the picture there would be no way to pinch it back (the editor's #57). */
-.viewer { --stage: #05070b; --glass: var(--panel-glass); position: relative; flex: 1; min-height: 0; background: var(--stage); overflow: hidden; touch-action: none; }
+/* The panel's navy at 0.9, not --panel-glass (0.85): muted text on it stays above 4.5:1 even over a white part of a photo. */
+.viewer { --stage: #05070b; --glass: rgba(20, 26, 46, 0.9); position: relative; flex: 1; min-height: 0; background: var(--stage); overflow: hidden; touch-action: none; }
 .viewer-stage, .zoom-stage { position: absolute; inset: 0; }
 /* While a picture is opening the viewer's canvas may still hold the last one: it stays out of
    sight, and the stand-in preview under it is what shows (#409). Still there for the finger. */
