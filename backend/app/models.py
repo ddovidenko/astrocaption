@@ -491,6 +491,16 @@ class ImageRecord(BaseModel):
     #: no longer holds reads as none everywhere.
     equipment_id: str | None = None
     site_id: str | None = None
+    #: The day the uploaded file says it was taken (#535), ``YYYY-MM-DD`` from its EXIF
+    #: ``DateTimeOriginal``, as the camera's own clock wrote it. ``""`` when the file carries
+    #: none; NULL while the file has not been read for it yet (a row from before schema 15,
+    #: until the start-up pass gets to it).
+    taken_on: str | None = None
+
+    @property
+    def taken_day(self) -> str | None:
+        """``taken_on`` when the file carried one, else None."""
+        return self.taken_on or None
 
     @property
     def busy(self) -> bool:
@@ -702,6 +712,8 @@ class ImageOut(BaseModel):
     title: str
     original_name: str
     created_at: str
+    #: The day the photo was taken, ``YYYY-MM-DD``, when its file says (#535).
+    taken_on: str | None = None
     updated_at: str
     width: int
     height: int
@@ -912,9 +924,16 @@ class GalleryItem(BaseModel):
     site: GallerySite | None = None
     width: int
     height: int
-    #: The upload stamp: the card names its day, which is what the gallery's From/To filters
-    #: select on (#189).
+    #: The upload stamp. The card names its day when ``taken_on`` is None.
     created_at: str
+    #: The day the photo was taken, ``YYYY-MM-DD``, when its file says (#535). The card names
+    #: this day when there is one, and the gallery's From/To filters select on the day the
+    #: card names.
+    taken_on: str | None = None
+    #: The catalogue entries labelled on the photo (#535), each as the list's ``entry`` filter
+    #: takes it (``messier:M 42``): Messier first, then Caldwell, Sharpless and Barnard, each
+    #: by number.
+    entries: list[str] = Field(default_factory=list)
     exported_at: str
     thumb_url: str
     preview_url: str

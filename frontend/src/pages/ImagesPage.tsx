@@ -1059,6 +1059,11 @@ export function ImageCard({
           <span>
             {image.width} × {image.height} px
           </span>
+          {image.taken_on && (
+            <time className="taken-day" dateTime={image.taken_on}>
+              taken {dayLabel(image.taken_on)}
+            </time>
+          )}
           <time className="upload-day" dateTime={image.created_at}>
             uploaded {dayLabel(image.created_at)}
           </time>

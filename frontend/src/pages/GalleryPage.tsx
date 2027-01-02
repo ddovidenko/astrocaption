@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, describeError, isPageGone, type GalleryItem, type HealthOut, type PageQuery } from '../api'
-import { dayLabel } from '../day'
 import GalleryCard from './GalleryCard'
+import PhotoDay from './PhotoDay'
 import ListFilters from './ListFilters'
 import { pathFor, remember } from '../gallery/addresses'
 import { isFiltered, publicQuery, toPageQuery, viewerSearch } from './listQuery'
@@ -130,13 +130,12 @@ export default function GalleryPage({ health }: { health: HealthOut }) {
             annotated={item.annotated_preview_url}
             to={`${item.path || pathFor(item.id)}${viewerSearch(query)}`}
             frame="uniform"
+            edit={health.authenticated ? `/images/${item.id}` : undefined}
           >
             {item.title}
             {/* A space the eye never sees (the day is a line of its own): without it a reading
                 of the text alone runs the title into the day (#448). */}{' '}
-            <time className="day" dateTime={item.created_at}>
-              {dayLabel(item.created_at)}
-            </time>
+            <PhotoDay photo={item} className="day" />
           </GalleryCard>
         ))}
       </section>

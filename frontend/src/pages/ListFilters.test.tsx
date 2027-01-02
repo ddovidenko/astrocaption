@@ -201,7 +201,7 @@ describe('ListFilters', () => {
 
   it('names each chip group and the date range so the bar reads as labelled groups', () => {
     render(<ListFilters query={EMPTY_QUERY} onChange={() => {}} owner label="Search images" />)
-    for (const name of ['Status', 'Visibility', 'Kind', 'Uploaded']) {
+    for (const name of ['Status', 'Visibility', 'Kind', 'Date']) {
       expect(screen.getByRole('group', { name })).toBeTruthy()
     }
   })

@@ -1,6 +1,5 @@
-/** The UTC day of an ISO stamp as the cards show it ("22 Sep 2026"): the gallery's and the
- *  Images page's From/To filters select on UTC days (SPEC § 5.5), so the day a card names is the
- *  day that finds it. Fixed English, as all the page's copy is; not `toLocaleDateString`, whose
+/** The UTC day of an ISO stamp, or a bare `YYYY-MM-DD` day, as the cards show it ("22 Sep 2026"):
+ *  the gallery's and the Images page's From/To filters select on the day a card names (SPEC § 5.5). Fixed English, as all the page's copy is; not `toLocaleDateString`, whose
  *  month names vary by ICU build ("Sept"). */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 

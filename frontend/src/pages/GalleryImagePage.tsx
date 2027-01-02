@@ -13,7 +13,7 @@ import {
 } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, ApiError, describeError, type GalleryItem, type GalleryNeighbours, type ImageOverview, type TileSet } from '../api'
-import { dayLabel } from '../day'
+import PhotoDay from './PhotoDay'
 import { zoomLabel } from '../gallery/tileSource'
 import OverviewPanel, { OVERVIEW_POLL_MS } from '../gallery/OverviewPanel'
 import { askProblem, moving } from '../gallery/overviewOwner'
@@ -874,7 +874,7 @@ export default function GalleryImagePage({
           <div className="viewer-what with-details">
             <h2 title={item.title}>{item.title}</h2>
             <div className="viewer-sub">
-              <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
+              <PhotoDay photo={item} />
               <PhotoDetails item={item} open={detail} onOpen={setDetail} />
               {count}
             </div>
@@ -882,7 +882,7 @@ export default function GalleryImagePage({
         ) : (
           <div className="viewer-what">
             <h2 title={item.title}>{item.title}</h2>
-            <time dateTime={item.created_at}>uploaded {dayLabel(item.created_at)}</time>
+            <PhotoDay photo={item} />
             {count}
           </div>
         )}

@@ -149,6 +149,12 @@ describe('GalleryImagePage', () => {
     expect(document.title).toBe('Sky')
   })
 
+  it('names the day the photo was taken in place of the upload day, when its file says (#535)', async () => {
+    await open({ ...item, taken_on: '2026-09-18' })
+    expect(screen.getByText('taken 18 Sep 2026').getAttribute('datetime')).toBe('2026-09-18')
+    expect(screen.queryByText(/^uploaded /)).toBeNull()
+  })
+
   it('shows the title, the upload day, the download with its size and the way back', async () => {
     await open()
     expect(screen.getByRole('heading', { name: 'Orion' })).toBeTruthy()

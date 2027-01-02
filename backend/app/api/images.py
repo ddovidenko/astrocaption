@@ -81,6 +81,7 @@ from ..storage import (
     make_derivatives,
     normalised_extension,
     probe_image,
+    read_taken_on,
     render_dir,
     slug_of,
 )
@@ -249,6 +250,7 @@ def image_out(
         title=rec.title,
         original_name=rec.original_name,
         created_at=rec.created_at,
+        taken_on=rec.taken_day,
         updated_at=rec.updated_at,
         width=rec.width,
         height=rec.height,
@@ -426,6 +428,7 @@ async def ingest_upload(
         original = upload_path.with_name(f"original.{ext}")
         upload_path.rename(original)
         preview, thumb = await asyncio.to_thread(make_derivatives, original, directory)
+        taken_on = await asyncio.to_thread(read_taken_on, original)
         now = utcnow_iso()
         rec = ImageRecord(
             id=image_id,
@@ -440,6 +443,7 @@ async def ingest_upload(
             height=height,
             equipment_id=tags[0],
             site_id=tags[1],
+            taken_on=taken_on,
         )
         db.insert_image(rec)
         worker.enqueue(image_id)

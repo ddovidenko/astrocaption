@@ -27,7 +27,12 @@ test('publish, gallery hover, full view download, unpublish', async ({ page, bro
       await expect(galleryCard).toBeVisible()
       await expect(galleryCard.locator('figcaption')).toBeInViewport()
       await expect(galleryCard.locator('figcaption')).toContainText('Orion')
-      await expect(galleryCard.locator('figcaption time')).toHaveText(/^\d{1,2} \w{3} \d{4}$/)
+      // The fixture carries no EXIF, so the card names the upload day (#535).
+      await expect(galleryCard.locator('figcaption time')).toHaveText(/^uploaded \d{1,2} \w{3} \d{4}$/)
+      // Its labelled catalogue entries are chips, each a link to that object's photos; a
+      // visitor gets no pencil.
+      await expect(galleryCard.locator('.card-chips a').first()).toHaveAttribute('href', /^\/gallery\?entry=messier%3AM\+4\d$/)
+      await expect(galleryCard.locator('.card-edit')).toHaveCount(0)
 
       const overlay = galleryCard.locator('img.overlay')
       await expect(overlay).toHaveCSS('opacity', '0')
