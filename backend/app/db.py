@@ -1015,11 +1015,12 @@ class Database:
             collection, designation = str(r["collection"]), str(r["designation"])
             if collection not in _COLLECTION_RANK:
                 continue  # a catalogue this build no longer ships
-            number = re.search(r"\d+", designation)
+            # The last run of digits: the 155 of "Sh2-155", not the 2 of its "Sh2".
+            numbers = re.findall(r"\d+", designation)
             found.setdefault(str(r["image_id"]), []).append(
                 (
                     _COLLECTION_RANK[collection],
-                    int(number.group()) if number else 0,
+                    int(numbers[-1]) if numbers else 0,
                     designation,
                     f"{collection}:{designation}",
                 )

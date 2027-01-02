@@ -19,7 +19,7 @@ import re
 import shutil
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from PIL import Image, JpegImagePlugin, UnidentifiedImageError
@@ -111,21 +111,36 @@ _EXIF_DATE_TIME_ORIGINAL = 0x9003
 def read_taken_on(path: Path) -> str:
     """The day the file at `path` says it was taken (#535): the date of its EXIF
     ``DateTimeOriginal`` as ``YYYY-MM-DD``, the camera's own clock with no time zone applied,
-    or ``""`` when it carries none or one that is no date. Reads the header alone, and only
+    or ``""`` when it carries none or one that is no real day. Reads the header alone, and only
     this one tag: nothing else of the file's EXIF is looked at. An `OSError` (the file is
-    gone or cannot be read) is the caller's to handle."""
+    gone or cannot be read) is the caller's to handle; anything else the file's EXIF makes
+    Pillow raise costs the day, never the upload."""
     try:
         with Image.open(path) as img:
+            # Pillow decodes a whole PNG to look for an EXIF chunk after its pixels: only one
+            # that comes before them is read, which is where writers put it.
+            if img.format == "PNG" and "exif" not in img.info:
+                return ""
             raw = img.getexif().get_ifd(_EXIF_IFD).get(_EXIF_DATE_TIME_ORIGINAL)
-    except (UnidentifiedImageError, Image.DecompressionBombError, ValueError, SyntaxError):
-        return ""  # not an image Pillow reads, or EXIF it cannot parse
+    except UnidentifiedImageError:  # an OSError too, but the file is there: not an image
+        return ""
+    except OSError:
+        raise
+    except Exception:  # EXIF that Pillow cannot parse, in whatever way it says so
+        log.warning(
+            "%s: its EXIF could not be read for the day taken", path.parent.name, exc_info=True
+        )
+        return ""
     if not isinstance(raw, str):
         return ""
     try:
         day = datetime.strptime(raw.strip()[:10], "%Y:%m:%d").date()
     except ValueError:
         return ""  # "0000:00:00", spaces: a camera that never had its clock set
-    return day.isoformat() if day.year >= 1990 else ""
+    # A clock that was never set, or set wrong: before digital cameras, or after tomorrow
+    # (a camera east of UTC can be a day ahead of the server).
+    latest = datetime.now(UTC).date() + timedelta(days=1)
+    return day.isoformat() if day.year >= 1990 and day <= latest else ""
 
 
 def fill_taken_on(

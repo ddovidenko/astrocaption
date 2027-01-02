@@ -3,7 +3,7 @@ import { KIND_LABELS } from '../editor/objectsFilter'
 
 /** The search and filters of a list page (SPEC § 5.5, § 8). The URL is its only home: both
  *  pages read it with `readListQuery` and write it back with `writeListQuery`, so a result is
- *  linkable and a reload lands on the same list. `since` and `until` are upload days in UTC,
+ *  linkable and a reload lands on the same list. `since` and `until` are days as the cards name them (the day taken, else the upload day in UTC; #535),
  *  `YYYY-MM-DD`, as the API and a native date input both spell them. `entry` is one catalogue
  *  entry as the API takes it, `messier:M 42`: a Catalogues card's link sets it (§ 5.6). */
 export interface ListQuery {

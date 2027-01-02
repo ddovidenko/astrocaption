@@ -58,6 +58,13 @@ export default function GalleryCard({
           {children && <figcaption>{children}</figcaption>}
         </figure>
       </Link>
+      {edit && (
+        <Link className="card-edit" to={edit} aria-label={`Edit ${item.title}`} title="Edit">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
+      )}
       {entries.length > 0 && (
         <ul className="card-chips" aria-label="Objects in this photo">
           {entries.slice(0, CHIPS).map((entry) => (
@@ -74,13 +81,6 @@ export default function GalleryCard({
             </li>
           )}
         </ul>
-      )}
-      {edit && (
-        <Link className="card-edit" to={edit} aria-label={`Edit ${item.title}`} title="Edit">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
       )}
     </article>
   )

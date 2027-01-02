@@ -19,7 +19,7 @@ const PUBLISHED_LABELS: readonly [boolean, string][] = [
  *  A catalogue entry (set by a Catalogues card's link, #302) shows as one pressed chip that a
  *  press removes; there is no way to pick one here. The owner's gallery-copies filter (set by
  *  the Images page's notice, #333) is shown the same way.
- *  Everyone gets the kind chips and the upload-day range; the owner's page adds the status and
+ *  Everyone gets the kind chips and the date range (the day a card names, #535); the owner's page adds the status and
  *  visibility groups. The groups sit under the search box in one panel; on a phone (≤ 640 px, by
  *  CSS) they are collapsed behind a Filters button that counts what is set, so the first card
  *  stays above the fold (#229). The button is rendered everywhere and hidden by CSS above that

@@ -14,7 +14,14 @@ from app.config import Settings
 from app.db import SCHEMA_VERSION, Database, ListFilter
 from app.storage import fill_taken_on, image_dir, read_taken_on
 
-from .conftest import publish_exported, seed_image, upload, write_test_image
+from .conftest import (
+    FakeSolver,
+    make_client,
+    publish_exported,
+    seed_image,
+    upload,
+    write_test_image,
+)
 
 
 def with_exif(path: Path, stamp: object) -> Path:
@@ -29,7 +36,14 @@ def test_the_day_is_the_date_of_the_files_date_time_original(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize(
-    "stamp", ["0000:00:00 00:00:00", "          ", "2026:13:40 00:00:00", "1970:01:01 00:00:00"]
+    "stamp",
+    [
+        "0000:00:00 00:00:00",
+        "          ",
+        "2026:13:40 00:00:00",
+        "1970:01:01 00:00:00",
+        "9999:12:31 00:00:00",  # a clock set far ahead
+    ],
 )
 def test_a_stamp_that_is_no_real_day_reads_as_none(tmp_path: Path, stamp: str) -> None:
     assert read_taken_on(with_exif(tmp_path / "a.jpg", stamp)) == ""
@@ -41,6 +55,35 @@ def test_a_file_without_exif_or_that_is_no_image_reads_as_none(tmp_path: Path) -
     junk = tmp_path / "junk.jpg"
     junk.write_bytes(b"not a picture")
     assert read_taken_on(junk) == ""
+
+
+def test_a_png_without_exif_is_never_decoded_to_look_for_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pillow loads a whole PNG to find an EXIF chunk after its pixels: tens of megapixels,
+    once per photo at the first start."""
+    plain = write_test_image(tmp_path / "plain.png", 300, 200, "PNG")
+    exif = Image.Exif()
+    exif.get_ifd(0x8769)[0x9003] = "2026:11:03 22:14:05"
+    dated = write_test_image(tmp_path / "dated.png", 300, 200, "PNG", exif=exif.tobytes())
+    assert b"eXIf" in dated.read_bytes()
+
+    def no_decode(self: object) -> None:
+        raise AssertionError("the picture was decoded")
+
+    monkeypatch.setattr("PIL.PngImagePlugin.PngImageFile.load", no_decode)
+    assert read_taken_on(plain) == ""
+    assert read_taken_on(dated) == "2026-11-03"
+
+
+def test_exif_that_makes_pillow_raise_costs_the_day_not_the_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(self: object) -> None:
+        raise RuntimeError("no such thing")
+
+    monkeypatch.setattr("PIL.Image.Image.getexif", broken)
+    assert read_taken_on(with_exif(tmp_path / "a.jpg", "2026:11:03 22:14:05")) == ""
 
 
 def test_a_missing_file_is_the_callers_to_handle(tmp_path: Path) -> None:
@@ -102,6 +145,38 @@ def test_the_start_up_pass_reads_each_unread_photo_once(settings: Settings) -> N
     assert rec.updated_at == rec.created_at  # nothing the owner made has changed
 
 
+def test_starting_the_app_reads_the_photos_it_has_not_read_and_leaves_their_files_alone(
+    settings: Settings, fake_solver: FakeSolver
+) -> None:
+    db = Database(settings.db_path)
+    rec = seed_image(settings, db)
+    original = with_exif(settings.data_dir / rec.original_path, "2026:11:03 22:14:05")
+    before = original.read_bytes()
+    with make_client(settings, lambda: fake_solver):
+        stored = db.get_image("img-1")
+        assert stored is not None and stored.taken_on == "2026-11-03"
+    assert original.read_bytes() == before
+
+
+def test_a_visitor_reads_the_day_taken_and_the_entries_of_a_published_photo(
+    settings: Settings, fake_solver: FakeSolver
+) -> None:
+    db = Database(settings.db_path)
+    publish_exported(settings, db)
+    db.set_taken_on("img-1", "2026-11-03")
+    with make_client(settings, lambda: fake_solver) as anon:
+        with db.connect() as conn:  # after the start: it re-derives the index from the objects
+            conn.executemany(
+                "INSERT INTO collection_entries VALUES ('img-1', ?, ?, ?)",
+                [("messier", "M 42", 1), ("messier", "M 43", 0)],
+            )
+        listed = anon.get("/api/gallery").json()["items"]
+        one = anon.get("/api/gallery/img-1").json()
+    for item in (listed[0], one):
+        assert item["taken_on"] == "2026-11-03"
+        assert item["entries"] == ["messier:M 42"]  # M 43's label is off: not on the card
+
+
 def test_a_day_already_stored_is_never_overwritten(settings: Settings) -> None:
     db = Database(settings.db_path)
     seed_image(settings, db)
@@ -141,12 +216,21 @@ def test_a_photos_entries_come_in_catalogue_order_and_by_number(settings: Settin
         ("a", "messier", "M 110", 1),
         ("a", "messier", "M 31", 1),
         ("a", "caldwell", "C 33", 1),
+        ("a", "sharpless", "Sh2-155", 1),
+        ("a", "sharpless", "Sh2-9", 1),
         ("a", "messier", "M 32", 0),  # in the frame with its label off: not on the card
         ("a", "herschel", "H 1", 1),  # a catalogue this build does not ship
     ]
     with db.connect() as conn:
         conn.executemany("INSERT INTO collection_entries VALUES (?, ?, ?, ?)", rows)
     assert db.labelled_entries_of(["a", "b"]) == {
-        "a": ["messier:M 31", "messier:M 110", "caldwell:C 33", "barnard:B 33"]
+        "a": [
+            "messier:M 31",
+            "messier:M 110",
+            "caldwell:C 33",
+            "sharpless:Sh2-9",  # by its own number, not the 2 of "Sh2"
+            "sharpless:Sh2-155",
+            "barnard:B 33",
+        ]
     }
     assert db.labelled_entries_of([]) == {}
