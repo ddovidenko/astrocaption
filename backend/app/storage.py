@@ -117,18 +117,20 @@ def read_taken_on(path: Path) -> str:
     Pillow raise costs the day, never the upload."""
     try:
         with Image.open(path) as img:
-            # Pillow decodes a whole PNG to look for an EXIF chunk after its pixels: only one
-            # that comes before them is read, which is where writers put it.
-            if img.format == "PNG" and "exif" not in img.info:
-                return ""
-            raw = img.getexif().get_ifd(_EXIF_IFD).get(_EXIF_DATE_TIME_ORIGINAL)
+            # A PNG's own getexif() decodes the whole picture to look for an EXIF chunk after
+            # its pixels. The base one reads what the header gave (an eXIf chunk or a "Raw
+            # profile type exif" text, before the pixels) and never decodes.
+            exif = Image.Image.getexif(img) if img.format == "PNG" else img.getexif()
+            raw = exif.get_ifd(_EXIF_IFD).get(_EXIF_DATE_TIME_ORIGINAL)
     except UnidentifiedImageError:  # an OSError too, but the file is there: not an image
         return ""
-    except OSError:
+    except (OSError, MemoryError):
         raise
     except Exception:  # EXIF that Pillow cannot parse, in whatever way it says so
         log.warning(
-            "%s: its EXIF could not be read for the day taken", path.parent.name, exc_info=True
+            "image %s: its EXIF could not be read for the day taken",
+            path.parent.name,
+            exc_info=True,
         )
         return ""
     if not isinstance(raw, str):

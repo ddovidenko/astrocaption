@@ -3,12 +3,13 @@ the cards, and what the From/To filters select on."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from app.config import Settings
 from app.db import SCHEMA_VERSION, Database, ListFilter
@@ -49,6 +50,17 @@ def test_a_stamp_that_is_no_real_day_reads_as_none(tmp_path: Path, stamp: str) -
     assert read_taken_on(with_exif(tmp_path / "a.jpg", stamp)) == ""
 
 
+def test_a_day_up_to_tomorrow_is_a_day_and_one_after_it_is_not(tmp_path: Path) -> None:
+    """A camera east of UTC can be a day ahead of the server; further is a clock set wrong."""
+    today = datetime.now(UTC).date()
+    for ahead, kept in ((1, True), (2, False)):
+        day = today + timedelta(days=ahead)
+        read = read_taken_on(with_exif(tmp_path / f"{ahead}.jpg", f"{day:%Y:%m:%d} 01:00:00"))
+        assert read == (day.isoformat() if kept else "")
+    assert read_taken_on(with_exif(tmp_path / "old.jpg", "1990:01:01 00:00:00")) == "1990-01-01"
+    assert read_taken_on(with_exif(tmp_path / "older.jpg", "1989:12:31 00:00:00")) == ""
+
+
 def test_a_file_without_exif_or_that_is_no_image_reads_as_none(tmp_path: Path) -> None:
     assert read_taken_on(write_test_image(tmp_path / "plain.jpg", 300, 200)) == ""
     assert read_taken_on(write_test_image(tmp_path / "plain.png", 300, 200, "PNG")) == ""
@@ -68,12 +80,18 @@ def test_a_png_without_exif_is_never_decoded_to_look_for_one(
     dated = write_test_image(tmp_path / "dated.png", 300, 200, "PNG", exif=exif.tobytes())
     assert b"eXIf" in dated.read_bytes()
 
-    def no_decode(self: object) -> None:
-        raise AssertionError("the picture was decoded")
+    # The ImageMagick way: the EXIF as hex in a text chunk, also before the pixels.
+    info = PngInfo()
+    payload = b"Exif\x00\x00" + exif.tobytes()
+    info.add_text("Raw profile type exif", f"\nexif\n{len(payload):8d}\n{payload.hex()}\n")
+    profiled = write_test_image(tmp_path / "profiled.png", 300, 200, "PNG", pnginfo=info)
+    decodes: list[object] = []
+    monkeypatch.setattr("PIL.PngImagePlugin.PngImageFile.load", decodes.append)
 
-    monkeypatch.setattr("PIL.PngImagePlugin.PngImageFile.load", no_decode)
     assert read_taken_on(plain) == ""
     assert read_taken_on(dated) == "2026-11-03"
+    assert read_taken_on(profiled) == "2026-11-03"
+    assert decodes == []
 
 
 def test_exif_that_makes_pillow_raise_costs_the_day_not_the_upload(
