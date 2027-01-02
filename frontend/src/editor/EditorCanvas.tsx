@@ -288,7 +288,8 @@ const AnnotationLayer = memo(function AnnotationLayer({
               x={label.x + box.width + box.primarySize * 0.2}
               y={label.y}
               fontSize={box.primarySize * 0.6}
-              fill="#ffd54a"
+              // The stylesheet's --accent (#509): Konva takes a colour, not a CSS variable.
+              fill="#F5B83D"
               listening={false}
             />
           ))}

@@ -60,24 +60,24 @@ header nav { margin-left: auto; align-self: stretch; display: flex; gap: 0.25rem
 /* Log out follows the links: the header's gap after the last link's own padding. */
 header .logout { align-self: center; }
 main { width: 100%; max-width: 1100px; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem; }
-.notice { padding: 0.75rem 1rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-06); }
+.notice { padding: 0.75rem 1rem; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-06); }
 .notice code { color: var(--accent); }
 .notice.error { border-color: var(--danger); background: rgba(255, 107, 107, 0.08); color: var(--text); }
 .notice.error code { color: var(--danger); }
-.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; }
 .panel h2 { margin: 0 0 1rem; padding-bottom: 0.5rem; font-size: 1.05rem; font-weight: 600; color: var(--text); border-bottom: 1px solid var(--border); }
 form.upload { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
 form.auth { display: grid; gap: 0.75rem; max-width: 380px; }
 form.auth label { display: grid; gap: 0.3rem; color: var(--muted); font-size: 0.9rem; }
 form.auth button { justify-self: start; }
 form.auth .field-note { margin: 0; }
-input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='date'], select, textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem 0.65rem; font: inherit; }
+input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='date'], select, textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.65rem; font: inherit; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Links as the fields and buttons: the browser's own ring is hard to see on the dark header (#351). */
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 input:disabled, select:disabled { opacity: 0.55; }
 input[type='number'] { width: 7rem; }
-button, a.button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 4px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
+button, a.button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 6px; padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
 button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
 button:disabled, button[aria-disabled='true'] { opacity: 0.5; cursor: default; }
@@ -514,7 +514,7 @@ html:has(> body > #root > main.editor-main) { overscroll-behavior: none; }
 }
 .object-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
 .object-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; padding: 0.3rem 0.4rem; border-radius: 4px; font-size: 0.9rem; }
-.object-row:hover, .object-row:focus-within, .object-row.hovered { background: rgba(138, 180, 255, 0.12); }
+.object-row:hover, .object-row:focus-within, .object-row.hovered { background: var(--cyan-12); }
 .object-row.selected { box-shadow: inset 2px 0 0 var(--accent); }
 .object-row input[type='checkbox'] { accent-color: var(--accent); margin: 0; }
 .link-button { background: transparent; border: 0; padding: 0; color: var(--text); font: inherit; font-weight: 500; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -636,7 +636,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 /* touch-action on the whole viewer, not the stage alone: a pinch or a double-tap that starts on
    the bar or the zoom pill would otherwise zoom the browser's page, and with every gesture on the
    stage taken by the picture there would be no way to pinch it back (the editor's #57). */
-.viewer { --stage: #05070b; --glass: rgba(20, 27, 39, 0.9); position: relative; flex: 1; min-height: 0; background: var(--stage); overflow: hidden; touch-action: none; }
+.viewer { --stage: #05070b; --glass: var(--panel-glass); position: relative; flex: 1; min-height: 0; background: var(--stage); overflow: hidden; touch-action: none; }
 .viewer-stage, .zoom-stage { position: absolute; inset: 0; }
 /* While a picture is opening the viewer's canvas may still hold the last one: it stays out of
    sight, and the stand-in preview under it is what shows (#409). Still there for the finger. */
@@ -709,7 +709,7 @@ html:has(> body > #root > main.viewer-main) { scrollbar-gutter: auto; overscroll
 .viewer-switch, .viewer-download { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--border); border-radius: 999px; background: rgba(5, 7, 11, 0.35); color: var(--text); font-weight: 400; font-size: 1rem; white-space: nowrap; text-decoration: none; }
 :is(.viewer-switch, .viewer-download):hover { border-color: var(--muted); }
 .viewer-switch { gap: 0.55rem; padding: 0 0.85rem 0 0.7rem; }
-.viewer-switch .track { flex: none; position: relative; width: 34px; height: 20px; border-radius: 999px; background: #2a3550; transition: background 0.15s; }
+.viewer-switch .track { flex: none; position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--border); transition: background 0.15s; }
 .viewer-switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
 .viewer-switch[aria-pressed='true'] .track { background: var(--accent-35); }
 .viewer-switch[aria-pressed='true'] .track::after { transform: translateX(14px); background: var(--accent); }
